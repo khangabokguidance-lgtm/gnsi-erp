@@ -19,6 +19,7 @@ import { settersOfRow } from './lib/missionSainikAllot'
 import { findNear } from './lib/missionSainikSimilar'
 import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { detectQuestions } from './lib/detectQuestions'
+import { extractDocx, docxText, attachFigures, figureSummary, IMG_MARK } from './lib/docxQuestions'
 import { usedQuestions, pickSummary, contributors, flavours, flavourItems, flavourStatus, mergeTeacherSets } from './lib/missionSainikPick'
 import { makeVersion, paperHealth, csvToQuestionText, CSV_TEMPLATE, omrHtml, wordWrap, mergePaperConfig, orderedSections, FONT_STACKS } from './lib/missionSainikPaper'
 import PaperPreview from './PaperPreview'
@@ -88,6 +89,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const [lim, setLim] = useState({ k: '', n: 10 })   // questions listed before "Show more"   // false: only the present test is listed; true: every test
   const [sectionSel, setSection] = useState(startSection || cfg.sections[0].label)
   const [text, setText] = useState('')
+  const [docxImgs, setDocxImgs] = useState([])   // pictures read from an uploaded Word file, by marker number (⟦IMG1⟧ = first); not saved with the draft text
   // The pasted text is kept on this device per test and section, so a reload (pull-down on a phone, a dropped connection) loses nothing
   const textKey = `msb-text:${series}:${testNo}:${sectionSel}`
   useEffect(() => { try { setText(localStorage.getItem(textKey) || '') } catch { setText('') } }, [textKey])
@@ -249,12 +251,13 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const tid = n => (cfg.noun === 'Set' ? `Set ${n}` : `${cfg.prefix}-${String(n).padStart(2, '0')}`)
   const parsedBase = useMemo(() => parseQuestions(addMode === 'cards' ? cardsToText(cards) : text), [text, cards, addMode])
   // Question cards can carry a picture (figure / passage questions); parsed questions line up with the filled cards in order.
+  const figs = useMemo(() => (addMode !== 'cards' && /⟦IMG\d+⟧/.test(text) ? attachFigures(parsedBase.questions, docxImgs) : null), [addMode, text, parsedBase, docxImgs])
   const parsed = useMemo(() => {
-    if (addMode !== 'cards') return parsedBase
+    if (addMode !== 'cards') return figs ? { ...parsedBase, questions: figs.questions } : parsedBase
     const filled = cards.filter(c => !isEmptyCard(c))
     const problems = cardsProblems(cards)
     return { ...parsedBase, errors: problems && !parsedBase.errors.length ? [`${problems} question card(s) incomplete — see the red notes`] : parsedBase.errors, questions: parsedBase.questions.map((q, i) => (filled[i]?.image && filled[i].type !== 'normal' ? { ...q, image_data: filled[i].image } : q)) }
-  }, [parsedBase, cards, addMode])
+  }, [parsedBase, cards, addMode, figs])
   // Saves questions that are already parsed (from the paste box, the cards, or one question at a time): duplicates, count warning, insert, sign-off reset, auto-submit.
   const uploadDeniedMsg = (t, sc) => {
     if (setterOnly) {
@@ -309,7 +312,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     const { data: inserted, error } = await supabase.from(TABLE).insert([...rows, ...xrows]).select()
     setBusy(false)
     if (error) { setMsg('❌ ' + error.message + (/passage|image_data/.test(error.message) ? ' (run migration 20261211 for passages and figures)' : '')); return false }
-    if (clear) { setText(''); setCards([blankCard()]) }
+    if (clear) { setText(''); setDocxImgs([]); setCards([blankCard()]) }
     const xTxt = xrows.length ? `${xrows.length === 1 ? '1 question' : xrows.length + ' questions'} saved to the practice set for ${tid(testNo)} (${section}${xrows[0].topic ? ' · ' + xrows[0].topic : ''})` : ''
     setMsg(rows.length ? `✅ ${rows.length === 1 ? 'Question' : rows.length + ' questions'} added to ${tid(testNo)} · ${section} · ${Math.min(have + rows.length, sec.q)} of ${sec.q}${xTxt ? ' — ' + xTxt : ''}` : `✅ ${tid(testNo)} · ${section} is full (${sec.q}). ${xTxt}`)
     audit('upload_questions', `${series}:${testNo}:${section}`, { count: rows.length, ...(forSetter ? { on_behalf_of: upName } : {}), ...(xrows.length ? { to_practice: xrows.length, practice_test: testNo } : {}) })
@@ -427,8 +430,28 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     const a = document.createElement('a'); a.href = url; a.download = `Mission_Sainik_${cfg.name.replace(/\s+/g, '_')}_questions.csv`; a.click(); URL.revokeObjectURL(url)
     audit('export_questions', series, { rows: lines.length - 1 })
   }
+  // A Word file: its text becomes the question text and its pictures are attached to the questions they belong to (figure / option pictures).
+  const loadDocx = async f => {
+    setBusy(true)
+    try {
+      const d = await extractDocx(await f.arrayBuffer())
+      const urls = []
+      let unusable = 0
+      for (const im of d.images) {
+        try { if (!im.supported) throw new Error('unsupported'); urls[im.id - 1] = await figFromFile(new File([im.bytes], im.name, { type: im.mime })) } catch { urls[im.id - 1] = null; unusable++ }
+      }
+      const t = docxText(d.lines)
+      setDocxImgs(urls); setText(t)
+      const det = detectQuestions(t.replace(IMG_MARK, ' '))
+      if (!det.questions) return setMsg('⚠ ' + (det.kind === 'empty' ? 'The Word file has no text.' : det.text + ' Nothing to upload from this file. Questions need numbering (1.) and options (A) B) C) D)) and “Ans: B”.'))
+      const rep = attachFigures(parseQuestions(t).questions, urls).report
+      setMsg('✅ Word file read: ' + figureSummary(rep) + (unusable ? ` — ${unusable} picture(s) were Word WMF/EMF or too large: save them as PNG and add them in the question card.` : ''))
+    } catch (er) { setMsg('❌ ' + (er?.message || 'Could not read the Word file.')) }
+    setBusy(false)
+  }
   const loadFile = e => {
     const f = e.target.files?.[0]; if (!f) return
+    if (/\.docx$/i.test(f.name)) { e.target.value = ''; return loadDocx(f) }
     const isCsv = /\.csv$/i.test(f.name)
     const r = new FileReader()
     r.onload = () => {
@@ -1191,9 +1214,10 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
             <textarea className="px-input" rows={9} value={text} onChange={e => setText(e.target.value)} aria-label="Paste questions here" placeholder="Paste questions here…" style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 12 }} />
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
               <button className="px-hbtn" onClick={downloadTemplate} type="button">⬇ CSV template</button>
-              <input type="file" aria-label="Load questions from a .txt or .csv file" accept=".txt,.csv,text/plain,text/csv" onChange={loadFile} style={{ fontSize: 12 }} />
+              <input type="file" aria-label="Load questions from a Word, .txt or .csv file" accept=".docx,.txt,.csv,text/plain,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={loadFile} style={{ fontSize: 12 }} />
+              <small style={{ flex: '1 1 100%', color: PX.sub, fontSize: 11.5 }}>Word (.docx): number the questions (1. …), list options A) B) C) D) and end with “Ans: B”. A picture in the question becomes its figure; a picture in an option becomes that option’s picture. Save WMF/EMF pictures as PNG first.</small>
               <span style={{ fontSize: 12.5, color: parsed.errors.length ? PX.bad : PX.sub }}>
-                {text.trim() ? (parsed.errors.length ? parsed.errors.slice(0, 2).join(' · ') : parsed.questions.length ? `${parsed.questions.length} question(s) ready to upload` : '⚠ ' + detectQuestions(text).text) : ''}
+                {text.trim() ? (parsed.errors.length ? parsed.errors.slice(0, 2).join(' · ') : parsed.questions.length ? (figs ? figureSummary(figs.report) + ' — ready to upload' : `${parsed.questions.length} question(s) ready to upload`) : '⚠ ' + detectQuestions(text).text) : ''}
               </span>
               <button className="px-btn gold" style={{ marginLeft: 'auto' }} disabled={busy || !parsed.questions.length || parsed.errors.length > 0} onClick={upload}>{busy ? 'Uploading…' : '⬆ Upload questions'}</button>
             </div>
