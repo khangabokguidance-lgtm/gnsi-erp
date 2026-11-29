@@ -6,6 +6,7 @@ import { PX } from './premiumUI'
 import ScanFigure from './ScanFigure'
 import { MATH_TOOLS, PaperPreview, blankCard } from './MultiQuestionAdder'
 import EquationEditor from './EquationEditor'
+import WordPreview from './WordPreview'
 import { figFromFile, svgToJpeg } from './lib/figImage'
 import { hasPicture, pictureOf, withPicture, withoutPicture, withPictureRaw, withoutPictureRaw, mathPlain } from './lib/mathText'
 import { vennPresetSvg, VENN_PRESETS } from './lib/vennSvg'
@@ -222,7 +223,7 @@ export default function QuestionEditor({ chapters = [], list, startIndex = 0, st
             {view !== 'edit' && (
               <div style={view === 'split' ? { position: 'sticky', top: 8, maxHeight: 'calc(100vh - 170px)', overflow: 'auto' } : undefined}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}><b style={{ fontSize: 13 }}>Live preview</b><span style={{ fontSize: 12, color: PX.sub }}>as it will print · Q{startNo + idx}</span></div>
-                <PaperPreview cards={[card]} startNo={startNo + idx} title={title} showAns />
+                <div style={{ height: '74vh', minHeight: 380 }}><WordPreview cards={[card]} startNo={startNo + idx} title={title} showAns onEdit={(id, patch) => upd(patch)} isMobile={isMobile} /></div>
               </div>
             )}
           </div>

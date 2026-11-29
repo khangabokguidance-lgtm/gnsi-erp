@@ -90,3 +90,13 @@ test('escaped characters print as themselves', () => {
   assert.equal(mathToHtml('\\{1, 2\\} and 5\\%'), '{1, 2} and 5%')
   assert.equal(mathToHtml('50\\% of x_1'), '50% of x<sub>1</sub>')
 })
+
+test('bold, italic and underline words', () => {
+  assert.equal(mathToHtml('a \\textbf{bold} and \\textit{italic} word'), 'a <b>bold</b> and <i>italic</i> word')
+  assert.equal(mathToHtml('\\textbf{x^{2}}'), '<b>x<sup>2</sup></b>')
+  assert.equal(mathToHtml('\\underline{this}'), '<span class="ul">this</span>')
+  assert.equal(mathPlain('\\textbf{bold} \\textit{it}'), 'bold it')
+  setMathStacked(false)
+  try { assert.equal(mathToHtml('\\underline{this}'), '<u>this</u>'); assert.equal(mathToHtml('\\textbf{b}'), '<b>b</b>') } finally { setMathStacked(true) }
+  assert.equal(mathToHtml('\\textbf{<script>}'), '<b>&lt;script&gt;</b>')
+})

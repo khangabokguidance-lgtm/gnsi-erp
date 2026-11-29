@@ -63,6 +63,9 @@ function ts(s, mode = 'html', depth = 0) {
           out += plain ? `${I ? '' : ''}√${A}` : stackedMode && !word ? `${I ? `<sup class="ix">${I}</sup>` : ''}√<span class="rt">${A}</span>` : `${I ? `<sup>${I}</sup>` : ''}√(${A})`
           i = a.end; continue
         }
+      } else if (cmd === 'textbf' || cmd === 'bf' || cmd === 'textit' || cmd === 'emph') {   // bold / italic words, made by the editor's B and I
+        const a = group(s, j)
+        if (a) { const A = ts(a.inner, mode, depth + 1), t = cmd === 'textit' || cmd === 'emph' ? 'i' : 'b'; out += plain ? A : `<${t}>${A}</${t}>`; i = a.end; continue }
       } else if (MARK[cmd] || cmd === 'text' || cmd === 'mathrm' || cmd === 'textrm' || cmd === 'mathbb') {
         const a = group(s, j)
         if (a) {
@@ -71,6 +74,7 @@ function ts(s, mode = 'html', depth = 0) {
           else {
             const A = ts(a.inner, mode, depth + 1)
             if (plain) out += A
+            else if (cmd === 'underline' && (word || !stackedMode)) out += `<u>${A}</u>`
             else if (word || !stackedMode) out += A.replace(/<[^>]*>/g, '').replace(/(.)$/u, `$1${MARK[cmd]}`)
             else out += cmd === 'underline' ? `<span class="ul">${A}</span>` : `<span class="${cmd === 'vec' ? 'vc' : cmd === 'hat' ? 'ht' : 'ov'}">${A}</span>`
           }
