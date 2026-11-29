@@ -91,6 +91,13 @@ export default function QuestionEditor({ list, startIndex = 0, startNo = 1, titl
       else upd({ image: await figFromFile(file), type: card.type === 'normal' ? 'figure' : card.type })
     } catch (e) { setErr(e.message) }
   }
+  // Paste a picture (Ctrl+V / a screenshot / a copied Word figure): into the option whose box you are in, otherwise as the question's figure.
+  const onPastePicture = e => {
+    const file = [...(e.clipboardData?.files || [])].find(x => /^image\//.test(x.type)); if (!file) return
+    e.preventDefault(); setErr('')
+    const m = /^Option ([A-D])$/.exec(e.target?.getAttribute?.('aria-label') || '')
+    pickImg(file, m ? m[1].toLowerCase() : undefined)
+  }
   const pickPreset = async id => { const t = presetFor; setPresetFor(null); try { upd({ [t]: withPicture(card[t], await svgToJpeg(vennPresetSvg(id), 200, 120, { scale: 1.2, quality: 0.8 })) }) } catch (e) { setErr(e.message) } }
 
   const field = { width: '100%', boxSizing: 'border-box', border: `1.5px solid ${PX.line}`, borderRadius: 13, padding: '11px 13px', fontSize: isMobile ? 16 : 14.5, fontFamily: 'inherit', background: '#fff', color: PX.ink, outline: 'none' }
@@ -103,7 +110,7 @@ export default function QuestionEditor({ list, startIndex = 0, startNo = 1, titl
 
   if (!q) return null
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: '#eef1f6', display: 'flex', flexDirection: 'column' }} role="dialog" aria-modal="true" aria-label="Question editor">
+    <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: '#eef1f6', display: 'flex', flexDirection: 'column' }} onPaste={onPastePicture} role="dialog" aria-modal="true" aria-label="Question editor">
       <style>{`.qe-in:focus{border-color:#b8923a!important;box-shadow:0 0 0 4px rgba(184,146,58,.18)!important;outline:none}.qe-strip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.qe-strip::-webkit-scrollbar{display:none}.qe-row{transition:background .12s}.qe-row:hover{background:#faf6ea}`}</style>
       {/* header */}
       <div style={{ background: 'linear-gradient(135deg,#132a4f,#2f5aa3)', color: '#fff', padding: isMobile ? '10px 12px' : '12px 20px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', boxShadow: '0 8px 24px -14px rgba(10,20,40,.7)' }}>
