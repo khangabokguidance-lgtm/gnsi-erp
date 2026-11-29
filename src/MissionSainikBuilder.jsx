@@ -602,26 +602,48 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:3p
   const accent = /^#[0-9a-f]{6}$/i.test(brand.accent || '') ? brand.accent : '#ef5a2b'
   const logoImg = brand.logo && /^data:image\//.test(brand.logo) ? `<img class="logo" src="${brand.logo}" alt="">` : ''
   const brandCss = `:root{--ac:${accent};--tint:color-mix(in srgb,${accent} 30%,#fff)}${MATH_CSS}.logo{max-height:18mm;max-width:34mm;object-fit:contain;flex:none}.bn-t{font:600 8.5pt ${F};color:#444;margin-top:1mm}
-.cover{min-height:255mm;display:flex;flex-direction:column;align-items:center;text-align:center;padding:6mm 4mm 0;break-after:page;page-break-after:always}
-.cover .logo{max-height:30mm;max-width:60mm;margin-bottom:4mm}.cover h1{margin:0;font:800 22pt ${F};color:${accent};font-variant:small-caps}.cover .tag{font:600 10pt ${F};color:#555;margin:1mm 0 8mm}
-.cover h2{margin:0 0 2mm;font:800 17pt ${F};border-top:2.2pt solid ${accent};border-bottom:2.2pt solid ${accent};padding:3mm 8mm}.cover .facts{font:700 10.5pt ${F};margin:3mm 0 7mm}
-.cover table{width:100%;border-collapse:collapse;margin-bottom:7mm}.cover td{border:.8pt solid #333;padding:4mm 3mm;font:700 10.5pt ${F};text-align:left;width:50%}.cover td span{display:inline-block;min-width:60%;border-bottom:.6pt dotted #666}
-.cover ol{text-align:left;margin:0;padding-left:6mm;font:10.5pt ${F};line-height:1.55;width:100%}.cover .dn{margin-top:auto;padding-top:8mm;font:800 11pt ${F};color:#a00;letter-spacing:.06em}
+.cover{min-height:262mm;display:flex;flex-direction:column;align-items:stretch;text-align:center;padding:4mm 2mm 0;break-after:page;page-break-after:always;position:relative}
+.cover .logo{max-height:28mm;max-width:60mm;margin:0 auto 3mm}.cover .brandname{font:800 25pt ${F};color:#141414;line-height:1.1}.cover .brandname b{color:var(--ac,#132a4f)}
+.cover .tagrow{display:flex;align-items:center;gap:4mm;justify-content:center;margin:2mm 0 0;font:600 10.5pt ${F};color:#333}.cover .tagrow i{flex:0 1 26mm;height:1.4pt;background:var(--ac,#132a4f)}
+.cover .exam{font:800 27pt ${F};color:var(--ac,#132a4f);margin:11mm 0 3mm}.cover .rule{display:flex;align-items:center;gap:3mm;margin:0 6mm 9mm}.cover .rule i{flex:1;height:1.4pt;background:var(--ac,#132a4f)}.cover .rule u{width:2.2mm;height:2.2mm;background:var(--ac,#132a4f);transform:rotate(45deg);text-decoration:none}
+.cover .panel{margin:0 4mm;padding:14mm 8mm 16mm;border-radius:7mm;background:linear-gradient(160deg,#16243d,#0b1424);border-bottom:2.2mm solid var(--ac,#132a4f);box-shadow:0 2mm 5mm rgba(11,20,36,.35)}
+.cover .panel b{display:block;font:800 40pt ${F};letter-spacing:.03em;color:#fff;line-height:1.05;text-transform:uppercase}
+.cover .pill{align-self:center;margin:-8mm auto 0;position:relative;padding:3.2mm 16mm;border-radius:4mm;background:linear-gradient(180deg,var(--ac,#132a4f),color-mix(in srgb,var(--ac,#132a4f) 78%,#000));color:#fff;font:800 24pt ${F};letter-spacing:.06em;border:1.2mm solid #fff;box-shadow:0 1.5mm 4mm rgba(0,0,0,.25)}
+.cover .tiles{display:flex;gap:4mm;margin:14mm 4mm 0;justify-content:center}.cover .tile{flex:1;padding:4.5mm 3mm;border:.8pt solid #e1e5ee;border-left:2.2mm solid var(--ac,#132a4f);border-radius:3mm;background:#fff;text-align:left;box-shadow:0 1mm 3mm rgba(19,42,79,.08)}.cover .tile b{display:block;font:800 17pt ${F};color:#141414}.cover .tile span{font:600 8.6pt ${F};color:#555;letter-spacing:.04em;text-transform:uppercase}
+.cover .dn{margin-top:auto;padding:5mm 4mm;background:var(--tint,#e9edf5);border-top:1.6pt solid var(--ac,#132a4f);font:800 10.5pt ${F};color:#8a1c1c;letter-spacing:.08em}
+.bk{min-height:262mm;break-after:page;page-break-after:always;font-family:${F};color:#111}.bk .top{display:flex;justify-content:space-between;align-items:flex-start;gap:6mm}.bk .mid{flex:1;text-align:center}.bk .mid small{display:block;font:700 11pt ${F};letter-spacing:.06em}.bk .codebox{display:inline-block;margin:2mm 0;border:1.6pt solid #111;padding:1.4mm 10mm;font:800 17pt ${F};letter-spacing:.04em}.bk .mid h3{margin:0;font:700 15pt ${F};color:var(--ac,#132a4f)}
+.bk .side{text-align:right;font:700 9.5pt ${F}}.bk .side .no{display:block;font:600 13pt ${F};color:var(--ac,#132a4f);border-bottom:.7pt solid #777;min-width:34mm;height:7mm;margin-bottom:2mm}.bk .setbox{display:inline-flex;align-items:center;justify-content:center;width:17mm;height:17mm;border:1.8pt solid #111;font:800 30pt ${F};margin-top:1mm}
+.bk .roll{margin:4mm 0 3mm;display:flex;align-items:center;gap:4mm;font:700 11.5pt ${F}}.bk .roll span{display:inline-flex;border:1.2pt solid #111}.bk .roll span i{width:8mm;height:9mm;border-right:1pt solid #111}.bk .roll span i:last-child{border-right:none}
+.bk .fld{display:flex;align-items:center;gap:5mm;margin:0 0 3mm;font:700 11.5pt ${F}}.bk .fld b{flex:none;width:52mm}.bk .fld i{flex:1;height:9mm;border:1.2pt solid #111;border-radius:1mm}
+.bk .tm{display:flex;justify-content:space-between;font:800 11.5pt ${F};border-top:1.6pt solid var(--ac,#132a4f);border-bottom:.6pt solid var(--ac,#132a4f);padding:1.6mm 0;margin:4mm 0 5mm}
+.bk h4{margin:0 0 3mm;text-align:center;font:800 12pt ${F};letter-spacing:.04em;background:var(--tint,#e9edf5);padding:1.4mm 4mm}.bk ol{margin:0;padding-left:6mm;font:9.7pt ${F};line-height:1.5}.bk ol li{margin-bottom:1.6mm;text-align:justify}
+.bk table{border-collapse:collapse;margin:4mm auto 2mm;font:9.8pt ${F}}.bk th{background:var(--tint,#e9edf5);font-weight:800}.bk th,.bk td{border:.8pt solid #333;padding:1.2mm 4mm;text-align:left}.bk td.n,.bk th.n{text-align:center}.bk tr.tot td{font-weight:800}
 .pgb{position:fixed;inset:4mm;border:${pc.border === 'double' ? '3pt double' : '1pt solid'} #222;pointer-events:none;z-index:2}
 .wm{position:fixed;left:0;right:0;top:42%;text-align:center;font:800 64pt ${F};color:rgba(19,42,79,.07);transform:rotate(-28deg);z-index:0;pointer-events:none;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .ftr{position:fixed;left:0;right:0;bottom:0;text-align:center;font:600 8pt ${F};color:#555;border-top:.5pt solid #bbb;padding-top:1mm}`
   const coverHtml = (t, key, setIdx) => {
-    if (!brand.cover || key) return ''
+    if (brand.cover === false || key) return ''   // on unless an admin turns it off
     const secs = assemble(t, setIdx)
     const id = `${cfg.prefix}-${String(t).padStart(2, '0')}${series === 'practice' ? ` (for PMT-${String(t).padStart(2, '0')})` : ''}`
     const date = cfg.tests.find(x => x.no === t)?.date
     const setTag = mergeNow ? ' · All teachers' : nSets() > 1 ? ` · Set ${SET_LETTERS[setIdx]}` : ''
     const marks = secs.reduce((a, x) => a + x.q * x.marks, 0)
     const lines = String(brand.instructions || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean)
-    return `<div class="cover">${logoImg}<h1>${esc(instName)}</h1>${brand.tagline ? `<div class="tag">${esc(brand.tagline)}</div>` : '<div class="tag">&nbsp;</div>'}
-<h2>${esc(paperName)} — ${esc(id)}${esc(setTag)}</h2><div class="facts">${[date ? fmtShort(date) : '', cfg.noMarks ? '' : `${qTotal(t, secs)} questions`, cfg.noMarks ? '' : `${marks} marks`, cfg.noMarks ? '' : cfg.duration].filter(Boolean).map(esc).join(' &nbsp;·&nbsp; ')}</div>
-<table><tr><td>Candidate's name: <span></span></td><td>Roll / GCC no.: <span></span></td></tr><tr><td>Batch: <span></span></td><td>Signature: <span></span></td></tr></table>
-${lines.length ? `<ol>${lines.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}<div class="dn">DO NOT OPEN UNTIL TOLD TO DO SO</div></div>`
+    const nQ = qTotal(t, secs), setLetter = nSets() > 1 ? SET_LETTERS[setIdx] : 'A'
+    const defaults = [`This Test Booklet contains ${nQ} questions, numbered serially from 1 to ${nQ}. Check that the booklet is complete and in order; if it is not, report it to the invigilator at once.`, 'Answers are to be marked only on the OMR Answer Sheet. Darken only one circle for each question.', 'For each question four probable answers (A), (B), (C) and (D) are given, of which only one is correct.', 'Use only a blue / black ball-point pen on the OMR Answer Sheet. Use of a pencil is strictly prohibited.', 'All questions are to be attempted. There is no negative marking.', 'Do not do rough work on the OMR Answer Sheet; use the blank space in this booklet.']
+    const rules = lines.length ? lines : defaults
+    const total = secs.reduce((a, x) => a + x.q * x.marks, 0)
+    const tbl = `<table><tr><th>Section</th><th>Questions</th><th class="n">No.</th>${cfg.noMarks ? '' : '<th class="n">Marks</th>'}</tr>${secs.map(x => `<tr><td>${esc(x.title)}</td><td>From ${x.from} to ${lastNo(x)}</td><td class="n">${mergeNow ? Math.max(1, x.items.length) : x.q}</td>${cfg.noMarks ? '' : `<td class="n">${x.q * x.marks}</td>`}</tr>`).join('')}<tr class="tot"><td colspan="2">Total</td><td class="n">${nQ}</td>${cfg.noMarks ? '' : `<td class="n">${total}</td>`}</tr></table>`
+    const facts = [[nQ, 'Questions'], cfg.noMarks ? null : [marks, 'Marks'], cfg.noMarks ? null : [cfg.duration, 'Duration'], date ? [fmtShort(date), 'Date'] : null].filter(Boolean)
+    return `<div class="cover">${logoImg}<div class="brandname">${esc(instName)}</div><div class="tagrow"><i></i>${brand.tagline ? esc(brand.tagline) : 'Excellence in Guidance'}<i></i></div>
+<div class="exam">${esc(paperName)} 2027</div><div class="rule"><i></i><u></u><i></i></div>
+<div class="panel"><b>${esc(cfg.paper ? 'Practice Paper' : 'Model Paper')}</b></div><div class="pill">${esc(id)}${esc(setTag)}</div>
+<div class="tiles">${facts.map(([v, l]) => `<div class="tile"><b>${esc(String(v))}</b><span>${esc(l)}</span></div>`).join('')}</div>
+<div class="dn">DO NOT OPEN THIS BOOKLET UNTIL YOU ARE TOLD TO DO SO</div></div>
+<div class="bk"><div class="top"><div class="mid"><small>TEST BOOKLET</small><span class="codebox">${esc(id)}</span><h3>${esc(paperName)}</h3></div><div class="side">Test Booklet No.<span class="no"></span>Test Booklet Code<br><span class="setbox">${esc(setLetter)}</span></div></div>
+<div class="roll">Roll Number <span>${'<i></i>'.repeat(8)}</span></div><div class="fld"><b>Name of the Candidate</b><i></i></div><div class="fld"><b>Signature of the Candidate</b><i></i></div>
+<div class="tm"><span>Time: ${esc(cfg.duration || '')}</span><span>${cfg.noMarks ? '' : `Maximum Marks: ${total}`}</span></div>
+<h4>GENERAL INSTRUCTIONS FOR CANDIDATES</h4><ol>${rules.map(x => `<li>${esc(x)}</li>`).join('')}</ol>${tbl}</div>`
   }
   const optLayout = q => {
     const o = (q.opts || ['A', 'B', 'C', 'D'].map(k => ({ k, text: q['option_' + k.toLowerCase()] }))).map(x => ({ k: x.k.toLowerCase(), text: String(x.text ?? '') }))
@@ -1157,8 +1179,8 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                           {b.logo && <button type="button" className="px-btn ghost" onClick={() => setB({ logo: '' })}>Remove</button>}
                         </div>
                         <label style={lab}>Accent colour<input type="color" value={accent} onChange={e => setB({ accent: e.target.value })} style={{ display: 'block', width: 56, height: 36, border: `1px solid ${line}`, borderRadius: 8, padding: 2, background: '#fff' }} /></label>
-                        <label style={{ ...lab, gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, color: PX.ink }}><input type="checkbox" checked={!!b.cover} onChange={e => setB({ cover: e.target.checked })} />Print a cover page (name, roll no., instructions, “do not open”) before the questions</label>
-                        {b.cover && <label style={{ ...lab, gridColumn: '1 / -1' }}>Cover-page instructions (one per line)<textarea className="px-input" rows={5} value={b.instructions || ''} onChange={e => setB({ instructions: e.target.value })} /></label>}
+                        <label style={{ ...lab, gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, color: PX.ink }}><input type="checkbox" checked={b.cover !== false} onChange={e => setB({ cover: e.target.checked })} />Print a cover page (name, roll no., instructions, “do not open”) before the questions</label>
+                        {b.cover !== false && <label style={{ ...lab, gridColumn: '1 / -1' }}>Cover-page instructions (one per line)<textarea className="px-input" rows={5} value={b.instructions || ''} onChange={e => setB({ instructions: e.target.value })} /></label>}
                       </div>
                     )
                   })()}
