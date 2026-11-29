@@ -8,7 +8,7 @@ import { detectQuestions } from './lib/detectQuestions'
 import { figFromFile, svgToJpeg } from './lib/figImage'
 import { vennSvg, vennPresetSvg, VENN_PRESETS } from './lib/vennSvg'
 import ScanFigure from './ScanFigure'
-import StripSplit, { splitFileAuto } from './StripSplit'
+import StripSplit, { splitFileAuto, splitPageAuto } from './StripSplit'
 import ChartMaker from './ChartMaker'
 import { splitPastedQuestion, countQuestionStarts, applyAnswerKey } from './lib/questionPaste'
 import { csvToQuestionText } from './lib/missionSainikPaper'
@@ -253,6 +253,21 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
     }
     setCards(cs => [...cs.filter(c => !isEmptyCard(c)), ...made])
     setBulkMsg(`${made.length} figure question${made.length === 1 ? '' : 's'} added. Type each question, tap its correct letter${guessed ? ` · ${guessed} picture${guessed === 1 ? '' : 's'} could not be split exactly — open ✂ Strip on those to adjust` : ''}.`)
+  }
+  // A whole PAGE of figure questions (rows of: number, four option figures, captions) → one non-verbal question per row, options already in place.
+  const addPages = async files => {
+    const list = [...files].sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }))
+    const stem = window.prompt('Question text for these figure questions (you can change each one later):', 'Choose the figure that is different from the others.')
+    if (stem === null) return
+    setBulkMsg(`Reading ${list.length} page${list.length === 1 ? '' : 's'}…`)
+    const made = []; let guessed = 0
+    for (const f of list) {
+      try { const rows = await splitPageAuto(f); rows.forEach(r => { if (!r.checked) guessed++; made.push({ ...blankCard(), type: 'nonverbal', question: stem, a: withPicture('', r.options[0]), b: withPicture('', r.options[1]), c: withPicture('', r.options[2]), d: withPicture('', r.options[3]) }) }) }
+      catch (er) { setImgErr(f.name + ': ' + er.message) }
+    }
+    if (!made.length) return setBulkMsg('No rows of figures were found on that picture. Use ✂ Add figure strips for a picture with ONE question.')
+    setCards(cs => [...cs.filter(c => !isEmptyCard(c)), ...made])
+    setBulkMsg(`${made.length} figure question${made.length === 1 ? '' : 's'} found on ${list.length} page${list.length === 1 ? '' : 's'}. Tap each correct letter${guessed ? ` · ${guessed} row${guessed === 1 ? '' : 's'} could not be split exactly — check those options` : ''}.`)
   }
   const [chartFor, setChartFor] = useState(null)   // { id, spec } — drawing a bar / line / pie chart for a Maths figure question
   const onCharted = r => {
@@ -507,6 +522,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
               <button type="button" className="px-btn ghost" style={{ flex: 1, borderStyle: 'dashed' }} onClick={() => addAfter(null, 1, cards[cards.length - 1])}>＋ Add question</button>
               <button type="button" className="px-btn ghost" style={{ borderStyle: 'dashed' }} onClick={() => addAfter(null, 5, cards[cards.length - 1])}>＋ Add 5</button>
               <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="Pick many strip pictures (question figure + four options in one picture); each becomes a question">✂ Add figure strips<input type="file" multiple accept="image/*" aria-label="Add many strip pictures" style={{ display: 'none' }} onChange={e => { const fs = e.target.files; if (fs?.length) addStrips(fs); e.target.value = '' }} /></label>
+              <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="One picture of a whole page: rows of four option figures with (A)–(D) captions. Every row becomes a question.">🗂 Add a page of figure questions<input type="file" multiple accept="image/*" aria-label="Add a page of figure questions" style={{ display: 'none' }} onChange={e => { const fs = e.target.files; if (fs?.length) addPages(fs); e.target.value = '' }} /></label>
             </div>
             {bulkMsg && <div role="status" style={{ marginTop: 8, padding: '8px 12px', borderRadius: 10, background: PX.goldBg, fontSize: 12.5, fontWeight: 700 }}>{bulkMsg}</div>}
             <div style={{ fontSize: 11.5, color: PX.faint, marginTop: 6 }}>Tips: tap a letter (or Alt+A–D) to mark the answer · Enter in option D or Ctrl+Enter starts the next question · paste a whole question into the box and it splits itself · paste or drop a picture onto a card for figures · ▲▼ reorder.</div>

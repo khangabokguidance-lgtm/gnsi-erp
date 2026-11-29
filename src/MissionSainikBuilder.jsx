@@ -256,7 +256,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     if (addMode !== 'cards') return figs ? { ...parsedBase, questions: figs.questions } : parsedBase
     const filled = cards.filter(c => !isEmptyCard(c))
     const problems = cardsProblems(cards)
-    return { ...parsedBase, errors: problems && !parsedBase.errors.length ? [`${problems} question card(s) incomplete — see the red notes`] : parsedBase.errors, questions: parsedBase.questions.map((q, i) => (filled[i]?.image && filled[i].type !== 'normal' ? { ...q, image_data: filled[i].image } : q)) }
+    return { ...parsedBase, errors: problems ? [`${problems} question card${problems === 1 ? ' is' : 's are'} incomplete — each needs the question, four options and the correct answer (tap its letter). See the red notes on the cards.`] : parsedBase.errors, questions: parsedBase.questions.map((q, i) => (filled[i]?.image && filled[i].type !== 'normal' ? { ...q, image_data: filled[i].image } : q)) }
   }, [parsedBase, cards, addMode, figs])
   // Saves questions that are already parsed (from the paste box, the cards, or one question at a time): duplicates, count warning, insert, sign-off reset, auto-submit.
   const uploadDeniedMsg = (t, sc) => {
