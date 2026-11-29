@@ -40,3 +40,11 @@ export function statementReport(questions) {
   })
   return out
 }
+
+// Older questions were saved with the statements run together ("… • Statement I: … • Statement II: …"). For printing and preview, put each on its own line.
+export function splitStatementLines(text) {
+  const src = String(text ?? ''); if (src.includes('\n') || !CUE.test(src)) return src
+  const t = src.replace(/\s*[•●▪]\s*/g, '\n').replace(/\s+(?=(?:Statement\s*(?:[1-9]|[IVX]{1,4})|Assertion\s*(?:\(A\))?|Reason\s*(?:\(R\))?)\s*[:.)\-–])/g, '\n')
+  const lines = t.split('\n').map(l => l.trim()).filter(Boolean)
+  return lines.length >= 2 ? lines.join('\n') : src
+}

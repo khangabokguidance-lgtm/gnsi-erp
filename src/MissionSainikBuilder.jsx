@@ -17,6 +17,7 @@ import { Icon } from './MissionSainikIcons'
 import { routePreMock, matchChapter, offPlan, planState } from './lib/missionSainikPlanRule'
 import { settersOfRow } from './lib/missionSainikAllot'
 import { findNear } from './lib/missionSainikSimilar'
+import { splitStatementLines } from './lib/statementQuestions'
 import { parseQuestions, fetchAll, dupKey } from './lib/missionSainikQuestions'
 import { detectQuestions } from './lib/detectQuestions'
 import { extractDocx, docxText, attachFigures, figureSummary, IMG_MARK } from './lib/docxQuestions'
@@ -565,7 +566,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const F = FONT_STACKS[pc.font][1]
   // A CSS string literal (for @page margin boxes) and the page footer: the institute's footer line, then the page number.
   const cssStr = v => String(v ?? '').replace(/[\\"]/g, m => '\\' + m).replace(/[\r\n]+/g, ' ')
-  const footStr = (pc.brand?.footer?.trim() ? `"${cssStr(pc.brand.footer.trim())}   ·   P-"` : '"P-"') + ' counter(page)'
+  const footStr = (pc.brand?.footer?.trim() ? `"${cssStr(pc.brand.footer.trim())}   ·   Page "` : '"Page "') + ' counter(page) " of " counter(pages)'
   const docCss = `@page{size:A4;margin:14mm 14mm 16mm;@bottom-center{content:${footStr};font:600 8pt ${F};color:#333}}body{font-family:${F};color:#111827;font-size:${(pc.size * 1.2).toFixed(1)}px;line-height:${pc.line + 0.15}}
 .lh{text-align:center;border-bottom:3px double #132a4f;padding-bottom:6px;margin-bottom:8px}.lh h1{margin:0;font-size:19px;color:#132a4f}.lh div{font-size:11.5px;color:#555}
 .meta{display:flex;justify-content:space-between;font-weight:700;margin:6px 0 8px}.note{font-size:11.5px;color:#444;margin-bottom:6px}
@@ -576,10 +577,10 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:3p
   // One document body for one version (Set A/B/…) — paper or answer key.
   // "Exam book" layout (modelled on printed Sainik School papers): two columns, small-caps section boxes, bold numbers,
   // italic (a)(b)(c)(d) options laid out 4-up / 2-up / stacked by length, running header and page badge.
-  const bookCss = `@page{size:A4;margin:16mm 12mm 14mm 12mm;@top-center{content:"${cssStr(runHead)}";font:700 8.5pt ${F};color:#222;vertical-align:bottom;padding-bottom:2mm}
+  const bookCss = `@page{size:A4;margin:16mm 12mm 14mm 12mm;@top-center{content:"${cssStr(runHead)}";font:700 7.8pt ${F};letter-spacing:.14em;color:#3b4459;vertical-align:bottom;padding-bottom:2mm}
 @bottom-center{content:${footStr};font:700 8.5pt ${F};color:#222}}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:${F};color:#111;font-size:${pc.size}pt;line-height:${pc.line};margin:0}
-.banner{background:linear-gradient(135deg,#eef0f5,#d8dbe3);border-radius:2pt;border-bottom:1.6pt solid var(--ac,#132a4f);padding:7mm 8mm;display:flex;align-items:center;gap:7mm;margin:0 0 4mm}
+.banner{background:linear-gradient(135deg,#eef0f5,#d8dbe3);border-radius:2pt;border-bottom:3.2pt double var(--ac,#132a4f);padding:7mm 8mm;display:flex;align-items:center;gap:7mm;margin:0 0 4mm}
 .badge{width:20mm;height:20mm;border:2.2pt solid var(--ac,#132a4f);box-shadow:0 0 0 1pt #fff,0 0 0 1.8pt var(--ac,#132a4f);border-radius:50%;background:#fff;color:var(--ac,#132a4f);display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none}
 .badge b{font:800 24pt ${F};line-height:1}.badge i{font:700 5.5pt ${F};font-style:normal;letter-spacing:.06em;margin-top:1pt}
 .banner h1{margin:0;font:800 19pt ${F};font-variant:small-caps;letter-spacing:.03em;line-height:1.1;color:var(--ac,#132a4f)}.banner div.s{font:600 9pt ${F};margin-top:2mm;color:#333}
@@ -591,7 +592,9 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:3p
 .key{width:100%;border-collapse:collapse;font-size:9.5pt}.key td,.key th{border:.6pt solid #666;padding:1.5pt 4pt;text-align:left;vertical-align:top}.key th{background:#e4e5e9}
 .pass{text-align:justify;margin:0 0 2mm;text-indent:4mm}.fig{text-align:center;margin:1.5mm 0 1mm;text-indent:0;padding-left:0}.fig img{max-width:100%;max-height:48mm}
 .sol{padding-left:8.6mm;text-indent:-8.6mm;margin:0 0 1.6mm;break-inside:avoid}.sol>b:first-child{display:inline-block;width:8.6mm;text-indent:0}.sol .m{font-size:8.5pt;color:#555;font-style:italic}
-.conf{margin-top:3mm;font-size:8.5pt;color:#a00;text-align:center;break-inside:avoid}.meta{font-weight:700;font-size:9.5pt;display:flex;justify-content:space-between;margin:0 0 2mm}.note{font-size:9.5pt;font-style:italic;margin-bottom:2mm}`
+.conf{margin-top:3mm;font-size:8.5pt;color:#a00;text-align:center;break-inside:avoid}.meta{font-weight:700;font-size:9.5pt;display:flex;justify-content:space-between;margin:0 0 2mm}
+.note{font-size:9.2pt;font-style:normal;margin:0 0 3.5mm;padding:2.2mm 3.5mm 2.2mm 4mm;border-left:2.4pt solid var(--ac,#132a4f);background:linear-gradient(90deg,#f1f3f8,#fbfbfd);break-inside:avoid;line-height:1.45}.note:before{content:"INSTRUCTIONS";display:block;font:800 6.8pt ${F};letter-spacing:.18em;color:var(--ac,#132a4f);margin-bottom:.8mm}
+.cand{display:flex;gap:6mm;align-items:flex-end;margin:0 0 3.5mm;font:700 8.6pt ${F};color:#2b3550}.cand span{display:flex;align-items:flex-end;gap:1.6mm;flex:1}.cand span.w{flex:2.2}.cand i{flex:1;border-bottom:.7pt solid #8a93a8;height:4.2mm;min-width:14mm}`
   // ── Branding: logo, name, tagline, cover page, watermark, footer ──
   const brand = pc.brand || {}
   const instName = brand.name?.trim() || institute?.name || 'Guidance Navodaya & Sainik Institute'
@@ -654,9 +657,9 @@ ${lines.length ? `<ol>${lines.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : '
       const head = `<div class="sec">${x.items.length ? `Section–${letter(li++)}: ` : ''}${esc(x.title)}</div>${x.instruction && !key ? `<div class="ins">${esc(x.instruction)}</div>` : ''}`
       if (key) return head + x.items.map(q => `<div class="sol"><b>${q.no}.</b><span><b>(${q.answer.toLowerCase()})</b> ${mathToHtml(q.explanation || '')}${q.topic || q.difficulty ? ` <span class="m">[${esc([q.topic, q.difficulty].filter(Boolean).join(' · '))}]</span>` : ''}</span></div>`).join('')
       if (!x.items.length) return `<div class="emptysec">${head}<div class="empty">No questions uploaded yet for this section${mergeNow ? '' : ` (Q${x.from}–Q${lastNo(x)})`}. It is left out of the printed paper.</div>${missHtml(x)}</div>`
-      return head + x.items.map((q, i) => `${byHead(q)}${passageHtml(x.items, i)}<div class="q"><b>${q.no}.</b><span class="t">${mathToHtml(q.question)}</span>${figHtml(q)}${optLayout(q)}</div>`).join('') + missHtml(x)
+      return head + x.items.map((q, i) => `${byHead(q)}${passageHtml(x.items, i)}<div class="q"><b>${q.no}.</b><span class="t">${mathToHtml(splitStatementLines(q.question))}</span>${figHtml(q)}${optLayout(q)}</div>`).join('') + missHtml(x)
     }).join('')
-    return `${first && pc.banner ? banner : ''}${draftTop(secs)}${key || !pc.note ? '' : '<div class="note">Read each question carefully. Each question has four options; choose the one correct answer and darken its bubble on the OMR sheet. There is no negative marking.</div>'}
+    return `${first && pc.banner ? banner + (key ? '' : '<div class="cand"><span class="w">Candidate Name<i></i></span><span>Roll No.<i></i></span><span>Date<i></i></span></div>') : ''}${draftTop(secs)}${key || !pc.note ? '' : '<div class="note">Read each question carefully. Each question has four options; choose the one correct answer and darken its bubble on the OMR sheet. There is no negative marking.</div>'}
 <div class="cols">${sections}</div>
 ${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qTotal(t, secs)} questions uploaded so far.</div>` : ''}${allVerified ? '' : '<div class="conf">NOT FULLY VERIFIED — some sections have no verification sign-off.</div>'}
 <div class="conf">All questions are confidential until the test is held.</div>`

@@ -262,3 +262,10 @@ test('an answer written at the end of the last option line is read', () => {
   assert.deepEqual(a.errors, []); assert.equal(a.questions[0].answer, 'B'); assert.equal(a.questions[0].option_d, '4')
   assert.deepEqual(b.errors, []); assert.equal(b.questions[0].answer, 'C'); assert.equal(b.questions[0].option_d, '4')
 })
+
+import { splitStatementLines } from '../src/lib/statementQuestions.js'
+test('old run-together statements print on separate lines', () => {
+  assert.equal(splitStatementLines('Read the following statements carefully and choose the correct option: • Statement I: a. • Statement II: b.'), 'Read the following statements carefully and choose the correct option:\nStatement I: a.\nStatement II: b.')
+  assert.equal(splitStatementLines('Read the statements: • Assertion (A): x. • Reason (R): y.'), 'Read the statements:\nAssertion (A): x.\nReason (R): y.')
+  assert.equal(splitStatementLines('What is 2+2?'), 'What is 2+2?')
+})
