@@ -12,6 +12,10 @@ test('html runs: superscripts, subscripts and entities', () => {
   assert.deepEqual(htmlRuns(''), [])
 })
 
+test('html runs: bold, italic, underline', () => {
+  assert.deepEqual(htmlRuns('a <b>b</b> <i>i</i><u>u</u>'), [{ text: 'a ' }, { text: 'b', b: true }, { text: ' ' }, { text: 'i', i: true }, { text: 'u', u: true }])
+})
+
 test('image size is read from PNG and JPEG headers without decoding', () => {
   assert.deepEqual({ w: imageInfo(PNG).w, h: imageInfo(PNG).h }, { w: 1, h: 1 })
   assert.equal(imageInfo('data:text/plain;base64,AAAA'), null)
@@ -31,4 +35,14 @@ test('a real .docx comes out, with the questions, options, answers and a figure'
 test('an empty list still gives a valid file', opts, async () => {
   const { buildQuestionsDocx } = await import('../src/lib/questionsDocx.js')
   assert.ok((await buildQuestionsDocx({ cards: [] })).size > 1000)
+})
+
+test('paper, orientation, header, footer, border, bold text and centred alignment reach the file', opts, async () => {
+  const { buildQuestionsDocx } = await import('../src/lib/questionsDocx.js')
+  const blob = await buildQuestionsDocx({ title: 'T', cards: [card({ question: 'a \\textbf{bold} \\underline{under} word' })], style: { paper: 'Letter', orient: 'landscape', header: 'MY HEADER', footer: 'MY FOOTER', border: true, align: 'center', pageNum: 'num' } })
+  const JSZip = (await import('jszip')).default, zip = await JSZip.loadAsync(Buffer.from(await blob.arrayBuffer()))
+  const xml = await zip.file('word/document.xml').async('string'), names = Object.keys(zip.files)
+  assert.ok(/w:orient="landscape"/.test(xml)); assert.ok(/w:pgBorders/.test(xml)); assert.ok(/<w:b\/>|<w:b /.test(xml) && /<w:u /.test(xml)); assert.ok(/w:jc w:val="center"/.test(xml))
+  const hf = (await Promise.all(names.filter(n => /word\/(header|footer)/.test(n)).map(n => zip.file(n).async('string')))).join('')
+  assert.ok(hf.includes('MY HEADER') && hf.includes('MY FOOTER'))
 })

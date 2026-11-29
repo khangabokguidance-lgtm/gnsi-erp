@@ -41,3 +41,37 @@ test('option layout and css', () => {
 test('with two columns the banner shortens both columns of the first page', () => {
   assert.deepEqual(paginate([100, 100, 100, 100], 250, 2, 100).map(x => x.cols), [[[0], [1]], [[2, 3], []]])
 })
+
+import { PAPERS, pageMm, countWords, findHits, replaceInCard } from '../src/lib/wordLayout.js'
+test('paper sizes, orientation and the new style fields', () => {
+  assert.deepEqual(pageMm({ paper: 'Letter', orient: 'portrait' }), { w: 215.9, h: 279.4 })
+  assert.deepEqual(pageMm({ paper: 'A4', orient: 'landscape' }), { w: 297, h: 210 })
+  const g = geometry(readStyle({ paper: 'A5' })); assert.equal(Math.round(g.pageW / MM), 148)
+  assert.ok(geometry(readStyle({ orient: 'landscape' })).colW > geometry(readStyle({})).colW)
+  const s = readStyle({ paper: 'B9', align: 'center', pageNum: 'x', watermark: 'DRAFT', spread: 2 })
+  assert.equal(s.paper, 'A4'); assert.equal(s.align, 'center'); assert.equal(s.pageNum, 'full'); assert.equal(s.watermark, 'DRAFT'); assert.equal(s.spread, 2); assert.ok(PAPERS.Legal)
+})
+test('a manual page break starts a new page, and pads the columns of the page it ends', () => {
+  assert.deepEqual(paginate([100, 100, 100], 250, 1, 0, new Set([1])).map(x => x.cols[0]), [[0], [1, 2]])
+  assert.deepEqual(paginate([100, 100, 100], 250, 2, 0, new Set([1])).map(x => x.cols), [[[0], []], [[1, 2], []]])
+  assert.deepEqual(paginate([100, 100], 250, 1, 0, new Set([0])).map(x => x.cols[0]), [[0, 1]])   // a break before the very first question does nothing
+})
+test('word count ignores markup and pictures', () => {
+  const c = { question: 'What is \\frac{3}{4} of 8?', a: '6', b: '[[img:data:image/png;base64,AAAA]]', c: '', d: '' }
+  assert.deepEqual(countWords([c, { question: '' }]), { words: 7, chars: 18, questions: 1 })
+})
+test('find and replace: case, whole word, pictures kept', () => {
+  const cards = [{ id: 1, question: 'The Cat sat', a: 'cat', b: '[[img:data:image/png;base64,cat]]cat', c: '', d: '', exp: '' }, { id: 2, question: 'concat', a: '', b: '', c: '', d: '', exp: '' }]
+  assert.deepEqual(findHits(cards, 'cat').map(h => [h.id, h.field]), [[1, 'question'], [1, 'a'], [1, 'b'], [2, 'question']])
+  assert.equal(findHits(cards, 'cat', { cs: true }).length, 3); assert.equal(findHits(cards, 'cat', { ww: true }).length, 3); assert.deepEqual(findHits(cards, ''), [])
+  assert.equal(replaceInCard(cards[0], 'b', 'cat', 'dog'), '[[img:data:image/png;base64,cat]]dog')
+})
+
+import { cardsToPlain } from '../src/lib/wordLayout.js'
+import { parseQuestions } from '../src/lib/missionSainikQuestions.js'
+test('plain text export reads back through the question parser', () => {
+  const cards = [{ id: 1, question: 'What is \\frac{3}{4}?', a: '1', b: '[[img:data:image/png;base64,AA]]2', c: '3', d: '4', ans: 'B', exp: 'because' }]
+  const t = cardsToPlain(cards, 5); assert.match(t, /^Q5\. What is/)
+  const q = parseQuestions(t).questions; assert.equal(q.length, 1); assert.equal(q[0].answer, 'B'); assert.equal(q[0].option_b, '2')
+  assert.ok(!cardsToPlain(cards, 1, false).includes('Ans:'))
+})

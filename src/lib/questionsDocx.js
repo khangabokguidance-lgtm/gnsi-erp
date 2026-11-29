@@ -1,15 +1,16 @@
 // questionsDocx.js — the questions of the preview as a real Word (.docx) file: numbered questions, figures, options laid out like the page,
 // answers if asked, margins / font / size / columns from the preview's style. `docx` is loaded on demand.
 import { mathToWord, pictureOf, withoutPictureRaw } from './mathText.js'
-import { readStyle, MARGIN_MM, optionLayout } from './wordLayout.js'
+import { readStyle, MARGIN_MM, optionLayout, PAPERS, pageMm } from './wordLayout.js'
 
 const decode = s => String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
 // "x<sup>2</sup> + H<sub>2</sub>O" → [{ text:'x' }, { text:'2', sup:true }, …]
 export function htmlRuns(html) {
-  const out = []; let sup = false, sub = false
-  for (const part of String(html || '').split(/(<\/?(?:sup|sub)>)/)) {
-    if (part === '<sup>') sup = true; else if (part === '</sup>') sup = false; else if (part === '<sub>') sub = true; else if (part === '</sub>') sub = false
-    else if (part) { const t = decode(part.replace(/<[^>]*>/g, '')); if (t) out.push({ text: t, ...(sup ? { sup: true } : {}), ...(sub ? { sub: true } : {}) }) }
+  const out = []; const on = { sup: false, sub: false, b: false, i: false, u: false }
+  for (const part of String(html || '').split(/(<\/?(?:sup|sub|b|i|u)>)/)) {
+    const tag = /^<(\/?)(sup|sub|b|i|u)>$/.exec(part)
+    if (tag) on[tag[2]] = !tag[1]
+    else if (part) { const t = decode(part.replace(/<[^>]*>/g, '')); if (t) out.push({ text: t, ...(on.sup ? { sup: true } : {}), ...(on.sub ? { sub: true } : {}), ...(on.b ? { b: true } : {}), ...(on.i ? { i: true } : {}), ...(on.u ? { u: true } : {}) }) }
   }
   return out
 }
@@ -32,16 +33,16 @@ const bytesOf = b64 => (typeof Buffer !== 'undefined' ? Uint8Array.from(Buffer.f
 
 export async function buildQuestionsDocx({ title = 'Questions', cards = [], startNo = 1, showAns = false, style: rawStyle, institute = '' } = {}) {
   const d = await import('docx'), style = readStyle(rawStyle)
-  const { Document, Packer, Paragraph, TextRun, ImageRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, Footer, PageNumber } = d
+  const { Document, Packer, Paragraph, TextRun, ImageRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, Footer, Header, PageNumber, PageOrientation } = d
   const size = Math.round(style.size * 2), font = style.font, NB = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, noBorders = { top: NB, bottom: NB, left: NB, right: NB, insideHorizontal: NB, insideVertical: NB }
-  const runs = (html, o = {}) => htmlRuns(html).map(r => new TextRun({ text: r.text, font, size, superScript: r.sup, subScript: r.sub, bold: o.bold, italics: o.italics, color: o.color }))
-  const colTwips = Math.round((210 - 2 * MARGIN_MM[style.margin] - (style.cols - 1) * 9) / style.cols * 56.7)
+  const runs = (html, o = {}) => htmlRuns(html).map(r => new TextRun({ text: r.text, font, size, superScript: r.sup, subScript: r.sub, bold: o.bold || r.b, italics: o.italics || r.i, underline: r.u ? { type: 'single' } : undefined, color: o.color }))
+  const pm = pageMm(style), colTwips = Math.round((pm.w - 2 * MARGIN_MM[style.margin] - (style.cols - 1) * 9) / style.cols * 56.7)
   const pic = (url, maxPx) => {
     const im = imageInfo(url); if (!im || !im.w || !im.h) return null
     const k = Math.min(1, maxPx / im.w, 230 / im.h)
     return new ImageRun({ type: im.type, data: bytesOf(im.data), transformation: { width: Math.max(8, Math.round(im.w * k)), height: Math.max(8, Math.round(im.h * k)) } })
   }
-  const align = style.align === 'justify' ? AlignmentType.JUSTIFIED : AlignmentType.LEFT
+  const align = { justify: AlignmentType.JUSTIFIED, center: AlignmentType.CENTER, right: AlignmentType.RIGHT }[style.align] || AlignmentType.LEFT
   const body = []
   body.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, border: { top: { style: BorderStyle.SINGLE, size: 8, color: '111111', space: 2 }, bottom: { style: BorderStyle.SINGLE, size: 8, color: '111111', space: 2 } }, shading: { fill: 'E4E5E9', type: 'clear', color: 'auto' },
     children: [new TextRun({ text: String(title).toUpperCase(), bold: true, font, size: Math.round(size * 0.9), characterSpacing: 20 })] }))
@@ -71,11 +72,17 @@ export async function buildQuestionsDocx({ title = 'Questions', cards = [], star
     }
   })
   if (!list.length) body.push(new Paragraph({ children: [new TextRun({ text: 'No questions yet.', italics: true, font, size })] }))
-  const m = Math.round(MARGIN_MM[style.margin] * 56.7)
+  const m = Math.round(MARGIN_MM[style.margin] * 56.7), [bw, bh] = PAPERS[style.paper] || PAPERS.A4
+  const edge = { style: BorderStyle.SINGLE, size: 8, color: '333333', space: 18 }
+  const pageNo = style.pageNum === 'none' ? [] : style.pageNum === 'num' ? [new TextRun({ children: [PageNumber.CURRENT], font, size: 16, color: '555555' })]
+    : [new TextRun({ text: 'Page ', font, size: 16, color: '555555' }), new TextRun({ children: [PageNumber.CURRENT], font, size: 16, color: '555555' }), new TextRun({ text: ' of ', font, size: 16, color: '555555' }), new TextRun({ children: [PageNumber.TOTAL_PAGES], font, size: 16, color: '555555' })]
+  const footText = [style.footer || (institute || ''), ...(style.footer || institute ? [' · '] : [])].join('')
   const doc = new Document({
     creator: 'GNSI ERP', title,
-    sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: m, bottom: m, left: m, right: m, footer: 400 } }, ...(style.cols === 2 ? { column: { count: 2, space: 510 } } : {}) },
-      footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: `${institute ? institute + ' · ' : ''}Page `, font, size: 16, color: '555555' }), new TextRun({ children: [PageNumber.CURRENT], font, size: 16, color: '555555' })] })] }) },
+    sections: [{ properties: { page: { size: { width: Math.round(bw * 56.7), height: Math.round(bh * 56.7), orientation: style.orient === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: { top: m, bottom: m, left: m, right: m, header: 400, footer: 400 },
+        ...(style.border ? { borders: { pageBorders: { display: 'allPages', offsetFrom: 'page' }, pageBorderTop: edge, pageBorderBottom: edge, pageBorderLeft: edge, pageBorderRight: edge } } : {}) }, ...(style.cols === 2 ? { column: { count: 2, space: 510 } } : {}) },
+      headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: 'BBBBBB', space: 3 } }, children: [new TextRun({ text: style.header || title, font, size: 16, color: '222222' })] })] }) },
+      footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [...(footText.trim() ? [new TextRun({ text: footText, font, size: 16, color: '555555' })] : []), ...pageNo] })] }) },
       children: body }],
   })
   return Packer.toBlob(doc)
