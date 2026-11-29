@@ -25,7 +25,7 @@ import PaperPreview from './PaperPreview'
 import QuestionFilterBar from './QuestionFilterBar'
 import { EMPTY_FILTER, filterQuestions } from './lib/questionFilter'
 import MissionSainikStaffBoard from './MissionSainikStaffBoard'
-import { TESTS, MOCK_TESTS, SUBJECTS, PANEL, PRACTICE_PANEL, MOCK_SECTIONS, fullName, nameMatches, matchesOne, staffMatching } from './missionSainikData'
+import { TESTS, MOCK_TESTS, SUBJECTS, PANEL, PRACTICE_PANEL, MOCK_SECTIONS, fullName, nameMatches, matchesOne, staffMatching, hasMsAdminRole } from './missionSainikData'
 
 const TABLE = 'mission_sainik_questions'
 const line = PX.line || '#eef1f6'
@@ -76,6 +76,9 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   // Several sets on the same syllabus: every teacher writes their OWN full set; students get Version A, B, C. Always on for the practice bank; an admin switch for the Pre Mock series.
   const byVersion = isPractice || (series === 'pre' && locks?.pre_versions === 'on')
   const isAdmin = isAdminRole(currentUser?.role) || !!currentUser?.msDelegate
+  // Computer staff upload questions FOR a setter: the questions are saved under that setter's name, as if the setter had added them.
+  const isComputer = hasMsAdminRole(currentUser?.role)
+  const [asSetter, setAsSetter] = useState('')
   const isMe = n => matchesOne(currentUser?.matchName || currentUser?.name, n, staffNames)   // a panel name counts only when it points at exactly one staff member
   const [qs, setQs] = useState([])
   const [setup, setSetup] = useState(false)
@@ -185,12 +188,15 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     ? (tasks || []).filter(r => r.kind === 'test' && r.test_no === t && r.subject === s).flatMap(r => [r.setter, ...String(r.co_setters || '').split(';').map(x => x.trim())].filter(Boolean))
     : (MEGA_PANEL[s] || []).flatMap(k => (panel?.setters?.[k] ?? PANEL[k]) || [])
   const isLocked = t => locks?.[`lock:${series}:${t}`] === 'on'
+  const setterPick = settersOf(testNo, section).filter((n, i, a) => a.indexOf(n) === i)
+  const forSetter = isComputer ? (setterPick.includes(asSetter) ? asSetter : setterPick[0] || '') : ''
+  const upName = forSetter ? (staffMatching(forSetter, staffNames)[0] || forSetter) : (currentUser?.name || '')
   const canEdit = (t, s) => isAdmin || (!isLocked(t) && settersOf(t, s).some(isMe))
   // Pre Mock, Mock (Mega) and Practice: ONLY the section's own setter can add questions. Admins can still verify, edit, delete, lock and choose; they cannot upload.
   const setterOnly = series === 'pre' || series === 'mega' || series === 'practice'
   // Where each teacher writes their OWN set (Practice, and Pre Mock with several sets) only the author — or an admin — may change or delete a question.
   const canModify = q => isAdmin || (canEdit(q.test_no, q.section) && (!byVersion || q.uploaded_by === (currentUser?.name || '')))
-  const canUpload = (t, s) => (setterOnly ? !isLocked(t) && settersOf(t, s).some(isMe) : canEdit(t, s))
+  const canUpload = (t, s) => isComputer ? !isLocked(t) && settersOf(t, s).length > 0 : (setterOnly ? !isLocked(t) && settersOf(t, s).some(isMe) : canEdit(t, s))
   // Embargo (admin setting): until the test date only the section's setter and admins can read questions / answers or print.
   const dateOf = t => cfg.tests.find(x => x.no === t)?.date
   const planDate = t => cfg.tests.find(x => x.no === t)?.plan   // Practice: the date of the Pre Mock test it prepares for (shown only)
@@ -267,7 +273,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const otherName = series === 'pre' ? 'practice set' : 'Pre Mock paper'
   const insertQuestions = async (list, { clear = false } = {}) => {
     if (!canUpload(testNo, section)) { setMsg(uploadDeniedMsg(testNo, section)); return false }
-    const ownOf = l => (byVersion ? l.filter(x => x.uploaded_by === (currentUser?.name || '')) : l)   // several sets: each teacher's own set
+    const ownOf = l => (byVersion ? l.filter(x => x.uploaded_by === upName) : l)   // several sets: each teacher's own set
     const have = ownOf(get(testNo, section)).length
     if (list.length > 200) { setMsg('❌ Upload at most 200 questions at a time.'); return false }
     const norm = x => x.toLowerCase().replace(/\s+/g, ' ').trim()
@@ -291,22 +297,22 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       paperList = r.paper; extra = r.extra
       if (strictPlan && extra.length) {   // the practice set for this test holds one set: a Pre Mock setter can send at most that many extras
         const cap = Number(practiceQ?.[cfg.sections.find(x => x.label === section)?.key]) || 25
-        const { count } = await supabase.from(TABLE).select('id', { count: 'exact', head: true }).eq('series', 'practice').eq('test_no', testNo).eq('section', section).eq('uploaded_by', currentUser?.name || '').is('deleted_at', null)
+        const { count } = await supabase.from(TABLE).select('id', { count: 'exact', head: true }).eq('series', 'practice').eq('test_no', testNo).eq('section', section).eq('uploaded_by', upName).is('deleted_at', null)
         if ((count || 0) + extra.length > cap) { setMsg(`❌ The practice set for ${tid(testNo)} · ${section} takes at most ${cap} questions from you and already has ${count || 0}. ${extra.length} extra do not fit${cap - (count || 0) > 0 ? ` (room for ${cap - (count || 0)})` : ''}. The practice teachers add the rest.`); return false }
       }
       if (extra.length && list.length > 1 && !window.confirm(`${tid(testNo)} · ${section} has room for ${paperList.length} more (limit ${sec.q}).\n\nThe other ${extra.length} will be saved to the practice set for ${tid(testNo)} (${section}), on the same chapter.\n\nContinue?`)) return false
       if (!strictPlan && have + list.length > sec.q && !window.confirm(`${section} needs ${sec.q} questions; this makes ${have + list.length}. Upload anyway?`)) return false
     } else if (have + list.length > sec.q && !window.confirm(`${section} needs ${sec.q} questions; this makes ${have + list.length}. Upload anyway?`)) return false
     setBusy(true)
-    const rows = paperList.map(q => ({ ...q, series, test_no: testNo, section, uploaded_by: currentUser?.name || '' }))
-    const xrows = extra.map(q => ({ ...q, series: 'practice', test_no: testNo, section, uploaded_by: currentUser?.name || '' }))
+    const rows = paperList.map(q => ({ ...q, series, test_no: testNo, section, uploaded_by: upName }))
+    const xrows = extra.map(q => ({ ...q, series: 'practice', test_no: testNo, section, uploaded_by: upName }))
     const { data: inserted, error } = await supabase.from(TABLE).insert([...rows, ...xrows]).select()
     setBusy(false)
     if (error) { setMsg('❌ ' + error.message + (/passage|image_data/.test(error.message) ? ' (run migration 20261211 for passages and figures)' : '')); return false }
     if (clear) { setText(''); setCards([blankCard()]) }
     const xTxt = xrows.length ? `${xrows.length === 1 ? '1 question' : xrows.length + ' questions'} saved to the practice set for ${tid(testNo)} (${section}${xrows[0].topic ? ' · ' + xrows[0].topic : ''})` : ''
     setMsg(rows.length ? `✅ ${rows.length === 1 ? 'Question' : rows.length + ' questions'} added to ${tid(testNo)} · ${section} · ${Math.min(have + rows.length, sec.q)} of ${sec.q}${xTxt ? ' — ' + xTxt : ''}` : `✅ ${tid(testNo)} · ${section} is full (${sec.q}). ${xTxt}`)
-    audit('upload_questions', `${series}:${testNo}:${section}`, { count: rows.length, ...(xrows.length ? { to_practice: xrows.length, practice_test: testNo } : {}) })
+    audit('upload_questions', `${series}:${testNo}:${section}`, { count: rows.length, ...(forSetter ? { on_behalf_of: upName } : {}), ...(xrows.length ? { to_practice: xrows.length, practice_test: testNo } : {}) })
     await clearSignoff(testNo, section)
     // Add just the new rows to the screen. Re-downloading the whole question bank after every save is slow once thousands of questions exist.
     if (Array.isArray(inserted) && inserted.length === rows.length + xrows.length) { const mine = inserted.filter(r => r.series === series); if (mine.length) setQs(prev => [...prev, ...mine]) } else await load()
@@ -317,7 +323,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     }
     // Practice: a practice teacher sets questions for EVERY test. When their full quota is in for all of them, hand in their practice task automatically.
     if (series === 'practice' && saveTask) {
-      const me = currentUser?.name || '', pool = [...qs, ...(Array.isArray(inserted) ? inserted.filter(r => r.series === series) : rows)]
+      const me = upName, pool = [...qs, ...(Array.isArray(inserted) ? inserted.filter(r => r.series === series) : rows)]
       const own = t => pool.filter(x => x.test_no === t && x.section === section && x.uploaded_by === me).length
       if (cfg.tests.every(t => own(t.no) >= sec.q)) {
         const task = (tasks || []).find(r => r.kind === 'practice' && r.subject === section && settersOfRow(r).some(isMe))
@@ -793,7 +799,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
   const secHue = SUBJ_HUE[sec.key] || Object.values(SUBJ_HUE)[Math.max(0, cfg.sections.indexOf(sec)) % 6]
   const myCount = byVersion ? secList.filter(x => x.uploaded_by === myName).length : secList.length   // what the logged-in teacher has set in this practice section
   const mayAdd = canUpload(testNo, sec.label)   // may add questions (setter only on Pre Mock, Mock and Practice)
-  const overview = !mayAdd || (byVersion && myCount === 0 && secList.length > 0 && !settersOf(testNo, section).some(isMe))   // an admin / verifier looking at the section, not a setter with a set of their own
+  const overview = !mayAdd || (!isComputer && byVersion && myCount === 0 && secList.length > 0 && !settersOf(testNo, section).some(isMe))   // an admin / verifier looking at the section, not a setter with a set of their own
   const listShown = (() => { const at = new Map(secList.map((q, i) => [q.id, i])); return filterQuestions(secList, qf, { offIds: new Set(offList.map(q => q.id)) }).map(q => ({ q, i: at.get(q.id) })) })()
   const limN = lim.k === `${testNo}|${section}|${qKey}` ? lim.n : 10
   const ready = testReady(testNo)
@@ -1126,6 +1132,15 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
             ))}
         {mayAdd ? (
           <>
+            {isComputer && setterPick.length > 0 && (
+              <label role="note" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '0 0 12px', padding: '10px 12px', borderRadius: 14, background: '#eef7ff', border: '1px solid #c9def5', fontSize: 13, color: PX.navy }}>
+                <b>Upload on behalf of</b>
+                <select className="px-input" style={{ width: 'auto', minWidth: 180 }} value={forSetter} onChange={e => setAsSetter(e.target.value)}>
+                  {setterPick.map(n => <option key={n} value={n}>{fullName(n)}</option>)}
+                </select>
+                <span style={{ fontSize: 12, color: PX.sub }}>Questions you add here are saved under this setter’s name. Your upload is recorded in the audit log.</span>
+              </label>
+            )}
             {chapters.length > 0 && (
               <div role="note" style={{ margin: '0 0 12px', padding: '10px 12px', borderRadius: 14, background: '#f6f1ff', border: '1px solid #d9ccf5' }}>
                 <datalist id="msb-chapters">{chapters.map(ch => <option key={ch} value={ch} />)}</datalist>
