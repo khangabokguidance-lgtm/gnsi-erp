@@ -247,3 +247,12 @@ test('statement questions are detected and checked', () => {
   assert.equal(classifyStatements({ question: 'What is 2+2?' }).isStatement, false)
   assert.equal(statementReport([ok, { question: 'x' }, flat]).total, 2)
 })
+
+import { splitPastedQuestion, countQuestionStarts } from '../src/lib/questionPaste.js'
+test('pasting a statement question into one card keeps it one question with statements on lines', () => {
+  const t = '25. Consider the following statements about X:\n 1. one\n 2. two\n 3. three\nWhich is correct?\n(A) 1 only\n(B) 1 and 2\n(C) 1 and 3\n(D) 1, 2 and 3\nAnswer: (C) 1 and 3'
+  assert.equal(countQuestionStarts(t), 1)
+  const f = splitPastedQuestion(t)
+  assert.equal(f.ans, 'C'); assert.equal(f.d, '1, 2 and 3'); assert.match(f.question, /X:\n1\. one\n2\. two\n3\. three\nWhich is correct\?$/)
+  assert.equal(countQuestionStarts('1. a\nA) x\nB) y\n2. b\nA) x\nB) y'), 2)
+})

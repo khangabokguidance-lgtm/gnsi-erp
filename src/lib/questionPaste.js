@@ -1,3 +1,4 @@
+import { STMT_LINE } from './statementQuestions.js'
 // Helpers that make pasting questions forgiving: split one pasted question into card fields, and apply a trailing answer key.
 
 // One pasted question (question text, then options A–D, optional "Ans: B") → card fields, or null if it has no options.
@@ -6,20 +7,33 @@ export function splitPastedQuestion(text) {
   if (lines.length < 3) return null
   const optRe = /^\(?([A-Da-d])\s*[.):]\s*(.*)$/
   const out = { question: '', a: '', b: '', c: '', d: '', ans: '', exp: '' }
-  let cur = 'question', seen = 0
+  let cur = 'question', seen = 0, stm = false
   for (const ln of lines) {
     let m
     if ((m = ln.match(/^(?:ans(?:wer)?|correct(?: answer)?)\s*[:\-.]?\s*\(?([A-Da-d])\b/i))) { out.ans = m[1].toUpperCase(); cur = null; continue }
     if ((m = ln.match(/^exp(?:lanation)?\s*[:\-]\s*(.*)$/i))) { out.exp = m[1].trim(); cur = 'exp'; continue }
     if ((m = ln.match(optRe)) && (seen > 0 || m[1].toLowerCase() === 'a')) { cur = m[1].toLowerCase(); out[cur] = m[2].trim(); seen++; continue }
-    if (cur) out[cur] = (out[cur] + ' ' + ln).trim()
+    if (cur === 'question' && out.question && (STMT_LINE.test(ln) || /^\(?(?:[1-9]|[ivx]{1,4})\s*[.)]\s*\S/i.test(ln))) stm = true   // statements stay one per line
+    if (cur) out[cur] = (out[cur] + (cur === 'question' && stm ? '\n' : ' ') + ln).trim()
   }
   out.question = out.question.replace(/^(?:Q(?:uestion)?\s*\d*|\d+)\s*[.):-]\s*/i, '').trim()
   return seen >= 2 && out.question ? out : null
 }
 
 // How many separate questions does this text hold? (lines that start like "Q3." / "3)")
-export const countQuestionStarts = text => String(text || '').split(/\r?\n/).filter(l => /^\s*(?:Q(?:uestion)?\s*\d*|\d+)\s*[.):-]\s*\S/i.test(l) && !/^\s*(ans|exp|topic|level)/i.test(l)).length
+export function countQuestionStarts(text) {
+  // a numbered line inside a stem that has no options yet ("1. It was first sung…") is a statement of that question, not a new question
+  let n = 0, last = 0, stem = '', opts = 0, stmtNo = null
+  for (const l of String(text || '').split(/\r?\n/)) {
+    if (/^\s*\(?[A-Da-d]\s*[.):]/.test(l)) { opts++; continue }
+    const m = /^\s*(?:(Q)(?:uestion)?\s*(\d*)|(\d+))\s*[.):-]\s*\S/i.exec(l)
+    if (!m || /^\s*(ans|exp|topic|level)/i.test(l)) { if (n && !opts) stem += ' ' + l; continue }
+    const num = Number(m[2] || m[3]) || null
+    if (n && !opts && !m[1] && (num !== last + 1 || stmtNo === num - 1 || /:\s*$/.test(stem))) { stmtNo = num; stem += ' ' + l; continue }
+    n++; last = num ?? n; stem = l; opts = 0; stmtNo = null
+  }
+  return n
+}
 
 // "Answer key: 1-B 2-C 3.A …" at the end of a paste → "Ans: X" added to questions that have none. Returns the cleaned text.
 export function applyAnswerKey(text) {

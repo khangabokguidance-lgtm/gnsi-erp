@@ -51,6 +51,11 @@ export const MATH_TOOLS = [
   ['×', '×', 1, 'Multiply'], ['÷', '÷', 1, 'Divide'], ['±', '±', 1, 'Plus or minus'], ['≤', '≤', 1, 'Less than or equal'], ['≥', '≥', 1, 'Greater than or equal'], ['≠', '≠', 1, 'Not equal'],
   ['π', 'π', 1, 'Pi'], ['°', '°', 1, 'Degree'], ['∠', '∠', 1, 'Angle'], ['△', '△', 1, 'Triangle'], ['∴', '∴', 1, 'Therefore'], ['→', '→', 1, 'Arrow'], ['₹', '₹', 1, 'Rupee'],
 ]
+// "🧩 Statements": fills only what is still empty, so nothing already typed is lost.
+const STATEMENT_CARD = c => ({
+  ...(c.question.trim() ? {} : { question: 'Consider the following statements:\n1. \n2. \n3. \nWhich of the statements given above is/are correct?' }),
+  ...(c.a.trim() ? {} : { a: '1 only' }), ...(c.b.trim() ? {} : { b: '1 and 2' }), ...(c.c.trim() ? {} : { c: '1 and 3' }), ...(c.d.trim() ? {} : { d: '1, 2 and 3' }),
+})
 const TYPES = [['normal', '📝 Normal'], ['figure', '🖼️ Figure'], ['venn', '🔵 Venn diagram'], ['nonverbal', '🔷 Non-verbal figure'], ['passage', '📖 Passage']]
 // Intelligence "picture" chapters (names match the official syllabus) — tapping one sets the question's topic.
 const PICTURE_CHAPTERS = ['Figure Series', 'Odd Figure Out', 'Mirror Image', 'Water Image', 'Paper Folding', 'Embedded Figure', 'Figure Matching', 'Pattern Completion', 'Figure Series Completion', 'Geometrical Figure Completion', 'Space Visualisation', 'Counting Figures']
@@ -450,6 +455,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }} role="group" aria-label="Question type">
                           {TYPES.map(([k, l]) => <button key={k} type="button" aria-pressed={c.type === k} onClick={() => upd(c.id, { type: k, ...(k === 'normal' ? { image: '' } : {}), ...(k === 'venn' && !c.topic ? { topic: chapters.length === 1 ? chapters[0] : 'Venn Diagram' } : {}) })}
                             style={{ padding: '5px 11px', borderRadius: 99, border: `1.5px solid ${c.type === k ? PX.navy : PX.line}`, background: c.type === k ? '#e4ebf6' : '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>{l}</button>)}
+                          <button type="button" title="Start a 'Consider the following statements' question: statement lines, the question line and the usual options" onClick={() => upd(c.id, STATEMENT_CARD(c))} style={{ padding: '5px 11px', borderRadius: 99, border: `1.5px dashed ${PX.navy}`, background: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', color: PX.navy }}>🧩 Statements</button>
                         </div>
                         {c.type === 'passage' && <textarea rows={3} style={{ ...field, resize: 'vertical', fontSize: isMobile ? 16 : 14 }} placeholder="Reading passage text — add the same text to each question that shares it (or upload the passage as a picture below)" aria-label="Passage" value={c.passage} onChange={e => upd(c.id, { passage: e.target.value })} onFocus={track(c.id, 'passage')} />}
                         {c.type !== 'normal' && (
