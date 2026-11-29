@@ -66,7 +66,7 @@ export function parseQuestions(text) {
     const mq = ln.match(/^(?:Q(?:uestion)?\s*(\d*)|(\d+))\s*[.):-]\s*(.*)$/i), num = mq ? Number(mq[1] || mq[2]) || null : null
     const inStem = !!cur && field === 'question' && !cur.option_a
     if (mq && inStem && !/^(ans|exp|topic|level|difficulty)/i.test(ln) && !/^q/i.test(ln) && (num !== (lastNo ?? count) + 1 || stmtNo === num - 1 || /:\s*$/.test(cur.question))) {
-      cur.question = (cur.question + ' ' + ln).trim(); stmtNo = num; continue
+      cur.question = (cur.question + '\n' + ln).trim(); stmtNo = num; continue
     }
     if ((m = mq) && !/^(ans|exp|topic|level|difficulty)/i.test(ln) && (!inNotes || optAhead(li))) {
       m = [mq[0], mq[3]]; lastNo = num; count++; stmtNo = null
@@ -80,7 +80,7 @@ export function parseQuestions(text) {
     if ((m = ln.match(/^(?:exp(?:lanation)?)\s*[:-]\s*(.*)$/i))) { cur.explanation = m[1].trim(); field = 'explanation'; continue }
     if ((m = ln.match(/^topic\s*[:-]\s*(.*)$/i))) { cur.topic = m[1].trim(); field = 'topic'; continue }
     if ((m = ln.match(/^(?:level|difficulty)\s*[:-]\s*(.*)$/i))) { const w = m[1].trim().toLowerCase(); cur.difficulty = /^(easy|simple|basic)/.test(w) ? 'Easy' : /^(medium|moderate|average|normal)/.test(w) ? 'Medium' : /^(hard|difficult|tough)/.test(w) ? 'Hard' : null; field = null; continue }
-    if (field) cur[field] = (cur[field] + ' ' + ln).trim()
+    if (field) cur[field] = (cur[field] + (field === 'question' && stmtNo != null ? '\n' : ' ') + ln).trim()
   }
   push()
   return { questions: out, errors }

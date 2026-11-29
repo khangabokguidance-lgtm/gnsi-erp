@@ -227,7 +227,7 @@ test('numbered statements inside a question stem stay in the stem', () => {
   const t = '24. From which monument?\n(A) Kapilvastu\n(B) Hastinapur\n(C) Sarnath\n(D) Panipat\nAnswer: (C) Sarnath\n25. Consider the following statements about the National Anthem of India:\n 1. It was first sung on 27 December 1911.\n 2. It was adopted on 24 January 1925.\n 3. The playing time is approximately 52 seconds.\nWhich of the statements given above is/are correct?\n(A) 1 only\n(B) 1 and 2\n(C) 1 and 3\n(D) 1, 2 and 3\nAnswer: (C) 1 and 3\n26. Next?\n(A) a\n(B) b\n(C) c\n(D) d\nAnswer: (A) a'
   const r = parseQuestions(t)
   assert.deepEqual(r.errors, []); assert.equal(r.questions.length, 3)
-  assert.match(r.questions[1].question, /3\. The playing time.*Which of the statements/)
+  assert.match(r.questions[1].question, /^Consider the following statements about the National Anthem of India:\n1\. It was first.*\n2\. It was adopted.*\n3\. The playing time.*\nWhich of the statements/)
   assert.equal(r.questions[1].answer, 'C')
   assert.equal(detectQuestions(t).questions, 3)
   // a first question whose statements are numbered 1., 2. must not split either

@@ -44,7 +44,7 @@ export async function buildQuestionsDocx({ title = 'Questions', cards = [], star
   const d = await import('docx'), style = readStyle(rawStyle)
   const { Document, Packer, Paragraph, TextRun, ImageRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, Footer, Header, PageNumber, PageOrientation } = d
   const size = Math.round(style.size * 2), font = style.font, NB = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, noBorders = { top: NB, bottom: NB, left: NB, right: NB, insideHorizontal: NB, insideVertical: NB }
-  const runs = (html, o = {}) => htmlRuns(html).map(r => new TextRun({ text: r.text, font, size, superScript: r.sup, subScript: r.sub, bold: o.bold || r.b, italics: o.italics || r.i, underline: r.u ? { type: 'single' } : undefined, color: o.color }))
+  const runs = (html, o = {}) => htmlRuns(html).flatMap(r => String(r.text).split('\n').map((t, i) => new TextRun({ break: i ? 1 : undefined, text: t, font, size, superScript: r.sup, subScript: r.sub, bold: o.bold || r.b, italics: o.italics || r.i, underline: r.u ? { type: 'single' } : undefined, color: o.color })))
   const pm = pageMm(style), colTwips = Math.round((pm.w - 2 * MARGIN_MM[style.margin] - (style.cols - 1) * 9) / style.cols * 56.7)
   const pic = (url, maxPx) => {
     const im = imageInfo(url); if (!im || !im.w || !im.h) return null
@@ -104,7 +104,7 @@ export async function buildPaperDocx({ title = 'Question paper', letterhead = []
   const { Document, Packer, Paragraph, TextRun, ImageRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, Footer, Header, PageNumber, PageOrientation, PageBreak, ShadingType } = d
   const size = Math.round(style.size * 2), font = style.font, NB = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, noBorders = { top: NB, bottom: NB, left: NB, right: NB, insideHorizontal: NB, insideVertical: NB }
   const LB = { style: BorderStyle.SINGLE, size: 4, color: '999999' }, lined = { top: LB, bottom: LB, left: LB, right: LB }
-  const runs = (html, o = {}) => htmlRuns(html).map(r => new TextRun({ text: r.text, font, size: o.size || size, superScript: r.sup, subScript: r.sub, bold: o.bold || r.b, italics: o.italics || r.i, underline: r.u ? { type: 'single' } : undefined, color: o.color }))
+  const runs = (html, o = {}) => htmlRuns(html).flatMap(r => String(r.text).split('\n').map((t, i) => new TextRun({ break: i ? 1 : undefined, text: t, font, size: o.size || size, superScript: r.sup, subScript: r.sub, bold: o.bold || r.b, italics: o.italics || r.i, underline: r.u ? { type: 'single' } : undefined, color: o.color })))
   const pm = pageMm(style), colTwips = Math.round((pm.w - 2 * MARGIN_MM[style.margin] - (style.cols - 1) * 9) / style.cols * 56.7)
   const pic = (url, maxPx) => { const im = imageInfo(url); if (!im || !im.w || !im.h) return null; const k = Math.min(1, maxPx / im.w, 230 / im.h); return new ImageRun({ type: im.type, data: bytesOf(im.data), transformation: { width: Math.max(8, Math.round(im.w * k)), height: Math.max(8, Math.round(im.h * k)) } }) }
   const align = { justify: AlignmentType.JUSTIFIED, center: AlignmentType.CENTER, right: AlignmentType.RIGHT }[style.align] || AlignmentType.LEFT

@@ -104,12 +104,13 @@ export function mathToHtml(text) {
   const src = String(text ?? '')
   let out = '', last = 0
   IMG_RE.lastIndex = 0
+  const ts2 = t => typeset(t).replace(/\n/g, '<br>')   // a question may hold numbered statements, one per line
   for (let m; (m = IMG_RE.exec(src));) {
-    out += typeset(src.slice(last, m.index)) + `<img class="oi" src="${m[1]}" alt="">`
+    out += ts2(src.slice(last, m.index)) + `<img class="oi" src="${m[1]}" alt="">`
     last = m.index + m[0].length
   }
   IMG_RE.lastIndex = 0
-  return out + typeset(src.slice(last))
+  return out + ts2(src.slice(last))
 }
 
 export const MATH_CSS = `.fr{display:inline-block;vertical-align:middle;text-align:center;line-height:1.15;margin:0 1px}.fr>span{display:block;padding:0 2px}.fr>span:first-child{border-bottom:1px solid currentColor}
