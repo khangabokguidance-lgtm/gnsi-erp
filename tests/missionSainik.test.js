@@ -195,3 +195,29 @@ test('syllabus and marks imports validate lines', () => {
   const m = parseMarksText('1,Batch A,45,18\n2,Batch A,70,10\n3,Batch B,30,', maxima)
   assert.equal(m.rows.length, 2); assert.equal(m.rows[1].reasoning, null); assert.match(m.errors[0], /maths must be 0–60/)
 })
+
+// ── upload parser fixes ──
+import { dupKey, answerOf } from '../src/lib/missionSainikQuestions.js'
+const base = '1. 2+2?\nA) 3\nB) 4\nC) 5\nD) 6\n'
+test('options written on one line are split', () => {
+  const r = parseQuestions('1. Capital?\n(A) Delhi (B) Mumbai (C) Pune (D) Goa\nAns: A')
+  assert.deepEqual(r.errors, []); assert.equal(r.questions[0].option_d, 'Goa'); assert.equal(r.questions[0].option_a, 'Delhi')
+})
+test('Ans is read in many spellings', () => {
+  for (const a of ['Ans. B', 'Ans – B', 'Answer: Option B', 'Ans = (b)', 'Ans B']) { const r = parseQuestions(base + a); assert.deepEqual(r.errors, [], a); assert.equal(r.questions[0].answer, 'B', a) }
+  assert.equal(answerOf('Answer a man needs'), null)
+})
+test('an unknown Level does not leak into the previous field', () => {
+  const q = parseQuestions(base + 'Level: Moderate\nAns: B').questions[0]
+  assert.equal(q.option_d, '6'); assert.equal(q.difficulty, 'Medium')
+})
+test('numbered lines inside an explanation stay in it', () => {
+  const r = parseQuestions(base + 'Ans: B\nExp: steps\n1) first\n2) second\n2. Next?\nA) a\nB) b\nC) c\nD) d\nAns: A')
+  assert.deepEqual(r.errors, []); assert.equal(r.questions.length, 2); assert.match(r.questions[0].explanation, /2\) second/)
+})
+test('figure questions with the same wording are not duplicates', () => {
+  const a = { question: 'Choose the odd figure.', option_a: '[[img:x1]]', option_b: '[[img:x2]]', option_c: 'c', option_d: 'd' }
+  assert.notEqual(dupKey(a), dupKey({ ...a, option_a: '[[img:y1]]' }))
+  assert.notEqual(dupKey({ question: 'same', image_data: 'data:aaa111' }), dupKey({ question: 'same', image_data: 'data:bbb222' }))
+  assert.equal(dupKey({ question: 'Q  one', option_a: '1' }), dupKey({ question: 'q one', option_a: '2' }))
+})
