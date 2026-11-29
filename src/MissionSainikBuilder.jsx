@@ -377,7 +377,8 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     if (!d.question.trim() || !d.option_a.trim() || !d.option_b.trim() || !d.option_c.trim() || !d.option_d.trim()) return setMsg('❌ The question and all four options are required.')
     if (!['A', 'B', 'C', 'D'].includes(d.answer)) return setMsg('❌ Choose the correct answer.')
     const norm = x => x.toLowerCase().replace(/\s+/g, ' ').trim()
-    if (get(d.test_no, d.section).some(q => q.id !== d.id && norm(q.question) === norm(d.question))) return setMsg('❌ Another question in this section has the same text.')
+    if (get(d.test_no, d.section).some(q => q.id !== d.id && (!byVersion || q.uploaded_by === d.uploaded_by) && norm(q.question) === norm(d.question)))   // several sets (Practice): only the same teacher's own set counts as a duplicate
+     return setMsg(byVersion ? '❌ Another question in this set has the same text.' : '❌ Another question in this section has the same text.')
     const planned = chapterRule ? chaptersOf(d.test_no, d.section) : []
     if (planned.length && d.topic?.trim() && !matchChapter(planned, d.topic)) return setMsg(`❌ “${d.topic.trim()}” is not planned for this test. Use: ${planned.join(' / ')}`)
     const patch = { question: d.question.trim(), option_a: d.option_a.trim(), option_b: d.option_b.trim(), option_c: d.option_c.trim(), option_d: d.option_d.trim(), answer: d.answer, explanation: d.explanation?.trim() || null, topic: (planned.length && matchChapter(planned, d.topic)) || d.topic?.trim() || null, difficulty: d.difficulty || null }
