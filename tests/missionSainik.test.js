@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { TESTS, MOCK_TESTS, HOLIDAYS, buildSeedRows, nameMatches, safeUrl, PANEL, PRACTICE_PANEL, SUBJECTS } from '../src/missionSainikData.js'
+import { detectQuestions } from '../src/lib/detectQuestions.js'
 import { parseQuestions, fetchAll } from '../src/lib/missionSainikQuestions.js'
 
 test('schedule: 20 Pre Mock tests on alternate days, none on a holiday, ending 8 Jan 2027', () => {
@@ -220,4 +221,16 @@ test('figure questions with the same wording are not duplicates', () => {
   assert.notEqual(dupKey(a), dupKey({ ...a, option_a: '[[img:y1]]' }))
   assert.notEqual(dupKey({ question: 'same', image_data: 'data:aaa111' }), dupKey({ question: 'same', image_data: 'data:bbb222' }))
   assert.equal(dupKey({ question: 'Q  one', option_a: '1' }), dupKey({ question: 'q one', option_a: '2' }))
+})
+
+test('numbered statements inside a question stem stay in the stem', () => {
+  const t = '24. From which monument?\n(A) Kapilvastu\n(B) Hastinapur\n(C) Sarnath\n(D) Panipat\nAnswer: (C) Sarnath\n25. Consider the following statements about the National Anthem of India:\n 1. It was first sung on 27 December 1911.\n 2. It was adopted on 24 January 1925.\n 3. The playing time is approximately 52 seconds.\nWhich of the statements given above is/are correct?\n(A) 1 only\n(B) 1 and 2\n(C) 1 and 3\n(D) 1, 2 and 3\nAnswer: (C) 1 and 3\n26. Next?\n(A) a\n(B) b\n(C) c\n(D) d\nAnswer: (A) a'
+  const r = parseQuestions(t)
+  assert.deepEqual(r.errors, []); assert.equal(r.questions.length, 3)
+  assert.match(r.questions[1].question, /3\. The playing time.*Which of the statements/)
+  assert.equal(r.questions[1].answer, 'C')
+  assert.equal(detectQuestions(t).questions, 3)
+  // a first question whose statements are numbered 1., 2. must not split either
+  const u = parseQuestions('1. Consider:\n1. x\n2. y\nWhich is right?\n(A) 1\n(B) 2\n(C) both\n(D) none\nAns: C')
+  assert.deepEqual(u.errors, []); assert.equal(u.questions.length, 1)
 })

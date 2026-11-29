@@ -12,12 +12,16 @@ const ANS = /^(?:ans(?:wer)?|correct(?:\s*answer)?)(?:\s*[:\-–—.=]+\s*(?:opt
 export function detectQuestions(text) {
   const lines = String(text || '').replace(/\r/g, '').split('\n').map(x => x.trim()).filter(Boolean)
   if (!lines.length) return { kind: 'empty', questions: 0, withAnswers: 0, numberedNoOptions: 0, lines: 0, text: '' }
-  let questions = 0, withAnswers = 0, numberedNoOptions = 0, inQ = false, opts = 0, ans = false, qLines = 0, stems = 0
+  let lastNo = 0, stmtNo = null, stemText = '', questions = 0, withAnswers = 0, numberedNoOptions = 0, inQ = false, opts = 0, ans = false, qLines = 0, stems = 0
   const close = () => { if (!stems) return; if (opts >= 2) { questions++; if (ans) withAnswers++ } else numberedNoOptions++; stems = 0; opts = 0; ans = false }
   for (const ln of lines) {
     if (OPT.test(ln) && stems) { opts += optsIn(ln); qLines++; continue }
     if (ANS.test(ln) && stems) { ans = true; qLines++; continue }
     if (STEM.test(ln) && !/^(ans|exp|topic|level|difficulty)/i.test(ln)) {
+      // numbered statements inside a stem ("1. It was first sung…") are part of that question
+      const num = Number(STEM.exec(ln)[1]), isQ = /^q/i.test(ln)
+      if (stems && opts === 0 && !isQ && (num !== lastNo + 1 || stmtNo === num - 1 || /:\s*$/.test(stemText))) { qLines++; stmtNo = num; stemText = ln; continue }
+      lastNo = num; stmtNo = null; stemText = ln
       // a numbered line that follows a finished question starts a new one; a numbered list inside notes without options is counted separately
       close(); stems = 1; inQ = true; qLines++; continue
     }
