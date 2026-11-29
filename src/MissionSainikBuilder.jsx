@@ -652,6 +652,13 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
     const a = document.createElement('a'); a.href = url; a.download = `QBank_${series}_${scope === 'all' ? 'all' : scope === 'test' ? tid(testNo) : tid(testNo) + '_' + sec.short}.json`.replace(/\s+/g, '_'); a.click(); URL.revokeObjectURL(url)
     audit('bank_export', `${series}:${scope}`, { count: list.length }); setMsg(`✅ ${list.length} question(s) exported`)
   }
+  // Computer staff import FOR setters: each question goes under a setter of its own test and section (the file's own "uploaded_by" if it names one of them,
+  // else the setter chosen above for the open section, else the first allotted setter). Everyone else is stamped by the database.
+  const setterForImport = (t, sc, q) => {
+    const names = [...new Set(settersOf(t, sc))]
+    const pick = names.find(n => q.uploaded_by && matchesOne(q.uploaded_by, n, staffNames)) || (t === testNo && sc === section && forSetter) || names[0]
+    return pick ? (staffMatching(pick, staffNames)[0] || pick) : ''
+  }
   const importBank = async e => {
     const file = e.target.files?.[0]; e.target.value = ''
     if (!file) return
@@ -683,8 +690,10 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
       if (chapterRule) { if (!others.has(key)) { const o = await otherSeriesTexts(t, sc); others.set(key, o); poolAll.push(...o.rows) } if (others.get(key).texts.has(n)) { dupes++; continue } }
       set.add(n)
       const row = { question: String(q.question).trim(), option_a: String(q.option_a).trim(), option_b: String(q.option_b).trim(), option_c: String(q.option_c).trim(), option_d: String(q.option_d).trim(), answer: String(q.answer).toUpperCase(), explanation: q.explanation || '', topic: planTopic || q.topic || '', difficulty: ['Easy', 'Medium', 'Hard'].includes(q.difficulty) ? q.difficulty : null, ...(q.passage ? { passage: String(q.passage) } : {}), series, test_no: t, section: sc, uploaded_by: currentUser?.name || '' }
+      const upBy = isComputer ? setterForImport(t, sc, q) : (currentUser?.name || '')
+      if (isComputer) row.uploaded_by = upBy
       const capHere = cfg.sections.find(x => x.label === sc)?.q || 25
-      const haveHere = (byVersion ? get(t, sc).filter(x => x.uploaded_by === (currentUser?.name || '')) : get(t, sc)).length + (added[key] || 0)
+      const haveHere = (byVersion ? get(t, sc).filter(x => x.uploaded_by === upBy) : get(t, sc)).length + (added[key] || 0)
       if (strictPlan && haveHere >= capHere) extraRows.push({ ...row, series: 'practice' })   // the paper is full: it goes to that test's practice set
       else { rows.push(row); added[key] = (added[key] || 0) + 1 }
     }
@@ -695,7 +704,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
     const { error } = await supabase.from(TABLE).insert([...rows, ...extraRows])
     setBusy(false)
     if (error) return setMsg('❌ ' + error.message + (/passage|image_data/.test(error.message) ? ' (run migration 20261211 for passages)' : ''))
-    audit('bank_import', series, { count: rows.length, to_practice: extraRows.length, dupes, denied, off_chapter: offChap, keep })
+    audit('bank_import', series, { ...(isComputer ? { on_behalf_of: [...new Set([...rows, ...extraRows].map(r => r.uploaded_by))] } : {}), count: rows.length, to_practice: extraRows.length, dupes, denied, off_chapter: offChap, keep })
     for (const key of seen.keys()) { const [t, sc] = key.split('|'); await clearSignoff(Number(t), sc) }
     setMsg(`✅ ${rows.length} question(s) imported${dupes ? ` · ${dupes} duplicate(s) skipped` : ''}`); load()
   }
@@ -1234,7 +1243,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               {isAdmin && <button type="button" className="px-hbtn" onClick={() => exportBank('test')}>⬇ This {cfg.noun === 'Set' ? 'set' : 'test'}</button>}
               {isAdmin && <button type="button" className="px-hbtn" onClick={() => exportBank('all')}>⬇ Everything</button>}
               <label className="px-hbtn" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}>⬆ Import JSON<input type="file" accept=".json,application/json" aria-label="Import a question bank file" onChange={importBank} style={{ display: 'none' }} /></label>
-              <span style={{ fontSize: 11.5, color: PX.sub }}>{isAdmin ? 'Back up, move to another series, or share with another institute. Duplicates are skipped.' : 'You can export or import your own section. Duplicates are skipped.'}</span>
+              <span style={{ fontSize: 11.5, color: PX.sub }}>{isComputer ? 'Import saves each question under a setter of its test and section (the file’s uploaded_by if it names one). Duplicates are skipped.' : isAdmin ? 'Back up, move to another series, or share with another institute. Duplicates are skipped.' : 'You can export or import your own section. Duplicates are skipped.'}</span>
             </div>
               </div>
             </details>

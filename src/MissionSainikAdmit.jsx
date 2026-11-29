@@ -7,10 +7,11 @@ import { useSainikRoster } from './useSainikRoster'
 import { generateAdmitCardHTML, openAdmitCardPrintWindow } from './admitCardTemplate'
 import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
 import { EXAM_KINDS, admitSchedule, admitTitle } from './lib/missionSainikExam'
+import { readPlan, roomOfStudent } from './lib/missionSainikSeating'
 
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '—')
 
-export default function MissionSainikAdmit({ institute, setMsg, isMobile, today = '' }) {
+export default function MissionSainikAdmit({ institute, setMsg, isMobile, today = '', settings = {} }) {
   const roster = useSainikRoster({ photos: false })
   const [kind, setKind] = useState('pre')
   const tests = useMemo(() => EXAM_KINDS[kind].tests(), [kind])
@@ -34,8 +35,9 @@ export default function MissionSainikAdmit({ institute, setMsg, isMobile, today 
 
   const print = list => {
     if (!list.length) return setMsg?.('❌ Tick at least one student.')
-    const schedule = admitSchedule(kind, test, { time, room, shift })
-    const html = list.map(r => generateAdmitCardHTML({ name: r.name, gcc_no: r.gcc, admission_no: r.admissionNo, course: 'Sainik', class_name: r.batch }, { examTypeName: admitTitle(kind, test), examSchedule: schedule, institute, course: 'Sainik' }))
+    // A saved Exam arrangement for this test gives every student their own room and seat on the card.
+    const arranged = settings[`arrange:${kind}:${test.no}`] ? readPlan(settings[`arrange:${kind}:${test.no}`]) : null
+    const html = list.map(r => generateAdmitCardHTML({ name: r.name, gcc_no: r.gcc, admission_no: r.admissionNo, course: 'Sainik', class_name: r.batch }, { examTypeName: admitTitle(kind, test), examSchedule: admitSchedule(kind, test, { time: arranged?.time || time, room: (() => { const p = arranged && roomOfStudent(arranged, r.id); return p ? `${p.room} · Seat ${p.seat}` : room })(), shift }), institute, course: 'Sainik' }))
     openAdmitCardPrintWindow(html, `Admit cards · ${admitTitle(kind, test)}`)
   }
   const lab = { fontSize: 12, fontWeight: 700, color: PX.sub, display: 'block' }
