@@ -700,15 +700,35 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
     w.document.write(shell(allBodies(t, key), docTitle(t, key), true)); w.document.close()
   }
   const previewDoc = (t, key) => { if (!ready0(t)) return; setPreview({ html: shell(allBodies(t, key), docTitle(t, key), false), title: docTitle(t, key), t, key }) }
-  const exportWord = (t, key) => {
+  // Word (.docx): the paper (or the answer key) as a real Word file — letterhead, sections, questions, figures, sets one after another.
+  const exportWord = async (t, key, o = {}) => {
     if (!ready0(t)) return
-    setMathStacked(false)
-    let html
-    try { html = wordWrap(`<style>${ver.layout === 'book' ? bookCss.replace(/@page\{[\s\S]*?\}\}/, '') : docCss}${brandCss.replace(/\.wm\{[^}]*\}|\.ftr\{[^}]*\}/g, '')}</style>` + allBodies(t, key).map(b => `<div style="page-break-after:always">${b}</div>`).join(''), docTitle(t, key))
-    } finally { setMathStacked(true) }
-    const url = URL.createObjectURL(new Blob(['﻿' + html], { type: 'application/msword' }))
-    const a = document.createElement('a'); a.href = url; a.download = docTitle(t, key).replace(/\s+/g, '_') + '.doc'; a.click(); URL.revokeObjectURL(url)
-    audit('export_word', `${series}:${t}`, { key })
+    if (!key && !okToPrint(t)) return
+    try {
+      const { buildPaperDocx } = await import('./lib/questionsDocx'), { downloadDocx } = await import('./lib/missionSainikDocx')
+      const card = q => { const op = q.opts ? Object.fromEntries(q.opts.map((x, i) => ['abcd'[i], x.text])) : { a: q.option_a, b: q.option_b, c: q.option_c, d: q.option_d }; return { no: q.no, question: q.question, ...op, ans: q.answer, topic: q.topic, level: q.difficulty, exp: q.explanation, image: q.image_data, passage: q.passage, head: q.head ? fullName(q.head) : '' } }
+      const sets = nSets(), count = {}, groups = Array.from({ length: sets }, (_, i) => {
+        const secs = assemble(t, i); count.n = (count.n || 0) + secs.reduce((a, x) => a + x.items.length, 0)
+        return { heading: mergeNow ? 'ALL TEACHERS' : sets > 1 ? `SET ${SET_LETTERS[i]}` : '', sections: secs.map(x => ({ title: `${x.title} · Q${x.from}–Q${lastNo(x)}${key ? '' : ` — ${x.q} question(s)${cfg.noMarks ? '' : ' × ' + x.marks + ' mark(s)'}`}`, items: x.items.map(card) })) }
+      })
+      const secs0 = assemble(t, 0), date = cfg.tests.find(x => x.no === t)?.date, idTxt = `${cfg.prefix}-${String(t).padStart(2, '0')}`
+      const notes = []; const need = qTotal(t, secs0) * sets
+      if (count.n < need) notes.push(`DRAFT — ${count.n} of ${need} questions uploaded so far.`)
+      if (!live(t).every(x => signoff(t, x.label))) notes.push('NOT FULLY VERIFIED — some sections have no verification sign-off.')
+      notes.push('All questions are confidential until the test is held.')
+      const showAnswers = !!o.answers && !key
+      const blob = await buildPaperDocx({
+        title: docTitle(t, key) + (showAnswers ? ' with answers' : ''), key: !!key,
+        letterhead: [instName, brand.tagline, `Mission Sainik 2027 · ${paperName}${key ? ' · ANSWER KEY (CONFIDENTIAL)' : ''}`].filter(Boolean),
+        meta: [idTxt + (date ? ' · ' + fmtShort(date) : ''), cfg.noMarks ? '' : `Marks: ${secs0.reduce((a, x) => a + x.q * x.marks, 0)}`, cfg.noMarks ? '' : `Time: ${cfg.duration}`].filter(Boolean).join('     '),
+        note: 'Each question has four options. Choose the one correct answer and darken the bubble on the OMR sheet. There is no negative marking.',
+        groups, showAns: showAnswers, notes,
+        style: { font: 'Times New Roman', size: 11, cols: pc.columns > 1 && !key ? 2 : 1, margin: 'narrow', align: 'left', opts: 'auto', pageNum: 'full', header: `${paperName.toUpperCase()}  ●●  MISSION SAINIK 2027`, },
+        footer: brand.footer || institute?.name || '',
+      })
+      downloadDocx(docTitle(t, key).replace(/\s+/g, '_') + (showAnswers ? '_with_answers' : ''), blob)
+      audit('export_word', `${series}:${t}`, { key, docx: true, answers: showAnswers })
+    } catch (e) { setMsg('❌ Could not make the Word file: ' + (e?.message || e)) }
   }
   const printOmr = t => {
     if (blocked(t)) return setMsg('🔒 Locked until the test date (embargo).')
@@ -986,6 +1006,11 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               {(!embargo || isAdmin) && <button type="button" onClick={exportCsv}><Icon name="upload" size={16} style={{ transform: 'rotate(180deg)' }} />Export bank</button>}
               <button type="button" onClick={() => printDoc(testNo, false)}><Icon name="print" size={16} />Question paper</button>
               <button type="button" className="gold" onClick={() => printDoc(testNo, true)}><Icon name="certs" size={16} />Answer key</button>
+              {(!embargo || isAdmin) && <>
+                <button type="button" onClick={() => exportWord(testNo, false)} title="The question paper as a Word (.docx) file"><Icon name="print" size={16} />Paper .docx</button>
+                <button type="button" onClick={() => exportWord(testNo, true)} title="The answer key as a Word (.docx) file"><Icon name="certs" size={16} />Key .docx</button>
+                <button type="button" onClick={() => exportWord(testNo, false, { answers: true })} title="Every question of this test with its answer, as a Word (.docx) file"><Icon name="upload" size={16} style={{ transform: 'rotate(180deg)' }} />Bank .docx</button>
+              </>}
             </div>
           </div>
           <div className="r" role="img" aria-label={`${testCount(testNo)} of ${totalQ(testNo)} questions uploaded`}>
@@ -1183,8 +1208,8 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
           <button className="px-hbtn" onClick={() => previewDoc(testNo, false)}>👁 Preview paper</button>
           <button className="px-hbtn" onClick={() => previewDoc(testNo, true)}>👁 Preview key</button>
-          <button className="px-hbtn" onClick={() => exportWord(testNo, false)}>📝 Word paper</button>
-          <button className="px-hbtn" onClick={() => exportWord(testNo, true)}>📝 Word key</button>
+          <button className="px-hbtn" onClick={() => exportWord(testNo, false)}>📝 Word paper (.docx)</button>
+          <button className="px-hbtn" onClick={() => exportWord(testNo, true)}>📝 Word key (.docx)</button>
           <button className="px-hbtn" onClick={() => printOmr(testNo)}>⭕ OMR sheet</button>
         </div>
       </PremiumCard>}
