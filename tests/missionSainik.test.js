@@ -256,3 +256,9 @@ test('pasting a statement question into one card keeps it one question with stat
   assert.equal(f.ans, 'C'); assert.equal(f.d, '1, 2 and 3'); assert.match(f.question, /X:\n1\. one\n2\. two\n3\. three\nWhich is correct\?$/)
   assert.equal(countQuestionStarts('1. a\nA) x\nB) y\n2. b\nA) x\nB) y'), 2)
 })
+
+test('an answer written at the end of the last option line is read', () => {
+  const a = parseQuestions('1. q?\n(A) 1 (B) 2 (C) 3 (D) 4 Ans: B'), b = parseQuestions('1. q?\nA) 1\nB) 2\nC) 3\nD) 4 Answer: (C)')
+  assert.deepEqual(a.errors, []); assert.equal(a.questions[0].answer, 'B'); assert.equal(a.questions[0].option_d, '4')
+  assert.deepEqual(b.errors, []); assert.equal(b.questions[0].answer, 'C'); assert.equal(b.questions[0].option_d, '4')
+})

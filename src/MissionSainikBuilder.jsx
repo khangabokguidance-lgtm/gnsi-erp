@@ -193,7 +193,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     : (MEGA_PANEL[s] || []).flatMap(k => (panel?.setters?.[k] ?? PANEL[k]) || [])
   const isLocked = t => locks?.[`lock:${series}:${t}`] === 'on'
   const setterPick = settersOf(testNo, section).filter((n, i, a) => a.indexOf(n) === i)
-  const forSetter = isComputer ? (setterPick.includes(asSetter) ? asSetter : setterPick[0] || '') : ''
+  const forSetter = isComputer ? (setterPick.includes(asSetter) ? asSetter : setterPick.find(isMe) || setterPick[0] || '') : ''   // an admin who is a setter here starts on their own name
   const upName = forSetter ? (staffMatching(forSetter, staffNames)[0] || forSetter) : (currentUser?.name || '')
   const canEdit = (t, s) => isAdmin || (!isLocked(t) && settersOf(t, s).some(isMe))
   // Pre Mock, Mock (Mega) and Practice: ONLY the section's own setter can add questions. Admins and Computer staff can also upload FOR a setter (saved under the setter's name).

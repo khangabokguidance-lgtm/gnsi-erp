@@ -74,9 +74,12 @@ export function parseQuestions(text) {
       push(); cur = { question: m[1].trim(), option_a: '', option_b: '', option_c: '', option_d: '', answer: '', explanation: '', topic: '', difficulty: null, ...(passage ? { passage } : {}) }; field = 'question'; continue
     }
     if (!cur) { if (field === 'passage' && !/^end\s*passage/i.test(ln)) passage = (passage + ' ' + ln).trim(); continue }
-    const inl = splitInlineOptions(ln)
+    let ln2 = ln
+    const tail = /^(.*\S)\s+((?:ans(?:wer)?|correct\s*answer)\s*[:\-–—.=]+\s*(?:option\s*)?\(?[A-Da-d]\)?)\s*$/i.exec(ln)   // "(D) 4  Ans: B" on one line
+    if (tail && /^\(?[A-Da-d]\s*[.):]/.test(ln)) { ln2 = tail[1]; cur.answer = answerOf(tail[2]) || cur.answer }
+    const inl = splitInlineOptions(ln2)
     if (inl) { for (const [L, t] of inl) cur['option_' + L.toLowerCase()] = t; field = 'option_' + inl[inl.length - 1][0].toLowerCase(); continue }
-    if ((m = ln.match(/^\(?([A-D])\s*[.):]\s*(.*)$/i))) { field = 'option_' + m[1].toLowerCase(); cur[field] = m[2].trim(); continue }
+    if ((m = ln2.match(/^\(?([A-D])\s*[.):]\s*(.*)$/i))) { field = 'option_' + m[1].toLowerCase(); cur[field] = m[2].trim(); continue }
     if ((m = answerOf(ln))) { cur.answer = m; field = null; continue }
     if ((m = ln.match(/^(?:exp(?:lanation)?)\s*[:-]\s*(.*)$/i))) { cur.explanation = m[1].trim(); field = 'explanation'; continue }
     if ((m = ln.match(/^topic\s*[:-]\s*(.*)$/i))) { cur.topic = m[1].trim(); field = 'topic'; continue }
