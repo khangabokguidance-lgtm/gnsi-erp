@@ -46,3 +46,24 @@ test('paper, orientation, header, footer, border, bold text and centred alignmen
   const hf = (await Promise.all(names.filter(n => /word\/(header|footer)/.test(n)).map(n => zip.file(n).async('string')))).join('')
   assert.ok(hf.includes('MY HEADER') && hf.includes('MY FOOTER'))
 })
+
+test('a whole paper: letterhead, sections, sets and a footer; and its answer key as tables', opts, async () => {
+  const { buildPaperDocx } = await import('../src/lib/questionsDocx.js')
+  const item = (no, o = {}) => ({ no, question: 'Q number ' + no + ' with x^2', a: '1', b: '2', c: '3', d: '4', ans: 'C', topic: 'Powers', level: 'Easy', exp: 'because', image: '', passage: '', ...o })
+  const groups = [{ heading: 'SET A', sections: [{ title: 'Mathematics · Q1–Q2 — 2 question(s) × 2 mark(s)', items: [item(1), item(2, { image: PNG })] }, { title: 'Science · Q3–Q3', items: [] }] }, { heading: 'SET B', sections: [{ title: 'Mathematics · Q1–Q1', items: [item(1)] }] }]
+  const JSZip = (await import('jszip')).default
+  const paper = await buildPaperDocx({ title: 'PMT-01 Question Paper', letterhead: ['GNSI INSTITUTE', 'Mission Sainik 2027 · Pre Mock Test'], meta: 'PMT-01 · 30 Nov 2026   Marks: 4', note: 'Choose one answer.', groups, notes: ['All questions are confidential until the test is held.'], footer: 'GNSI', style: { cols: 2 } })
+  const zip = await JSZip.loadAsync(Buffer.from(await paper.arrayBuffer())), xml = await zip.file('word/document.xml').async('string')
+  for (const t of ['GNSI INSTITUTE', 'SET A', 'SET B', 'Q number 1', 'Mathematics · Q1–Q2', 'No questions uploaded yet.', 'confidential', 'Choose one answer.']) assert.ok(xml.includes(t), t)
+  assert.ok(/w:br w:type="page"/.test(xml), 'sets start on a new page'); assert.ok(/<w:cols [^>]*w:num="2"/.test(xml)); assert.ok(Object.keys(zip.files).some(n => n.startsWith('word/media/')))
+  const key = await buildPaperDocx({ title: 'PMT-01 Answer Key', key: true, groups, style: { cols: 2 } })
+  const kx = await (await JSZip.loadAsync(Buffer.from(await key.arrayBuffer()))).file('word/document.xml').async('string')
+  assert.ok(kx.includes('Explanation') && kx.includes('because') && kx.includes('>C<') && !/<w:cols [^>]*w:num="2"/.test(kx), 'the key is a table, in one column')
+})
+
+test('a paper with answers shows the answer line and marks the right option', opts, async () => {
+  const { buildPaperDocx } = await import('../src/lib/questionsDocx.js')
+  const blob = await buildPaperDocx({ title: 'T', showAns: true, groups: [{ sections: [{ title: 'Maths', items: [{ no: 1, question: 'Q one', a: 'x', b: 'y', c: 'z', d: 'w', ans: 'B', topic: 'Powers', exp: 'because' }] }] }] })
+  const xml = await (await (await import('jszip')).default.loadAsync(Buffer.from(await blob.arrayBuffer()))).file('word/document.xml').async('string')
+  assert.ok(xml.includes('Ans: B') && xml.includes('Topic: Powers') && xml.includes('because') && xml.includes('15803D'))
+})

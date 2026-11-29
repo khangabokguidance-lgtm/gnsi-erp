@@ -59,12 +59,12 @@ export async function buildQuestionsDocx({ title = 'Questions', cards = [], star
     const opts = ['a', 'b', 'c', 'd'].map(k => ({ k, raw: String(c[k] || '') }))
     const layout = optionLayout(opts.map(o => withoutPictureRaw(o.raw).length), style.opts)
     const cellKids = o => { const im = pictureOf(o.raw) ? pic(pictureOf(o.raw), 120) : null, right = showAns && String(c.ans || '').toUpperCase() === o.k.toUpperCase()
-      return new Paragraph({ spacing: { after: 20 }, indent: { left: 450 }, children: [new TextRun({ text: `(${o.k}) `, font, size, bold: right, color: right ? '15803D' : undefined }), ...(im ? [im, new TextRun({ text: ' ', font, size })] : []), ...runs(mathToWord(withoutPictureRaw(o.raw)), { bold: right, color: right ? '15803D' : undefined, italics: style.italicOpts })] }) }
+      return new Paragraph({ spacing: { after: 20 }, indent: layout === 'one' ? { left: 450 } : undefined, children: [new TextRun({ text: `(${o.k}) `, font, size, bold: right, color: right ? '15803D' : undefined }), ...(im ? [im, new TextRun({ text: ' ', font, size })] : []), ...runs(mathToWord(withoutPictureRaw(o.raw)), { bold: right, color: right ? '15803D' : undefined, italics: style.italicOpts })] }) }
     if (layout === 'one') opts.forEach(o => body.push(cellKids(o)))
     else {
       const n = layout === 'four' ? 4 : 2, rows = []
       for (let r = 0; r < opts.length; r += n) rows.push(new TableRow({ cantSplit: true, children: opts.slice(r, r + n).map(o => new TableCell({ width: { size: Math.floor(10000 / n), type: WidthType.PERCENTAGE }, borders: noBorders, children: [cellKids(o)] })) }))
-      body.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: noBorders, rows }))
+      body.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, indent: { size: 450, type: WidthType.DXA }, borders: noBorders, rows }))
     }
     if (showAns) {
       const extra = [c.ans && `Ans: ${String(c.ans).toUpperCase()}`, c.topic && `Topic: ${c.topic}`, c.exp && `Exp: ${c.exp}`].filter(Boolean).join('   ')
@@ -84,6 +84,75 @@ export async function buildQuestionsDocx({ title = 'Questions', cards = [], star
       headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: 'BBBBBB', space: 3 } }, children: [new TextRun({ text: style.header || title, font, size: 16, color: '222222' })] })] }) },
       footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [...(footText.trim() ? [new TextRun({ text: footText, font, size: 16, color: '555555' })] : []), ...pageNo] })] }) },
       children: body }],
+  })
+  return Packer.toBlob(doc)
+}
+
+// ── A whole printed paper (or answer key) as .docx: letterhead, meta line, sections with their questions, sets one after another ──
+// groups: [{ heading?: 'SET A', sections: [{ title, items: [{ no, question, a, b, c, d, ans, topic, level, exp, image, passage, head? }] }] }]
+export async function buildPaperDocx({ title = 'Question paper', letterhead = [], meta = '', note = '', groups = [], key = false, showAns = false, notes = [], style: rawStyle, footer = '' } = {}) {
+  const d = await import('docx'), style = readStyle(rawStyle)
+  const { Document, Packer, Paragraph, TextRun, ImageRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, Footer, Header, PageNumber, PageOrientation, PageBreak, ShadingType } = d
+  const size = Math.round(style.size * 2), font = style.font, NB = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, noBorders = { top: NB, bottom: NB, left: NB, right: NB, insideHorizontal: NB, insideVertical: NB }
+  const LB = { style: BorderStyle.SINGLE, size: 4, color: '999999' }, lined = { top: LB, bottom: LB, left: LB, right: LB }
+  const runs = (html, o = {}) => htmlRuns(html).map(r => new TextRun({ text: r.text, font, size: o.size || size, superScript: r.sup, subScript: r.sub, bold: o.bold || r.b, italics: o.italics || r.i, underline: r.u ? { type: 'single' } : undefined, color: o.color }))
+  const pm = pageMm(style), colTwips = Math.round((pm.w - 2 * MARGIN_MM[style.margin] - (style.cols - 1) * 9) / style.cols * 56.7)
+  const pic = (url, maxPx) => { const im = imageInfo(url); if (!im || !im.w || !im.h) return null; const k = Math.min(1, maxPx / im.w, 230 / im.h); return new ImageRun({ type: im.type, data: bytesOf(im.data), transformation: { width: Math.max(8, Math.round(im.w * k)), height: Math.max(8, Math.round(im.h * k)) } }) }
+  const align = { justify: AlignmentType.JUSTIFIED, center: AlignmentType.CENTER, right: AlignmentType.RIGHT }[style.align] || AlignmentType.LEFT
+  const centred = (text, o = {}) => new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: o.after ?? 20 }, children: [new TextRun({ text, font, size: o.size || size, bold: o.bold, color: o.color, italics: o.italics })] })
+  const bar = text => new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, spacing: { before: 140, after: 80 }, border: { top: { style: BorderStyle.SINGLE, size: 8, color: '111111', space: 2 }, bottom: { style: BorderStyle.SINGLE, size: 8, color: '111111', space: 2 } }, shading: { fill: 'E4E5E9', type: ShadingType.CLEAR, color: 'auto' }, children: [new TextRun({ text, bold: true, font, size: Math.round(size * 0.95) })] })
+
+  const head = [], body = []
+  letterhead.forEach((t, i) => head.push(centred(String(t), { bold: i === 0, size: i === 0 ? Math.round(size * 1.5) : Math.round(size * 0.95), after: i === 0 ? 20 : 10 })))
+  if (meta) head.push(new Paragraph({ spacing: { before: 60, after: 100 }, border: { top: { style: BorderStyle.SINGLE, size: 6, color: '111111', space: 3 }, bottom: { style: BorderStyle.SINGLE, size: 6, color: '111111', space: 3 } }, children: [new TextRun({ text: meta, bold: true, font, size: Math.round(size * 0.9) })] }))
+  if (note && !key) head.push(new Paragraph({ spacing: { after: 100 }, children: [new TextRun({ text: note, italics: true, font, size: Math.round(size * 0.9) })] }))
+
+  let lastPassage = ''
+  const questionBlocks = c => {
+    const out = [], p = String(c.passage || '').trim()
+    if (p && p !== lastPassage) out.push(new Paragraph({ spacing: { before: 120, after: 60 }, alignment: align, children: [new TextRun({ text: 'Read the passage and answer the questions:', italics: true, bold: true, font, size })] }), new Paragraph({ spacing: { after: 100 }, alignment: align, children: runs(mathToWord(p)) }))
+    lastPassage = p
+    if (c.head) out.push(new Paragraph({ spacing: { before: 100 }, keepNext: true, children: [new TextRun({ text: `Set by ${c.head}`, bold: true, font, size: Math.round(size * 0.85), color: '132A4F' })] }))
+    out.push(new Paragraph({ spacing: { before: 100, after: 40, line: Math.round(240 * style.line) }, keepNext: true, alignment: align, indent: { left: 450, hanging: 450 },
+      children: [new TextRun({ text: `${c.no}.\t`, bold: true, font, size }), ...runs(mathToWord(withoutPictureRaw(c.question)), { bold: style.boldQ })] }))
+    const fig = c.image ? pic(c.image, Math.min(380, colTwips / 15)) : null
+    if (fig) out.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 60 }, keepNext: true, children: [fig] }))
+    const opts = ['a', 'b', 'c', 'd'].map(k => ({ k, raw: String(c[k] || '') }))
+    const layout = optionLayout(opts.map(o => withoutPictureRaw(o.raw).length), style.opts)
+    const cell = o => { const im = pictureOf(o.raw) ? pic(pictureOf(o.raw), 120) : null, right = showAns && String(c.ans || '').toUpperCase() === o.k.toUpperCase(); return new Paragraph({ spacing: { after: 20 }, indent: layout === 'one' ? { left: 450 } : undefined, children: [new TextRun({ text: `(${o.k}) `, font, size, bold: right, color: right ? '15803D' : undefined }), ...(im ? [im, new TextRun({ text: ' ', font, size })] : []), ...runs(mathToWord(withoutPictureRaw(o.raw)), { italics: style.italicOpts, bold: right, color: right ? '15803D' : undefined })] }) }
+    if (layout === 'one') opts.forEach(o => out.push(cell(o)))
+    else { const n = layout === 'four' ? 4 : 2, rows = []; for (let r = 0; r < opts.length; r += n) rows.push(new TableRow({ cantSplit: true, children: opts.slice(r, r + n).map(o => new TableCell({ width: { size: Math.floor(10000 / n), type: WidthType.PERCENTAGE }, borders: noBorders, children: [cell(o)] })) })); out.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, indent: { size: 450, type: WidthType.DXA }, borders: noBorders, rows })) }
+    if (showAns) { const extra = [c.ans && `Ans: ${String(c.ans).toUpperCase()}`, c.topic && `Topic: ${c.topic}`, c.exp && `Exp: ${withoutPictureRaw(c.exp)}`].filter(Boolean).join('   '); if (extra) out.push(new Paragraph({ spacing: { after: 40 }, indent: { left: 450 }, children: [new TextRun({ text: extra, font, size: Math.round(size * 0.85), color: '5D6B82' })] })) }
+    return out
+  }
+  const KW = [7, 8, 25, 10, 50]   // widths of Q, Ans, Topic, Level, Explanation (percent)
+  const th = (t, i) => new TableCell({ width: { size: KW[i], type: WidthType.PERCENTAGE }, shading: { fill: 'EEF1F6', type: ShadingType.CLEAR, color: 'auto' }, borders: lined, children: [new Paragraph({ children: [new TextRun({ text: t, bold: true, font, size: Math.round(size * 0.9) })] })] })
+  const td = (html, bold, i = 4) => new TableCell({ width: { size: KW[i], type: WidthType.PERCENTAGE }, borders: lined, children: [new Paragraph({ children: runs(mathToWord(String(html ?? '')), { bold, size: Math.round(size * 0.9) }) })] })
+  const keyTable = items => new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: [new TableRow({ tableHeader: true, children: ['Q', 'Ans', 'Topic', 'Level', 'Explanation'].map(th) }), ...items.map(c => new TableRow({ cantSplit: true, children: [td(c.no, false, 0), td(String(c.ans || '').toUpperCase(), true, 1), td(c.topic || '', false, 2), td(c.level || '', false, 3), td(withoutPictureRaw(c.exp || ''), false, 4)] }))] })
+
+  groups.forEach((g, gi) => {
+    if (gi > 0) body.push(new Paragraph({ children: [new PageBreak()] }))
+    if (g.heading) body.push(centred(g.heading, { bold: true, size: Math.round(size * 1.15), after: 60 }))
+    for (const sec of g.sections || []) {
+      body.push(bar(sec.title))
+      if (!sec.items.length) body.push(new Paragraph({ children: [new TextRun({ text: 'No questions uploaded yet.', italics: true, font, size, color: '8A93A6' })] }))
+      else if (key) body.push(keyTable(sec.items), new Paragraph({ spacing: { after: 60 }, children: [] }))
+      else sec.items.forEach(c => body.push(...questionBlocks(c)))
+    }
+  })
+  notes.forEach(t => body.push(new Paragraph({ spacing: { before: 100 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: t, bold: true, font, size: Math.round(size * 0.85), color: 'B42318' })] })))
+
+  const m = Math.round(MARGIN_MM[style.margin] * 56.7), [bw, bh] = PAPERS[style.paper] || PAPERS.A4
+  const pageProps = { size: { width: Math.round(bw * 56.7), height: Math.round(bh * 56.7), orientation: style.orient === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: { top: m, bottom: m, left: m, right: m, header: 400, footer: 400 } }
+  const headers = { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: 'BBBBBB', space: 3 } }, children: [new TextRun({ text: style.header || title, font, size: 16, color: '222222' })] })] }) }
+  const footers = { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [...(footer ? [new TextRun({ text: footer + '   ·   ', font, size: 16, color: '555555' })] : []), new TextRun({ text: 'Page ', font, size: 16, color: '555555' }), new TextRun({ children: [PageNumber.CURRENT], font, size: 16, color: '555555' }), new TextRun({ text: ' of ', font, size: 16, color: '555555' }), new TextRun({ children: [PageNumber.TOTAL_PAGES], font, size: 16, color: '555555' })] })] }) }
+  // the letterhead runs across the full page; the questions below it flow into columns (a continuous section break)
+  const doc = new Document({
+    creator: 'GNSI ERP', title,
+    sections: [
+      { properties: { page: pageProps }, headers, footers, children: head.length ? head : [new Paragraph({ children: [] })] },
+      { properties: { type: d.SectionType.CONTINUOUS, page: pageProps, ...(style.cols === 2 && !key ? { column: { count: 2, space: 510 } } : {}) }, headers, footers, children: body },
+    ],
   })
   return Packer.toBlob(doc)
 }
