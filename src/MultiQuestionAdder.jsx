@@ -3,7 +3,7 @@
 // existing parser, duplicate check and upload path validate and save them.
 import { useRef, useState, useEffect, useMemo } from 'react'
 import { PX } from './premiumUI'
-import { parseQuestions } from './lib/missionSainikQuestions'
+import { parseQuestions, dupKey } from './lib/missionSainikQuestions'
 import { detectQuestions } from './lib/detectQuestions'
 import { figFromFile, svgToJpeg } from './lib/figImage'
 import { vennSvg, vennPresetSvg, VENN_PRESETS } from './lib/vennSvg'
@@ -303,7 +303,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
   const filled = cards.filter(c => !isEmptyCard(c))
   const ready = filled.filter(c => missingOf(c).length === 0).length
   const existingSet = useMemo(() => new Set(existing.map(norm)), [existing])
-  const seenAt = useMemo(() => { const m = {}; const out = {}; filled.forEach((c, i) => { const k = norm(c.question); if (!k) return; if (m[k] != null) out[c.id] = `Same as question ${startNo + m[k]} above`; else m[k] = i; if (existingSet.has(k)) out[c.id] = 'Already in this section' }); return out }, [cards, existingSet, startNo]) // eslint-disable-line react-hooks/exhaustive-deps
+  const seenAt = useMemo(() => { const m = {}; const out = {}; filled.forEach((c, i) => { if (!norm(c.question)) return; const k = dupKey({ question: c.question, option_a: c.a, option_b: c.b, option_c: c.c, option_d: c.d, image_data: c.image }); if (m[k] != null) out[c.id] = `Same as question ${startNo + m[k]} above`; else m[k] = i; if (existingSet.has(k)) out[c.id] = 'Already in this section' }); return out }, [cards, existingSet, startNo]) // eslint-disable-line react-hooks/exhaustive-deps
   const dupCount = Object.keys(seenAt).length
   const numOf = id => { const i = filled.findIndex(c => c.id === id); return i < 0 ? null : startNo + i }
   const applyBulk = () => setCards(cs => cs.map(c => (isEmptyCard(c) ? c : { ...c, ...(bulk.level ? { level: bulk.level } : {}), ...(bulk.topic.trim() ? { topic: bulk.topic.trim() } : {}) })))

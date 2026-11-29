@@ -7,6 +7,35 @@
 //   Exp: one-line explanation        (optional)
 //   Topic: Fractions                 (optional)
 //   Level: Easy | Medium | Hard      (optional)
+// A letter-led option line that holds several options side by side: "(A) one (B) two (C) three (D) four" → [['A','one'],['B','two'],…], else null.
+export function splitInlineOptions(ln) {
+  const re = /(?:^|\s)\(?([A-Da-d])\s*[.)]\s+/g, hits = []; let m
+  while ((m = re.exec(ln))) {
+    const L = m[1].toUpperCase()
+    if (!hits.length) { if (m.index !== 0) return null }
+    else if (L.charCodeAt(0) !== hits[hits.length - 1].L.charCodeAt(0) + 1) continue
+    hits.push({ L, at: m.index, from: re.lastIndex })
+  }
+  if (hits.length < 2) return null
+  return hits.map((h, i) => [h.L, ln.slice(h.from, i + 1 < hits.length ? hits[i + 1].at : ln.length).trim()])
+}
+// "Ans: B", "Ans. B", "Answer – B", "Ans = (b)", "Correct answer: Option C"; without any separator only a bare "Ans B".
+export function answerOf(ln) {
+  let m = ln.match(/^(?:ans(?:wer)?|correct(?:\s*answer)?)\s*[:\-–—.=]+\s*(?:option\s*)?\(?([A-Da-d])\b/i)
+  if (!m) m = ln.match(/^(?:ans(?:wer)?|correct(?:\s*answer)?)\s+(?:option\s*)?\(?([A-Da-d])\)?\s*[.)]?\s*$/i)
+  return m ? m[1].toUpperCase() : null
+}
+// Two questions are the same when their wording is. A question that is a picture (figure, or picture options) usually shares its wording
+// with its neighbours ("Choose the odd figure"), so for those the options and the picture count as well.
+const nrm = x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim()
+export function dupKey(q) {
+  const opts = [q?.option_a, q?.option_b, q?.option_c, q?.option_d]
+  const pic = !!q?.image_data || opts.some(o => /\[\[img:/.test(String(o || '')))
+  if (!pic) return nrm(q?.question)
+  const img = String(q?.image_data || '')
+  return nrm(q?.question) + '\u0001' + opts.map(nrm).join('\u0002') + '\u0001' + img.length + ':' + img.slice(-48)
+}
+
 export function parseQuestions(text) {
   const out = [], errors = []
   let cur = null, field = null, passage = ''
@@ -20,21 +49,29 @@ export function parseQuestions(text) {
     else out.push(cur)
     cur = null; field = null
   }
-  for (const raw of String(text || '').split(/\r?\n/)) {
-    const ln = raw.trim()
-    if (!ln) continue
+  const all = String(text || '').split(/\r?\n/).map(r => r.trim()).filter(Boolean)
+  const optAhead = i => {   // option A comes before any other numbered line
+    for (const l of all.slice(i + 1, i + 4)) { if (/^\(?A\s*[.):]/i.test(l)) return true; if (/^(?:Q(?:uestion)?\s*\d*|\d+)\s*[.):-]/i.test(l)) return false }
+    return false
+  }
+  for (let li = 0; li < all.length; li++) {
+    const ln = all[li]
     let m
     if ((m = ln.match(/^passage\s*[:-]\s*(.*)$/i))) { push(); passage = /^(none|-)$/i.test(m[1].trim()) ? '' : m[1].trim(); field = 'passage'; continue }
     if (/^end\s*passage/i.test(ln)) { push(); passage = ''; field = null; continue }
-    if ((m = ln.match(/^(?:Q(?:uestion)?\s*\d*|\d+)\s*[.):-]\s*(.*)$/i)) && !/^(ans|exp|topic|level|difficulty)/i.test(ln)) {
+    // a numbered line inside an explanation / topic ("1) first step") is part of it unless options follow
+    const inNotes = cur && (field === 'explanation' || field === 'topic')
+    if ((m = ln.match(/^(?:Q(?:uestion)?\s*\d*|\d+)\s*[.):-]\s*(.*)$/i)) && !/^(ans|exp|topic|level|difficulty)/i.test(ln) && (!inNotes || optAhead(li))) {
       push(); cur = { question: m[1].trim(), option_a: '', option_b: '', option_c: '', option_d: '', answer: '', explanation: '', topic: '', difficulty: null, ...(passage ? { passage } : {}) }; field = 'question'; continue
     }
     if (!cur) { if (field === 'passage' && !/^end\s*passage/i.test(ln)) passage = (passage + ' ' + ln).trim(); continue }
+    const inl = splitInlineOptions(ln)
+    if (inl) { for (const [L, t] of inl) cur['option_' + L.toLowerCase()] = t; field = 'option_' + inl[inl.length - 1][0].toLowerCase(); continue }
     if ((m = ln.match(/^\(?([A-D])\s*[.):]\s*(.*)$/i))) { field = 'option_' + m[1].toLowerCase(); cur[field] = m[2].trim(); continue }
-    if ((m = ln.match(/^(?:ans(?:wer)?|correct(?: answer)?)\s*[:-]\s*\(?([A-D])\b/i))) { cur.answer = m[1].toUpperCase(); field = null; continue }
+    if ((m = answerOf(ln))) { cur.answer = m; field = null; continue }
     if ((m = ln.match(/^(?:exp(?:lanation)?)\s*[:-]\s*(.*)$/i))) { cur.explanation = m[1].trim(); field = 'explanation'; continue }
     if ((m = ln.match(/^topic\s*[:-]\s*(.*)$/i))) { cur.topic = m[1].trim(); field = 'topic'; continue }
-    if ((m = ln.match(/^(?:level|difficulty)\s*[:-]\s*(easy|medium|hard)/i))) { cur.difficulty = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(); field = null; continue }
+    if ((m = ln.match(/^(?:level|difficulty)\s*[:-]\s*(.*)$/i))) { const w = m[1].trim().toLowerCase(); cur.difficulty = /^(easy|simple|basic)/.test(w) ? 'Easy' : /^(medium|moderate|average|normal)/.test(w) ? 'Medium' : /^(hard|difficult|tough)/.test(w) ? 'Hard' : null; field = null; continue }
     if (field) cur[field] = (cur[field] + ' ' + ln).trim()
   }
   push()

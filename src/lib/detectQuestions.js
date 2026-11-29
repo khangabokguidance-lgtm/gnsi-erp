@@ -5,7 +5,7 @@ const OPT = /^(?:[-*•]\s*)?\(?([A-Da-d])\s*[.):]\s*\S/
 // options written side by side on one line: "(A) one  (B) two  (C) three  (D) four"
 const INLINE = /(?:^|\s)\(?([A-Da-d])\s*[.)]\s+\S/g
 const optsIn = ln => Math.max(1, new Set([...ln.matchAll(INLINE)].map(m => m[1].toUpperCase())).size)
-const ANS = /^(?:ans(?:wer)?|correct(?: answer)?)\s*[:-]\s*\(?([A-Da-d])\b/i
+const ANS = /^(?:ans(?:wer)?|correct(?:\s*answer)?)(?:\s*[:\-–—.=]+\s*(?:option\s*)?\(?([A-Da-d])\b|\s+(?:option\s*)?\(?([A-Da-d])\)?\s*[.)]?\s*$)/i
 
 // → { kind: 'empty' | 'notes' | 'questions' | 'mixed', questions, withAnswers, numberedNoOptions, lines, text }
 //   kind: 'questions' when almost everything is questions, 'mixed' when questions sit among notes, 'notes' when there are none.

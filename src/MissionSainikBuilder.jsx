@@ -17,7 +17,7 @@ import { Icon } from './MissionSainikIcons'
 import { routePreMock, matchChapter, offPlan, planState } from './lib/missionSainikPlanRule'
 import { settersOfRow } from './lib/missionSainikAllot'
 import { findNear } from './lib/missionSainikSimilar'
-import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
+import { parseQuestions, fetchAll, dupKey } from './lib/missionSainikQuestions'
 import { detectQuestions } from './lib/detectQuestions'
 import { extractDocx, docxText, attachFigures, figureSummary, IMG_MARK } from './lib/docxQuestions'
 import { kindOf, KIND_HELP, detectTarget, isKeyOnly, assembleText, giveFigures, shiftMarkers, pdfLines, smartReport } from './lib/smartUpload'
@@ -39,7 +39,6 @@ const fmtShort = iso => new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', 
 // Which panel subjects may upload each Mega Mock section.
 const MEGA_PANEL = { Mathematics: ['maths'], Intelligence: ['reasoning'], 'Grammar + Vocabulary': ['grammar', 'vocab'], 'Science + GK': ['science', 'gk'] }
 
-const normQ = x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim()
 // The first word of a name that is not a title ("Sir Kabiraj Singh" -> "Kabiraj"), so that every teacher's "Sir" does not match every other teacher's.
 const realFirst = n => String(n || '').split(/\s+/).find(w => w && !/^(sir|miss|mr|mrs|ms|dr)\.?$/i.test(w)) || ''
 const SUBJ_HUE = { maths: '#1d4f91', reasoning: '#6d28d9', science: '#0f7a4c', gk: '#c2410c', grammar: '#be185d', vocab: '#0e7490' }
@@ -274,7 +273,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     const other = series === 'pre' ? 'practice' : series === 'practice' ? 'pre' : null
     if (!other) return { rows: [], texts: new Set() }
     const { data } = await supabase.from(TABLE).select('question,option_a,option_b,option_c,option_d,answer').eq('series', other).eq('test_no', t).eq('section', sc).is('deleted_at', null)
-    return { rows: data || [], texts: new Set((data || []).map(x => normQ(x.question))) }
+    return { rows: data || [], texts: new Set((data || []).map(dupKey)) }
   }
   const otherName = series === 'pre' ? 'practice set' : 'Pre Mock paper'
   const insertQuestions = async (list, { clear = false } = {}) => {
@@ -282,13 +281,12 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     const ownOf = l => (byVersion ? l.filter(x => x.uploaded_by === upName) : l)   // several sets: each teacher's own set
     const have = ownOf(get(testNo, section)).length
     if (list.length > 200) { setMsg('❌ Upload at most 200 questions at a time.'); return false }
-    const norm = x => x.toLowerCase().replace(/\s+/g, ' ').trim()
-    const seen = new Set(ownOf(get(testNo, section)).map(q => norm(q.question)))
-    const dupes = list.filter((q, i) => seen.has(norm(q.question)) || list.findIndex(z => norm(z.question) === norm(q.question)) !== i)
+    const seen = new Set(ownOf(get(testNo, section)).map(dupKey))   // wording; for figure questions the options and picture too
+    const dupes = list.filter((q, i) => seen.has(dupKey(q)) || list.findIndex(z => dupKey(z) === dupKey(q)) !== i)
     if (dupes.length) { setMsg(`❌ ${dupes.length} duplicate question(s) already in this section, e.g. “${dupes[0].question.slice(0, 50)}”.${list.length > 1 ? ' Remove them and upload again.' : ''}`); return false }
     const other = chapterRule ? await otherSeriesTexts(testNo, section) : { rows: [], texts: new Set() }
     if (chapterRule) {
-      const clash = list.filter(q => other.texts.has(normQ(q.question)))
+      const clash = list.filter(q => other.texts.has(dupKey(q)))
       if (clash.length) { setMsg(`❌ ${clash.length} question${clash.length === 1 ? ' is' : 's are'} already in the ${otherName} for ${tid(testNo)} · ${section}, e.g. “${clash[0].question.slice(0, 50)}”. The practice set must not repeat the paper.`); return false }
     }
     // The same question REWORDED (same options and answer, similar wording) in this section or in the matching practice set / paper: ask first.
@@ -382,8 +380,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     if (!canModify(d)) return setMsg('❌ Only the teacher who set this question (or an admin) can edit it.')
     if (!d.question.trim() || !d.option_a.trim() || !d.option_b.trim() || !d.option_c.trim() || !d.option_d.trim()) return setMsg('❌ The question and all four options are required.')
     if (!['A', 'B', 'C', 'D'].includes(d.answer)) return setMsg('❌ Choose the correct answer.')
-    const norm = x => x.toLowerCase().replace(/\s+/g, ' ').trim()
-    if (get(d.test_no, d.section).some(q => q.id !== d.id && (!byVersion || q.uploaded_by === d.uploaded_by) && norm(q.question) === norm(d.question)))   // several sets (Practice): only the same teacher's own set counts as a duplicate
+    if (get(d.test_no, d.section).some(q => q.id !== d.id && (!byVersion || q.uploaded_by === d.uploaded_by) && dupKey(q) === dupKey(d)))   // several sets (Practice): only the same teacher's own set counts as a duplicate
      return setMsg(byVersion ? '❌ Another question in this set has the same text.' : '❌ Another question in this section has the same text.')
     const planned = chapterRule ? chaptersOf(d.test_no, d.section) : []
     if (planned.length && d.topic?.trim() && !matchChapter(planned, d.topic)) return setMsg(`❌ “${d.topic.trim()}” is not planned for this test. Use: ${planned.join(' / ')}`)
@@ -461,7 +458,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       const t = docxText(d.lines)
       setDocxImgs(urls); setText(t)
       const det = detectQuestions(t.replace(IMG_MARK, ' '))
-      if (!det.questions) return setMsg('⚠ ' + (det.kind === 'empty' ? 'The Word file has no text.' : det.text + ' Nothing to upload from this file. Questions need numbering (1.) and options (A) B) C) D)) and “Ans: B”.'))
+      if (!det.questions) { setBusy(false); return setMsg('⚠ ' + (det.kind === 'empty' ? 'The Word file has no text.' : det.text + ' Nothing to upload from this file. Questions need numbering (1.) and options (A) B) C) D)) and “Ans: B”.')) }
       const rep = attachFigures(parseQuestions(t).questions, urls).report
       setMsg('✅ Word file read: ' + figureSummary(rep) + (unusable ? ` — ${unusable} picture(s) were Word WMF/EMF or too large: save them as PNG and add them in the question card.` : ''))
     } catch (er) { setMsg('❌ ' + (er?.message || 'Could not read the Word file.')) }
@@ -776,7 +773,6 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
     if (list.length > 600) return setMsg('❌ Import at most 600 questions at a time.')
     const places = new Set(list.map(q => `${q.test_no}|${q.section}`))
     const keep = places.size > 1 && window.confirm(`The file has ${list.length} questions from ${places.size} places.\n\nOK = keep their original test and section.\nCancel = add all of them to ${tid(testNo)} · ${section}.`)
-    const norm = x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim()
     const seen = new Map(), others = new Map(), added = {}, rows = [], extraRows = [], poolAll = []; let dupes = 0, denied = 0, offChap = 0
     for (const q of list) {
       const t = keep ? Number(q.test_no) : testNo, sc = keep ? q.section : section
@@ -789,8 +785,8 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
         if (pl.length) { planTopic = matchChapter(pl, q.topic); if (!planTopic) { offChap++; continue } }
       }
       const key = `${t}|${sc}`
-      if (!seen.has(key)) { seen.set(key, new Set(get(t, sc).map(x => norm(x.question)))); poolAll.push(...get(t, sc)) }
-      const set = seen.get(key), n = norm(q.question)
+      if (!seen.has(key)) { seen.set(key, new Set(get(t, sc).map(dupKey))); poolAll.push(...get(t, sc)) }
+      const set = seen.get(key), n = dupKey(q)
       if (set.has(n)) { dupes++; continue }
       if (chapterRule) { if (!others.has(key)) { const o = await otherSeriesTexts(t, sc); others.set(key, o); poolAll.push(...o.rows) } if (others.get(key).texts.has(n)) { dupes++; continue } }
       set.add(n)
@@ -833,7 +829,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
       if (have + rowsSel.length > cap) return setMsg(`❌ ${tid(tt)} · ${ss} holds ${cap} and already has ${have}. It has room for ${Math.max(0, cap - have)} more.`)
     }
     if (chapterRule) {
-      const other = await otherSeriesTexts(tt, ss), clash = rowsSel.filter(q => other.texts.has(normQ(q.question)))
+      const other = await otherSeriesTexts(tt, ss), clash = rowsSel.filter(q => other.texts.has(dupKey(q)))
       if (clash.length) return setMsg(`❌ ${clash.length} of these ${clash.length === 1 ? 'is' : 'are'} already in the ${otherName} for ${tid(tt)} · ${ss}.`)
     }
     if (!window.confirm(`${copy ? 'Copy' : 'Move'} ${rowsSel.length} question(s) to ${tid(tt)} · ${ss}?`)) return
@@ -1286,7 +1282,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               <MissionSainikQuickAdd key={`${testNo}:${section}`} chapters={chaptersOf(testNo, section)} strict={chapterRule && chaptersOf(testNo, section).length > 0} overflowLabel={strictPlan ? `${section} · practice for ${tid(testNo)}` : ''} count={myCount} need={sec.q} startNo={startOf(section) + myCount} busy={busy} isMobile={isMobile} onSave={q => insertQuestions([q])} />
             ) : addMode === 'cards' ? (
               <>
-                <MultiQuestionAdder noExplanation chapters={chaptersOf(testNo, section)} key={`${series}:${testNo}:${section}`} draftKey={`msb-draft:${series}:${testNo}:${section}`} cards={cards} setCards={setCards} remaining={sec.q - myCount} startNo={startOf(section) + myCount} title={`Section: ${sec.title || section}`} existing={secList.map(q => q.question)} isMobile={isMobile} />
+                <MultiQuestionAdder noExplanation chapters={chaptersOf(testNo, section)} key={`${series}:${testNo}:${section}`} draftKey={`msb-draft:${series}:${testNo}:${section}`} cards={cards} setCards={setCards} remaining={sec.q - myCount} startNo={startOf(section) + myCount} title={`Section: ${sec.title || section}`} existing={secList.map(dupKey)} isMobile={isMobile} />
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, position: 'sticky', bottom: isMobile ? 'calc(72px + env(safe-area-inset-bottom))' : 0, zIndex: 4, background: '#fff', padding: '10px 0', borderTop: `1px solid ${line}` }}>
                   <span style={{ fontSize: 12.5, color: parsed.errors.length ? PX.bad : PX.sub }}>{parsed.errors.length ? parsed.errors.slice(0, 2).join(' · ') : `${parsed.questions.length} question(s) ready to upload`}</span>
                   <button className="px-btn ghost" onClick={() => setCards([blankCard()])} disabled={cards.length === 1 && !cards[0].question}>Clear all</button>
