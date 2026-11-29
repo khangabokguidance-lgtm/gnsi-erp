@@ -29,9 +29,18 @@ export function imageInfo(dataUrl) {
   }
   return null
 }
+// A faint picture behind the text, centred on every page (how a Word watermark is made without the VML shape): put in the page header.
+function watermarkRun(d, dataUrl) {
+  const im = imageInfo(dataUrl); if (!im) return null
+  const { ImageRun, HorizontalPositionRelativeFrom: HR, HorizontalPositionAlign: HA, VerticalPositionRelativeFrom: VR, VerticalPositionAlign: VA } = d
+  return new ImageRun({ type: im.type, data: bytesOf(im.data), transformation: { width: 520, height: Math.round(520 * im.h / im.w) },
+    floating: { horizontalPosition: { relative: HR.PAGE, align: HA.CENTER }, verticalPosition: { relative: VR.PAGE, align: VA.CENTER }, behindDocument: true, allowOverlap: true } })
+}
+const BORDERS = { thin: { style: 'single', size: 8, color: '333333', space: 18 }, double: { style: 'double', size: 6, color: '333333', space: 18 } }
+const pageBorders = (d, kind) => { const e = BORDERS[kind === true ? 'thin' : kind]; if (!e) return {}; const edge = { ...e, style: e.style === 'double' ? d.BorderStyle.DOUBLE : d.BorderStyle.SINGLE }; return { borders: { pageBorders: { display: 'allPages', offsetFrom: 'page' }, pageBorderTop: edge, pageBorderBottom: edge, pageBorderLeft: edge, pageBorderRight: edge } } }
 const bytesOf = b64 => (typeof Buffer !== 'undefined' ? Uint8Array.from(Buffer.from(b64, 'base64')) : Uint8Array.from(atob(b64), c => c.charCodeAt(0)))
 
-export async function buildQuestionsDocx({ title = 'Questions', cards = [], startNo = 1, showAns = false, style: rawStyle, institute = '' } = {}) {
+export async function buildQuestionsDocx({ title = 'Questions', cards = [], startNo = 1, showAns = false, style: rawStyle, institute = '', watermarkPng = '' } = {}) {
   const d = await import('docx'), style = readStyle(rawStyle)
   const { Document, Packer, Paragraph, TextRun, ImageRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, Footer, Header, PageNumber, PageOrientation } = d
   const size = Math.round(style.size * 2), font = style.font, NB = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, noBorders = { top: NB, bottom: NB, left: NB, right: NB, insideHorizontal: NB, insideVertical: NB }
@@ -80,8 +89,8 @@ export async function buildQuestionsDocx({ title = 'Questions', cards = [], star
   const doc = new Document({
     creator: 'GNSI ERP', title,
     sections: [{ properties: { page: { size: { width: Math.round(bw * 56.7), height: Math.round(bh * 56.7), orientation: style.orient === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: { top: m, bottom: m, left: m, right: m, header: 400, footer: 400 },
-        ...(style.border ? { borders: { pageBorders: { display: 'allPages', offsetFrom: 'page' }, pageBorderTop: edge, pageBorderBottom: edge, pageBorderLeft: edge, pageBorderRight: edge } } : {}) }, ...(style.cols === 2 ? { column: { count: 2, space: 510 } } : {}) },
-      headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: 'BBBBBB', space: 3 } }, children: [new TextRun({ text: style.header || title, font, size: 16, color: '222222' })] })] }) },
+        ...(style.border ? pageBorders(d, true) : {}) }, ...(style.cols === 2 ? { column: { count: 2, space: 510 } } : {}) },
+      headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: 'BBBBBB', space: 3 } }, children: [...(watermarkPng ? [watermarkRun(d, watermarkPng)].filter(Boolean) : []), new TextRun({ text: style.header || title, font, size: 16, color: '222222' })] })] }) },
       footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [...(footText.trim() ? [new TextRun({ text: footText, font, size: 16, color: '555555' })] : []), ...pageNo] })] }) },
       children: body }],
   })
@@ -90,7 +99,7 @@ export async function buildQuestionsDocx({ title = 'Questions', cards = [], star
 
 // ── A whole printed paper (or answer key) as .docx: letterhead, meta line, sections with their questions, sets one after another ──
 // groups: [{ heading?: 'SET A', sections: [{ title, items: [{ no, question, a, b, c, d, ans, topic, level, exp, image, passage, head? }] }] }]
-export async function buildPaperDocx({ title = 'Question paper', letterhead = [], meta = '', note = '', groups = [], key = false, showAns = false, notes = [], style: rawStyle, footer = '' } = {}) {
+export async function buildPaperDocx({ title = 'Question paper', letterhead = [], meta = '', note = '', groups = [], key = false, showAns = false, notes = [], style: rawStyle, footer = '', pageBorder = 'none', watermarkPng = '' } = {}) {
   const d = await import('docx'), style = readStyle(rawStyle)
   const { Document, Packer, Paragraph, TextRun, ImageRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, Footer, Header, PageNumber, PageOrientation, PageBreak, ShadingType } = d
   const size = Math.round(style.size * 2), font = style.font, NB = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, noBorders = { top: NB, bottom: NB, left: NB, right: NB, insideHorizontal: NB, insideVertical: NB }
@@ -143,8 +152,8 @@ export async function buildPaperDocx({ title = 'Question paper', letterhead = []
   notes.forEach(t => body.push(new Paragraph({ spacing: { before: 100 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: t, bold: true, font, size: Math.round(size * 0.85), color: 'B42318' })] })))
 
   const m = Math.round(MARGIN_MM[style.margin] * 56.7), [bw, bh] = PAPERS[style.paper] || PAPERS.A4
-  const pageProps = { size: { width: Math.round(bw * 56.7), height: Math.round(bh * 56.7), orientation: style.orient === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: { top: m, bottom: m, left: m, right: m, header: 400, footer: 400 } }
-  const headers = { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: 'BBBBBB', space: 3 } }, children: [new TextRun({ text: style.header || title, font, size: 16, color: '222222' })] })] }) }
+  const pageProps = { size: { width: Math.round(bw * 56.7), height: Math.round(bh * 56.7), orientation: style.orient === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: { top: m, bottom: m, left: m, right: m, header: 400, footer: 400 }, ...pageBorders(d, pageBorder) }
+  const headers = { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: 'BBBBBB', space: 3 } }, children: [...(watermarkPng ? [watermarkRun(d, watermarkPng)].filter(Boolean) : []), new TextRun({ text: style.header || title, font, size: 16, color: '222222' })] })] }) }
   const footers = { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [...(footer ? [new TextRun({ text: footer + '   ·   ', font, size: 16, color: '555555' })] : []), new TextRun({ text: 'Page ', font, size: 16, color: '555555' }), new TextRun({ children: [PageNumber.CURRENT], font, size: 16, color: '555555' }), new TextRun({ text: ' of ', font, size: 16, color: '555555' }), new TextRun({ children: [PageNumber.TOTAL_PAGES], font, size: 16, color: '555555' })] })] }) }
   // the letterhead runs across the full page; the questions below it flow into columns (a continuous section break)
   const doc = new Document({
