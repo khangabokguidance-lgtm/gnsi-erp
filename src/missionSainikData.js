@@ -153,3 +153,12 @@ export function matchesOne(who, token, directory = []) {
 export function safeUrl(u) {
   try { const x = new URL(String(u || '').trim()); return x.protocol === 'http:' || x.protocol === 'https:' ? x.href : '' } catch { return '' }
 }
+
+// Staff who get Mission Sainik admin tools (settings, panel, syllabus plan, mark/task deletion, audit) without holding the Admin role.
+// Each token must identify exactly ONE staff member (matchesOne); add or remove names here.
+export const MS_DELEGATES = ['Johnson', 'Sumanta']
+export const isMsDelegate = (who, directory = []) => MS_DELEGATES.some(t => matchesOne(who, t, directory))
+
+// Role that gets every Mission Sainik admin function (same as the delegates above).
+export const MS_ADMIN_ROLES = ['Computer Staffs']
+export const hasMsAdminRole = role => MS_ADMIN_ROLES.includes(role)
