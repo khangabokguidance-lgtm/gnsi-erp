@@ -17,6 +17,7 @@ import { Icon } from './MissionSainikIcons'
 import { routePreMock, matchChapter, offPlan, planState } from './lib/missionSainikPlanRule'
 import { settersOfRow } from './lib/missionSainikAllot'
 import { findNear } from './lib/missionSainikSimilar'
+import { splitStatementLines } from './lib/statementQuestions'
 import { parseQuestions, fetchAll, dupKey } from './lib/missionSainikQuestions'
 import { detectQuestions } from './lib/detectQuestions'
 import { extractDocx, docxText, attachFigures, figureSummary, IMG_MARK } from './lib/docxQuestions'
@@ -565,7 +566,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const F = FONT_STACKS[pc.font][1]
   // A CSS string literal (for @page margin boxes) and the page footer: the institute's footer line, then the page number.
   const cssStr = v => String(v ?? '').replace(/[\\"]/g, m => '\\' + m).replace(/[\r\n]+/g, ' ')
-  const footStr = (pc.brand?.footer?.trim() ? `"${cssStr(pc.brand.footer.trim())}   ·   P-"` : '"P-"') + ' counter(page)'
+  const footStr = (pc.brand?.footer?.trim() ? `"${cssStr(pc.brand.footer.trim())}   ·   Page "` : '"Page "') + ' counter(page) " of " counter(pages)'
   const docCss = `@page{size:A4;margin:14mm 14mm 16mm;@bottom-center{content:${footStr};font:600 8pt ${F};color:#333}}body{font-family:${F};color:#111827;font-size:${(pc.size * 1.2).toFixed(1)}px;line-height:${pc.line + 0.15}}
 .lh{text-align:center;border-bottom:3px double #132a4f;padding-bottom:6px;margin-bottom:8px}.lh h1{margin:0;font-size:19px;color:#132a4f}.lh div{font-size:11.5px;color:#555}
 .meta{display:flex;justify-content:space-between;font-weight:700;margin:6px 0 8px}.note{font-size:11.5px;color:#444;margin-bottom:6px}
@@ -576,48 +577,73 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:3p
   // One document body for one version (Set A/B/…) — paper or answer key.
   // "Exam book" layout (modelled on printed Sainik School papers): two columns, small-caps section boxes, bold numbers,
   // italic (a)(b)(c)(d) options laid out 4-up / 2-up / stacked by length, running header and page badge.
-  const bookCss = `@page{size:A4;margin:16mm 12mm 14mm 12mm;@top-center{content:"${cssStr(runHead)}";font:700 8.5pt ${F};color:#222;vertical-align:bottom;padding-bottom:2mm}
-@bottom-center{content:${footStr};font:700 8.5pt ${F};color:#222}}
+  const bookCss = `@page{size:A4;margin:16mm 12mm 14mm 12mm;@top-center{content:"${cssStr(runHead)}";font:700 7.8pt ${F};letter-spacing:.14em;color:#3b4459;vertical-align:bottom;padding-bottom:2mm}
+@bottom-center{content:${footStr};font:700 8.2pt ${F};color:var(--ac,#132a4f);background:var(--tint,#e9edf5);vertical-align:middle}
+@bottom-left-corner{content:"";background:var(--tint,#e9edf5)}@bottom-left{content:"";background:var(--tint,#e9edf5)}@bottom-right{content:"";background:var(--tint,#e9edf5)}@bottom-right-corner{content:"";background:var(--tint,#e9edf5)}}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:${F};color:#111;font-size:${pc.size}pt;line-height:${pc.line};margin:0}
-.banner{background:linear-gradient(135deg,#eef0f5,#d8dbe3);border-radius:2pt;border-bottom:1.6pt solid var(--ac,#132a4f);padding:7mm 8mm;display:flex;align-items:center;gap:7mm;margin:0 0 4mm}
+.banner{background:none;border-radius:0;border-bottom:2.2pt solid var(--ac,#132a4f);padding:0 0 3.2mm;display:flex;align-items:center;gap:7mm;margin:0 0 4mm}
 .badge{width:20mm;height:20mm;border:2.2pt solid var(--ac,#132a4f);box-shadow:0 0 0 1pt #fff,0 0 0 1.8pt var(--ac,#132a4f);border-radius:50%;background:#fff;color:var(--ac,#132a4f);display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none}
 .badge b{font:800 24pt ${F};line-height:1}.badge i{font:700 5.5pt ${F};font-style:normal;letter-spacing:.06em;margin-top:1pt}
-.banner h1{margin:0;font:800 19pt ${F};font-variant:small-caps;letter-spacing:.03em;line-height:1.1;color:var(--ac,#132a4f)}.banner div.s{font:600 9pt ${F};margin-top:2mm;color:#333}
+.banner h1{margin:0;font:800 23pt ${F};letter-spacing:.005em;line-height:1.12;color:var(--ac,#132a4f)}.banner h1::first-line{font:700 11.5pt ${F};color:#1b1b1b;background:var(--tint,#e9edf5);letter-spacing:.01em}.banner div.s{font:600 10.5pt ${F};margin-top:2mm;color:#333}
 .cols{column-count:${pc.columns};column-gap:9mm;column-rule:${pc.rule && pc.columns > 1 ? '.5pt solid #8b93a6' : 'none'}}
-.sec{break-inside:avoid;break-after:avoid;border:none;border-top:1.2pt solid var(--ac,#132a4f);border-bottom:.5pt solid var(--ac,#132a4f);background:linear-gradient(#f3f4f8,#e3e6ed);color:var(--ac,#132a4f);text-align:center;font-variant:small-caps;font-weight:800;font-size:10.5pt;letter-spacing:.08em;padding:2.4pt 4pt;margin:3.5mm 0 3mm}
-.ins{font-style:italic;font-weight:700;margin:1mm 0}.q{break-inside:avoid;margin:0 0 2.9mm;padding-left:8.6mm;text-indent:-8.6mm;orphans:3;widows:3;hyphens:none}
+.sec{break-inside:avoid;break-after:avoid;border:none;background:var(--tint,#e9edf5);color:#141414;text-align:center;font-weight:800;font-size:11.5pt;letter-spacing:.01em;width:fit-content;max-width:100%;margin:4mm auto 3.2mm;padding:1.6pt 9pt}
+.q{break-inside:avoid;margin:0 0 2.9mm;padding-left:8.6mm;text-indent:-8.6mm;orphans:3;widows:3;hyphens:none}
 .q>b{display:inline-block;width:8.6mm;text-indent:0;color:var(--ac,#132a4f)}.q .t{display:inline}.o{display:block;margin:.6mm 0 0 0;text-indent:0;padding-left:8.6mm;font-style:normal}.o span{padding-left:5.5mm;text-indent:-5.5mm}.o span i{font-style:normal;font-weight:700;color:var(--ac,#132a4f)}
 .o.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4mm 2mm}.o.four span{white-space:nowrap}.o.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4mm 3mm}.o span{display:block}.o.one span{display:block}
 .key{width:100%;border-collapse:collapse;font-size:9.5pt}.key td,.key th{border:.6pt solid #666;padding:1.5pt 4pt;text-align:left;vertical-align:top}.key th{background:#e4e5e9}
 .pass{text-align:justify;margin:0 0 2mm;text-indent:4mm}.fig{text-align:center;margin:1.5mm 0 1mm;text-indent:0;padding-left:0}.fig img{max-width:100%;max-height:48mm}
 .sol{padding-left:8.6mm;text-indent:-8.6mm;margin:0 0 1.6mm;break-inside:avoid}.sol>b:first-child{display:inline-block;width:8.6mm;text-indent:0}.sol .m{font-size:8.5pt;color:#555;font-style:italic}
-.conf{margin-top:3mm;font-size:8.5pt;color:#a00;text-align:center;break-inside:avoid}.meta{font-weight:700;font-size:9.5pt;display:flex;justify-content:space-between;margin:0 0 2mm}.note{font-size:9.5pt;font-style:italic;margin-bottom:2mm}`
+.conf{margin-top:3mm;font-size:8.5pt;color:#a00;text-align:center;break-inside:avoid}.meta{font-weight:700;font-size:9.5pt;display:flex;justify-content:space-between;margin:0 0 2mm}
+.note,.ins{position:relative;font-size:9.2pt;font-style:normal;font-weight:400;margin:5mm 0 3.5mm;padding:3.2mm 4.2mm 2.4mm;border-top:.8pt solid var(--ac,#132a4f);border-bottom:.8pt solid var(--ac,#132a4f);border-radius:0 0 9pt 9pt;background:var(--tint,#e9edf5);break-inside:avoid;line-height:1.45}.note:before,.ins:before{content:"Directions";position:absolute;left:0;top:-3.4mm;background:var(--ac,#132a4f);color:#fff;font:700 7.4pt ${F};letter-spacing:.04em;padding:.5mm 3.4mm;border-radius:2pt 6pt 0 0}
+.cand{display:flex;gap:6mm;align-items:flex-end;margin:0 0 7mm;font:700 8.6pt ${F};color:#2b3550}.cand span{display:flex;align-items:flex-end;gap:1.6mm;flex:1}.cand span.w{flex:2.2}.cand i{flex:1;border-bottom:.7pt solid #8a93a8;height:4.2mm;min-width:14mm}`
   // ── Branding: logo, name, tagline, cover page, watermark, footer ──
   const brand = pc.brand || {}
   const instName = brand.name?.trim() || institute?.name || 'Guidance Navodaya & Sainik Institute'
-  const accent = /^#[0-9a-f]{6}$/i.test(brand.accent || '') ? brand.accent : '#132a4f'
+  const accent = /^#[0-9a-f]{6}$/i.test(brand.accent || '') ? brand.accent : '#ef5a2b'
   const logoImg = brand.logo && /^data:image\//.test(brand.logo) ? `<img class="logo" src="${brand.logo}" alt="">` : ''
-  const brandCss = `:root{--ac:${accent}}${MATH_CSS}.logo{max-height:18mm;max-width:34mm;object-fit:contain;flex:none}.bn-t{font:600 8.5pt ${F};color:#444;margin-top:1mm}
-.cover{min-height:255mm;display:flex;flex-direction:column;align-items:center;text-align:center;padding:6mm 4mm 0;break-after:page;page-break-after:always}
-.cover .logo{max-height:30mm;max-width:60mm;margin-bottom:4mm}.cover h1{margin:0;font:800 22pt ${F};color:${accent};font-variant:small-caps}.cover .tag{font:600 10pt ${F};color:#555;margin:1mm 0 8mm}
-.cover h2{margin:0 0 2mm;font:800 17pt ${F};border-top:2.2pt solid ${accent};border-bottom:2.2pt solid ${accent};padding:3mm 8mm}.cover .facts{font:700 10.5pt ${F};margin:3mm 0 7mm}
-.cover table{width:100%;border-collapse:collapse;margin-bottom:7mm}.cover td{border:.8pt solid #333;padding:4mm 3mm;font:700 10.5pt ${F};text-align:left;width:50%}.cover td span{display:inline-block;min-width:60%;border-bottom:.6pt dotted #666}
-.cover ol{text-align:left;margin:0;padding-left:6mm;font:10.5pt ${F};line-height:1.55;width:100%}.cover .dn{margin-top:auto;padding-top:8mm;font:800 11pt ${F};color:#a00;letter-spacing:.06em}
+  const brandCss = `:root{--ac:${accent};--tint:color-mix(in srgb,${accent} 30%,#fff)}${MATH_CSS}.logo{max-height:18mm;max-width:34mm;object-fit:contain;flex:none}.bn-t{font:600 8.5pt ${F};color:#444;margin-top:1mm}
+.cover{display:flex;flex-direction:column;align-items:stretch;text-align:center;padding:0 2mm;position:relative}
+.cover .logo{max-height:20mm;max-width:50mm;margin:0 auto 2mm}.cover .brandname{font:800 21pt ${F};color:#141414;line-height:1.1}.cover .brandname b{color:var(--ac,#132a4f)}
+.cover .tagrow{display:flex;align-items:center;gap:4mm;justify-content:center;margin:2mm 0 0;font:600 10.5pt ${F};color:#333}.cover .tagrow i{flex:0 1 26mm;height:1.4pt;background:var(--ac,#132a4f)}
+.cover .exam{font:800 20pt ${F};color:var(--ac,#132a4f);margin:3mm 0 1.5mm}.cover .rule{display:flex;align-items:center;gap:3mm;margin:0 6mm 3.5mm}.cover .rule i{flex:1;height:1.4pt;background:var(--ac,#132a4f)}.cover .rule u{width:2.2mm;height:2.2mm;background:var(--ac,#132a4f);transform:rotate(45deg);text-decoration:none}
+.cover .panel{margin:0 4mm;padding:5mm 8mm 9mm;border-radius:7mm;background:linear-gradient(160deg,#16243d,#0b1424);border-bottom:2.2mm solid var(--ac,#132a4f);box-shadow:0 2mm 5mm rgba(11,20,36,.35)}
+.cover .panel b{display:block;font:800 24pt ${F};letter-spacing:.03em;color:#fff;line-height:1.05;text-transform:uppercase}
+.cover .pill{align-self:center;margin:-6mm auto 0;position:relative;padding:2.2mm 14mm;border-radius:3.5mm;background:linear-gradient(180deg,var(--ac,#132a4f),color-mix(in srgb,var(--ac,#132a4f) 78%,#000));color:#fff;font:800 18pt ${F};letter-spacing:.06em;border:1.2mm solid #fff;box-shadow:0 1.5mm 4mm rgba(0,0,0,.25)}
+.cover .tiles{display:flex;gap:3mm;margin:4mm 4mm 0;justify-content:center}.cover .tile{flex:1;padding:1.8mm 3mm;border:.8pt solid #e1e5ee;border-left:2.2mm solid var(--ac,#132a4f);border-radius:3mm;background:#fff;text-align:left;box-shadow:0 1mm 3mm rgba(19,42,79,.08)}.cover .tile b{display:block;font:800 13pt ${F};color:#141414}.cover .tile span{font:600 8.6pt ${F};color:#555;letter-spacing:.04em;text-transform:uppercase}
+.cover .dn{margin:4mm 0 0;padding:1.8mm 4mm;background:var(--tint,#e9edf5);border-top:1.6pt solid var(--ac,#132a4f);font:800 10.5pt ${F};color:#8a1c1c;letter-spacing:.08em}
+.bk{margin-top:4mm;font-family:${F};color:#111}.bk .top{display:flex;justify-content:space-between;align-items:flex-start;gap:6mm}.bk .mid{flex:1;text-align:center}.bk .mid small{display:block;font:700 11pt ${F};letter-spacing:.06em}.bk .codebox{display:inline-block;margin:1mm 0;border:1.6pt solid #111;padding:1.4mm 10mm;font:800 17pt ${F};letter-spacing:.04em}.bk .mid h3{margin:0;font:700 15pt ${F};color:var(--ac,#132a4f)}
+.bk .side{text-align:right;font:700 9.5pt ${F}}.bk .side .no{display:block;font:600 13pt ${F};color:var(--ac,#132a4f);border-bottom:.7pt solid #777;min-width:34mm;height:5mm;margin-bottom:1.5mm}.bk .setbox{display:inline-flex;align-items:center;justify-content:center;width:17mm;height:17mm;border:1.8pt solid #111;font:800 30pt ${F};margin-top:1mm}
+.bk .roll{margin:2mm 0 2.4mm;display:flex;align-items:center;gap:4mm;font:700 11.5pt ${F}}.bk .roll span{display:inline-flex;border:1.2pt solid #111}.bk .roll span i{width:8mm;height:8mm;border-right:1pt solid #111}.bk .roll span i:last-child{border-right:none}
+.bk .fld{display:flex;align-items:center;gap:5mm;margin:0 0 2.4mm;font:700 11pt ${F}}.bk .fld b{flex:none;width:52mm}.bk .fld i{flex:1;height:7mm;border:1.2pt solid #111;border-radius:1mm}
+.bk .tm{display:flex;justify-content:space-between;font:800 11.5pt ${F};border-top:1.6pt solid var(--ac,#132a4f);border-bottom:.6pt solid var(--ac,#132a4f);padding:1.4mm 0;margin:3mm 0 3.5mm}
+.bk h4{margin:0 0 3mm;text-align:center;font:800 12pt ${F};letter-spacing:.04em;background:var(--tint,#e9edf5);padding:1.4mm 4mm}.bk ol{margin:0;padding-left:6mm;font:9.4pt ${F};line-height:1.36}.bk ol li{margin-bottom:.9mm;text-align:justify}
+.bk table{border-collapse:collapse;margin:3mm auto 0;font:9.8pt ${F}}.bk th{background:var(--tint,#e9edf5);font-weight:800}.bk th,.bk td{border:.8pt solid #333;padding:.8mm 4mm;text-align:left}.bk td.n,.bk th.n{text-align:center}.bk tr.tot td{font-weight:800}
 .pgb{position:fixed;inset:4mm;border:${pc.border === 'double' ? '3pt double' : '1pt solid'} #222;pointer-events:none;z-index:2}
 .wm{position:fixed;left:0;right:0;top:42%;text-align:center;font:800 64pt ${F};color:rgba(19,42,79,.07);transform:rotate(-28deg);z-index:0;pointer-events:none;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .ftr{position:fixed;left:0;right:0;bottom:0;text-align:center;font:600 8pt ${F};color:#555;border-top:.5pt solid #bbb;padding-top:1mm}`
   const coverHtml = (t, key, setIdx) => {
-    if (!brand.cover || key) return ''
+    if (brand.cover === false || key) return ''   // on unless an admin turns it off
     const secs = assemble(t, setIdx)
     const id = `${cfg.prefix}-${String(t).padStart(2, '0')}${series === 'practice' ? ` (for PMT-${String(t).padStart(2, '0')})` : ''}`
     const date = cfg.tests.find(x => x.no === t)?.date
     const setTag = mergeNow ? ' · All teachers' : nSets() > 1 ? ` · Set ${SET_LETTERS[setIdx]}` : ''
     const marks = secs.reduce((a, x) => a + x.q * x.marks, 0)
     const lines = String(brand.instructions || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean)
-    return `<div class="cover">${logoImg}<h1>${esc(instName)}</h1>${brand.tagline ? `<div class="tag">${esc(brand.tagline)}</div>` : '<div class="tag">&nbsp;</div>'}
-<h2>${esc(paperName)} — ${esc(id)}${esc(setTag)}</h2><div class="facts">${[date ? fmtShort(date) : '', cfg.noMarks ? '' : `${qTotal(t, secs)} questions`, cfg.noMarks ? '' : `${marks} marks`, cfg.noMarks ? '' : cfg.duration].filter(Boolean).map(esc).join(' &nbsp;·&nbsp; ')}</div>
-<table><tr><td>Candidate's name: <span></span></td><td>Roll / GCC no.: <span></span></td></tr><tr><td>Batch: <span></span></td><td>Signature: <span></span></td></tr></table>
-${lines.length ? `<ol>${lines.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}<div class="dn">DO NOT OPEN UNTIL TOLD TO DO SO</div></div>`
+    const nQ = qTotal(t, secs), setLetter = nSets() > 1 ? SET_LETTERS[setIdx] : 'A'
+    const defaults = [`This Test Booklet contains ${nQ} questions, numbered serially from 1 to ${nQ}. Check that the booklet is complete and in order; if it is not, report it to the invigilator at once.`, 'Answers are to be marked only on the OMR Answer Sheet. Darken only one circle for each question.', 'For each question four probable answers (A), (B), (C) and (D) are given, of which only one is correct.', 'Use only a blue / black ball-point pen on the OMR Answer Sheet. Use of a pencil is strictly prohibited.', 'All questions are to be attempted. There is no negative marking.', 'Do not do rough work on the OMR Answer Sheet; use the blank space in this booklet.']
+    const rules = lines.length ? lines : defaults
+    const total = secs.reduce((a, x) => a + x.q * x.marks, 0)
+    const tbl = `<table><tr><th>Section</th><th>Questions</th><th class="n">No.</th>${cfg.noMarks ? '' : '<th class="n">Marks</th>'}</tr>${secs.map(x => `<tr><td>${esc(x.title)}</td><td>From ${x.from} to ${lastNo(x)}</td><td class="n">${mergeNow ? Math.max(1, x.items.length) : x.q}</td>${cfg.noMarks ? '' : `<td class="n">${x.q * x.marks}</td>`}</tr>`).join('')}<tr class="tot"><td colspan="2">Total</td><td class="n">${nQ}</td>${cfg.noMarks ? '' : `<td class="n">${total}</td>`}</tr></table>`
+    const facts = [[nQ, 'Questions'], cfg.noMarks ? null : [marks, 'Marks'], cfg.noMarks ? null : [cfg.duration, 'Duration'], date ? [fmtShort(date), 'Date'] : null].filter(Boolean)
+    return `<div class="cover">${logoImg}<div class="brandname">${esc(instName)}</div><div class="tagrow"><i></i>${brand.tagline ? esc(brand.tagline) : 'Excellence in Guidance'}<i></i></div>
+<div class="exam">${esc(paperName)} 2027</div><div class="rule"><i></i><u></u><i></i></div>
+<div class="panel"><b>${esc(cfg.paper ? 'Practice Paper' : 'Model Paper')}</b></div><div class="pill">${esc(id)}${esc(setTag)}</div>
+<div class="tiles">${facts.map(([v, l]) => `<div class="tile"><b>${esc(String(v))}</b><span>${esc(l)}</span></div>`).join('')}</div>
+<div class="dn">DO NOT OPEN THIS BOOKLET UNTIL YOU ARE TOLD TO DO SO</div></div>
+<div class="bk"><div class="top"><div class="mid"><small>TEST BOOKLET</small><span class="codebox">${esc(id)}</span><h3>${esc(paperName)}</h3></div><div class="side">Test Booklet No.<span class="no"></span>Test Booklet Code<br><span class="setbox">${esc(setLetter)}</span></div></div>
+<div class="roll">Roll Number <span>${'<i></i>'.repeat(8)}</span></div><div class="fld"><b>Name of the Candidate</b><i></i></div><div class="fld"><b>Signature of the Candidate</b><i></i></div>
+<div class="tm"><span>Time: ${esc(cfg.duration || '')}</span><span>${cfg.noMarks ? '' : `Maximum Marks: ${total}`}</span></div>
+<h4>GENERAL INSTRUCTIONS FOR CANDIDATES</h4><ol>${rules.map(x => `<li>${esc(x)}</li>`).join('')}</ol>${tbl}</div>`
   }
   const optLayout = q => {
     const o = (q.opts || ['A', 'B', 'C', 'D'].map(k => ({ k, text: q['option_' + k.toLowerCase()] }))).map(x => ({ k: x.k.toLowerCase(), text: String(x.text ?? '') }))
@@ -654,9 +680,9 @@ ${lines.length ? `<ol>${lines.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : '
       const head = `<div class="sec">${x.items.length ? `Section–${letter(li++)}: ` : ''}${esc(x.title)}</div>${x.instruction && !key ? `<div class="ins">${esc(x.instruction)}</div>` : ''}`
       if (key) return head + x.items.map(q => `<div class="sol"><b>${q.no}.</b><span><b>(${q.answer.toLowerCase()})</b> ${mathToHtml(q.explanation || '')}${q.topic || q.difficulty ? ` <span class="m">[${esc([q.topic, q.difficulty].filter(Boolean).join(' · '))}]</span>` : ''}</span></div>`).join('')
       if (!x.items.length) return `<div class="emptysec">${head}<div class="empty">No questions uploaded yet for this section${mergeNow ? '' : ` (Q${x.from}–Q${lastNo(x)})`}. It is left out of the printed paper.</div>${missHtml(x)}</div>`
-      return head + x.items.map((q, i) => `${byHead(q)}${passageHtml(x.items, i)}<div class="q"><b>${q.no}.</b><span class="t">${mathToHtml(q.question)}</span>${figHtml(q)}${optLayout(q)}</div>`).join('') + missHtml(x)
+      return head + x.items.map((q, i) => `${byHead(q)}${passageHtml(x.items, i)}<div class="q"><b>${q.no}.</b><span class="t">${mathToHtml(splitStatementLines(q.question))}</span>${figHtml(q)}${optLayout(q)}</div>`).join('') + missHtml(x)
     }).join('')
-    return `${first && pc.banner ? banner : ''}${draftTop(secs)}${key || !pc.note ? '' : '<div class="note">Read each question carefully. Each question has four options; choose the one correct answer and darken its bubble on the OMR sheet. There is no negative marking.</div>'}
+    return `${first && pc.banner && !(brand.cover !== false && !key) ? banner + (key ? '' : '<div class="cand"><span class="w">Candidate Name<i></i></span><span>Roll No.<i></i></span><span>Date<i></i></span></div>') : ''}${draftTop(secs)}${key || !pc.note || brand.cover !== false ? '' : '<div class="note">Read each question carefully. Each question has four options; choose the one correct answer and darken its bubble on the OMR sheet. There is no negative marking.</div>'}
 <div class="cols">${sections}</div>
 ${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qTotal(t, secs)} questions uploaded so far.</div>` : ''}${allVerified ? '' : '<div class="conf">NOT FULLY VERIFIED — some sections have no verification sign-off.</div>'}
 <div class="conf">All questions are confidential until the test is held.</div>`
@@ -673,7 +699,7 @@ ${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qTotal(t,
       : secs.map(x => (x.items.length ? s => s : s => `<div class="emptysec">${s}</div>`)(`<div class="sec">${esc(x.title)} · Q${x.from}–Q${lastNo(x)} — ${x.q} question(s)${cfg.noMarks ? '' : ' × ' + x.marks + ' mark(s)'}</div>${x.items.length || key ? '' : '<div class="empty">No questions uploaded yet for this section</div>'}${missHtml(x)}${x.items.map((q, i) => `${byHead(q)}${passageHtml(x.items, i).replace('class="pass"', 'class="pass" style="font-size:12px;margin:0 0 6px;text-align:justify"')}<div class="q"><b>${q.no}.</b> ${mathToHtml(q.question)}${figHtml(q)}<div class="o">${opts(q)}</div></div>`).join('')}`)).join('')
     return `<div class="lh">${logoImg}<h1>${esc(instName)}</h1>${brand.tagline ? `<div>${esc(brand.tagline)}</div>` : ''}<div>Mission Sainik 2027 · ${esc(paperName)}${esc(setTag)} ${key ? '· ANSWER KEY (CONFIDENTIAL)' : ''}</div></div>
 ${draftTop(secs)}<div class="meta"><span>${id}${date ? ' · ' + esc(fmtShort(date)) : ''}${esc(setTag)}</span>${cfg.noMarks ? '' : `<span>Marks: ${secs.reduce((a, x) => a + x.q * x.marks, 0)}</span><span>Time: ${esc(cfg.duration)}</span>`}</div>
-${key ? '' : '<div class="note">Each question has four options. Choose the one correct answer and darken the bubble on the OMR sheet. There is no negative marking.</div>'}
+${key || brand.cover !== false ? '' : '<div class="note">Each question has four options. Choose the one correct answer and darken the bubble on the OMR sheet. There is no negative marking.</div>'}
 ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qTotal(t, secs)} questions uploaded so far.</div>` : ''}${allVerified ? '' : '<div class="conf">NOT FULLY VERIFIED — some sections have no verification sign-off.</div>'}
 <div class="conf">All questions are confidential until the test is held.</div>`
   }
@@ -1153,8 +1179,8 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                           {b.logo && <button type="button" className="px-btn ghost" onClick={() => setB({ logo: '' })}>Remove</button>}
                         </div>
                         <label style={lab}>Accent colour<input type="color" value={accent} onChange={e => setB({ accent: e.target.value })} style={{ display: 'block', width: 56, height: 36, border: `1px solid ${line}`, borderRadius: 8, padding: 2, background: '#fff' }} /></label>
-                        <label style={{ ...lab, gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, color: PX.ink }}><input type="checkbox" checked={!!b.cover} onChange={e => setB({ cover: e.target.checked })} />Print a cover page (name, roll no., instructions, “do not open”) before the questions</label>
-                        {b.cover && <label style={{ ...lab, gridColumn: '1 / -1' }}>Cover-page instructions (one per line)<textarea className="px-input" rows={5} value={b.instructions || ''} onChange={e => setB({ instructions: e.target.value })} /></label>}
+                        <label style={{ ...lab, gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, color: PX.ink }}><input type="checkbox" checked={b.cover !== false} onChange={e => setB({ cover: e.target.checked })} />Print a cover page (name, roll no., instructions, “do not open”) before the questions</label>
+                        {b.cover !== false && <label style={{ ...lab, gridColumn: '1 / -1' }}>Cover-page instructions (one per line)<textarea className="px-input" rows={5} value={b.instructions || ''} onChange={e => setB({ instructions: e.target.value })} /></label>}
                       </div>
                     )
                   })()}
