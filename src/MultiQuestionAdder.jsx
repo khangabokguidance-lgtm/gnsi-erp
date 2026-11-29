@@ -9,6 +9,7 @@ import { figFromFile, svgToJpeg } from './lib/figImage'
 import { vennSvg, vennPresetSvg, VENN_PRESETS } from './lib/vennSvg'
 import ScanFigure from './ScanFigure'
 import StripSplit, { splitFileAuto, splitPageAuto } from './StripSplit'
+import EquationEditor from './EquationEditor'
 import ChartMaker from './ChartMaker'
 import { splitPastedQuestion, countQuestionStarts, applyAnswerKey } from './lib/questionPaste'
 import { csvToQuestionText } from './lib/missionSainikPaper'
@@ -231,6 +232,13 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
     upd(a.id, { [a.field]: next })
     setTimeout(() => { try { el.focus(); el.setSelectionRange(start + caret, start + caret) } catch { /* element replaced */ } }, 20)
   }
+  const [eqOpen, setEqOpen] = useState(null)   // { text } — the Equation editor, opened with whatever is selected in the active box
+  const openEquation = () => {
+    const a = activeField.current
+    if (!a || !a.el || !document.contains(a.el)) { setImgErr('Click inside a question, option or explanation box first, then open the equation editor.'); return }
+    setImgErr(''); const s = a.el.selectionStart ?? 0, e = a.el.selectionEnd ?? s
+    setEqOpen({ text: s !== e ? a.el.value.slice(s, e) : '' })
+  }
   const [scan, setScan] = useState(null)   // { id, k? } — scanning a figure (k = option letter for an option picture)
   const onScanned = url => {
     const t = scan; setScan(null); if (!t) return
@@ -366,6 +374,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
         <div style={{ position: 'sticky', top: 0, zIndex: 5, marginBottom: 10, padding: '6px 8px', borderRadius: 12, background: '#fffaf0', border: '1px solid #ead9a8', boxShadow: '0 2px 8px rgba(19,42,79,.06)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, overflowX: 'auto', WebkitOverflowScrolling: 'touch' }} role="toolbar" aria-label="Maths symbols">
             <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: '#8a6118', flexShrink: 0, marginRight: 4 }}>Maths</span>
+            <button type="button" title="Equation editor: fractions, roots, powers, sets, geometry, formulas" onMouseDown={e => e.preventDefault()} onClick={openEquation} style={{ flexShrink: 0, height: 34, padding: '0 12px', borderRadius: 9, border: '1.5px solid #b8923a', background: '#fff6dc', fontSize: 13, fontWeight: 800, cursor: 'pointer', color: '#5c4510' }}>∑ Equation editor</button>
             {MATH_TOOLS.map(([label, text, caret, title]) => (
               <button key={title} type="button" title={title} aria-label={title} onMouseDown={e => e.preventDefault()} onClick={() => insertMath(text, caret)}
                 style={{ flexShrink: 0, minWidth: 36, height: 34, padding: '0 8px', borderRadius: 9, border: `1px solid ${PX.line}`, background: '#fff', fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: "Georgia,'Times New Roman',serif", color: PX.ink }}>{label}</button>))}
@@ -392,6 +401,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
       )}
       {undo && <div role="status" style={{ position: 'sticky', top: 8, zIndex: 6, display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 10px', padding: '9px 14px', borderRadius: 12, background: '#243049', color: '#fff', fontSize: 13.5 }}><span style={{ flex: 1 }}>Question removed.</span><button type="button" onClick={doUndo} style={{ border: 'none', background: '#e9d9b0', color: '#132a4f', borderRadius: 8, padding: '6px 12px', fontWeight: 800, cursor: 'pointer' }}>Undo</button><button type="button" aria-label="Dismiss" onClick={() => setUndo(null)} style={{ border: 'none', background: 'transparent', color: '#fff', cursor: 'pointer', fontSize: 16 }}>×</button></div>}
       {chartFor && <ChartMaker initial={chartFor.spec} onDone={onCharted} onClose={() => setChartFor(null)} />}
+      {eqOpen && <EquationEditor initial={eqOpen.text} isMobile={isMobile} onClose={() => setEqOpen(null)} onInsert={t => { setEqOpen(null); insertMath(t, t.length) }} />}
       {strip && <StripSplit file={strip.file} onDone={onStripped} onClose={() => setStrip(null)} />}
       {scan && <ScanFigure title={scan.k ? `Scan a picture for option ${scan.k.toUpperCase()}` : 'Scan a figure'} onDone={onScanned} onClose={() => setScan(null)} {...(scan.k ? { maxW: 260, quality: 0.72, cap: 60000, label: 'Option picture' } : {})} />}
       {presetFor && (

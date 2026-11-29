@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { PX } from './premiumUI'
 import ScanFigure from './ScanFigure'
 import { MATH_TOOLS, PaperPreview, blankCard } from './MultiQuestionAdder'
+import EquationEditor from './EquationEditor'
 import { figFromFile, svgToJpeg } from './lib/figImage'
 import { hasPicture, pictureOf, withPicture, withoutPicture, withPictureRaw, withoutPictureRaw, mathPlain } from './lib/mathText'
 import { vennPresetSvg, VENN_PRESETS } from './lib/vennSvg'
@@ -45,6 +46,13 @@ export default function QuestionEditor({ chapters = [], list, startIndex = 0, st
   const dup = useMemo(() => list.some((x, i) => i !== idx && norm(x.question) === norm(card.question) && card.question.trim()), [list, idx, card.question])
   const upd = patch => setCard(c => ({ ...c, ...patch }))
   const track = field => e => { active.current = { field, el: e.currentTarget } }
+  const [eqOpen, setEqOpen] = useState(null)   // { text } — the Equation editor, opened with whatever is selected in the active box
+  const openEquation = () => {
+    const a = active.current
+    if (!a?.el || !document.contains(a.el)) return setErr('Click inside the question, an option or the explanation first, then open the equation editor.')
+    setErr(''); const s = a.el.selectionStart ?? 0, e2 = a.el.selectionEnd ?? s
+    setEqOpen({ text: s !== e2 ? a.el.value.slice(s, e2) : '' })
+  }
   const insertMath = (text, caret) => {
     const a = active.current
     if (!a?.el || !document.contains(a.el)) return setErr('Click inside the question, an option or the explanation first, then tap a symbol.')
@@ -77,6 +85,7 @@ export default function QuestionEditor({ chapters = [], list, startIndex = 0, st
   }
   useEffect(() => {
     const k = e => {
+      if (eqOpen) return   // the equation editor handles its own keys
       if (e.key === 'Escape' && !scan && !presetFor) { if (!dirty || window.confirm('Close without saving your changes?')) onClose() }
       else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); save(true) }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(false) }
@@ -111,6 +120,7 @@ export default function QuestionEditor({ chapters = [], list, startIndex = 0, st
   if (!q) return null
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: '#eef1f6', display: 'flex', flexDirection: 'column' }} onPaste={onPastePicture} role="dialog" aria-modal="true" aria-label="Question editor">
+      {eqOpen && <EquationEditor initial={eqOpen.text} isMobile={isMobile} onClose={() => setEqOpen(null)} onInsert={t => { setEqOpen(null); insertMath(t, t.length) }} />}
       <style>{`.qe-in:focus{border-color:#b8923a!important;box-shadow:0 0 0 4px rgba(184,146,58,.18)!important;outline:none}.qe-strip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.qe-strip::-webkit-scrollbar{display:none}.qe-row{transition:background .12s}.qe-row:hover{background:#faf6ea}`}</style>
       {/* header */}
       <div style={{ background: 'linear-gradient(135deg,#132a4f,#2f5aa3)', color: '#fff', padding: isMobile ? '10px 12px' : '12px 20px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', boxShadow: '0 8px 24px -14px rgba(10,20,40,.7)' }}>
@@ -160,6 +170,7 @@ export default function QuestionEditor({ chapters = [], list, startIndex = 0, st
                 <div style={{ position: 'sticky', top: 0, zIndex: 4, borderRadius: 14, padding: '7px 8px', marginBottom: 6, background: 'linear-gradient(135deg,rgba(255,250,240,.97),rgba(250,241,217,.94))', border: '1px solid #ead9a8', boxShadow: '0 6px 18px -12px rgba(19,42,79,.4)' }}>
                   <div className="qe-strip" role="toolbar" aria-label="Maths symbols" style={{ alignItems: 'center' }}>
                     <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: '#8a6118', flexShrink: 0, marginRight: 4 }}>Maths</span>
+                    <button type="button" title="Equation editor: fractions, roots, powers, sets, geometry, formulas" onMouseDown={e => e.preventDefault()} onClick={openEquation} style={{ flexShrink: 0, height: 34, padding: '0 12px', borderRadius: 9, border: '1.5px solid #b8923a', background: '#fff6dc', fontSize: 13, fontWeight: 800, cursor: 'pointer', color: '#5c4510' }}>∑ Equation editor</button>
                     {MATH_TOOLS.map(([l, t, c, ttl]) => <button key={ttl} type="button" title={ttl} aria-label={ttl} onMouseDown={e => e.preventDefault()} onClick={() => insertMath(t, c)} style={tbtn}>{l}</button>)}
                   </div>
                 </div>
