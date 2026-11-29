@@ -4,7 +4,7 @@
 // text by the paper, so they line up and the options can be shuffled.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PX } from './premiumUI'
-import { planSplit } from './lib/stripSplit'
+import { planSplit, planPage } from './lib/stripSplit'
 import { WORD_PICTURE, WORD_PICTURE_HELP } from './lib/figImage'
 
 const MAX_W = 2400
@@ -53,6 +53,22 @@ export async function splitFileAuto(file) {
       options: plan.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)),
       checked: plan.detected.divider && plan.detected.caption && plan.detected.frames,   // everything was found without guessing
     }
+  } finally { URL.revokeObjectURL(url) }
+}
+
+// A whole PAGE of figure questions (rows of: number, four option figures, printed (A)–(D) captions) → one entry per row:
+// { options: [4 pictures], checked }. The question number and the captions are not kept: the paper prints the letters itself.
+export async function splitPageAuto(file) {
+  const { img, url } = await loadImage(file)
+  try {
+    const scale = Math.min(1, MAX_W / img.naturalWidth)
+    const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale)
+    const c = document.createElement('canvas'); c.width = w; c.height = h
+    const g = c.getContext('2d', { willReadFrequently: true })
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h)
+    const px = g.getImageData(0, 0, w, h).data, lum = new Uint8Array(w * h)
+    for (let i = 0; i < w * h; i++) lum[i] = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000
+    return planPage(lum, w, h).rows.map(r => ({ options: r.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)), checked: r.exact }))
   } finally { URL.revokeObjectURL(url) }
 }
 

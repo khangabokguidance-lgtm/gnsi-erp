@@ -116,3 +116,69 @@ export function planSplit(lum, w, h, { dividerX = null, cutY = null } = {}) {
   const top = ys.length ? Math.min(...ys.map(b => b.y0)) : 0, bottom = ys.length ? Math.max(...ys.map(b => b.y1)) : cut
   return { divider, cut, question: qBox, options: cols.map(([a, b]) => ({ x0: a, x1: b, y0: top, y1: bottom })), detected: { divider: dividerX == null && findDivider(colInk, h) != null, caption: cutY == null && cut < h, frames: !!runs } }
 }
+
+// ───────────────────────── A whole PAGE of figure questions ─────────────────────────
+// Model papers print many rows on one page: a question number, four option figures, and the (A)–(D) captions under them, row after row.
+// planPage() finds the rows (bands of ink separated by blank space; a thin band right under a row is its captions), then in each row the
+// number and the four figures. Pure: works on grayscale pixels.
+const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0 }
+
+export function findRows(rowInk, { blankMax = 1, minBand = 0.012 } = {}) {
+  const h = rowInk.length, bands = []
+  let start = -1
+  for (let y = 0; y <= h; y++) {
+    const ink = y < h && rowInk[y] > blankMax
+    if (ink && start < 0) start = y
+    else if (!ink && start >= 0) { if (y - start >= Math.max(3, h * minBand * 0.4)) bands.push({ y0: start, y1: y }); start = -1 }
+  }
+  if (!bands.length) return []
+  const med = median(bands.filter(b => b.y1 - b.y0 >= h * 0.04).map(b => b.y1 - b.y0)) || median(bands.map(b => b.y1 - b.y0))
+  const rows = []
+  for (const b of bands) {
+    const thin = (b.y1 - b.y0) < med * 0.3
+    if (thin) { if (rows.length) rows[rows.length - 1].y1 = b.y1 }   // captions join the row above; a thin band at the very top is the previous page's captions
+    else rows.push({ ...b })
+  }
+  return rows
+}
+
+// Runs of ink columns inside a box, separated by at least minGap blank columns.
+export function columnRuns(lum, w, x0, x1, y0, y1, minGap, dark = 150) {
+  const runs = []; let start = -1, blank = 0
+  for (let x = x0; x < x1; x++) {
+    let ink = false; for (let y = y0; y < y1; y++) if (lum[y * w + x] < dark) { ink = true; break }
+    if (ink) { if (start < 0) start = x; blank = 0 } else if (start >= 0) { blank++; if (blank >= minGap) { runs.push([start, x - blank + 1]); start = -1; blank = 0 } }
+  }
+  if (start >= 0) runs.push([start, x1])
+  return runs
+}
+
+// n = 4 frames out of the runs: drop a number run on the left, split frames that touch, or give up (null → equal columns).
+export function fourFrames(runs, minW) {
+  let found = runs.filter(([a, b]) => b - a >= minW)
+  if (found.length === 5) found = found.slice(1)                       // the first run is the question number
+  if (found.length === 4) return { frames: found, exact: true }
+  if (found.length > 4 && found.length <= 6) { const w = found.map(([a, b]) => b - a); const cut = found.slice(found.length - 4); if (Math.min(...cut.map(([a, b]) => b - a)) >= Math.max(...w) * 0.4) return { frames: cut, exact: false } }
+  if (found.length > 0 && found.length < 4) {
+    const unit = Math.min(...found.map(([a, b]) => b - a)), parts = found.map(([a, b]) => Math.max(1, Math.round((b - a) / unit)))
+    if (parts.reduce((x, y) => x + y, 0) === 4) return { frames: found.flatMap(([a, b], i) => Array.from({ length: parts[i] }, (_, k) => [Math.round(a + ((b - a) * k) / parts[i]), Math.round(a + ((b - a) * (k + 1)) / parts[i])])), exact: false }
+  }
+  return null
+}
+
+// → { rows: [{ y0, y1, options: [{x0,x1,y0,y1} ×4], exact }], found }  (options are same-size boxes, each centred on its figure)
+export function planPage(lum, w, h) {
+  const { rowInk } = inkCounts(lum, w, h), rows = findRows(rowInk), out = []
+  for (const r of rows) {
+    const slice = rowInk.slice(r.y0, r.y1), cutRel = findCaptionCut(slice), figY1 = r.y0 + cutRel   // captions are cut off: the labels are printed by the paper
+    const runs = columnRuns(lum, w, 0, w, r.y0, figY1, Math.max(6, Math.round(w * 0.008)))
+    const four = fourFrames(runs, Math.max(10, Math.round(w * 0.05)))
+    let cols, exact = !!four?.exact
+    if (four) { const widest = Math.max(...four.frames.map(([a, b]) => b - a)) + 12; cols = four.frames.map(([a, b]) => { const m = (a + b) / 2; return [Math.max(0, Math.round(m - widest / 2)), Math.min(w, Math.round(m + widest / 2))] }) }
+    else { const from = runs.length > 1 ? runs[0][1] + 3 : 0; cols = optionColumns(from, w, 4) }
+    const boxes = cols.map(([a, b]) => inkBox(lum, w, a, b, r.y0, figY1, 4)).filter(Boolean)
+    const top = boxes.length ? Math.min(...boxes.map(b => b.y0)) : r.y0, bottom = boxes.length ? Math.max(...boxes.map(b => b.y1)) : figY1
+    out.push({ y0: r.y0, y1: r.y1, exact, options: cols.map(([a, b]) => ({ x0: a, x1: b, y0: top, y1: bottom })) })
+  }
+  return { rows: out, found: out.length }
+}

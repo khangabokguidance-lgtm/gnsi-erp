@@ -8,7 +8,8 @@ import { detectQuestions } from './lib/detectQuestions'
 import { figFromFile, svgToJpeg } from './lib/figImage'
 import { vennSvg, vennPresetSvg, VENN_PRESETS } from './lib/vennSvg'
 import ScanFigure from './ScanFigure'
-import StripSplit, { splitFileAuto } from './StripSplit'
+import StripSplit, { splitFileAuto, splitPageAuto } from './StripSplit'
+import EquationEditor from './EquationEditor'
 import ChartMaker from './ChartMaker'
 import { splitPastedQuestion, countQuestionStarts, applyAnswerKey } from './lib/questionPaste'
 import { csvToQuestionText } from './lib/missionSainikPaper'
@@ -231,6 +232,13 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
     upd(a.id, { [a.field]: next })
     setTimeout(() => { try { el.focus(); el.setSelectionRange(start + caret, start + caret) } catch { /* element replaced */ } }, 20)
   }
+  const [eqOpen, setEqOpen] = useState(null)   // { text } — the Equation editor, opened with whatever is selected in the active box
+  const openEquation = () => {
+    const a = activeField.current
+    if (!a || !a.el || !document.contains(a.el)) { setImgErr('Click inside a question, option or explanation box first, then open the equation editor.'); return }
+    setImgErr(''); const s = a.el.selectionStart ?? 0, e = a.el.selectionEnd ?? s
+    setEqOpen({ text: s !== e ? a.el.value.slice(s, e) : '' })
+  }
   const [scan, setScan] = useState(null)   // { id, k? } — scanning a figure (k = option letter for an option picture)
   const onScanned = url => {
     const t = scan; setScan(null); if (!t) return
@@ -249,10 +257,25 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
     setBulkMsg(`Reading ${list.length} picture${list.length === 1 ? '' : 's'}…`)
     const made = []; let guessed = 0
     for (const f of list) {
-      try { const r = await splitFileAuto(f); if (!r.checked) guessed++; made.push({ ...blankCard(), type: 'nonverbal', image: r.image, a: withPicture('', r.options[0]), b: withPicture('', r.options[1]), c: withPicture('', r.options[2]), d: withPicture('', r.options[3]) }) } catch (er) { setBulkMsg(`${f.name}: ${er.message}`); return }
+      try { const r = await splitFileAuto(f); if (!r.checked) guessed++; made.push({ ...blankCard(), type: 'nonverbal', topic: chapters.length === 1 ? chapters[0] : '', image: r.image, a: withPicture('', r.options[0]), b: withPicture('', r.options[1]), c: withPicture('', r.options[2]), d: withPicture('', r.options[3]) }) } catch (er) { setBulkMsg(`${f.name}: ${er.message}`); return }
     }
     setCards(cs => [...cs.filter(c => !isEmptyCard(c)), ...made])
     setBulkMsg(`${made.length} figure question${made.length === 1 ? '' : 's'} added. Type each question, tap its correct letter${guessed ? ` · ${guessed} picture${guessed === 1 ? '' : 's'} could not be split exactly — open ✂ Strip on those to adjust` : ''}.`)
+  }
+  // A whole PAGE of figure questions (rows of: number, four option figures, captions) → one non-verbal question per row, options already in place.
+  const addPages = async files => {
+    const list = [...files].sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }))
+    const stem = window.prompt('Question text for these figure questions (you can change each one later):', 'Choose the figure that is different from the others.')
+    if (stem === null) return
+    setBulkMsg(`Reading ${list.length} page${list.length === 1 ? '' : 's'}…`)
+    const made = []; let guessed = 0
+    for (const f of list) {
+      try { const rows = await splitPageAuto(f); rows.forEach(r => { if (!r.checked) guessed++; made.push({ ...blankCard(), type: 'nonverbal', question: stem, topic: chapters.length === 1 ? chapters[0] : '', a: withPicture('', r.options[0]), b: withPicture('', r.options[1]), c: withPicture('', r.options[2]), d: withPicture('', r.options[3]) }) }) }
+      catch (er) { setImgErr(f.name + ': ' + er.message) }
+    }
+    if (!made.length) return setBulkMsg('No rows of figures were found on that picture. Use ✂ Add figure strips for a picture with ONE question.')
+    setCards(cs => [...cs.filter(c => !isEmptyCard(c)), ...made])
+    setBulkMsg(`${made.length} figure question${made.length === 1 ? '' : 's'} found on ${list.length} page${list.length === 1 ? '' : 's'}. Tap each correct letter${guessed ? ` · ${guessed} row${guessed === 1 ? '' : 's'} could not be split exactly — check those options` : ''}.`)
   }
   const [chartFor, setChartFor] = useState(null)   // { id, spec } — drawing a bar / line / pie chart for a Maths figure question
   const onCharted = r => {
@@ -351,6 +374,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
         <div style={{ position: 'sticky', top: 0, zIndex: 5, marginBottom: 10, padding: '6px 8px', borderRadius: 12, background: '#fffaf0', border: '1px solid #ead9a8', boxShadow: '0 2px 8px rgba(19,42,79,.06)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, overflowX: 'auto', WebkitOverflowScrolling: 'touch' }} role="toolbar" aria-label="Maths symbols">
             <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: '#8a6118', flexShrink: 0, marginRight: 4 }}>Maths</span>
+            <button type="button" title="Equation editor: fractions, roots, powers, sets, geometry, formulas" onMouseDown={e => e.preventDefault()} onClick={openEquation} style={{ flexShrink: 0, height: 34, padding: '0 12px', borderRadius: 9, border: '1.5px solid #b8923a', background: '#fff6dc', fontSize: 13, fontWeight: 800, cursor: 'pointer', color: '#5c4510' }}>∑ Equation editor</button>
             {MATH_TOOLS.map(([label, text, caret, title]) => (
               <button key={title} type="button" title={title} aria-label={title} onMouseDown={e => e.preventDefault()} onClick={() => insertMath(text, caret)}
                 style={{ flexShrink: 0, minWidth: 36, height: 34, padding: '0 8px', borderRadius: 9, border: `1px solid ${PX.line}`, background: '#fff', fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: "Georgia,'Times New Roman',serif", color: PX.ink }}>{label}</button>))}
@@ -377,6 +401,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
       )}
       {undo && <div role="status" style={{ position: 'sticky', top: 8, zIndex: 6, display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 10px', padding: '9px 14px', borderRadius: 12, background: '#243049', color: '#fff', fontSize: 13.5 }}><span style={{ flex: 1 }}>Question removed.</span><button type="button" onClick={doUndo} style={{ border: 'none', background: '#e9d9b0', color: '#132a4f', borderRadius: 8, padding: '6px 12px', fontWeight: 800, cursor: 'pointer' }}>Undo</button><button type="button" aria-label="Dismiss" onClick={() => setUndo(null)} style={{ border: 'none', background: 'transparent', color: '#fff', cursor: 'pointer', fontSize: 16 }}>×</button></div>}
       {chartFor && <ChartMaker initial={chartFor.spec} onDone={onCharted} onClose={() => setChartFor(null)} />}
+      {eqOpen && <EquationEditor initial={eqOpen.text} isMobile={isMobile} onClose={() => setEqOpen(null)} onInsert={t => { setEqOpen(null); insertMath(t, t.length) }} />}
       {strip && <StripSplit file={strip.file} onDone={onStripped} onClose={() => setStrip(null)} />}
       {scan && <ScanFigure title={scan.k ? `Scan a picture for option ${scan.k.toUpperCase()}` : 'Scan a figure'} onDone={onScanned} onClose={() => setScan(null)} {...(scan.k ? { maxW: 260, quality: 0.72, cap: 60000, label: 'Option picture' } : {})} />}
       {presetFor && (
@@ -419,7 +444,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
                     {!c.collapsed && (
                       <div style={{ padding: 12, display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 10 }}>
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }} role="group" aria-label="Question type">
-                          {TYPES.map(([k, l]) => <button key={k} type="button" aria-pressed={c.type === k} onClick={() => upd(c.id, { type: k, ...(k === 'normal' ? { image: '' } : {}), ...(k === 'venn' && !c.topic ? { topic: 'Venn Diagram' } : {}) })}
+                          {TYPES.map(([k, l]) => <button key={k} type="button" aria-pressed={c.type === k} onClick={() => upd(c.id, { type: k, ...(k === 'normal' ? { image: '' } : {}), ...(k === 'venn' && !c.topic ? { topic: chapters.length === 1 ? chapters[0] : 'Venn Diagram' } : {}) })}
                             style={{ padding: '5px 11px', borderRadius: 99, border: `1.5px solid ${c.type === k ? PX.navy : PX.line}`, background: c.type === k ? '#e4ebf6' : '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>{l}</button>)}
                         </div>
                         {c.type === 'passage' && <textarea rows={3} style={{ ...field, resize: 'vertical', fontSize: isMobile ? 16 : 14 }} placeholder="Reading passage text — add the same text to each question that shares it (or upload the passage as a picture below)" aria-label="Passage" value={c.passage} onChange={e => upd(c.id, { passage: e.target.value })} onFocus={track(c.id, 'passage')} />}
@@ -437,7 +462,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
                         {(c.type === 'nonverbal' || c.type === 'figure') && (
                           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
                             <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: PX.sub }}>Chapter</span>
-                            {PICTURE_CHAPTERS.map(ch => <button key={ch} type="button" aria-pressed={c.topic === ch} onClick={() => upd(c.id, { topic: c.topic === ch ? '' : ch })} style={{ padding: '3px 9px', borderRadius: 99, border: `1.5px solid ${c.topic === ch ? PX.gold : PX.line}`, background: c.topic === ch ? PX.goldBg : '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>{ch}</button>)}
+                            {(chapters.length ? chapters : PICTURE_CHAPTERS).map(ch => <button key={ch} type="button" aria-pressed={c.topic === ch} onClick={() => upd(c.id, { topic: c.topic === ch ? '' : ch })} style={{ padding: '3px 9px', borderRadius: 99, border: `1.5px solid ${c.topic === ch ? PX.gold : PX.line}`, background: c.topic === ch ? PX.goldBg : '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>{ch}</button>)}
                           </div>
                         )}
                         {c.type === 'venn' && (
@@ -507,6 +532,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
               <button type="button" className="px-btn ghost" style={{ flex: 1, borderStyle: 'dashed' }} onClick={() => addAfter(null, 1, cards[cards.length - 1])}>＋ Add question</button>
               <button type="button" className="px-btn ghost" style={{ borderStyle: 'dashed' }} onClick={() => addAfter(null, 5, cards[cards.length - 1])}>＋ Add 5</button>
               <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="Pick many strip pictures (question figure + four options in one picture); each becomes a question">✂ Add figure strips<input type="file" multiple accept="image/*" aria-label="Add many strip pictures" style={{ display: 'none' }} onChange={e => { const fs = e.target.files; if (fs?.length) addStrips(fs); e.target.value = '' }} /></label>
+              <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="One picture of a whole page: rows of four option figures with (A)–(D) captions. Every row becomes a question.">🗂 Add a page of figure questions<input type="file" multiple accept="image/*" aria-label="Add a page of figure questions" style={{ display: 'none' }} onChange={e => { const fs = e.target.files; if (fs?.length) addPages(fs); e.target.value = '' }} /></label>
             </div>
             {bulkMsg && <div role="status" style={{ marginTop: 8, padding: '8px 12px', borderRadius: 10, background: PX.goldBg, fontSize: 12.5, fontWeight: 700 }}>{bulkMsg}</div>}
             <div style={{ fontSize: 11.5, color: PX.faint, marginTop: 6 }}>Tips: tap a letter (or Alt+A–D) to mark the answer · Enter in option D or Ctrl+Enter starts the next question · paste a whole question into the box and it splits itself · paste or drop a picture onto a card for figures · ▲▼ reorder.</div>

@@ -84,3 +84,35 @@ test('option frames: specks are ignored and touching frames are split', () => {
   assert.equal(runs.length, 4)
   assert.ok(runs[1][1] <= runs[2][0] + 1)
 })
+
+// ── a whole page of figure questions ──
+import { findRows, fourFrames, planPage } from '../src/lib/stripSplit.js'
+function page(w, h, rows, { touching = false, noNumber = false } = {}) {
+  const lum = new Uint8Array(w * h).fill(255)
+  const rect = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) lum[y * w + x] = 0 }
+  rows.forEach((top, i) => {
+    if (!noNumber) rect(20, top + 40, 40, top + 56)                         // the question number
+    ;[80, 200, 320, 440].forEach(x => { rect(x, top, x + (touching ? 120 : 100), top + 100); rect(x + 35, top + 108, x + 65, top + 116) })   // frame + caption
+  })
+  return lum
+}
+test('a page: five rows with captions, number and four frames each', () => {
+  const lum = page(600, 800, [60, 200, 340, 480, 620]), p = planPage(lum, 600, 800)
+  assert.equal(p.found, 5)
+  for (const r of p.rows) { assert.equal(r.exact, true); assert.equal(r.options.length, 4); assert.ok(r.options[0].x0 >= 70 && r.options[0].x1 <= 200) }
+  assert.ok(p.rows[0].options[0].y1 <= 175, 'captions are cut off')   // frame ends at 160, caption would run to 176
+})
+test('a thin band at the very top (the previous page’s captions) is not a row', () => {
+  const lum = page(600, 800, [100, 240, 380]); for (let y = 10; y < 18; y++) for (let x = 100; x < 130; x++) lum[y * 600 + x] = 0
+  assert.equal(planPage(lum, 600, 800).found, 3)
+})
+test('rows without a number, and frames that touch, still give four options', () => {
+  assert.equal(planPage(page(600, 800, [60, 200]), 600, 800).rows.every(r => r.options.length === 4), true)
+  const t = planPage(page(600, 800, [100, 260], { noNumber: true, touching: true }), 600, 800)
+  assert.equal(t.found, 2); assert.equal(t.rows[0].options.length, 4)
+})
+test('findRows / fourFrames basics', () => {
+  assert.deepEqual(findRows(new Array(100).fill(0)), [])
+  assert.equal(fourFrames([[0, 5], [50, 100]], 10), null); assert.equal(fourFrames([[0, 100], [150, 400]], 10).exact, false)
+  assert.equal(fourFrames([[10, 30], [50, 120], [140, 210], [230, 300], [320, 390]], 10).frames.length, 4)
+})
