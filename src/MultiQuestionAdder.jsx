@@ -178,7 +178,11 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
   }
   const onCardPaste = (e, c) => {
     const file = [...(e.clipboardData?.files || [])].find(x => /^image\//.test(x.type))
-    if (file) { e.preventDefault(); setImgErr(''); upd(c.id, { type: c.type === 'normal' ? 'figure' : c.type }); pickImage(c.id, file) }
+    if (!file) return
+    e.preventDefault(); setImgErr('')
+    const m = /^Option ([A-D])$/.exec(e.target?.getAttribute?.('aria-label') || '')   // pasted while in an option box → that option's picture
+    if (m) return pickOptionImage(c.id, m[1].toLowerCase(), file)
+    upd(c.id, { type: c.type === 'normal' ? 'figure' : c.type }); pickImage(c.id, file)
   }
   const onCardDrop = (e, c) => {
     const file = [...(e.dataTransfer?.files || [])].find(x => /^image\//.test(x.type))

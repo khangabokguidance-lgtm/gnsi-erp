@@ -11,7 +11,7 @@ import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems,
 import { figFromFile } from './lib/figImage'
 import ScanFigure from './ScanFigure'
 import QuestionEditor from './QuestionEditor'
-import { mathToHtml, mathPlain, setMathStacked, MATH_CSS } from './lib/mathText'
+import { mathToHtml, mathPlain, setMathStacked, MATH_CSS, withPicture, withPictureRaw, withoutPictureRaw, pictureOf } from './lib/mathText'
 import { CountPill, Pill, MiniBar } from './MissionSainikUI'
 import { Icon } from './MissionSainikIcons'
 import { routePreMock, matchChapter, offPlan, planState } from './lib/missionSainikPlanRule'
@@ -19,6 +19,7 @@ import { settersOfRow } from './lib/missionSainikAllot'
 import { findNear } from './lib/missionSainikSimilar'
 import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { detectQuestions } from './lib/detectQuestions'
+import { extractDocx, docxText, attachFigures, figureSummary, IMG_MARK } from './lib/docxQuestions'
 import { usedQuestions, pickSummary, contributors, flavours, flavourItems, flavourStatus, mergeTeacherSets } from './lib/missionSainikPick'
 import { makeVersion, paperHealth, csvToQuestionText, CSV_TEMPLATE, omrHtml, wordWrap, mergePaperConfig, orderedSections, FONT_STACKS } from './lib/missionSainikPaper'
 import PaperPreview from './PaperPreview'
@@ -88,6 +89,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const [lim, setLim] = useState({ k: '', n: 10 })   // questions listed before "Show more"   // false: only the present test is listed; true: every test
   const [sectionSel, setSection] = useState(startSection || cfg.sections[0].label)
   const [text, setText] = useState('')
+  const [docxImgs, setDocxImgs] = useState([])   // pictures read from an uploaded Word file, by marker number (⟦IMG1⟧ = first); not saved with the draft text
   // The pasted text is kept on this device per test and section, so a reload (pull-down on a phone, a dropped connection) loses nothing
   const textKey = `msb-text:${series}:${testNo}:${sectionSel}`
   useEffect(() => { try { setText(localStorage.getItem(textKey) || '') } catch { setText('') } }, [textKey])
@@ -249,12 +251,13 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const tid = n => (cfg.noun === 'Set' ? `Set ${n}` : `${cfg.prefix}-${String(n).padStart(2, '0')}`)
   const parsedBase = useMemo(() => parseQuestions(addMode === 'cards' ? cardsToText(cards) : text), [text, cards, addMode])
   // Question cards can carry a picture (figure / passage questions); parsed questions line up with the filled cards in order.
+  const figs = useMemo(() => (addMode !== 'cards' && /⟦IMG\d+⟧/.test(text) ? attachFigures(parsedBase.questions, docxImgs) : null), [addMode, text, parsedBase, docxImgs])
   const parsed = useMemo(() => {
-    if (addMode !== 'cards') return parsedBase
+    if (addMode !== 'cards') return figs ? { ...parsedBase, questions: figs.questions } : parsedBase
     const filled = cards.filter(c => !isEmptyCard(c))
     const problems = cardsProblems(cards)
     return { ...parsedBase, errors: problems && !parsedBase.errors.length ? [`${problems} question card(s) incomplete — see the red notes`] : parsedBase.errors, questions: parsedBase.questions.map((q, i) => (filled[i]?.image && filled[i].type !== 'normal' ? { ...q, image_data: filled[i].image } : q)) }
-  }, [parsedBase, cards, addMode])
+  }, [parsedBase, cards, addMode, figs])
   // Saves questions that are already parsed (from the paste box, the cards, or one question at a time): duplicates, count warning, insert, sign-off reset, auto-submit.
   const uploadDeniedMsg = (t, sc) => {
     if (setterOnly) {
@@ -309,7 +312,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     const { data: inserted, error } = await supabase.from(TABLE).insert([...rows, ...xrows]).select()
     setBusy(false)
     if (error) { setMsg('❌ ' + error.message + (/passage|image_data/.test(error.message) ? ' (run migration 20261211 for passages and figures)' : '')); return false }
-    if (clear) { setText(''); setCards([blankCard()]) }
+    if (clear) { setText(''); setDocxImgs([]); setCards([blankCard()]) }
     const xTxt = xrows.length ? `${xrows.length === 1 ? '1 question' : xrows.length + ' questions'} saved to the practice set for ${tid(testNo)} (${section}${xrows[0].topic ? ' · ' + xrows[0].topic : ''})` : ''
     setMsg(rows.length ? `✅ ${rows.length === 1 ? 'Question' : rows.length + ' questions'} added to ${tid(testNo)} · ${section} · ${Math.min(have + rows.length, sec.q)} of ${sec.q}${xTxt ? ' — ' + xTxt : ''}` : `✅ ${tid(testNo)} · ${section} is full (${sec.q}). ${xTxt}`)
     audit('upload_questions', `${series}:${testNo}:${section}`, { count: rows.length, ...(forSetter ? { on_behalf_of: upName } : {}), ...(xrows.length ? { to_practice: xrows.length, practice_test: testNo } : {}) })
@@ -427,8 +430,43 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     const a = document.createElement('a'); a.href = url; a.download = `Mission_Sainik_${cfg.name.replace(/\s+/g, '_')}_questions.csv`; a.click(); URL.revokeObjectURL(url)
     audit('export_questions', series, { rows: lines.length - 1 })
   }
+  // A Word file: its text becomes the question text and its pictures are attached to the questions they belong to (figure / option pictures).
+  // Paste a picture into the paste box: it is saved as the next picture and a ⟦IMG n⟧ mark is typed where the cursor is
+  // (inside a question → its figure; on an option line, e.g. "B) " → that option's picture).
+  const onPasteBox = async e => {
+    const file = [...(e.clipboardData?.files || [])].find(x => /^image\//.test(x.type)); if (!file) return
+    e.preventDefault()
+    const ta = e.target, at = ta.selectionStart ?? text.length, end = ta.selectionEnd ?? at
+    const opt = /(^|\n)\s*\(?[A-Da-d]\s*[.):]\s*$/.test(text.slice(0, at).split('\n').pop() ? '\n' + text.slice(0, at).split('\n').pop() : '')
+    try {
+      const url = await figFromFile(file, opt ? { maxW: 260, quality: 0.72, cap: 60000, label: 'Option picture' } : {})
+      const n = docxImgs.length + 1
+      setDocxImgs([...docxImgs, url])
+      setText(text.slice(0, at) + (at && !/\s$/.test(text.slice(0, at)) ? ' ' : '') + `⟦IMG${n}⟧ ` + text.slice(end))
+      setMsg(`✅ Picture ${n} pasted${opt ? ' as an option picture' : ' — it becomes the figure of the question it sits in'}`)
+    } catch (er) { setMsg('❌ ' + er.message) }
+  }
+  const loadDocx = async f => {
+    setBusy(true)
+    try {
+      const d = await extractDocx(await f.arrayBuffer())
+      const urls = []
+      let unusable = 0
+      for (const im of d.images) {
+        try { if (!im.supported) throw new Error('unsupported'); urls[im.id - 1] = await figFromFile(new File([im.bytes], im.name, { type: im.mime })) } catch { urls[im.id - 1] = null; unusable++ }
+      }
+      const t = docxText(d.lines)
+      setDocxImgs(urls); setText(t)
+      const det = detectQuestions(t.replace(IMG_MARK, ' '))
+      if (!det.questions) return setMsg('⚠ ' + (det.kind === 'empty' ? 'The Word file has no text.' : det.text + ' Nothing to upload from this file. Questions need numbering (1.) and options (A) B) C) D)) and “Ans: B”.'))
+      const rep = attachFigures(parseQuestions(t).questions, urls).report
+      setMsg('✅ Word file read: ' + figureSummary(rep) + (unusable ? ` — ${unusable} picture(s) were Word WMF/EMF or too large: save them as PNG and add them in the question card.` : ''))
+    } catch (er) { setMsg('❌ ' + (er?.message || 'Could not read the Word file.')) }
+    setBusy(false)
+  }
   const loadFile = e => {
     const f = e.target.files?.[0]; if (!f) return
+    if (/\.docx$/i.test(f.name)) { e.target.value = ''; return loadDocx(f) }
     const isCsv = /\.csv$/i.test(f.name)
     const r = new FileReader()
     r.onload = () => {
@@ -1188,12 +1226,13 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               Paste your questions in this format (or load a .txt / .csv file). For a reading passage, put a “Passage: …” line before its questions and “End passage” after them; attach figures with ✎ on a question:
               <pre style={{ background: PX.tint, padding: 8, borderRadius: 8, fontSize: 12, margin: '6px 0', whiteSpace: 'pre-wrap' }}>{`Q1. What is 3/4 + 1/4?\nA) 1/2\nB) 1\nC) 3/4\nD) 2\nAns: B\nExp: Same denominator, add numerators.\nTopic: Fractions\nLevel: Easy`}</pre>
             </div>
-            <textarea className="px-input" rows={9} value={text} onChange={e => setText(e.target.value)} aria-label="Paste questions here" placeholder="Paste questions here…" style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 12 }} />
+            <textarea className="px-input" rows={9} value={text} onChange={e => setText(e.target.value)} onPaste={onPasteBox} aria-label="Paste questions here" placeholder="Paste questions here… (you can also paste a figure with Ctrl+V)" style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 12 }} />
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
               <button className="px-hbtn" onClick={downloadTemplate} type="button">⬇ CSV template</button>
-              <input type="file" aria-label="Load questions from a .txt or .csv file" accept=".txt,.csv,text/plain,text/csv" onChange={loadFile} style={{ fontSize: 12 }} />
+              <input type="file" aria-label="Load questions from a Word, .txt or .csv file" accept=".docx,.txt,.csv,text/plain,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={loadFile} style={{ fontSize: 12 }} />
+              <small style={{ flex: '1 1 100%', color: PX.sub, fontSize: 11.5 }}>Word (.docx): number the questions (1. …), list options A) B) C) D) and end with “Ans: B”. A picture in the question becomes its figure; a picture in an option becomes that option’s picture. Save WMF/EMF pictures as PNG first.</small>
               <span style={{ fontSize: 12.5, color: parsed.errors.length ? PX.bad : PX.sub }}>
-                {text.trim() ? (parsed.errors.length ? parsed.errors.slice(0, 2).join(' · ') : parsed.questions.length ? `${parsed.questions.length} question(s) ready to upload` : '⚠ ' + detectQuestions(text).text) : ''}
+                {text.trim() ? (parsed.errors.length ? parsed.errors.slice(0, 2).join(' · ') : parsed.questions.length ? (figs ? figureSummary(figs.report) + ' — ready to upload' : `${parsed.questions.length} question(s) ready to upload`) : '⚠ ' + detectQuestions(text).text) : ''}
               </span>
               <button className="px-btn gold" style={{ marginLeft: 'auto' }} disabled={busy || !parsed.questions.length || parsed.errors.length > 0} onClick={upload}>{busy ? 'Uploading…' : '⬆ Upload questions'}</button>
             </div>
@@ -1305,14 +1344,23 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               {canModify(q) && <button className="px-hbtn" onClick={() => del(q)} aria-label="Delete question">🗑</button>}
             </div>
             {editQ && editQ.id === q.id && (
-              <div onKeyDown={e => { if (e.key === 'Escape') setEditQ(null); else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveEdit() } }} style={{ marginTop: 8, padding: 12, borderRadius: 14, background: PX.tint, border: `1px solid ${line}` }}>
+              <div onPaste={async e => {
+                const file = [...(e.clipboardData?.files || [])].find(x => /^image\//.test(x.type)); if (!file) return
+                e.preventDefault()
+                if (!('image_data' in editQ)) return setMsg('❌ Run migration 20261211 to add pictures to questions.')
+                const m = /^Option ([A-D])$/.exec(e.target?.getAttribute?.('aria-label') || '')
+                try {
+                  if (m) { const u = await figFromFile(file, { maxW: 260, quality: 0.72, cap: 60000, label: 'Option picture' }); setEditQ(d => ({ ...d, ['option_' + m[1].toLowerCase()]: withPicture(d['option_' + m[1].toLowerCase()], u) })) }
+                  else { const u = await figFromFile(file); setEditQ(d => ({ ...d, image_data: u })) }
+                } catch (er) { setMsg('❌ ' + er.message) }
+              }} onKeyDown={e => { if (e.key === 'Escape') setEditQ(null); else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveEdit() } }} style={{ marginTop: 8, padding: 12, borderRadius: 14, background: PX.tint, border: `1px solid ${line}` }}>
                 {(() => {
                   const set = patch => setEditQ({ ...editQ, ...patch }), lab = { display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub, marginTop: 8 }
                   return (
                     <>
                       <label style={{ ...lab, marginTop: 0 }}>Question<textarea className="px-input" rows={3} autoFocus value={editQ.question} onChange={e => set({ question: e.target.value })} /></label>
                       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 8 }}>
-                        {['a', 'b', 'c', 'd'].map(k => <label key={k} style={lab}>Option {k.toUpperCase()}<input className="px-input" value={editQ['option_' + k]} onChange={e => set({ ['option_' + k]: e.target.value })} /></label>)}
+                        {['a', 'b', 'c', 'd'].map(k => <label key={k} style={lab}>Option {k.toUpperCase()}{pictureOf(editQ['option_' + k]) ? <span style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '2px 0' }}><img src={pictureOf(editQ['option_' + k])} alt={`Option ${k.toUpperCase()}`} style={{ height: 34, maxWidth: 80, objectFit: 'contain', border: `1px solid ${PX.line}`, borderRadius: 6, background: '#fff' }} /><button type="button" className="px-hbtn" onClick={() => set({ ['option_' + k]: withoutPictureRaw(editQ['option_' + k]) })}>Remove picture</button></span> : null}<input className="px-input" aria-label={`Option ${k.toUpperCase()}`} placeholder="Type, or paste a picture (Ctrl+V)" value={withoutPictureRaw(editQ['option_' + k])} onChange={e => set({ ['option_' + k]: withPictureRaw(e.target.value, pictureOf(editQ['option_' + k])) })} /></label>)}
                       </div>
                       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1fr 1fr 2fr 1fr', gap: 8 }}>
                         <label style={lab}>Answer<select className="px-input" value={editQ.answer} onChange={e => set({ answer: e.target.value })}>{['A', 'B', 'C', 'D'].map(k => <option key={k}>{k}</option>)}</select></label>
