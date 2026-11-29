@@ -1740,7 +1740,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'material' && materialTab}
             {tab === 'panel' && Panel()}
             {tab === 'students' && <MissionSainikStudents institute={institute} isMobile={isMobile} setMsg={setMsg} />}
-            {tab === 'desk' && <MissionSainikDesk institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} tasks={rows} onOpen={goBuilder} canUse={isRealAdmin} />}
+            {tab === 'desk' && <MissionSainikDesk institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} tasks={rows} onOpen={goBuilder} canUse={isRealAdmin} settings={settings} putSetting={putSetting} audit={audit} />}
             {tab === 'arrange' && <MissionSainikArrange institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} putSetting={putSetting} staffNames={staffDir.map(x => x.name)} canEdit={isRealAdmin} />}
             {tab === 'admit' && <MissionSainikAdmit institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} />}
             {tab === 'mockmarks' && <MissionSainikMockMarks currentUser={currentUser} isMobile={isMobile} setMsg={setMsg} today={today} />}
