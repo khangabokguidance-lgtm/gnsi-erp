@@ -20,6 +20,9 @@ import { findNear } from './lib/missionSainikSimilar'
 import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { detectQuestions } from './lib/detectQuestions'
 import { extractDocx, docxText, attachFigures, figureSummary, IMG_MARK } from './lib/docxQuestions'
+import { kindOf, KIND_HELP, detectTarget, isKeyOnly, assembleText, giveFigures, shiftMarkers, pdfLines, smartReport } from './lib/smartUpload'
+import { applyAnswerKey } from './lib/questionPaste'
+import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { usedQuestions, pickSummary, contributors, flavours, flavourItems, flavourStatus, mergeTeacherSets } from './lib/missionSainikPick'
 import { makeVersion, paperHealth, csvToQuestionText, CSV_TEMPLATE, omrHtml, wordWrap, mergePaperConfig, orderedSections, FONT_STACKS } from './lib/missionSainikPaper'
 import PaperPreview from './PaperPreview'
@@ -462,6 +465,49 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       const rep = attachFigures(parseQuestions(t).questions, urls).report
       setMsg('✅ Word file read: ' + figureSummary(rep) + (unusable ? ` — ${unusable} picture(s) were Word WMF/EMF or too large: save them as PNG and add them in the question card.` : ''))
     } catch (er) { setMsg('❌ ' + (er?.message || 'Could not read the Word file.')) }
+    setBusy(false)
+  }
+  // ── Smart upload: drop or pick several files of any kind — Word, PDF, text, CSV, a bank file, pictures. Each file is recognised, a separate answer-key file is
+  // paired with the questions, loose pictures go to the questions that talk about a figure, and the test / section it looks meant for is suggested.
+  const [dragOn, setDragOn] = useState(false)
+  const smartLoad = async fileList => {
+    const files = [...fileList]; if (!files.length) return
+    const json = files.find(f => kindOf(f) === 'json')
+    if (json) return importBank({ target: { files: [json], value: '' } })
+    if (text.trim() && !window.confirm('Replace the questions already in the box with these files?')) return
+    setBusy(true)
+    const texts = [], keys = [], loose = [], skipped = []; let urls = []
+    try {
+      for (const f of files) {
+        const k = kindOf(f)
+        if (k === 'docx') {
+          const d = await extractDocx(await f.arrayBuffer()), off = urls.length
+          for (const im of d.images) { try { if (!im.supported) throw new Error('x'); urls[off + im.id - 1] = await figFromFile(new File([im.bytes], im.name, { type: im.mime })) } catch { urls[off + im.id - 1] = null } }
+          const t = shiftMarkers(docxText(d.lines), off); (isKeyOnly(t) ? keys : texts).push(t)
+        } else if (k === 'pdf') {
+          const pdfjs = await import('pdfjs-dist'); pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerSrc
+          const pdf = await pdfjs.getDocument({ data: await f.arrayBuffer() }).promise, lines = []
+          for (let n = 1; n <= pdf.numPages; n++) lines.push(...pdfLines((await (await pdf.getPage(n)).getTextContent()).items))
+          const t = lines.join('\n'); if (!t.trim()) skipped.push(f.name + ' (a scanned PDF has no text to read)'); else (isKeyOnly(t) ? keys : texts).push(t)
+        } else if (k === 'text' || k === 'csv') {
+          const raw = await f.text(), t = k === 'csv' ? csvToQuestionText(raw) : raw; (isKeyOnly(t) ? keys : texts).push(t)
+        } else if (k === 'image') { try { loose.push(await figFromFile(f)) } catch (er) { skipped.push(f.name + ' (' + er.message.slice(0, 40) + ')') } }
+        else skipped.push(f.name + ' — ' + KIND_HELP[k])
+      }
+      let t = applyAnswerKey(assembleText(texts, keys))
+      const first = urls.length; urls = [...urls, ...loose]
+      const g = giveFigures(t, loose.length, first + 1); t = g.text
+      const det = detectQuestions(t.replace(IMG_MARK, ' '))
+      if (!det.questions) { setBusy(false); return setMsg('⚠ ' + (det.kind === 'empty' ? 'Nothing readable in these files.' : det.text + ' Nothing to upload.') + (skipped.length ? ' Skipped: ' + skipped.join('; ') : '')) }
+      setDocxImgs(urls); setText(t)
+      const tg = detectTarget(t, files[0].name, { tests: cfg.tests, sections: cfg.sections.map(x => x.label) }), tl = tg.test ? tid(tg.test) : ''
+      const differs = (tg.test && tg.test !== testNo) || (tg.section && tg.section !== section)
+      setMsg('✅ ' + smartReport({ files, questions: det.questions, withAnswers: det.withAnswers, figures: urls.filter(Boolean).length, given: g.given, left: g.left, unmatched: g.unmatched, target: differs ? { testLabel: tl, section: tg.section } : null, skipped }))
+      if (differs) {
+        const nt = tg.test || testNo, ns = tg.section || section
+        if (canUpload(nt, ns) && window.confirm(`These files look meant for ${tid(nt)} · ${ns}.\n\nSwitch there now?`)) { setTestNo(nt); setSection(ns) }
+      }
+    } catch (er) { setMsg('❌ ' + (er?.message || 'Could not read the files.')) }
     setBusy(false)
   }
   const loadFile = e => {
@@ -1226,6 +1272,13 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               Paste your questions in this format (or load a .txt / .csv file). For a reading passage, put a “Passage: …” line before its questions and “End passage” after them; attach figures with ✎ on a question:
               <pre style={{ background: PX.tint, padding: 8, borderRadius: 8, fontSize: 12, margin: '6px 0', whiteSpace: 'pre-wrap' }}>{`Q1. What is 3/4 + 1/4?\nA) 1/2\nB) 1\nC) 3/4\nD) 2\nAns: B\nExp: Same denominator, add numerators.\nTopic: Fractions\nLevel: Easy`}</pre>
             </div>
+            <label onDragOver={e => { e.preventDefault(); setDragOn(true) }} onDragLeave={() => setDragOn(false)} onDrop={e => { e.preventDefault(); setDragOn(false); smartLoad(e.dataTransfer.files) }}
+              style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', cursor: 'pointer', padding: '12px 14px', margin: '0 0 10px', borderRadius: 14, border: `2px dashed ${dragOn ? PX.navy : PX.line}`, background: dragOn ? '#eef4ff' : '#faf8f3' }}>
+              <b style={{ fontSize: 13.5 }}>✨ Smart upload</b>
+              <span style={{ flex: 1, minWidth: 200, fontSize: 12.5, color: PX.sub }}>Drop or choose files of any kind: Word, PDF, text, CSV, a question-bank file, pictures. Answer-key files are matched to the questions, loose pictures go to diagram questions, and the test and section are suggested.</span>
+              <input type="file" multiple aria-label="Smart upload: choose files" accept=".docx,.pdf,.txt,.csv,.json,image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files; if (f?.length) smartLoad(f); e.target.value = '' }} />
+              <span className="px-hbtn">Choose files</span>
+            </label>
             <textarea className="px-input" rows={9} value={text} onChange={e => setText(e.target.value)} onPaste={onPasteBox} aria-label="Paste questions here" placeholder="Paste questions here… (you can also paste a figure with Ctrl+V)" style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 12 }} />
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
               <button className="px-hbtn" onClick={downloadTemplate} type="button">⬇ CSV template</button>
