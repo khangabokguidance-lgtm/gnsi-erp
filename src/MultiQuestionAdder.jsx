@@ -249,7 +249,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
     setBulkMsg(`Reading ${list.length} picture${list.length === 1 ? '' : 's'}…`)
     const made = []; let guessed = 0
     for (const f of list) {
-      try { const r = await splitFileAuto(f); if (!r.checked) guessed++; made.push({ ...blankCard(), type: 'nonverbal', image: r.image, a: withPicture('', r.options[0]), b: withPicture('', r.options[1]), c: withPicture('', r.options[2]), d: withPicture('', r.options[3]) }) } catch (er) { setBulkMsg(`${f.name}: ${er.message}`); return }
+      try { const r = await splitFileAuto(f); if (!r.checked) guessed++; made.push({ ...blankCard(), type: 'nonverbal', topic: chapters.length === 1 ? chapters[0] : '', image: r.image, a: withPicture('', r.options[0]), b: withPicture('', r.options[1]), c: withPicture('', r.options[2]), d: withPicture('', r.options[3]) }) } catch (er) { setBulkMsg(`${f.name}: ${er.message}`); return }
     }
     setCards(cs => [...cs.filter(c => !isEmptyCard(c)), ...made])
     setBulkMsg(`${made.length} figure question${made.length === 1 ? '' : 's'} added. Type each question, tap its correct letter${guessed ? ` · ${guessed} picture${guessed === 1 ? '' : 's'} could not be split exactly — open ✂ Strip on those to adjust` : ''}.`)
@@ -262,7 +262,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
     setBulkMsg(`Reading ${list.length} page${list.length === 1 ? '' : 's'}…`)
     const made = []; let guessed = 0
     for (const f of list) {
-      try { const rows = await splitPageAuto(f); rows.forEach(r => { if (!r.checked) guessed++; made.push({ ...blankCard(), type: 'nonverbal', question: stem, a: withPicture('', r.options[0]), b: withPicture('', r.options[1]), c: withPicture('', r.options[2]), d: withPicture('', r.options[3]) }) }) }
+      try { const rows = await splitPageAuto(f); rows.forEach(r => { if (!r.checked) guessed++; made.push({ ...blankCard(), type: 'nonverbal', question: stem, topic: chapters.length === 1 ? chapters[0] : '', a: withPicture('', r.options[0]), b: withPicture('', r.options[1]), c: withPicture('', r.options[2]), d: withPicture('', r.options[3]) }) }) }
       catch (er) { setImgErr(f.name + ': ' + er.message) }
     }
     if (!made.length) return setBulkMsg('No rows of figures were found on that picture. Use ✂ Add figure strips for a picture with ONE question.')
@@ -434,7 +434,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
                     {!c.collapsed && (
                       <div style={{ padding: 12, display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 10 }}>
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }} role="group" aria-label="Question type">
-                          {TYPES.map(([k, l]) => <button key={k} type="button" aria-pressed={c.type === k} onClick={() => upd(c.id, { type: k, ...(k === 'normal' ? { image: '' } : {}), ...(k === 'venn' && !c.topic ? { topic: 'Venn Diagram' } : {}) })}
+                          {TYPES.map(([k, l]) => <button key={k} type="button" aria-pressed={c.type === k} onClick={() => upd(c.id, { type: k, ...(k === 'normal' ? { image: '' } : {}), ...(k === 'venn' && !c.topic ? { topic: chapters.length === 1 ? chapters[0] : 'Venn Diagram' } : {}) })}
                             style={{ padding: '5px 11px', borderRadius: 99, border: `1.5px solid ${c.type === k ? PX.navy : PX.line}`, background: c.type === k ? '#e4ebf6' : '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>{l}</button>)}
                         </div>
                         {c.type === 'passage' && <textarea rows={3} style={{ ...field, resize: 'vertical', fontSize: isMobile ? 16 : 14 }} placeholder="Reading passage text — add the same text to each question that shares it (or upload the passage as a picture below)" aria-label="Passage" value={c.passage} onChange={e => upd(c.id, { passage: e.target.value })} onFocus={track(c.id, 'passage')} />}
@@ -452,7 +452,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
                         {(c.type === 'nonverbal' || c.type === 'figure') && (
                           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
                             <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: PX.sub }}>Chapter</span>
-                            {PICTURE_CHAPTERS.map(ch => <button key={ch} type="button" aria-pressed={c.topic === ch} onClick={() => upd(c.id, { topic: c.topic === ch ? '' : ch })} style={{ padding: '3px 9px', borderRadius: 99, border: `1.5px solid ${c.topic === ch ? PX.gold : PX.line}`, background: c.topic === ch ? PX.goldBg : '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>{ch}</button>)}
+                            {(chapters.length ? chapters : PICTURE_CHAPTERS).map(ch => <button key={ch} type="button" aria-pressed={c.topic === ch} onClick={() => upd(c.id, { topic: c.topic === ch ? '' : ch })} style={{ padding: '3px 9px', borderRadius: 99, border: `1.5px solid ${c.topic === ch ? PX.gold : PX.line}`, background: c.topic === ch ? PX.goldBg : '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>{ch}</button>)}
                           </div>
                         )}
                         {c.type === 'venn' && (

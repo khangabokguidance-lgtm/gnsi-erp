@@ -55,3 +55,18 @@ test('offPlan lists untagged and other-chapter questions, and nothing when there
   assert.deepEqual(offPlan(list, PLAN).map(x => x.question), ['Q2', 'Q3'])
   assert.deepEqual(offPlan(list, []), [])
 })
+
+test('figure chapters match however they are written, and the plan spelling is kept', () => {
+  const COMPOSITE = ['Pattern Completion and Geometrical figure completion']
+  assert.equal(matchChapter(COMPOSITE, 'Pattern Completion'), COMPOSITE[0])
+  assert.equal(matchChapter(COMPOSITE, 'Geometrical Figure Completion'), COMPOSITE[0])
+  assert.equal(matchChapter(COMPOSITE, 'Mirror Image'), null)
+  assert.equal(matchChapter(['Odd Man Out'], 'Odd Figure Out'), 'Odd Man Out')
+  assert.equal(matchChapter(['Series Completion'], 'Figure Series Completion'), 'Series Completion')
+  assert.equal(matchChapter(['Embedded Figure'], 'Embedded Figures'), 'Embedded Figure')
+  assert.equal(matchChapter(['Figure Series'], 'Series Completion'), null)   // a different chapter stays different
+  assert.equal(matchChapter(['Natural Numbers, Prime and Composite Numbers, Roman Numerals'], 'Roman Numerals'), 'Natural Numbers, Prime and Composite Numbers, Roman Numerals')
+  assert.equal(matchChapter(['Natural Numbers, Prime and Composite Numbers, Roman Numerals'], 'Fractions'), null)
+  const r = routePreMock({ list: [{ question: 'q', topic: 'Pattern Completion' }], chapters: COMPOSITE, defTopic: '', room: 25 })
+  assert.equal(r.paper[0].topic, COMPOSITE[0])
+})

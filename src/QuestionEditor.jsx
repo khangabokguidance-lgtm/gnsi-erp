@@ -31,7 +31,7 @@ const problems = c => {
 }
 const same = (a, b) => JSON.stringify([a.question, a.a, a.b, a.c, a.d, a.ans, a.exp, a.topic, a.level, a.passage, a.image, a.type]) === JSON.stringify([b.question, b.a, b.b, b.c, b.d, b.ans, b.exp, b.topic, b.level, b.passage, b.image, b.type])
 
-export default function QuestionEditor({ list, startIndex = 0, startNo = 1, title = 'Questions', subtitle = '', canEdit, hasPictureCols, isMobile, onSave, onDelete, onClose, setMsg }) {
+export default function QuestionEditor({ chapters = [], list, startIndex = 0, startNo = 1, title = 'Questions', subtitle = '', canEdit, hasPictureCols, isMobile, onSave, onDelete, onClose, setMsg }) {
   const [idx, setIdx] = useState(Math.min(Math.max(startIndex, 0), Math.max(list.length - 1, 0)))
   const q = list[idx]
   const original = useMemo(() => (q ? toCard(q) : blankCard()), [q])
@@ -203,7 +203,7 @@ export default function QuestionEditor({ list, startIndex = 0, startNo = 1, titl
                 <div className="qe-strip">{['Easy', 'Medium', 'Hard'].map(l => <button key={l} type="button" aria-pressed={card.level === l} style={chip(card.level === l)} onClick={() => upd({ level: card.level === l ? '' : l })}>{l}</button>)}</div>
                 <span style={lab}>Topic</span>
                 <input className="qe-in" style={field} aria-label="Topic" placeholder="e.g. Fractions" value={card.topic} onChange={e => upd({ topic: e.target.value })} />
-                {(card.type === 'nonverbal' || card.type === 'figure') && <div className="qe-strip" style={{ marginTop: 6, flexWrap: 'wrap' }}>{CHAPTERS.map(ch => <button key={ch} type="button" style={{ ...chip(card.topic === ch), padding: '3px 9px', fontSize: 11.5 }} onClick={() => upd({ topic: card.topic === ch ? '' : ch })}>{ch}</button>)}</div>}
+                {(card.type === 'nonverbal' || card.type === 'figure') && <div className="qe-strip" style={{ marginTop: 6, flexWrap: 'wrap' }}>{(chapters.length ? chapters : CHAPTERS).map(ch => <button key={ch} type="button" style={{ ...chip(card.topic === ch), padding: '3px 9px', fontSize: 11.5 }} onClick={() => upd({ topic: card.topic === ch ? '' : ch })}>{ch}</button>)}</div>}
                 <span style={lab}>Explanation (shown in the answer key)</span>
                 <textarea className="qe-in" rows={3} style={{ ...field, resize: 'vertical' }} aria-label="Explanation" placeholder="Why is the answer correct?" value={card.exp} onChange={e => upd({ exp: e.target.value })} onFocus={track('exp')} />
               </fieldset>

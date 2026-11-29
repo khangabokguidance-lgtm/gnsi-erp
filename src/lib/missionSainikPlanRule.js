@@ -4,7 +4,16 @@
 const norm = x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim()
 
 // The plan's own spelling of a chapter, or null when the topic is not one of the planned chapters.
-export const matchChapter = (chapters, topic) => (chapters || []).find(c => norm(c) === norm(topic)) || null
+// Figure chapters are written differently in different places ("Odd Figure Out" / "Odd Man Out", "Figure Series Completion" / "Series Completion",
+// "Embedded Figures" / "Embedded Figure"), and one plan entry can name two chapters ("Pattern Completion and Geometrical figure completion").
+// A topic matches a planned chapter when it is the same chapter by any of these, and the plan's own spelling is what gets saved.
+const ALIAS = { 'odd figure out': 'odd man out', 'figure series completion': 'series completion', 'embedded figures': 'embedded figure', 'figure matching': 'figure matching' }
+const canon = x => { const t = norm(x).replace(/\s*&\s*/g, ' and '); return ALIAS[t] || t }
+const partsOf = c => { const t = norm(c).replace(/\s*&\s*/g, ' and '); const p = (t.includes(',') ? t.split(',') : t.split(/\s+and\s+|\s*\/\s*/)).map(x => x.trim()).filter(Boolean); return p.length > 1 ? p.map(canon) : [] }
+export const matchChapter = (chapters, topic) => {
+  const list = chapters || [], want = canon(topic); if (!want) return null
+  return list.find(c => norm(c) === norm(topic)) || list.find(c => canon(c) === want) || list.find(c => partsOf(c).includes(want)) || null
+}
 
 // list: questions being uploaded · chapters: planned for this test+section · defTopic: chapter picked / the only planned chapter · room: places left in the paper.
 // Returns { error: 'chapter', bad, planned } or { paper, extra } (every question carries its planned chapter in `topic`).
