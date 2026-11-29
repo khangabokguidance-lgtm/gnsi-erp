@@ -227,10 +227,32 @@ test('numbered statements inside a question stem stay in the stem', () => {
   const t = '24. From which monument?\n(A) Kapilvastu\n(B) Hastinapur\n(C) Sarnath\n(D) Panipat\nAnswer: (C) Sarnath\n25. Consider the following statements about the National Anthem of India:\n 1. It was first sung on 27 December 1911.\n 2. It was adopted on 24 January 1925.\n 3. The playing time is approximately 52 seconds.\nWhich of the statements given above is/are correct?\n(A) 1 only\n(B) 1 and 2\n(C) 1 and 3\n(D) 1, 2 and 3\nAnswer: (C) 1 and 3\n26. Next?\n(A) a\n(B) b\n(C) c\n(D) d\nAnswer: (A) a'
   const r = parseQuestions(t)
   assert.deepEqual(r.errors, []); assert.equal(r.questions.length, 3)
-  assert.match(r.questions[1].question, /3\. The playing time.*Which of the statements/)
+  assert.match(r.questions[1].question, /^Consider the following statements about the National Anthem of India:\n1\. It was first.*\n2\. It was adopted.*\n3\. The playing time.*\nWhich of the statements/)
   assert.equal(r.questions[1].answer, 'C')
   assert.equal(detectQuestions(t).questions, 3)
   // a first question whose statements are numbered 1., 2. must not split either
   const u = parseQuestions('1. Consider:\n1. x\n2. y\nWhich is right?\n(A) 1\n(B) 2\n(C) both\n(D) none\nAns: C')
   assert.deepEqual(u.errors, []); assert.equal(u.questions.length, 1)
+})
+
+import { classifyStatements, statementReport } from '../src/lib/statementQuestions.js'
+test('statement questions are detected and checked', () => {
+  const ok = { question: 'Consider the following statements:\n1. a\n2. b\n3. c\nWhich is correct?', option_a: '1 only', option_b: '1 and 2', option_c: '1 and 3', option_d: '1, 2 and 3' }
+  assert.deepEqual([classifyStatements(ok).kind, classifyStatements(ok).count, classifyStatements(ok).problems], ['numbered', 3, []])
+  assert.match(classifyStatements({ ...ok, option_d: '1, 2 and 4' }).problems[0], /statement 4/)
+  const flat = { question: 'Consider the following statements: 1. a 2. b. Which is correct?', option_a: '1', option_b: '2', option_c: '3', option_d: '4' }
+  assert.match(classifyStatements(flat).problems[0], /not numbered on separate lines/)
+  const ar = parseQuestions('1. Assertion (A): Water boils.\nReason (R): Heat is applied.\nA) Both A and R are true and R explains A\nB) Both true, R does not explain A\nC) A true, R false\nD) A false, R true\nAns: A')
+  assert.deepEqual(ar.errors, []); assert.equal(classifyStatements(ar.questions[0]).kind, 'assertion'); assert.match(ar.questions[0].question, /\nReason \(R\)/)
+  assert.equal(classifyStatements({ question: 'What is 2+2?' }).isStatement, false)
+  assert.equal(statementReport([ok, { question: 'x' }, flat]).total, 2)
+})
+
+import { splitPastedQuestion, countQuestionStarts } from '../src/lib/questionPaste.js'
+test('pasting a statement question into one card keeps it one question with statements on lines', () => {
+  const t = '25. Consider the following statements about X:\n 1. one\n 2. two\n 3. three\nWhich is correct?\n(A) 1 only\n(B) 1 and 2\n(C) 1 and 3\n(D) 1, 2 and 3\nAnswer: (C) 1 and 3'
+  assert.equal(countQuestionStarts(t), 1)
+  const f = splitPastedQuestion(t)
+  assert.equal(f.ans, 'C'); assert.equal(f.d, '1, 2 and 3'); assert.match(f.question, /X:\n1\. one\n2\. two\n3\. three\nWhich is correct\?$/)
+  assert.equal(countQuestionStarts('1. a\nA) x\nB) y\n2. b\nA) x\nB) y'), 2)
 })

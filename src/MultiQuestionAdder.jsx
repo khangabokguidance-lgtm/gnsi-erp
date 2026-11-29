@@ -4,6 +4,7 @@
 import { useRef, useState, useEffect, useMemo } from 'react'
 import { PX } from './premiumUI'
 import { parseQuestions, dupKey } from './lib/missionSainikQuestions'
+import { statementReport } from './lib/statementQuestions'
 import { detectQuestions } from './lib/detectQuestions'
 import { figFromFile, svgToJpeg } from './lib/figImage'
 import { vennSvg, vennPresetSvg, VENN_PRESETS } from './lib/vennSvg'
@@ -26,7 +27,7 @@ export function cardsToText(cards) {
     const p = c.type === 'passage' ? clean(c.passage) : ''
     let head = ''
     if (p !== lastPassage) { head = (lastPassage ? 'End passage\n' : '') + (p ? `Passage: ${p}\n` : ''); lastPassage = p }
-    return `${head}Q${i + 1}. ${clean(c.question)}\nA) ${clean(c.a)}\nB) ${clean(c.b)}\nC) ${clean(c.c)}\nD) ${clean(c.d)}\nAns: ${c.ans}${c.exp.trim() ? `\nExp: ${clean(c.exp)}` : ''}${c.topic.trim() ? `\nTopic: ${clean(c.topic)}` : ''}${c.level ? `\nLevel: ${c.level}` : ''}`
+    return `${head}Q${i + 1}. ${String(c.question || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).join('\n')}\nA) ${clean(c.a)}\nB) ${clean(c.b)}\nC) ${clean(c.c)}\nD) ${clean(c.d)}\nAns: ${c.ans}${c.exp.trim() ? `\nExp: ${clean(c.exp)}` : ''}${c.topic.trim() ? `\nTopic: ${clean(c.topic)}` : ''}${c.level ? `\nLevel: ${c.level}` : ''}`
   }).join('\n')
 }
 
@@ -50,6 +51,11 @@ export const MATH_TOOLS = [
   ['×', '×', 1, 'Multiply'], ['÷', '÷', 1, 'Divide'], ['±', '±', 1, 'Plus or minus'], ['≤', '≤', 1, 'Less than or equal'], ['≥', '≥', 1, 'Greater than or equal'], ['≠', '≠', 1, 'Not equal'],
   ['π', 'π', 1, 'Pi'], ['°', '°', 1, 'Degree'], ['∠', '∠', 1, 'Angle'], ['△', '△', 1, 'Triangle'], ['∴', '∴', 1, 'Therefore'], ['→', '→', 1, 'Arrow'], ['₹', '₹', 1, 'Rupee'],
 ]
+// "🧩 Statements": fills only what is still empty, so nothing already typed is lost.
+const STATEMENT_CARD = c => ({
+  ...(c.question.trim() ? {} : { question: 'Consider the following statements:\n1. \n2. \n3. \nWhich of the statements given above is/are correct?' }),
+  ...(c.a.trim() ? {} : { a: '1 only' }), ...(c.b.trim() ? {} : { b: '1 and 2' }), ...(c.c.trim() ? {} : { c: '1 and 3' }), ...(c.d.trim() ? {} : { d: '1, 2 and 3' }),
+})
 const TYPES = [['normal', '📝 Normal'], ['figure', '🖼️ Figure'], ['venn', '🔵 Venn diagram'], ['nonverbal', '🔷 Non-verbal figure'], ['passage', '📖 Passage']]
 // Intelligence "picture" chapters (names match the official syllabus) — tapping one sets the question's topic.
 const PICTURE_CHAPTERS = ['Figure Series', 'Odd Figure Out', 'Mirror Image', 'Water Image', 'Paper Folding', 'Embedded Figure', 'Figure Matching', 'Pattern Completion', 'Figure Series Completion', 'Geometrical Figure Completion', 'Space Visualisation', 'Counting Figures']
@@ -72,6 +78,7 @@ export function PastePreview({ questions, startNo = 1, title = 'Section', errors
   const [showAns, setShowAns] = useState(true)
   const cards = useMemo(() => questionsToCards(questions), [questions])
   const flagged = useMemo(() => cards.map((c, i) => ({ n: startNo + i, why: missingOf(c) })).filter(x => x.why && x.why.length), [cards, startNo])
+  const stm = useMemo(() => statementReport(questions), [questions])
   if (!cards.length && !errors.length) return null
   return (
     <div style={{ marginTop: 10 }}>
@@ -79,6 +86,7 @@ export function PastePreview({ questions, startNo = 1, title = 'Section', errors
         <b style={{ fontSize: 13 }}>Preview</b><span style={{ fontSize: 12, color: PX.sub }}>as it will print · Q{startNo}{cards.length > 1 ? `–Q${startNo + cards.length - 1}` : ''}</span>
         <label style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={showAns} onChange={e => setShowAns(e.target.checked)} /> Show answers</label>
       </div>
+      {stm.total > 0 && <div role="status" aria-label="Statement questions" style={{ padding: '8px 12px', borderRadius: 10, background: stm.problems.length ? '#fff7e6' : '#eef7f1', border: `1px solid ${stm.problems.length ? '#f1d9a8' : '#bfe0cb'}`, fontSize: 12.5, fontWeight: 700, color: stm.problems.length ? '#92400e' : '#0f7a4c', marginBottom: 8 }}>🧩 {stm.total} statement question{stm.total === 1 ? '' : 's'} detected{[['numbered', 'numbered'], ['labelled', 'Statement I/II'], ['assertion', 'Assertion–Reason']].filter(([k]) => stm.byKind[k]).map(([k, l]) => ` · ${stm.byKind[k]} ${l}`).join('')}{stm.problems.length > 0 && <span> — check: {stm.problems.slice(0, 4).map(x => `Q${startNo + x.no - 1} ${x.why}`).join(' · ')}{stm.problems.length > 4 ? ` · and ${stm.problems.length - 4} more` : ''}</span>}</div>}
       {flagged.length > 0 && <div role="status" style={{ padding: '8px 12px', borderRadius: 10, background: '#fff7e6', border: '1px solid #f1d9a8', fontSize: 12.5, fontWeight: 700, color: '#92400e', marginBottom: 8 }}>Check before uploading: {flagged.slice(0, 6).map(x => `Q${x.n} — ${x.why.join(', ')} missing`).join(' · ')}{flagged.length > 6 ? ` · and ${flagged.length - 6} more` : ''}</div>}
       {errors.length > 0 && <div role="alert" style={{ padding: '8px 12px', borderRadius: 10, background: '#fdecea', fontSize: 12.5, fontWeight: 700, color: PX.bad, marginBottom: 8 }}>Not in the preview until fixed: {errors.slice(0, 4).join(' · ')}{errors.length > 4 ? ` · and ${errors.length - 4} more` : ''}</div>}
       {cards.length > 0 && <div style={{ maxHeight: 520, overflow: 'auto', borderRadius: 8 }}><PaperPreview cards={cards} startNo={startNo} title={title} showAns={showAns} /></div>}
@@ -447,6 +455,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }} role="group" aria-label="Question type">
                           {TYPES.map(([k, l]) => <button key={k} type="button" aria-pressed={c.type === k} onClick={() => upd(c.id, { type: k, ...(k === 'normal' ? { image: '' } : {}), ...(k === 'venn' && !c.topic ? { topic: chapters.length === 1 ? chapters[0] : 'Venn Diagram' } : {}) })}
                             style={{ padding: '5px 11px', borderRadius: 99, border: `1.5px solid ${c.type === k ? PX.navy : PX.line}`, background: c.type === k ? '#e4ebf6' : '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>{l}</button>)}
+                          <button type="button" title="Start a 'Consider the following statements' question: statement lines, the question line and the usual options" onClick={() => upd(c.id, STATEMENT_CARD(c))} style={{ padding: '5px 11px', borderRadius: 99, border: `1.5px dashed ${PX.navy}`, background: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', color: PX.navy }}>🧩 Statements</button>
                         </div>
                         {c.type === 'passage' && <textarea rows={3} style={{ ...field, resize: 'vertical', fontSize: isMobile ? 16 : 14 }} placeholder="Reading passage text — add the same text to each question that shares it (or upload the passage as a picture below)" aria-label="Passage" value={c.passage} onChange={e => upd(c.id, { passage: e.target.value })} onFocus={track(c.id, 'passage')} />}
                         {c.type !== 'normal' && (
