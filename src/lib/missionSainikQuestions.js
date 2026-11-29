@@ -7,6 +7,7 @@
 //   Exp: one-line explanation        (optional)
 //   Topic: Fractions                 (optional)
 //   Level: Easy | Medium | Hard      (optional)
+import { STMT_LINE } from './statementQuestions.js'
 // A letter-led option line that holds several options side by side: "(A) one (B) two (C) three (D) four" → [['A','one'],['B','two'],…], else null.
 export function splitInlineOptions(ln) {
   const re = /(?:^|\s)\(?([A-Da-d])\s*[.)]\s+/g, hits = []; let m
@@ -80,6 +81,7 @@ export function parseQuestions(text) {
     if ((m = ln.match(/^(?:exp(?:lanation)?)\s*[:-]\s*(.*)$/i))) { cur.explanation = m[1].trim(); field = 'explanation'; continue }
     if ((m = ln.match(/^topic\s*[:-]\s*(.*)$/i))) { cur.topic = m[1].trim(); field = 'topic'; continue }
     if ((m = ln.match(/^(?:level|difficulty)\s*[:-]\s*(.*)$/i))) { const w = m[1].trim().toLowerCase(); cur.difficulty = /^(easy|simple|basic)/.test(w) ? 'Easy' : /^(medium|moderate|average|normal)/.test(w) ? 'Medium' : /^(hard|difficult|tough)/.test(w) ? 'Hard' : null; field = null; continue }
+    if (field === 'question' && !cur.option_a && STMT_LINE.test(ln)) stmtNo = stmtNo ?? 0   // "Statement I: …" / "Assertion (A): …" / "Reason (R): …" lines
     if (field) cur[field] = (cur[field] + (field === 'question' && stmtNo != null ? '\n' : ' ') + ln).trim()
   }
   push()

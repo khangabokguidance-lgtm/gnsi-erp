@@ -4,6 +4,7 @@
 import { useRef, useState, useEffect, useMemo } from 'react'
 import { PX } from './premiumUI'
 import { parseQuestions, dupKey } from './lib/missionSainikQuestions'
+import { statementReport } from './lib/statementQuestions'
 import { detectQuestions } from './lib/detectQuestions'
 import { figFromFile, svgToJpeg } from './lib/figImage'
 import { vennSvg, vennPresetSvg, VENN_PRESETS } from './lib/vennSvg'
@@ -72,6 +73,7 @@ export function PastePreview({ questions, startNo = 1, title = 'Section', errors
   const [showAns, setShowAns] = useState(true)
   const cards = useMemo(() => questionsToCards(questions), [questions])
   const flagged = useMemo(() => cards.map((c, i) => ({ n: startNo + i, why: missingOf(c) })).filter(x => x.why && x.why.length), [cards, startNo])
+  const stm = useMemo(() => statementReport(questions), [questions])
   if (!cards.length && !errors.length) return null
   return (
     <div style={{ marginTop: 10 }}>
@@ -79,6 +81,7 @@ export function PastePreview({ questions, startNo = 1, title = 'Section', errors
         <b style={{ fontSize: 13 }}>Preview</b><span style={{ fontSize: 12, color: PX.sub }}>as it will print · Q{startNo}{cards.length > 1 ? `–Q${startNo + cards.length - 1}` : ''}</span>
         <label style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={showAns} onChange={e => setShowAns(e.target.checked)} /> Show answers</label>
       </div>
+      {stm.total > 0 && <div role="status" aria-label="Statement questions" style={{ padding: '8px 12px', borderRadius: 10, background: stm.problems.length ? '#fff7e6' : '#eef7f1', border: `1px solid ${stm.problems.length ? '#f1d9a8' : '#bfe0cb'}`, fontSize: 12.5, fontWeight: 700, color: stm.problems.length ? '#92400e' : '#0f7a4c', marginBottom: 8 }}>🧩 {stm.total} statement question{stm.total === 1 ? '' : 's'} detected{[['numbered', 'numbered'], ['labelled', 'Statement I/II'], ['assertion', 'Assertion–Reason']].filter(([k]) => stm.byKind[k]).map(([k, l]) => ` · ${stm.byKind[k]} ${l}`).join('')}{stm.problems.length > 0 && <span> — check: {stm.problems.slice(0, 4).map(x => `Q${startNo + x.no - 1} ${x.why}`).join(' · ')}{stm.problems.length > 4 ? ` · and ${stm.problems.length - 4} more` : ''}</span>}</div>}
       {flagged.length > 0 && <div role="status" style={{ padding: '8px 12px', borderRadius: 10, background: '#fff7e6', border: '1px solid #f1d9a8', fontSize: 12.5, fontWeight: 700, color: '#92400e', marginBottom: 8 }}>Check before uploading: {flagged.slice(0, 6).map(x => `Q${x.n} — ${x.why.join(', ')} missing`).join(' · ')}{flagged.length > 6 ? ` · and ${flagged.length - 6} more` : ''}</div>}
       {errors.length > 0 && <div role="alert" style={{ padding: '8px 12px', borderRadius: 10, background: '#fdecea', fontSize: 12.5, fontWeight: 700, color: PX.bad, marginBottom: 8 }}>Not in the preview until fixed: {errors.slice(0, 4).join(' · ')}{errors.length > 4 ? ` · and ${errors.length - 4} more` : ''}</div>}
       {cards.length > 0 && <div style={{ maxHeight: 520, overflow: 'auto', borderRadius: 8 }}><PaperPreview cards={cards} startNo={startNo} title={title} showAns={showAns} /></div>}
