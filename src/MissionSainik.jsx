@@ -29,6 +29,7 @@ import MissionSainikStudents from './MissionSainikStudents'
 import MissionSainikAdmit from './MissionSainikAdmit'
 import MissionSainikArrange from './MissionSainikArrange'
 import MissionSainikDesk from './MissionSainikDesk'
+import MissionSainikControl from './MissionSainikControl'
 import MissionSainikMockMarks from './MissionSainikMockMarks'
 import MissionSainikCertificates from './MissionSainikCertificates'
 import { retarget, nextVerifier, settersOfRow, settersLabel } from './lib/missionSainikAllot'
@@ -664,6 +665,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             </div>))}
           <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Also run 20261208 (staff-only lockdown); it cannot be checked from here.</div>
         </PremiumCard>
+        <MissionSainikControl rows={rows} settings={settings} putSetting={putSetting} delSetting={delSetting} auditRows={auditRows} today={today} setMsg={setMsg} isMobile={isMobile} dueFor={dueFor} staffDir={staffDir} />
         <MissionSainikAdmin rows={rows} settings={settings} putSetting={putSetting} delSetting={delSetting} reload={load} setMsg={setMsg} audit={audit} currentUser={currentUser} today={today} auditRows={auditRows} loadAudit={loadAudit} isMobile={isMobile} dueFor={dueFor} />
       </>
     )
