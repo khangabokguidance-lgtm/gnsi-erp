@@ -67,3 +67,14 @@ test('a paper with answers shows the answer line and marks the right option', op
   const xml = await (await (await import('jszip')).default.loadAsync(Buffer.from(await blob.arrayBuffer()))).file('word/document.xml').async('string')
   assert.ok(xml.includes('Ans: B') && xml.includes('Topic: Powers') && xml.includes('because') && xml.includes('15803D'))
 })
+
+test('page border and watermark reach the Word file (paper and preview)', opts, async () => {
+  const { buildPaperDocx, buildQuestionsDocx } = await import('../src/lib/questionsDocx.js'), JSZip = (await import('jszip')).default
+  const groups = [{ sections: [{ title: 'Maths', items: [{ no: 1, question: 'Q', a: '1', b: '2', c: '3', d: '4' }] }] }]
+  const open = async blob => { const z = await JSZip.loadAsync(Buffer.from(await blob.arrayBuffer())); const get = async re => (await Promise.all(Object.keys(z.files).filter(n => re.test(n)).map(n => z.file(n).async('string')))).join(''); return { doc: await get(/word\/document\.xml$/), head: await get(/word\/header\d*\.xml$/), media: Object.keys(z.files).filter(n => n.startsWith('word/media/')) } }
+  const a = await open(await buildPaperDocx({ groups, pageBorder: 'double', watermarkPng: PNG }))
+  assert.ok(/w:pgBorders/.test(a.doc) && /w:val="double"/.test(a.doc), 'double border'); assert.ok(/behindDoc="1"/.test(a.head) && /<w:drawing>/.test(a.head), 'watermark behind the text in the header'); assert.ok(a.media.length >= 1)
+  const b = await open(await buildPaperDocx({ groups, pageBorder: 'thin' })); assert.ok(/w:pgBorders/.test(b.doc) && /w:val="single"/.test(b.doc) && !/behindDoc/.test(b.head))
+  const c = await open(await buildPaperDocx({ groups })); assert.ok(!/w:pgBorders/.test(c.doc), 'no border unless asked')
+  const d2 = await open(await buildQuestionsDocx({ cards: [card()], style: { border: true }, watermarkPng: PNG })); assert.ok(/w:pgBorders/.test(d2.doc) && /behindDoc="1"/.test(d2.head))
+})

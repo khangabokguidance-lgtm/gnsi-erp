@@ -606,6 +606,7 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:3p
 .cover h2{margin:0 0 2mm;font:800 17pt ${F};border-top:2.2pt solid ${accent};border-bottom:2.2pt solid ${accent};padding:3mm 8mm}.cover .facts{font:700 10.5pt ${F};margin:3mm 0 7mm}
 .cover table{width:100%;border-collapse:collapse;margin-bottom:7mm}.cover td{border:.8pt solid #333;padding:4mm 3mm;font:700 10.5pt ${F};text-align:left;width:50%}.cover td span{display:inline-block;min-width:60%;border-bottom:.6pt dotted #666}
 .cover ol{text-align:left;margin:0;padding-left:6mm;font:10.5pt ${F};line-height:1.55;width:100%}.cover .dn{margin-top:auto;padding-top:8mm;font:800 11pt ${F};color:#a00;letter-spacing:.06em}
+.pgb{position:fixed;inset:4mm;border:${pc.border === 'double' ? '3pt double' : '1pt solid'} #222;pointer-events:none;z-index:2}
 .wm{position:fixed;left:0;right:0;top:42%;text-align:center;font:800 64pt ${F};color:rgba(19,42,79,.07);transform:rotate(-28deg);z-index:0;pointer-events:none;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .ftr{position:fixed;left:0;right:0;bottom:0;text-align:center;font:600 8pt ${F};color:#555;border-top:.5pt solid #bbb;padding-top:1mm}`
   const coverHtml = (t, key, setIdx) => {
@@ -685,7 +686,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
   const previewCss = `.by{font-weight:800;font-size:.86em;letter-spacing:.03em;color:#132a4f;border-bottom:.6pt solid #c9d1de;margin:2.5mm 0 1.5mm;padding-bottom:.6mm;break-after:avoid}.empty.miss{color:#b91c1c;border-color:#f3c4bf}@media print{.draft,.emptysec,.empty{display:none!important}}.draft{border:1.5pt solid #b91c1c;color:#b91c1c;font-weight:800;text-align:center;padding:2mm 3mm;margin:0 0 3mm;font-size:9.5pt;break-inside:avoid}.empty{display:block;text-align:center;font-style:italic;color:#555;border:1pt dashed #999;padding:4pt;margin:0 0 2.5mm;font-size:9.5pt}@media screen{html{background:#cfd4dc}body{margin:0;padding:18px 10px}.sheet{box-sizing:border-box;width:210mm;max-width:100%;min-height:297mm;margin:0 auto 18px;background:#fff;box-shadow:0 4px 22px rgba(15,27,46,.28);padding:16mm 12mm 14mm}
 .run{font:700 8.5pt ${F};text-align:center;letter-spacing:.04em;color:#222;border-bottom:.7pt solid #bbb;padding-bottom:2mm;margin-bottom:4mm}.pgno{font:800 9.5pt ${F};text-align:center;margin-top:6mm;color:#111}
 .empty{display:block;text-align:center;font-style:italic;color:#8a93a6;border:1pt dashed #c9cfda;border-radius:3pt;padding:5pt;margin:0 0 2.5mm;font-size:9.5pt}}@media print{.run,.pgno{display:none}}`
-  const shell = (bodies, title, auto) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${ver.layout === 'book' ? bookCss : docCss}${brandCss}${previewCss}</style></head><body>${brand.watermark?.trim() ? `<div class="wm">${esc(brand.watermark.trim())}</div>` : ''}${bodies.map((b, i) => `<div class="sheet"><div class="run">${esc(runHead)}</div><div class="${i < bodies.length - 1 ? 'pb' : ''}">${b}</div><div class="pgno">${brand.footer?.trim() ? esc(brand.footer.trim()) + ' · ' : ''}P-${i + 1}</div></div>`).join('')}${auto ? '<script>window.onload=()=>window.print()</script>' : ''}</body></html>`
+  const shell = (bodies, title, auto) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${ver.layout === 'book' ? bookCss : docCss}${brandCss}${previewCss}</style></head><body>${pc.border && pc.border !== 'none' ? '<div class="pgb"></div>' : ''}${brand.watermark?.trim() ? `<div class="wm">${esc(brand.watermark.trim())}</div>` : ''}${bodies.map((b, i) => `<div class="sheet"><div class="run">${esc(runHead)}</div><div class="${i < bodies.length - 1 ? 'pb' : ''}">${b}</div><div class="pgno">${brand.footer?.trim() ? esc(brand.footer.trim()) + ' · ' : ''}P-${i + 1}</div></div>`).join('')}${auto ? '<script>window.onload=()=>window.print()</script>' : ''}</body></html>`
   const docTitle = (t, key) => `${cfg.prefix}-${String(t).padStart(2, '0')} ${key ? 'Answer Key' : 'Question Paper'}${mergeNow ? ' (all teachers)' : ''}`
   const ready0 = t => { if (blocked(t)) { setMsg(`🔒 Locked until ${fmtShort(dateOf(t))} (embargo). Ask an admin.`); return false } if (!live(t).some(x => get(t, x.label).length)) { setMsg('❌ No questions uploaded for this test yet.'); return false } return true }
   // Sections with no questions are left out of a printed paper; say so first.
@@ -705,7 +706,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
     if (!ready0(t)) return
     if (!key && !okToPrint(t)) return
     try {
-      const { buildPaperDocx } = await import('./lib/questionsDocx'), { downloadDocx } = await import('./lib/missionSainikDocx')
+      const { buildPaperDocx } = await import('./lib/questionsDocx'), { downloadDocx } = await import('./lib/missionSainikDocx'), { watermarkImage } = await import('./lib/docxWatermark')
       const card = q => { const op = q.opts ? Object.fromEntries(q.opts.map((x, i) => ['abcd'[i], x.text])) : { a: q.option_a, b: q.option_b, c: q.option_c, d: q.option_d }; return { no: q.no, question: q.question, ...op, ans: q.answer, topic: q.topic, level: q.difficulty, exp: q.explanation, image: q.image_data, passage: q.passage, head: q.head ? fullName(q.head) : '' } }
       const sets = nSets(), count = {}, groups = Array.from({ length: sets }, (_, i) => {
         const secs = assemble(t, i); count.n = (count.n || 0) + secs.reduce((a, x) => a + x.items.length, 0)
@@ -722,7 +723,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
         letterhead: [instName, brand.tagline, `Mission Sainik 2027 · ${paperName}${key ? ' · ANSWER KEY (CONFIDENTIAL)' : ''}`].filter(Boolean),
         meta: [idTxt + (date ? ' · ' + fmtShort(date) : ''), cfg.noMarks ? '' : `Marks: ${secs0.reduce((a, x) => a + x.q * x.marks, 0)}`, cfg.noMarks ? '' : `Time: ${cfg.duration}`].filter(Boolean).join('     '),
         note: 'Each question has four options. Choose the one correct answer and darken the bubble on the OMR sheet. There is no negative marking.',
-        groups, showAns: showAnswers, notes,
+        groups, showAns: showAnswers, notes, pageBorder: pc.border || 'none', watermarkPng: brand.watermark?.trim() ? watermarkImage(brand.watermark.trim()) : '',
         style: { font: 'Times New Roman', size: 11, cols: pc.columns > 1 && !key ? 2 : 1, margin: 'narrow', align: 'left', opts: 'auto', pageNum: 'full', header: `${paperName.toUpperCase()}  ●●  MISSION SAINIK 2027`, },
         footer: brand.footer || institute?.name || '',
       })
@@ -1147,6 +1148,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                         <label style={lab}>Institute name on papers<input className="px-input" value={b.name || ''} onChange={e => setB({ name: e.target.value })} placeholder={institute?.name || 'Institute name'} /></label>
                         <label style={lab}>Tagline<input className="px-input" value={b.tagline || ''} onChange={e => setB({ tagline: e.target.value })} placeholder="e.g. Coaching for Sainik · Navodaya · RMS" /></label>
                         <label style={lab}>Watermark (printed faintly on every page)<input className="px-input" value={b.watermark || ''} onChange={e => setB({ watermark: e.target.value })} placeholder="e.g. CONFIDENTIAL or institute name" /></label>
+                        <label style={lab}>Page border (printed and in Word)<select className="px-input" value={pc.border || 'none'} onChange={e => setPc({ ...pc, border: e.target.value })}><option value="none">No border</option><option value="thin">Thin line</option><option value="double">Double line</option></select></label>
                         <label style={lab}>Footer line<input className="px-input" value={b.footer || ''} onChange={e => setB({ footer: e.target.value })} placeholder="e.g. Khangabok, Thoubal · Ph 98xxxxxx" /></label>
                         <div style={{ ...lab, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                           <span>Logo</span>

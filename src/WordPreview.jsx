@@ -147,8 +147,8 @@ export default function WordPreview({ cards = [], startNo = 1, title = 'Question
   const word = async () => {
     flash('Making the Word file…')
     try {
-      const [{ buildQuestionsDocx }, { downloadDocx }] = await Promise.all([import('./lib/questionsDocx'), import('./lib/missionSainikDocx')])
-      downloadDocx(title.replace(/\s+/g, '_'), await buildQuestionsDocx({ title, cards: list, startNo, showAns, style, institute }))
+      const [{ buildQuestionsDocx }, { downloadDocx }, { watermarkImage }] = await Promise.all([import('./lib/questionsDocx'), import('./lib/missionSainikDocx'), import('./lib/docxWatermark')])
+      downloadDocx(title.replace(/\s+/g, '_'), await buildQuestionsDocx({ title, cards: list, startNo, showAns, style, institute, watermarkPng: style.watermark ? watermarkImage(style.watermark) : '' }))
       flash('✅ Word file downloaded — open it in Word.')
     } catch (e) { flash('❌ ' + (e?.message || 'Could not make the Word file.')) }
   }
