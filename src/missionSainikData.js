@@ -158,3 +158,7 @@ export function safeUrl(u) {
 // Each token must identify exactly ONE staff member (matchesOne); add or remove names here.
 export const MS_DELEGATES = ['Johnson', 'Sumanta']
 export const isMsDelegate = (who, directory = []) => MS_DELEGATES.some(t => matchesOne(who, t, directory))
+
+// Role that gets every Mission Sainik admin function (same as the delegates above).
+export const MS_ADMIN_ROLES = ['Computer Staffs']
+export const hasMsAdminRole = role => MS_ADMIN_ROLES.includes(role)

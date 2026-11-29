@@ -1,5 +1,6 @@
 -- Mission Sainik delegates: staff who help the admin without holding the Admin role.
 -- Run AFTER 20260925_qbank_rls.sql and the other Mission Sainik migrations. Safe to re-run.
+-- Role 'Computer Staffs' is also treated as admin here.
 -- NOTE: Mission Sainik's admin checks all call public.qbank_is_admin(), which the question bank also uses,
 --       so delegates also pass that check for question-bank admin-only writes (e.g. delete).
 
@@ -24,7 +25,7 @@ stable
 security definer
 set search_path = public
 as $$
-  select coalesce(public.qbank_actor_role() in ('Admin', 'Administrator', 'Co-Admin'), false)
+  select coalesce(public.qbank_actor_role() in ('Admin', 'Administrator', 'Co-Admin', 'Computer Staffs'), false)
       or exists (
         select 1
         from public.portal_users pu
