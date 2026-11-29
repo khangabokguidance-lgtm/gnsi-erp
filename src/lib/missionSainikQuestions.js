@@ -49,6 +49,7 @@ export function parseQuestions(text) {
     else out.push(cur)
     cur = null; field = null
   }
+  let lastNo = null, count = 0, stmtNo = null
   const all = String(text || '').split(/\r?\n/).map(r => r.trim()).filter(Boolean)
   const optAhead = i => {   // option A comes before any other numbered line
     for (const l of all.slice(i + 1, i + 4)) { if (/^\(?A\s*[.):]/i.test(l)) return true; if (/^(?:Q(?:uestion)?\s*\d*|\d+)\s*[.):-]/i.test(l)) return false }
@@ -61,7 +62,14 @@ export function parseQuestions(text) {
     if (/^end\s*passage/i.test(ln)) { push(); passage = ''; field = null; continue }
     // a numbered line inside an explanation / topic ("1) first step") is part of it unless options follow
     const inNotes = cur && (field === 'explanation' || field === 'topic')
-    if ((m = ln.match(/^(?:Q(?:uestion)?\s*\d*|\d+)\s*[.):-]\s*(.*)$/i)) && !/^(ans|exp|topic|level|difficulty)/i.test(ln) && (!inNotes || optAhead(li))) {
+    // numbered statements inside a question stem ("1. It was first sung…", "2. It was adopted…") belong to the stem, not new questions
+    const mq = ln.match(/^(?:Q(?:uestion)?\s*(\d*)|(\d+))\s*[.):-]\s*(.*)$/i), num = mq ? Number(mq[1] || mq[2]) || null : null
+    const inStem = !!cur && field === 'question' && !cur.option_a
+    if (mq && inStem && !/^(ans|exp|topic|level|difficulty)/i.test(ln) && !/^q/i.test(ln) && (num !== (lastNo ?? count) + 1 || stmtNo === num - 1 || /:\s*$/.test(cur.question))) {
+      cur.question = (cur.question + ' ' + ln).trim(); stmtNo = num; continue
+    }
+    if ((m = mq) && !/^(ans|exp|topic|level|difficulty)/i.test(ln) && (!inNotes || optAhead(li))) {
+      m = [mq[0], mq[3]]; lastNo = num; count++; stmtNo = null
       push(); cur = { question: m[1].trim(), option_a: '', option_b: '', option_c: '', option_d: '', answer: '', explanation: '', topic: '', difficulty: null, ...(passage ? { passage } : {}) }; field = 'question'; continue
     }
     if (!cur) { if (field === 'passage' && !/^end\s*passage/i.test(ln)) passage = (passage + ' ' + ln).trim(); continue }
