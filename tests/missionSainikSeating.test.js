@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { rowLetter, seatLabel, parseSeat, capacityOf, allocate, moveStudent, autoDuty, checkPlan, orderStudents, planToCsv, readPlan, roomOfStudent } from '../src/lib/missionSainikSeating.js'
+import { attendanceSummary, copyPlan, rowLetter, seatLabel, parseSeat, capacityOf, allocate, moveStudent, autoDuty, checkPlan, orderStudents, planToCsv, readPlan, roomOfStudent } from '../src/lib/missionSainikSeating.js'
 
 const mk = (n, batch = 'A') => Array.from({ length: n }, (_, i) => ({ id: batch + i, name: batch + 'name' + String(i).padStart(2, '0'), gcc: String(100 + i), batch, batchKey: batch }))
 const rooms = [{ id: 'r1', name: 'Room 1', rows: 2, cols: 3 }, { id: 'r2', name: 'Room 2', rows: 2, cols: 3 }]
@@ -51,7 +51,7 @@ test('duty: shared evenly, nobody in two rooms, excluded staff skipped', () => {
 
 test('checkPlan finds shortage, unseated students, double seats and missing invigilators', () => {
   const st = mk(8), plan = { rooms, assign: {}, duty: {} }
-  assert.match(checkPlan(plan, mk(20)).map(x => x.text).join(' '), /only 12 seats/)
+  assert.match(checkPlan(plan, mk(20)).map(x => x.text).join(' '), /only 12 usable seats/)
   assert.match(checkPlan(plan, st).map(x => x.text).join(' '), /not seated/)
   const a = allocate(st, rooms).assign
   assert.match(checkPlan({ rooms, assign: a, duty: {} }, st).map(x => x.text).join(' '), /no invigilator/)
@@ -65,4 +65,21 @@ test('csv lists room, seat, name; readPlan survives bad data', () => {
   const st = mk(2), plan = { rooms, assign: allocate(st, rooms).assign }
   assert.equal(planToCsv(plan, st).split('\n').length, 3); assert.deepEqual(roomOfStudent(plan, 'A0'), { room: 'Room 1', seat: 'A1' })
   assert.equal(readPlan('not json').rooms.length, 2)
+})
+
+test('blocked seats are never given out and are reported if someone sits there', () => {
+  const blocked = ['r1|A1', 'r1|A2'], { assign } = allocate(mk(10), rooms, { fill: 'fill', blocked })
+  assert.ok(Object.values(assign).every(a => !blocked.includes(a.room + '|' + a.seat))); assert.equal(Object.keys(assign).length, 10)
+  assert.match(checkPlan({ rooms, assign: { A0: { room: 'r1', seat: 'A1' } }, blocked, duty: {} }, mk(1)).map(x => x.text).join(' '), /blocked seat/)
+  assert.match(checkPlan({ rooms, assign: {}, blocked, duty: {} }, mk(11)).map(x => x.text).join(' '), /only 10 usable seats/)
+})
+
+test('attendance counts present and absent per room', () => {
+  const st = mk(4), assign = allocate(st, rooms, { fill: 'fill' }).assign, a = attendanceSummary({ rooms, assign, absent: ['A1', 'A3'] }, st)
+  assert.equal(a.total, 4); assert.equal(a.absent, 2); assert.equal(a.present, 2); assert.equal(a.rows[0].name, 'Room 1')
+})
+
+test('copying a plan keeps rooms and seats of current students and clears attendance and lock', () => {
+  const st = mk(3), assign = allocate(st, rooms).assign, c = copyPlan({ rooms, assign, absent: ['A0'], locked: true, pinned: ['A0', 'gone'] }, st.slice(0, 2))
+  assert.equal(Object.keys(c.assign).length, 2); assert.deepEqual(c.absent, []); assert.equal(c.locked, false); assert.deepEqual(c.pinned, ['A0'])
 })

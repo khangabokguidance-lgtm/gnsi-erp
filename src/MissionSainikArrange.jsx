@@ -6,7 +6,7 @@ import { PremiumCard, PX } from './premiumUI'
 import { useSainikRoster } from './useSainikRoster'
 import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
 import { EXAM_KINDS } from './lib/missionSainikExam'
-import { MODES, readPlan, newRoom, capacityOf, totalCapacity, allocate, moveStudent, autoDuty, checkPlan, planToCsv, seatsOf, parseSeat, seatLabel, roomOfStudent } from './lib/missionSainikSeating'
+import { MODES, readPlan, newRoom, capacityOf, totalCapacity, allocate, moveStudent, autoDuty, checkPlan, planToCsv, seatsOf, parseSeat, seatLabel, roomOfStudent, blockKey, attendanceSummary, copyPlan } from './lib/missionSainikSeating'
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '—')
@@ -36,7 +36,7 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   const [batchKey, setBatchKey] = useState('')
   const [pick, setPick] = useState(null)                 // a seat chosen for a move: { room, seat }
   const [avail, setAvail] = useState(() => new Set(staffNames))
-  useEffect(() => { setPlan(readPlan(settings[key])); setDirty(false); setPick(null) }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPlan(readPlan(settings[key])); setDirty(false); setPick(null); setHistory([]) }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!dirty) setPlan(readPlan(settings[key])) }, [saved]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setAvail(a => (a.size ? a : new Set(staffNames))) }, [staffNames.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -45,7 +45,12 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   const counts = useMemo(() => rosterCounts(everyone, 'all'), [everyone])
   const byId = useMemo(() => new Map(everyone.map(s => [String(s.id), s])), [everyone])
   const locked = !!plan.locked, editable = canEdit && !locked
-  const edit = patch => { setPlan(p => ({ ...p, ...patch })); setDirty(true) }
+  const [history, setHistory] = useState([])          // earlier versions of the plan, for Undo
+  const [seatMode, setSeatMode] = useState('move')      // 'move' = click two seats to move / swap · 'block' = click an empty seat to block it
+  const [find, setFind] = useState('')
+  const [copyFrom, setCopyFrom] = useState('')
+  const edit = patch => { setHistory(h => [...h.slice(-19), plan]); setPlan(p => ({ ...p, ...patch })); setDirty(true) }
+  const undo = () => { if (!history.length) return; setPlan(history[history.length - 1]); setHistory(h => h.slice(0, -1)); setDirty(true); setPick(null) }
   const checks = useMemo(() => checkPlan(plan, everyone), [plan, everyone])
   const cap = totalCapacity(plan.rooms)
 
@@ -57,20 +62,31 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   const arrange = rest => {
     if (!plan.rooms.length) return setMsg?.('❌ Add a room first.')
     const list = rest ? everyone : students
-    const keep = rest ? plan.assign : Object.fromEntries(Object.entries(plan.assign).filter(([id]) => !students.some(s => String(s.id) === id)))
-    const { assign, unseated } = allocate(list, plan.rooms, { mode: plan.mode, seed: plan.seed, fill: plan.fill, keep })
-    edit({ assign: { ...plan.assign, ...assign } })
+    const pinned = new Set((plan.pinned || []).map(String))   // 📌 pinned students keep their seat when everyone is re-arranged
+    const keep = rest ? plan.assign : Object.fromEntries(Object.entries(plan.assign).filter(([id]) => pinned.has(id) || !students.some(s => String(s.id) === id)))
+    const { assign, unseated } = allocate(list, plan.rooms, { mode: plan.mode, seed: plan.seed, fill: plan.fill, keep, blocked: plan.blocked || [] })
+    const stay = Object.fromEntries(Object.entries(plan.assign).filter(([id]) => !list.some(s => String(s.id) === id)))
+    edit({ assign: { ...stay, ...assign } })
     setMsg?.(unseated.length ? `⚠️ ${unseated.length} student(s) did not fit — add rooms or seats.` : `✅ ${Object.keys(assign).length} students seated`)
   }
   const clearSeats = () => { if (window.confirm('Clear every seat of this test?')) edit({ assign: {} }) }
   const seatClick = (room, seat) => {
     if (!editable) return
+    if (seatMode === 'block') {
+      const k = blockKey(room, seat), has = (plan.blocked || []).includes(k)
+      if (!has && Object.values(plan.assign).some(a => a.room === room && a.seat === seat)) return setMsg?.('❌ Move the student off this seat first.')
+      return edit({ blocked: has ? plan.blocked.filter(x => x !== k) : [...(plan.blocked || []), k] })
+    }
+    if ((plan.blocked || []).includes(blockKey(room, seat))) return setMsg?.('❌ That seat is blocked.')
     const here = Object.entries(plan.assign).find(([, a]) => a.room === room && a.seat === seat)
     if (!pick) { if (here) setPick({ room, seat }); return }
     const mover = Object.entries(plan.assign).find(([, a]) => a.room === pick.room && a.seat === pick.seat)
     setPick(null); if (!mover || (pick.room === room && pick.seat === seat)) return
     edit({ assign: moveStudent(plan.assign, mover[0], room, seat) })
   }
+  const togglePin = id => edit({ pinned: (plan.pinned || []).map(String).includes(String(id)) ? plan.pinned.filter(x => String(x) !== String(id)) : [...(plan.pinned || []), id] })
+  const setAbsent = (id, off) => { const set = new Set((plan.absent || []).map(String)); off ? set.add(String(id)) : set.delete(String(id)); edit({ absent: [...set] }) }
+  const copyIn = () => { const src = settings[copyFrom]; if (!src) return setMsg?.('❌ That test has no saved plan.'); if (!window.confirm('Replace this test’s arrangement with the copy?')) return; const c = copyPlan(readPlan(src), everyone); edit({ rooms: c.rooms, assign: c.assign, duty: c.duty, blocked: c.blocked, pinned: c.pinned, absent: [], mode: c.mode, fill: c.fill, perRoom: c.perRoom }); setMsg?.('✅ Copied — check the Checks list') }
   const duty = () => { const d = autoDuty(plan.rooms, [...avail], plan.perRoom || 2, { seed: plan.seed }); edit({ duty: d }); setMsg?.('✅ Invigilators assigned') }
   const setDuty = (rid, i, name) => { const cur = [...(plan.duty[rid] || [])]; cur[i] = name; edit({ duty: { ...plan.duty, [rid]: cur.filter((x, k) => x || k < i) } }) }
 
@@ -88,6 +104,7 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
     }).join('') || '<p>No seats allotted yet.</p>'),
     door: () => printHtml('Door list', `<div>${head}<h2>Where to sit — all students (A–Z)</h2><table><tr><th>#</th><th>Name</th><th>GCC</th><th>Batch</th><th>Room</th><th>Seat</th></tr>${[...everyone].filter(s => plan.assign[s.id]).sort((a, b) => a.name.localeCompare(b.name)).map((s, i) => { const p = roomOfStudent(plan, s.id); return `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.gcc)}</td><td>${esc(s.batch)}</td><td>${esc(p?.room)}</td><td>${esc(p?.seat)}</td></tr>` }).join('')}</table></div>`),
     attend: () => printHtml('Attendance sheets', plan.rooms.filter(r => seated(r).length).map(r => `<div class="pg">${head}<h2>${esc(r.name)} · attendance</h2><div class="sub">Invigilators: ${esc(dutyOf(r))}</div><table><tr><th>Seat</th><th>Name</th><th>GCC</th><th>Batch</th><th>Present</th><th>Signature</th></tr>${seated(r).map(s => `<tr class="sig"><td>${esc(plan.assign[s.id].seat)}</td><td>${esc(s.name)}</td><td>${esc(s.gcc)}</td><td>${esc(s.batch)}</td><td></td><td></td></tr>`).join('')}</table><p class="sub">Present ____ · Absent ____ · Malpractice cases ____ &nbsp;&nbsp; Invigilator signature: ______________________</p></div>`).join('') || '<p>No seats allotted yet.</p>'),
+    slips: () => printHtml('Seat slips', `<div>${[...everyone].filter(s => plan.assign[s.id]).sort((a, b) => a.name.localeCompare(b.name)).map(s => { const p = roomOfStudent(plan, s.id); return `<div style="display:inline-block;width:46%;margin:1.5%;padding:8px 10px;border:1px dashed #444;vertical-align:top;font-size:12px;page-break-inside:avoid"><b>${esc(institute || 'Mission Sainik 2027')} · ${esc(test.id)}</b><br>${esc(fmtDay(test.date))}${plan.time ? ' · ' + esc(plan.time) : ''}<div style="font-size:15px;margin:6px 0"><b>${esc(s.name)}</b></div>GCC ${esc(s.gcc)} · ${esc(s.batch)}<div style="font-size:17px;margin-top:6px"><b>${esc(p?.room)} · Seat ${esc(p?.seat)}</b></div></div>` }).join('')}</div>`),
     duty: () => printHtml('Invigilator duty', `<div>${head}<h2>Invigilator duty chart</h2><table><tr><th>Room</th><th>Students</th><th>Invigilators</th><th>Signature</th></tr>${plan.rooms.map(r => `<tr class="sig"><td>${esc(r.name)}</td><td>${seated(r).length}</td><td>${esc(dutyOf(r))}</td><td></td></tr>`).join('')}</table></div>`),
     csv: () => { const url = URL.createObjectURL(new Blob([planToCsv(plan, everyone)], { type: 'text/csv' })); const a = document.createElement('a'); a.href = url; a.download = `Seating_${test.id}.csv`.replace(/\s+/g, '_'); a.click(); URL.revokeObjectURL(url) },
   }
@@ -148,6 +165,13 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
           <button type="button" className="px-btn gold" disabled={!everyone.length} onClick={() => arrange(false)}>🪑 Arrange {batchKey ? 'this batch' : 'everyone'}</button>
           <button type="button" className="px-btn ghost" disabled={!everyone.length} onClick={() => arrange(true)}>Seat only the unseated</button>
           <button type="button" className="px-btn ghost" style={{ color: PX.bad }} onClick={clearSeats}>Clear all seats</button>
+          <button type="button" className="px-btn ghost" disabled={!pick} onClick={() => { const e = Object.entries(plan.assign).find(([, a]) => pick && a.room === pick.room && a.seat === pick.seat); if (e) togglePin(e[0]) }} title="Select a seat on the map first. A pinned student keeps the seat when you arrange again.">📌 Pin / unpin selected</button>
+        </div>}
+        {editable && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
+          <label style={{ ...lab, display: 'inline-flex', gap: 6, alignItems: 'center' }}>Copy from
+            <select className="px-input" style={{ width: 'auto' }} value={copyFrom} onChange={e => setCopyFrom(e.target.value)}><option value="">— another test —</option>{Object.keys(settings).filter(k => k.startsWith('arrange:') && k !== key).sort().map(k => { const [, kd, no] = k.split(':'); return <option key={k} value={k}>{EXAM_KINDS[kd]?.tests().find(t => String(t.no) === no)?.id || k}</option> })}</select></label>
+          <button type="button" className="px-hbtn" disabled={!copyFrom} onClick={copyIn}>⧉ Copy arrangement</button>
+          <button type="button" className="px-hbtn" disabled={!history.length} onClick={undo}>↩ Undo</button>
         </div>}
       </PremiumCard>
 
@@ -167,7 +191,13 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
         </div>
       </PremiumCard>
 
-      <PremiumCard title="Seat map" subtitle={editable ? (pick ? `Now click the seat to move ${short(byId.get(String(Object.entries(plan.assign).find(([, a]) => a.room === pick.room && a.seat === pick.seat)?.[0]))?.name)} to (an occupied seat swaps)` : 'Click a student’s seat, then another seat to move or swap') : 'Where everyone sits'}>
+      <PremiumCard title="Find a student" subtitle="Type a name or GCC number to see where they sit">
+        <input className="px-input" type="search" aria-label="Find a student" placeholder="🔍 Name or GCC…" value={find} onChange={e => setFind(e.target.value)} />
+        {find.trim().length > 1 && <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>{everyone.filter(s => (s.name + ' ' + s.gcc).toLowerCase().includes(find.trim().toLowerCase())).slice(0, 8).map(s => { const p = roomOfStudent(plan, s.id); return <div key={s.id} style={{ padding: '8px 12px', borderRadius: 12, background: PX.tint, fontSize: 13 }}><b>{s.name}</b> · GCC {s.gcc} · {s.batch} — {p ? <b style={{ color: PX.navy }}>{p.room}, seat {p.seat}</b> : <span style={{ color: PX.bad }}>not seated</span>}{(plan.pinned || []).map(String).includes(String(s.id)) ? ' 📌' : ''}</div> })}</div>}
+      </PremiumCard>
+
+      <PremiumCard title="Seat map" right={editable ? <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button type="button" style={chip(seatMode === 'move')} onClick={() => { setSeatMode('move'); setPick(null) }}>↔ Move / swap</button><button type="button" style={chip(seatMode === 'block')} onClick={() => { setSeatMode('block'); setPick(null) }}>🚫 Block seats</button><button type="button" className="px-hbtn" disabled={!history.length} onClick={undo}>↩ Undo</button></span> : null}
+        subtitle={editable ? (seatMode === 'block' ? 'Click an empty seat to block it (broken desk, reserved) or to unblock it' : pick ? `Now click the seat to move ${short(byId.get(String(Object.entries(plan.assign).find(([, a]) => a.room === pick.room && a.seat === pick.seat)?.[0]))?.name)} to (an occupied seat swaps)` : 'Click a student’s seat, then another seat to move or swap') : 'Where everyone sits'}>
         {plan.rooms.map(r => {
           const at = new Map(everyone.filter(s => plan.assign[s.id]?.room === r.id).map(s => [plan.assign[s.id].seat, s]))
           return (
@@ -175,18 +205,27 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
               <div style={{ fontWeight: 800, color: PX.navy, marginBottom: 6 }}>{r.name} · {at.size}/{capacityOf(r)}</div>
               <div style={{ overflowX: 'auto' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: `repeat(${r.cols}, minmax(78px, 1fr))`, gap: 4, minWidth: Math.min(r.cols, 12) * 82 }}>
-                  {seatsOf(r).map(seat => { const s = at.get(seat), on = pick && pick.room === r.id && pick.seat === seat
-                    return <button key={seat} type="button" disabled={!editable} onClick={() => seatClick(r.id, seat)} title={s ? `${s.name} · ${s.batch}` : 'Empty'} style={{ textAlign: 'left', padding: '4px 6px', minHeight: 44, borderRadius: 8, border: `1.5px solid ${on ? PX.gold || '#c8962a' : s ? '#bfe3cc' : PX.line}`, background: on ? '#fff6dc' : s ? '#f3fbf6' : '#fafafa', cursor: editable ? 'pointer' : 'default', fontSize: 11 }}><small style={{ color: PX.sub }}>{seat}</small><span style={{ display: 'block', fontWeight: 700, color: PX.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s ? short(s.name) : ''}</span></button> })}
+                  {seatsOf(r).map(seat => { const s = at.get(seat), on = pick && pick.room === r.id && pick.seat === seat, bl = (plan.blocked || []).includes(blockKey(r.id, seat)), pin = s && (plan.pinned || []).map(String).includes(String(s.id)), hit = s && find.trim().length > 1 && (s.name + ' ' + s.gcc).toLowerCase().includes(find.trim().toLowerCase())
+                    return <button key={seat} type="button" disabled={!editable} onClick={() => seatClick(r.id, seat)} title={bl ? 'Blocked' : s ? `${s.name} · ${s.batch}` : 'Empty'} style={{ textAlign: 'left', padding: '4px 6px', minHeight: 44, borderRadius: 8, border: `1.5px solid ${hit ? '#d97706' : on ? PX.gold || '#c8962a' : s ? '#bfe3cc' : PX.line}`, background: bl ? 'repeating-linear-gradient(45deg,#eee,#eee 4px,#ddd 4px,#ddd 8px)' : hit ? '#fff1d6' : on ? '#fff6dc' : s ? '#f3fbf6' : '#fafafa', cursor: editable ? 'pointer' : 'default', fontSize: 11 }}><small style={{ color: PX.sub }}>{seat}{pin ? ' 📌' : ''}{bl ? ' 🚫' : ''}</small><span style={{ display: 'block', fontWeight: 700, color: PX.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s ? short(s.name) : ''}</span></button> })}
                 </div>
               </div>
             </div>)
         })}
       </PremiumCard>
 
+      <PremiumCard title="Exam-day attendance" subtitle={(() => { const a = attendanceSummary(plan, everyone); return a.total ? `${a.present} present · ${a.absent} absent of ${a.total}` : 'Seat students first' })()}>
+        {!canEdit && <div style={{ color: PX.sub, fontSize: 13 }}>Only the exam team can mark attendance.</div>}
+        {plan.rooms.map(r => { const list = everyone.filter(s => plan.assign[s.id]?.room === r.id).sort((a, b) => { const x = parseSeat(plan.assign[a.id].seat), y = parseSeat(plan.assign[b.id].seat); return (x.row - y.row) || (x.col - y.col) }); if (!list.length) return null
+          const ab = list.filter(s => (plan.absent || []).map(String).includes(String(s.id))).length
+          return <details key={r.id} style={{ marginBottom: 8 }}><summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 13.5 }}>{r.name} · {list.length - ab} present · {ab} absent</summary>
+            <div style={{ display: 'grid', gap: 4, marginTop: 6, gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill,minmax(240px,1fr))' }}>{list.map(s => { const off = (plan.absent || []).map(String).includes(String(s.id)); return <label key={s.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 10px', borderRadius: 10, border: `1px solid ${off ? '#f1c9c4' : '#bfe3cc'}`, background: off ? '#fdeaea' : '#f3fbf6', fontSize: 13 }}><input type="checkbox" disabled={!canEdit} checked={!off} onChange={e => setAbsent(s.id, !e.target.checked)} /><small style={{ color: PX.sub, minWidth: 28 }}>{plan.assign[s.id].seat}</small>{s.name}</label> })}</div></details> })}
+      </PremiumCard>
+
       <PremiumCard title="Print & export" subtitle={dirty ? 'Printouts use what is on screen. Save the plan so everyone sees the same one.' : 'Printouts use the saved plan.'}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="px-btn gold" disabled={!seatedCount} onClick={out.plan}>🗺️ Seating plan (per room)</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.door}>🚪 Door list (A–Z)</button>
+          <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.slips}>🎫 Seat slips</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.attend}>📋 Attendance sheets</button>
           <button type="button" className="px-btn ghost" onClick={out.duty}>🧑‍🏫 Duty chart</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.csv}>⬇ CSV</button>

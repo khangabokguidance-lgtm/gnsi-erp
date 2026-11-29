@@ -43,11 +43,12 @@ export function orderStudents(students, mode = 'roll', seed = 1) {
 
 // Seats of a room in the order they are filled: row by row, left to right.
 export const seatsOf = room => { const out = []; for (let r = 0; r < (Number(room.rows) || 0); r++) for (let c = 0; c < (Number(room.cols) || 0); c++) out.push(seatLabel(r, c)); return out }
+export const blockKey = (roomId, seat) => roomId + '|' + seat
 
 // Allocate. fill: 'fill' = room after room until full; 'spread' = the same number in every room (as far as capacity allows).
 // keep = existing assignments to leave untouched (pinned or manually moved students).
-export function allocate(students, rooms, { mode = 'roll', seed = 1, fill = 'fill', keep = {} } = {}) {
-  const assign = {}, taken = new Set()
+export function allocate(students, rooms, { mode = 'roll', seed = 1, fill = 'fill', keep = {}, blocked = [] } = {}) {
+  const assign = {}, taken = new Set(blocked)   // blocked seats (broken desk, reserved) are never given out
   const ids = new Set(students.map(s => s.id))
   for (const [id, a] of Object.entries(keep)) if (ids.has(id) || ids.has(Number(id))) { assign[id] = a; taken.add(a.room + '|' + a.seat) }
   const todo = orderStudents(students.filter(s => !assign[s.id]), mode, seed)
@@ -94,9 +95,9 @@ export function autoDuty(rooms, staff, perRoom = 2, { seed = 1, exclude = [] } =
 // Everything the organiser should look at before printing.
 export function checkPlan(plan, students) {
   const out = [], rooms = plan.rooms || [], assign = plan.assign || {}, byId = new Map(students.map(s => [String(s.id), s]))
-  const cap = totalCapacity(rooms), seated = students.filter(s => assign[s.id]).length
+  const cap = totalCapacity(rooms) - (plan.blocked || []).length, seated = students.filter(s => assign[s.id]).length
   if (!rooms.length) out.push({ level: 'bad', text: 'Add at least one room.' })
-  if (students.length > cap) out.push({ level: 'bad', text: `${students.length} students but only ${cap} seats. Add ${students.length - cap} more.` })
+  if (students.length > cap) out.push({ level: 'bad', text: `${students.length} students but only ${cap} usable seats. Add ${students.length - cap} more.` })
   const un = students.length - seated
   if (un > 0 && students.length <= cap) out.push({ level: 'warn', text: `${un} student${un === 1 ? ' is' : 's are'} not seated yet. Press Arrange.` })
   const roomIds = new Set(rooms.map(r => r.id)), seen = new Map()
@@ -105,6 +106,7 @@ export function checkPlan(plan, students) {
     const room = rooms.find(r => r.id === a.room), p = parseSeat(a.seat)
     if (!room || !roomIds.has(a.room) || !p || p.row >= room.rows || p.col >= room.cols) { out.push({ level: 'bad', text: `${byId.get(String(id)).name} sits at a seat that no longer exists (${a.seat}). Press Arrange.` }); continue }
     const k = a.room + '|' + a.seat
+    if ((plan.blocked || []).includes(k)) out.push({ level: 'bad', text: `${byId.get(String(id)).name} sits on a blocked seat (${a.seat} in ${room.name}).` })
     if (seen.has(k)) out.push({ level: 'bad', text: `${a.seat} in ${room.name} is given to two students: ${byId.get(String(id)).name} and ${seen.get(k)}.` }); else seen.set(k, byId.get(String(id)).name)
   }
   const used = {}; Object.values(assign).forEach(a => { used[a.room] = (used[a.room] || 0) + 1 })
@@ -130,8 +132,24 @@ export function planToCsv(plan, students) {
   return rows.map(r => r.map(q).join(',')).join('\n')
 }
 
-export const emptyPlan = () => ({ rooms: [newRoom(1), newRoom(2)], assign: {}, duty: {}, mode: 'mix', fill: 'spread', seed: 1, perRoom: 2, time: '10:00 AM', locked: false })
+export const emptyPlan = () => ({ blocked: [], pinned: [], absent: [], rooms: [newRoom(1), newRoom(2)], assign: {}, duty: {}, mode: 'mix', fill: 'spread', seed: 1, perRoom: 2, time: '10:00 AM', locked: false })
 export function readPlan(raw) {
-  try { const p = typeof raw === 'string' ? JSON.parse(raw) : raw; if (p && Array.isArray(p.rooms)) return { ...emptyPlan(), ...p, assign: p.assign || {}, duty: p.duty || {} } } catch { /* fall through */ }
+  try { const p = typeof raw === 'string' ? JSON.parse(raw) : raw; if (p && Array.isArray(p.rooms)) return { ...emptyPlan(), ...p, assign: p.assign || {}, duty: p.duty || {}, blocked: p.blocked || [], pinned: p.pinned || [], absent: p.absent || [] } } catch { /* fall through */ }
   return emptyPlan()
+}
+
+// Attendance on the exam day: per room and overall.
+export function attendanceSummary(plan, students) {
+  const absent = new Set((plan.absent || []).map(String)), rows = (plan.rooms || []).map(r => {
+    const ids = students.filter(s => plan.assign?.[s.id]?.room === r.id).map(s => String(s.id))
+    return { id: r.id, name: r.name, total: ids.length, absent: ids.filter(i => absent.has(i)).length, present: ids.filter(i => !absent.has(i)).length }
+  })
+  return { rows, total: rows.reduce((n, r) => n + r.total, 0), absent: rows.reduce((n, r) => n + r.absent, 0), present: rows.reduce((n, r) => n + r.present, 0) }
+}
+
+// Copy rooms, blocked seats, duty and seats of students who are still on the roll from another test's plan.
+export function copyPlan(from, students) {
+  const ids = new Set(students.map(s => String(s.id))), assign = {}
+  for (const [id, a] of Object.entries(from.assign || {})) if (ids.has(String(id))) assign[id] = { ...a }
+  return { ...from, assign, absent: [], locked: false, pinned: (from.pinned || []).filter(i => ids.has(String(i))) }
 }
