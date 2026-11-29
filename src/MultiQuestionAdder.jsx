@@ -98,9 +98,9 @@ export function PastePreview({ questions, startNo = 1, title = 'Section', errors
 export function PaperPreview({ cards, startNo, title, showAns }) {
   const list = cards.filter(c => !isEmptyCard(c))
   let last = ''
-  const serif = "Georgia,'Times New Roman',serif"
+  const serif = "Arial,Helvetica,sans-serif"
   return (
-    <div style={{ background: '#fff', border: `1px solid ${PX.line}`, borderRadius: 6, padding: '22px 24px', fontFamily: serif, color: '#111', fontSize: 14, lineHeight: 1.5, boxShadow: '0 4px 18px rgba(15,27,46,.12)' }}>
+    <div style={{ background: '#fff', border: `1px solid ${PX.line}`, borderRadius: 6, padding: '22px 24px', fontFamily: serif, color: '#111', fontSize: 12, fontStyle: 'normal', fontWeight: 400, lineHeight: 1.5, boxShadow: '0 4px 18px rgba(15,27,46,.12)' }}>
       <div style={{ border: '1px solid #111', background: '#e4e5e9', textAlign: 'center', fontVariant: 'small-caps', fontWeight: 800, letterSpacing: '.03em', padding: '3px 6px', marginBottom: 10 }}>{title}</div>
       {list.length === 0 && <div style={{ textAlign: 'center', color: '#8a93a6', fontStyle: 'italic', padding: '24px 0' }}>Start typing a question — it appears here exactly as it will print.</div>}
       {list.map((c, i) => {
@@ -114,7 +114,7 @@ export function PaperPreview({ cards, startNo, title, showAns }) {
             {(showP || (c.type === 'passage' && c.image && !p)) && <><div style={{ fontStyle: 'italic', fontWeight: 700 }}>Read the following passage and answer the questions:</div>{p && <div style={{ textAlign: 'justify', margin: '2px 0 6px', textIndent: 18 }} dangerouslySetInnerHTML={{ __html: mathToHtml(p) }} />}</>}
             <div style={{ display: 'flex', gap: 8 }}><b style={{ minWidth: 26 }}>{startNo + i}.</b>{c.question.trim() ? <span dangerouslySetInnerHTML={{ __html: mathToHtml(c.question.trim()) }} /> : <i style={{ color: '#b45309' }}>(question missing)</i>}</div>
             {c.type !== 'normal' && (c.image ? <div style={{ textAlign: 'center', margin: '4px 0' }}><img src={c.image} alt={c.type === 'passage' ? 'Passage' : 'Figure'} style={{ maxWidth: '100%', maxHeight: 190 }} /></div> : <div style={{ margin: '3px 0 0 26px', fontSize: 11.5, color: '#b45309', fontFamily: 'system-ui,sans-serif' }}>⚠ {c.type === 'venn' ? 'Venn diagram not added yet' : c.type === 'nonverbal' ? (allOptionPictures(c) ? '' : 'Figure not added yet') : c.type === 'figure' ? 'Figure picture not added yet' : ''}</div>)}
-            <div style={{ margin: '3px 0 0 26px', fontStyle: 'italic', display: cls === 'two' ? 'grid' : 'flex', gridTemplateColumns: '1fr 1fr', flexDirection: cls === 'one' ? 'column' : undefined, gap: cls === 'four' ? 14 : '2px 14px', flexWrap: 'wrap' }}>
+            <div style={{ margin: '3px 0 0 26px', display: cls === 'two' ? 'grid' : 'flex', gridTemplateColumns: '1fr 1fr', flexDirection: cls === 'one' ? 'column' : undefined, gap: cls === 'four' ? 14 : '2px 14px', flexWrap: 'wrap' }}>
               {opts.map(o => {
                 const right = showAns && c.ans === o.k.toUpperCase()
                 return <span key={o.k} style={{ fontWeight: right ? 800 : 400, color: right ? '#15803d' : undefined, background: right ? '#dcfce7' : undefined, borderRadius: 4, padding: right ? '0 4px' : 0 }}>({o.k}) {o.text ? <span dangerouslySetInnerHTML={{ __html: mathToHtml(o.text) }} /> : <i style={{ color: '#b45309' }}>(missing)</i>}{right ? ' ✓' : ''}</span>
