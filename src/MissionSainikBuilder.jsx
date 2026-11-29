@@ -75,7 +75,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const isPractice = series === 'practice'   // practice bank: every teacher sets their OWN set of questions for the same practice test; students get the different versions
   // Several sets on the same syllabus: every teacher writes their OWN full set; students get Version A, B, C. Always on for the practice bank; an admin switch for the Pre Mock series.
   const byVersion = isPractice || (series === 'pre' && locks?.pre_versions === 'on')
-  const isAdmin = isAdminRole(currentUser?.role)
+  const isAdmin = isAdminRole(currentUser?.role) || !!currentUser?.msDelegate
   const isMe = n => matchesOne(currentUser?.matchName || currentUser?.name, n, staffNames)   // a panel name counts only when it points at exactly one staff member
   const [qs, setQs] = useState([])
   const [setup, setSetup] = useState(false)

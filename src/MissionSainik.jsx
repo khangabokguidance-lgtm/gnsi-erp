@@ -48,7 +48,7 @@ import { buildPlanDocx, buildTableDocx, downloadDocx } from './lib/missionSainik
 import { meritList } from './lib/missionSainikMerit'
 import {
   ORDER_NO as DEFAULT_ORDER_NO, ORDER_DATE as DEFAULT_ORDER_DATE, SUBMISSION_DEADLINE as DEFAULT_DEADLINE, SUBJECTS, PANEL, TESTS, JNVST,
-  buildSeedRows, PRACTICE_PANEL, fullName, STATUS_FLOW, nameMatches, matchesOne, staffMatching, safeUrl, EXAM_DATE as DEFAULT_EXAM_DATE, MOCK_TESTS, MOCK_SECTIONS,
+  buildSeedRows, PRACTICE_PANEL, fullName, STATUS_FLOW, nameMatches, matchesOne, staffMatching, safeUrl, EXAM_DATE as DEFAULT_EXAM_DATE, MOCK_TESTS, MOCK_SECTIONS, isMsDelegate,
 } from './missionSainikData'
 
 const TABLE = 'mission_sainik_tasks'
@@ -238,9 +238,10 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     const hit = staffDir.find(x => u.id != null && x.user_id != null && String(x.user_id) === String(u.id))
       || staffDir.find(x => [u.email, u.username].some(k => low(k) && low(k) === low(x.email)))
       || staffDir.find(x => low(x.name) && low(x.name) === low(u.name))
-    return { ...u, matchName: hit?.name || u.name || '' }
+    const matchName = hit?.name || u.name || ''
+    return { ...u, matchName, msDelegate: isMsDelegate(matchName, staffDir) }
   }, [staffDir, sessionUser])
-  const isRealAdmin = isAdminRole(currentUser?.role)
+  const isRealAdmin = isAdminRole(currentUser?.role) || currentUser?.msDelegate   // Johnson & Sumanta help the admin here
   // Everyone on staff manages everything here (reassign, approve, syllabus, marks). Updates are stamped with the user's name.
   const isAdmin = true
   // Open to every logged-in staff member: non-admins can only move tasks they set or verify (see allowedStatuses).
