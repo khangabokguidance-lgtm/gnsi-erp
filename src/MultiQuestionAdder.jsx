@@ -10,6 +10,7 @@ import { vennSvg, vennPresetSvg, VENN_PRESETS } from './lib/vennSvg'
 import ScanFigure from './ScanFigure'
 import StripSplit, { splitFileAuto, splitPageAuto } from './StripSplit'
 import EquationEditor from './EquationEditor'
+import WordPreview from './WordPreview'
 import ChartMaker from './ChartMaker'
 import { splitPastedQuestion, countQuestionStarts, applyAnswerKey } from './lib/questionPaste'
 import { csvToQuestionText } from './lib/missionSainikPaper'
@@ -539,12 +540,8 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
           </div>
         )}
         {showPrev && (
-          <div style={view === 'split' ? { position: 'sticky', top: 8, maxHeight: '84vh', overflow: 'auto', borderRadius: 8 } : undefined}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-              <b style={{ fontSize: 13 }}>Live preview</b><span style={{ fontSize: 12, color: PX.sub }}>as it will print · Q{startNo}{filled.length > 1 ? `–Q${startNo + filled.length - 1}` : ''}</span>
-              <label style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={showAns} onChange={e => setShowAns(e.target.checked)} />Show answers</label>
-            </div>
-            <PaperPreview cards={cards} startNo={startNo} title={title} showAns={showAns} />
+          <div style={{ position: view === 'split' ? 'sticky' : undefined, top: 8, height: view === 'split' ? '84vh' : '80vh', minHeight: 420 }}>
+            <WordPreview cards={cards} startNo={startNo} title={title} showAns={showAns} onShowAns={setShowAns} onEdit={upd} isMobile={isMobile} />
           </div>
         )}
       </div>
