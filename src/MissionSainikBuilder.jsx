@@ -79,8 +79,8 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   // Several sets on the same syllabus: every teacher writes their OWN full set; students get Version A, B, C. Always on for the practice bank; an admin switch for the Pre Mock series.
   const byVersion = isPractice || (series === 'pre' && locks?.pre_versions === 'on')
   const isAdmin = isAdminRole(currentUser?.role) || !!currentUser?.msDelegate
-  // Computer staff upload questions FOR a setter: the questions are saved under that setter's name, as if the setter had added them.
-  const isComputer = hasMsAdminRole(currentUser?.role)
+  // Computer staff and admins upload questions FOR a setter: the questions are saved under that setter's name, as if the setter had added them.
+  const isComputer = hasMsAdminRole(currentUser?.role) || isAdmin
   const [asSetter, setAsSetter] = useState('')
   const isMe = n => matchesOne(currentUser?.matchName || currentUser?.name, n, staffNames)   // a panel name counts only when it points at exactly one staff member
   const [qs, setQs] = useState([])
@@ -196,7 +196,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const forSetter = isComputer ? (setterPick.includes(asSetter) ? asSetter : setterPick[0] || '') : ''
   const upName = forSetter ? (staffMatching(forSetter, staffNames)[0] || forSetter) : (currentUser?.name || '')
   const canEdit = (t, s) => isAdmin || (!isLocked(t) && settersOf(t, s).some(isMe))
-  // Pre Mock, Mock (Mega) and Practice: ONLY the section's own setter can add questions. Admins can still verify, edit, delete, lock and choose; they cannot upload.
+  // Pre Mock, Mock (Mega) and Practice: ONLY the section's own setter can add questions. Admins and Computer staff can also upload FOR a setter (saved under the setter's name).
   const setterOnly = series === 'pre' || series === 'mega' || series === 'practice'
   // Where each teacher writes their OWN set (Practice, and Pre Mock with several sets) only the author — or an admin — may change or delete a question.
   const canModify = q => isAdmin || (canEdit(q.test_no, q.section) && (!byVersion || q.uploaded_by === (currentUser?.name || '')))
@@ -1365,7 +1365,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
           </>
         ) : (
           <div style={{ padding: '8px 12px', borderRadius: 10, background: PX.tint, fontSize: 13, color: PX.sub }}>
-            🔒 {setterOnly ? <>Only the section setter can upload here: <b>{[...new Set(settersOf(testNo, section).map(fullName))].join(' / ') || 'none allotted yet — an admin must allot one in Panel'}</b>.{isAdmin ? ' As an admin you can verify, edit, delete, lock and choose questions.' : ''}</> : <>View only. Only {settersOf(testNo, section).map(fullName).join(' / ') || 'the section setter'} (or an admin) can upload to this section.</>}
+            🔒 {setterOnly ? <>Only the section setter can upload here: <b>{[...new Set(settersOf(testNo, section).map(fullName))].join(' / ') || 'none allotted yet — an admin must allot one in Panel'}</b>.{isAdmin ? ' As an admin you can also upload on behalf of a setter, verify, edit, delete, lock and choose questions.' : ''}</> : <>View only. Only {settersOf(testNo, section).map(fullName).join(' / ') || 'the section setter'} (or an admin) can upload to this section.</>}
           </div>
         )}
       </PremiumCard>
