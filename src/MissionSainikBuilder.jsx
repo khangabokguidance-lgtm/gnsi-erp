@@ -578,29 +578,30 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:3p
   // "Exam book" layout (modelled on printed Sainik School papers): two columns, small-caps section boxes, bold numbers,
   // italic (a)(b)(c)(d) options laid out 4-up / 2-up / stacked by length, running header and page badge.
   const bookCss = `@page{size:A4;margin:16mm 12mm 14mm 12mm;@top-center{content:"${cssStr(runHead)}";font:700 7.8pt ${F};letter-spacing:.14em;color:#3b4459;vertical-align:bottom;padding-bottom:2mm}
-@bottom-center{content:${footStr};font:700 8.5pt ${F};color:#222}}
+@bottom-center{content:${footStr};font:700 8.2pt ${F};color:var(--ac,#132a4f);background:var(--tint,#e9edf5);vertical-align:middle}
+@bottom-left-corner{content:"";background:var(--tint,#e9edf5)}@bottom-left{content:"";background:var(--tint,#e9edf5)}@bottom-right{content:"";background:var(--tint,#e9edf5)}@bottom-right-corner{content:"";background:var(--tint,#e9edf5)}}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:${F};color:#111;font-size:${pc.size}pt;line-height:${pc.line};margin:0}
-.banner{background:linear-gradient(135deg,#eef0f5,#d8dbe3);border-radius:2pt;border-bottom:3.2pt double var(--ac,#132a4f);padding:7mm 8mm;display:flex;align-items:center;gap:7mm;margin:0 0 4mm}
+.banner{background:none;border-radius:0;border-bottom:2.2pt solid var(--ac,#132a4f);padding:0 0 3.2mm;display:flex;align-items:center;gap:7mm;margin:0 0 4mm}
 .badge{width:20mm;height:20mm;border:2.2pt solid var(--ac,#132a4f);box-shadow:0 0 0 1pt #fff,0 0 0 1.8pt var(--ac,#132a4f);border-radius:50%;background:#fff;color:var(--ac,#132a4f);display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none}
 .badge b{font:800 24pt ${F};line-height:1}.badge i{font:700 5.5pt ${F};font-style:normal;letter-spacing:.06em;margin-top:1pt}
-.banner h1{margin:0;font:800 19pt ${F};font-variant:small-caps;letter-spacing:.03em;line-height:1.1;color:var(--ac,#132a4f)}.banner div.s{font:600 9pt ${F};margin-top:2mm;color:#333}
+.banner h1{margin:0;font:800 23pt ${F};letter-spacing:.005em;line-height:1.12;color:var(--ac,#132a4f)}.banner h1::first-line{font:700 11.5pt ${F};color:#1b1b1b;background:var(--tint,#e9edf5);letter-spacing:.01em}.banner div.s{font:600 10.5pt ${F};margin-top:2mm;color:#333}
 .cols{column-count:${pc.columns};column-gap:9mm;column-rule:${pc.rule && pc.columns > 1 ? '.5pt solid #8b93a6' : 'none'}}
-.sec{break-inside:avoid;break-after:avoid;border:none;border-top:1.2pt solid var(--ac,#132a4f);border-bottom:.5pt solid var(--ac,#132a4f);background:linear-gradient(#f3f4f8,#e3e6ed);color:var(--ac,#132a4f);text-align:center;font-variant:small-caps;font-weight:800;font-size:10.5pt;letter-spacing:.08em;padding:2.4pt 4pt;margin:3.5mm 0 3mm}
-.ins{font-style:italic;font-weight:700;margin:1mm 0}.q{break-inside:avoid;margin:0 0 2.9mm;padding-left:8.6mm;text-indent:-8.6mm;orphans:3;widows:3;hyphens:none}
+.sec{break-inside:avoid;break-after:avoid;border:none;background:var(--tint,#e9edf5);color:#141414;text-align:center;font-weight:800;font-size:11.5pt;letter-spacing:.01em;width:fit-content;max-width:100%;margin:4mm auto 3.2mm;padding:1.6pt 9pt}
+.q{break-inside:avoid;margin:0 0 2.9mm;padding-left:8.6mm;text-indent:-8.6mm;orphans:3;widows:3;hyphens:none}
 .q>b{display:inline-block;width:8.6mm;text-indent:0;color:var(--ac,#132a4f)}.q .t{display:inline}.o{display:block;margin:.6mm 0 0 0;text-indent:0;padding-left:8.6mm;font-style:normal}.o span{padding-left:5.5mm;text-indent:-5.5mm}.o span i{font-style:normal;font-weight:700;color:var(--ac,#132a4f)}
 .o.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4mm 2mm}.o.four span{white-space:nowrap}.o.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4mm 3mm}.o span{display:block}.o.one span{display:block}
 .key{width:100%;border-collapse:collapse;font-size:9.5pt}.key td,.key th{border:.6pt solid #666;padding:1.5pt 4pt;text-align:left;vertical-align:top}.key th{background:#e4e5e9}
 .pass{text-align:justify;margin:0 0 2mm;text-indent:4mm}.fig{text-align:center;margin:1.5mm 0 1mm;text-indent:0;padding-left:0}.fig img{max-width:100%;max-height:48mm}
 .sol{padding-left:8.6mm;text-indent:-8.6mm;margin:0 0 1.6mm;break-inside:avoid}.sol>b:first-child{display:inline-block;width:8.6mm;text-indent:0}.sol .m{font-size:8.5pt;color:#555;font-style:italic}
 .conf{margin-top:3mm;font-size:8.5pt;color:#a00;text-align:center;break-inside:avoid}.meta{font-weight:700;font-size:9.5pt;display:flex;justify-content:space-between;margin:0 0 2mm}
-.note{font-size:9.2pt;font-style:normal;margin:0 0 3.5mm;padding:2.2mm 3.5mm 2.2mm 4mm;border-left:2.4pt solid var(--ac,#132a4f);background:linear-gradient(90deg,#f1f3f8,#fbfbfd);break-inside:avoid;line-height:1.45}.note:before{content:"INSTRUCTIONS";display:block;font:800 6.8pt ${F};letter-spacing:.18em;color:var(--ac,#132a4f);margin-bottom:.8mm}
-.cand{display:flex;gap:6mm;align-items:flex-end;margin:0 0 3.5mm;font:700 8.6pt ${F};color:#2b3550}.cand span{display:flex;align-items:flex-end;gap:1.6mm;flex:1}.cand span.w{flex:2.2}.cand i{flex:1;border-bottom:.7pt solid #8a93a8;height:4.2mm;min-width:14mm}`
+.note,.ins{position:relative;font-size:9.2pt;font-style:normal;font-weight:400;margin:5mm 0 3.5mm;padding:3.2mm 4.2mm 2.4mm;border-top:.8pt solid var(--ac,#132a4f);border-bottom:.8pt solid var(--ac,#132a4f);border-radius:0 0 9pt 9pt;background:var(--tint,#e9edf5);break-inside:avoid;line-height:1.45}.note:before,.ins:before{content:"Directions";position:absolute;left:0;top:-3.4mm;background:var(--ac,#132a4f);color:#fff;font:700 7.4pt ${F};letter-spacing:.04em;padding:.5mm 3.4mm;border-radius:2pt 6pt 0 0}
+.cand{display:flex;gap:6mm;align-items:flex-end;margin:0 0 7mm;font:700 8.6pt ${F};color:#2b3550}.cand span{display:flex;align-items:flex-end;gap:1.6mm;flex:1}.cand span.w{flex:2.2}.cand i{flex:1;border-bottom:.7pt solid #8a93a8;height:4.2mm;min-width:14mm}`
   // ── Branding: logo, name, tagline, cover page, watermark, footer ──
   const brand = pc.brand || {}
   const instName = brand.name?.trim() || institute?.name || 'Guidance Navodaya & Sainik Institute'
-  const accent = /^#[0-9a-f]{6}$/i.test(brand.accent || '') ? brand.accent : '#132a4f'
+  const accent = /^#[0-9a-f]{6}$/i.test(brand.accent || '') ? brand.accent : '#ef5a2b'
   const logoImg = brand.logo && /^data:image\//.test(brand.logo) ? `<img class="logo" src="${brand.logo}" alt="">` : ''
-  const brandCss = `:root{--ac:${accent}}${MATH_CSS}.logo{max-height:18mm;max-width:34mm;object-fit:contain;flex:none}.bn-t{font:600 8.5pt ${F};color:#444;margin-top:1mm}
+  const brandCss = `:root{--ac:${accent};--tint:color-mix(in srgb,${accent} 30%,#fff)}${MATH_CSS}.logo{max-height:18mm;max-width:34mm;object-fit:contain;flex:none}.bn-t{font:600 8.5pt ${F};color:#444;margin-top:1mm}
 .cover{min-height:255mm;display:flex;flex-direction:column;align-items:center;text-align:center;padding:6mm 4mm 0;break-after:page;page-break-after:always}
 .cover .logo{max-height:30mm;max-width:60mm;margin-bottom:4mm}.cover h1{margin:0;font:800 22pt ${F};color:${accent};font-variant:small-caps}.cover .tag{font:600 10pt ${F};color:#555;margin:1mm 0 8mm}
 .cover h2{margin:0 0 2mm;font:800 17pt ${F};border-top:2.2pt solid ${accent};border-bottom:2.2pt solid ${accent};padding:3mm 8mm}.cover .facts{font:700 10.5pt ${F};margin:3mm 0 7mm}
