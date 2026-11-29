@@ -28,6 +28,7 @@ import MissionSainikPracticePlan from './MissionSainikPracticePlan'
 import MissionSainikStudents from './MissionSainikStudents'
 import MissionSainikAdmit from './MissionSainikAdmit'
 import MissionSainikArrange from './MissionSainikArrange'
+import MissionSainikDesk from './MissionSainikDesk'
 import MissionSainikMockMarks from './MissionSainikMockMarks'
 import MissionSainikCertificates from './MissionSainikCertificates'
 import { retarget, nextVerifier, settersOfRow, settersLabel } from './lib/missionSainikAllot'
@@ -1022,7 +1023,8 @@ function MissionSainikInner({ currentUser: sessionUser }) {
 
   // Practice tab → open the Practice Bank builder on the right subject and set so questions can be added straight away.
   const subjectOfPractice = r => (SUBJECTS.find(x => x.label === r.subject) || SUBJECTS.find(x => r.subject.includes(x.label)) || SUBJECTS[0])
-  const goAddQuestions = (subjectLabel, testNo) => { setBStart(b => ({ test: testNo, section: subjectLabel, n: b.n + 1 })); setTab('practicebuilder') }   // testNo = the Pre Mock test it prepares for (none: the builder opens on the present test)
+  const goAddQuestions = (subjectLabel, testNo) => { setBStart(b => ({ test: testNo, section: subjectLabel, n: b.n + 1, tab: 'practicebuilder' })); setTab('practicebuilder') }
+  const goBuilder = (builderTab, testNo, subjectLabel) => { setBStart(b => ({ test: testNo, section: subjectLabel, n: b.n + 1, tab: builderTab })); setTab(builderTab) }   // testNo = the Pre Mock test it prepares for (none: the builder opens on the present test)
   const TaskRow = ({ r }) => {
     const late = isOverdue(r, today)
     const next = allowedStatuses(r)
@@ -1712,7 +1714,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'guide' && <MissionSainikGuide onGo={setTab} isMobile={isMobile} isAdmin={isRealAdmin} institute={institute} />}
             {tab === 'overview' && <><MissionSainikHome myPanel={myPanel} upcoming={upcoming} announcement={settings.announcement} name={currentUser?.name} stats={homeStats} game={game} nextTask={nextTask} onGo={setTab} onOpenTask={setSel} quick={quick} isMobile={isMobile} flow={<FlowTracker flow={flowSteps} progress={flowProgress} onGo={setTab} />} />{Overview()}</>}
             {tab === 'schedule' && Schedule()}
-            {['prebuilder', 'megabuilder', 'dailybuilder', 'practicebuilder'].includes(tab) && <MissionSainikBuilder key={tab + '-' + bStart.n} startTest={tab === 'practicebuilder' && bStart.section ? bStart.test : undefined} startSection={tab === 'practicebuilder' && bStart.section ? bStart.section : undefined} series={{ prebuilder: 'pre', megabuilder: 'mega', dailybuilder: 'daily', practicebuilder: 'practice' }[tab]} tasks={rows} saveTask={saveTask}
+            {['prebuilder', 'megabuilder', 'dailybuilder', 'practicebuilder'].includes(tab) && <MissionSainikBuilder key={tab + '-' + bStart.n} startTest={bStart.tab === tab && bStart.section ? bStart.test : undefined} startSection={bStart.tab === tab && bStart.section ? bStart.section : undefined} series={{ prebuilder: 'pre', megabuilder: 'mega', dailybuilder: 'daily', practicebuilder: 'practice' }[tab]} tasks={rows} saveTask={saveTask}
               practiceQ={practiceQMap} staffNames={staffDir.map(x => x.name)} syllabus={syl} onSetting={async (key, on) => { if (on) await putSetting(key, 'on'); else await delSetting(key) }} currentUser={currentUser} setMsg={setMsg} isMobile={isMobile} institute={institute} embargo={embargo} audit={audit} today={today} panel={panelForBuilder} locks={settings} onLock={async (key, on) => { if (on) { if (await putSetting(key, 'on')) setMsg('🔒 Paper locked') } else if (await delSetting(key)) setMsg('🔓 Paper unlocked') }} />}
             {tab === 'activity' && Activity()}
             {tab === 'insights' && Insights()}
@@ -1736,6 +1738,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'material' && materialTab}
             {tab === 'panel' && Panel()}
             {tab === 'students' && <MissionSainikStudents institute={institute} isMobile={isMobile} setMsg={setMsg} />}
+            {tab === 'desk' && <MissionSainikDesk institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} tasks={rows} onOpen={goBuilder} canUse={isRealAdmin} />}
             {tab === 'arrange' && <MissionSainikArrange institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} putSetting={putSetting} staffNames={staffDir.map(x => x.name)} canEdit={isRealAdmin} />}
             {tab === 'admit' && <MissionSainikAdmit institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} />}
             {tab === 'mockmarks' && <MissionSainikMockMarks currentUser={currentUser} isMobile={isMobile} setMsg={setMsg} today={today} />}
