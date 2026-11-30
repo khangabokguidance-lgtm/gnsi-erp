@@ -577,16 +577,20 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:3p
   // One document body for one version (Set A/B/…) — paper or answer key.
   // "Exam book" layout (modelled on printed Sainik School papers): two columns, small-caps section boxes, bold numbers,
   // italic (a)(b)(c)(d) options laid out 4-up / 2-up / stacked by length, running header and page badge.
-  const bookCss = `@page{size:A4;margin:16mm 12mm 14mm 12mm;@top-center{content:"${cssStr(runHead)}";font:700 7.8pt ${F};letter-spacing:.14em;color:#3b4459;vertical-align:bottom;padding-bottom:2mm}
-@bottom-center{content:${footStr};font:700 8.2pt ${F};color:var(--ac,#132a4f);background:var(--tint,#e9edf5);vertical-align:middle}
-@bottom-left-corner{content:"";background:var(--tint,#e9edf5)}@bottom-left{content:"";background:var(--tint,#e9edf5)}@bottom-right{content:"";background:var(--tint,#e9edf5)}@bottom-right-corner{content:"";background:var(--tint,#e9edf5)}}
-*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:${F};color:#111;font-size:${pc.size}pt;line-height:${pc.line};margin:0}
+  // Print frame: A4, even margins, a thin ruled running header (not on the first page, which has the banner) and a thin ruled footer
+  // (institute line on the left, "Page x of y" on the right). The rules run across the text width only, so nothing touches the paper edge.
+  const rule = '.5pt solid #b9c0cf'
+  const bookCss = `@page{size:A4;margin:18mm 14mm 17mm 14mm;marks:none;
+@top-left{content:"";border-bottom:${rule}}@top-center{content:"${cssStr(runHead)}";font:700 7.2pt ${F};letter-spacing:.16em;color:#4a5366;white-space:nowrap;border-bottom:${rule};vertical-align:bottom;padding-bottom:2mm}@top-right{content:"";border-bottom:${rule}}
+@bottom-left{content:"${cssStr(pc.brand?.footer?.trim() || '')}";font:600 7.6pt ${F};color:#4a5366;border-top:${rule};vertical-align:top;padding-top:2.2mm;text-align:left}@bottom-center{content:"";border-top:${rule}}@bottom-right{content:"Page " counter(page) " of " counter(pages);font:700 7.8pt ${F};color:var(--ac,#132a4f);border-top:${rule};vertical-align:top;padding-top:2.2mm;text-align:right;white-space:nowrap}}
+@page :first{@top-left{content:none;border:none}@top-center{content:none;border:none}@top-right{content:none;border:none}}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:${F};color:#111;font-size:${pc.size}pt;line-height:${pc.line};margin:0;text-rendering:optimizeLegibility;font-variant-numeric:lining-nums}
 .banner{background:none;border-radius:0;border-bottom:2.2pt solid var(--ac,#132a4f);padding:0 0 3.2mm;display:flex;align-items:center;gap:7mm;margin:0 0 4mm}
 .badge{width:20mm;height:20mm;border:2.2pt solid var(--ac,#132a4f);box-shadow:0 0 0 1pt #fff,0 0 0 1.8pt var(--ac,#132a4f);border-radius:50%;background:#fff;color:var(--ac,#132a4f);display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none}
 .badge b{font:800 24pt ${F};line-height:1}.badge i{font:700 5.5pt ${F};font-style:normal;letter-spacing:.06em;margin-top:1pt}
-.banner h1{margin:0;font:800 23pt ${F};letter-spacing:.005em;line-height:1.12;color:var(--ac,#132a4f)}.banner h1::first-line{font:700 11.5pt ${F};color:#1b1b1b;background:var(--tint,#e9edf5);letter-spacing:.01em}.banner div.s{font:600 10.5pt ${F};margin-top:2mm;color:#333}
-.cols{column-count:${pc.columns};column-gap:9mm;column-rule:${pc.rule && pc.columns > 1 ? '.5pt solid #8b93a6' : 'none'}}
-.sec{break-inside:avoid;break-after:avoid;border:none;background:var(--tint,#e9edf5);color:#141414;text-align:center;font-weight:800;font-size:11.5pt;letter-spacing:.01em;width:fit-content;max-width:100%;margin:4mm auto 3.2mm;padding:1.6pt 9pt}
+.banner h1{margin:0;font:800 23pt ${F};letter-spacing:.005em;line-height:1.12;color:var(--ac,#132a4f)}.banner h1::first-line{font:700 10pt ${F};color:#4a5366;letter-spacing:.16em;text-transform:uppercase}.banner div.s{font:600 10.5pt ${F};margin-top:2mm;color:#333}
+.cols{column-count:${pc.columns};column-gap:9mm;column-rule:${pc.rule && pc.columns > 1 ? '.5pt solid #c5ccdb' : 'none'}}
+.sec{break-inside:avoid;break-after:avoid;border:none;border-bottom:1.2pt solid var(--ac,#132a4f);background:none;color:var(--ac,#132a4f);text-align:left;font-weight:800;font-size:10.2pt;letter-spacing:.1em;text-transform:uppercase;width:auto;max-width:100%;margin:4.5mm 0 3.2mm;padding:0 0 1.1mm}
 .q{break-inside:avoid;margin:0 0 2.9mm;padding-left:8.6mm;text-indent:-8.6mm;orphans:3;widows:3;hyphens:none}
 .q>b{display:inline-block;width:8.6mm;text-indent:0;color:var(--ac,#132a4f)}.q .t{display:inline}.o{display:block;margin:.6mm 0 0 0;text-indent:0;padding-left:8.6mm;font-style:normal}.o span{padding-left:5.5mm;text-indent:-5.5mm}.o span i{font-style:normal;font-weight:700;color:var(--ac,#132a4f)}
 .o.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4mm 2mm}.o.four span{white-space:nowrap}.o.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4mm 3mm}.o span{display:block}.o.one span{display:block}
@@ -594,8 +598,8 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:3p
 .pass{text-align:justify;margin:0 0 2mm;text-indent:4mm}.fig{text-align:center;margin:1.5mm 0 1mm;text-indent:0;padding-left:0}.fig img{max-width:100%;max-height:48mm}
 .sol{padding-left:8.6mm;text-indent:-8.6mm;margin:0 0 1.6mm;break-inside:avoid}.sol>b:first-child{display:inline-block;width:8.6mm;text-indent:0}.sol .m{font-size:8.5pt;color:#555;font-style:italic}
 .conf{margin-top:3mm;font-size:8.5pt;color:#a00;text-align:center;break-inside:avoid}.meta{font-weight:700;font-size:9.5pt;display:flex;justify-content:space-between;margin:0 0 2mm}
-.note,.ins{position:relative;font-size:9.2pt;font-style:normal;font-weight:400;margin:5mm 0 3.5mm;padding:3.2mm 4.2mm 2.4mm;border-top:.8pt solid var(--ac,#132a4f);border-bottom:.8pt solid var(--ac,#132a4f);border-radius:0 0 9pt 9pt;background:var(--tint,#e9edf5);break-inside:avoid;line-height:1.45}.note:before,.ins:before{content:"Directions";position:absolute;left:0;top:-3.4mm;background:var(--ac,#132a4f);color:#fff;font:700 7.4pt ${F};letter-spacing:.04em;padding:.5mm 3.4mm;border-radius:2pt 6pt 0 0}
-.cand{display:flex;gap:6mm;align-items:flex-end;margin:0 0 7mm;font:700 8.6pt ${F};color:#2b3550}.cand span{display:flex;align-items:flex-end;gap:1.6mm;flex:1}.cand span.w{flex:2.2}.cand i{flex:1;border-bottom:.7pt solid #8a93a8;height:4.2mm;min-width:14mm}`
+.note,.ins{position:relative;font-size:9pt;font-style:normal;font-weight:400;margin:3.5mm 0 3.5mm;padding:2.4mm 3.6mm 2.3mm 4.2mm;border:.6pt solid #cfd6e3;border-left:2.4pt solid var(--ac,#132a4f);border-radius:1.5pt;background:#f8f9fc;break-inside:avoid;line-height:1.45}.note:before,.ins:before{content:"Directions";display:block;position:static;background:none;color:var(--ac,#132a4f);font:800 7pt ${F};letter-spacing:.16em;text-transform:uppercase;margin:0 0 .8mm;padding:0;border-radius:0}
+.cand{display:flex;gap:6mm;align-items:flex-end;margin:0 0 6mm;font:700 8.6pt ${F};color:#2b3550}.cand span{display:flex;align-items:flex-end;gap:1.6mm;flex:1}.cand span.w{flex:2.2}.cand i{flex:1;border-bottom:.7pt solid #8a93a8;height:4.2mm;min-width:14mm}`
   // ── Branding: logo, name, tagline, cover page, watermark, footer ──
   const brand = pc.brand || {}
   const instName = brand.name?.trim() || institute?.name || 'Guidance Navodaya & Sainik Institute'
