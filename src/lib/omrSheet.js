@@ -61,6 +61,9 @@ export function code39Svg(text, { height = '6mm', width = '36mm' } = {}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${m.length} 10" preserveAspectRatio="none" style="width:${width};height:${height}" shape-rendering="crispEdges"><g fill="#000">${bars}</g></svg>`
 }
 
+// 46 black squares down each edge: the scanner's ruler (omrScan.js finds them). Real elements, not a gradient, so every PDF viewer draws them.
+const TIMING = '<i></i>'.repeat(46)
+
 const DEFAULTS = {
   headline: 'GUIDANCE PRE MOCK TEST SERIES OMR SHEET FOR SAINIK',
   title: '',                         // e.g. "PMT-01 · Mon, 30 Nov 2026" — printed small at the top, outside the scanned area
@@ -85,25 +88,26 @@ function sheetMarkup(o, student, key) {
   const { headline, title, institute, sections, testLabel, testCount, testNo, prefill, groupLabel, groups, setLabel, options, bookletSets, barcode, keyLabel } = o
   const cols = omrColumns(sections)
   const letters = A_Z.slice(0, Math.max(2, Math.min(6, options))).split('')
-  const bub = (t, on = false) => `<i class="b${on ? ' f' : ''}">${t}</i>`
+  // every bubble says what it is (data-k: n name · r roll · t test · s section · a answer), so a scanner can find it again
+  const bub = (t, on = false, meta = '') => `<i class="b${on ? ' f' : ''}"${meta}>${t}</i>`
   const nm = student ? nameForBoxes(student.name).text : '', roll = student ? rollFromGcc(student.gcc).roll : ''
   const sec = student && student.section ? String(student.section).toUpperCase() : ''
 
   // name: 26 columns, each a box (holding its letter) above its A–Z bubbles
   const nameCols = Array.from({ length: 26 }, (_, i) => { const ch = nm[i] && nm[i] !== ' ' ? nm[i] : ''
-    return `<div class="nc"><span class="bx">${ch}</span>${A_Z.split('').map(l => bub(l, !!ch && l === ch)).join('')}</div>` }).join('')
+    return `<div class="nc"><span class="bx">${ch}</span>${A_Z.split('').map(l => bub(l, !!ch && l === ch, ` data-k="n" data-c="${i}" data-v="${l}"`)).join('')}</div>` }).join('')
   // roll number: 4 digits
   const rollCols = Array.from({ length: 4 }, (_, i) => { const ch = roll[i] ?? ''
-    return `<div class="nc"><span class="bx">${ch}</span>${'0123456789'.split('').map(d => bub(d, ch !== '' && d === ch)).join('')}</div>` }).join('')
+    return `<div class="nc"><span class="bx">${ch}</span>${'0123456789'.split('').map(d => bub(d, ch !== '' && d === ch, ` data-k="r" data-c="${i}" data-v="${d}"`)).join('')}</div>` }).join('')
   // test number 1 … testCount in two columns
   const half = Math.ceil(testCount / 2)
-  const tcol = from => Array.from({ length: Math.max(0, Math.min(half, testCount - from + 1)) }, (_, i) => { const n = from + i; return `<div class="tr"><b>${n}</b>${bub('', prefill && Number(testNo) === n)}</div>` }).join('')
-  const section = `<div class="gr">${groups.map(g => `<div class="gc"><b>${esc(g)}</b>${bub('', sec === String(g).toUpperCase())}</div>`).join('')}</div>`
+  const tcol = from => Array.from({ length: Math.max(0, Math.min(half, testCount - from + 1)) }, (_, i) => { const n = from + i; return `<div class="tr"><b>${n}</b>${bub('', prefill && Number(testNo) === n, ` data-k="t" data-v="${n}"`)}</div>` }).join('')
+  const section = `<div class="gr">${groups.map(g => `<div class="gc"><b>${esc(g)}</b>${bub('', sec === String(g).toUpperCase(), ` data-k="s" data-v="${esc(g)}"`)}</div>`).join('')}</div>`
   // answers: one column per 25 questions, boxes of 5
   const colHtml = c => {
     const boxes = []
     for (let off = 0; off < c.count; off += PER_BOX) {
-      const rows = Array.from({ length: Math.min(PER_BOX, c.count - off) }, (_, i) => { const n = c.from + off + i; return `<div class="q"><b>${n}</b>${letters.map(l => bub(l, !!key && key[n - 1] === l)).join('')}</div>` }).join('')
+      const rows = Array.from({ length: Math.min(PER_BOX, c.count - off) }, (_, i) => { const n = c.from + off + i; return `<div class="q"><b>${n}</b>${letters.map(l => bub(l, !!key && key[n - 1] === l, ` data-k="a" data-q="${n}" data-v="${l}"`)).join('')}</div>` }).join('')
       boxes.push(`<div class="qb">${rows}</div>`)
     }
     return `<div class="ac"><div class="sj">${esc(c.label)}</div>${boxes.join('')}</div>`
@@ -113,7 +117,7 @@ function sheetMarkup(o, student, key) {
   const bc = barcode && student && rollFromGcc(student.gcc).ok ? `<div class="bc">${code39Svg(rollFromGcc(student.gcc).roll + '-' + String(testNo ?? '').padStart(2, '0'))}<span>${rollFromGcc(student.gcc).roll}-${String(testNo ?? '').padStart(2, '0')}</span></div>` : ''
   const setRow = bookletSets ? `<div class="bk"><span>BOOKLET SET</span>${['A', 'B', 'C', 'D'].map(x => `<em>${x}</em>${bub('')}`).join('')}</div>` : ''
   return `<div class="sheet">
-<div class="tm l"></div><div class="tm r"></div>
+<div class="tm l">${TIMING}</div><div class="tm r">${TIMING}</div>
 <div class="hl"><h1>${esc(headline)}</h1><small>${[esc(title), setLabel && 'Set ' + esc(setLabel), esc(institute)].filter(Boolean).join('  ·  ')}</small></div>
 <div class="top">
  <div class="panel cap-in"><div class="cap">Student's Name (In Block Letters Only)</div><div class="names">${nameCols}</div></div>
@@ -139,7 +143,7 @@ html,body{margin:0;background:#fff}
 body{font-family:Arial,Helvetica,sans-serif;color:#111}
 .sheet{position:relative;width:210mm;height:297mm;padding:5mm 10mm 0;overflow:hidden;page-break-after:always;break-after:page;--a:${accent};--p:3.42mm}
 .sheet:last-child{page-break-after:auto;break-after:auto}
-.tm{position:absolute;top:6mm;width:3.2mm;height:285mm;background:repeating-linear-gradient(#000 0 3.1mm,#fff 3.1mm 6.2mm)}
+.tm{position:absolute;top:6mm;width:3.2mm;display:flex;flex-direction:column;gap:3.1mm}.tm i{display:block;width:3.2mm;height:3.1mm;background:#000;flex:none}
 .tm.l{left:3.2mm}.tm.r{right:3.2mm}
 .hl{height:11.5mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6mm}
 .hl h1{margin:0;font:800 14.5pt Arial,sans-serif;color:var(--a);letter-spacing:.3mm;text-align:center}

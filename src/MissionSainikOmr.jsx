@@ -5,6 +5,7 @@ import { PremiumCard, PX } from './premiumUI'
 import { DESK_SERIES } from './lib/missionSainikDesk'
 import { omrSheetsHtml } from './lib/omrSheet'
 import { OmrStudentsPanel } from './MissionSainikOmrStudents'
+import MissionSainikOmrScan from './MissionSainikOmrScan'
 import { readPlan, roomOfStudent } from './lib/missionSainikSeating'
 import { parseKey, parseBatch, scoreSheet, resultsMatrix } from './lib/omrCheck'
 import { downloadCsv } from './lib/missionSainikExport'
@@ -104,6 +105,13 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
         {!hasPlan && kind !== 'daily' && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: save a seating plan for this test in <b>Exam arrangement</b> and the room and seat can be printed on each sheet, and the sheets sorted in seating order.</div>}
       </PremiumCard>
 
+      <PremiumCard title="Scan answer sheets" subtitle="Read candidates’ filled sheets from photos, scans or a PDF — roll number, name and every answer">
+        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={{ right: Number(mRight) || 0, wrong: Number(mWrong) || 0 }} testNo={test.no} isMobile={isMobile}
+          onUse={lines => { setRespText(t => (t.trim() ? t.trim() + '\n' : '') + lines); setMsg?.('✅ Sent to the checker below'); setTimeout(() => document.getElementById('omr-checker')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />
+        {keyCount === 0 && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: type the answer key in the card below first and each sheet is scored as soon as it is read.</div>}
+      </PremiumCard>
+
+      <div id="omr-checker" style={{ scrollMarginTop: 80 }} />
       <PremiumCard title="Answer key & checker" subtitle="Print a master key sheet, and check marked answers against the key (scores per subject, wrong and blank counts)">
         <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Answer key — {total} questions
           <textarea className="px-input" rows={2} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder="1B 2C 3A 4D …   or just   BCAD…" value={keyText} onChange={e => setKeyText(e.target.value)} />
