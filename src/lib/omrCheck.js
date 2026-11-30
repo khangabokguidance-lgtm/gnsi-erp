@@ -52,7 +52,7 @@ export function scoreSheet(resp, key, sections, marks = { right: 1, wrong: 0 }) 
     by.set(base, e)
   }
   for (const e of by.values()) { e.marks = Math.round(e.marks * 100) / 100; per.push(e); right += e.right; wrong += e.wrong; blank += e.blank; score += e.marks }
-  return { sections: per, right, wrong, blank, attempted: right + wrong, score: Math.round(score * 100) / 100, status }
+  return { sections: per, right, wrong, blank, multi: resp.filter(x => x === '*').length, attempted: right + wrong, score: Math.round(score * 100) / 100, status }
 }
 
 // A results table: header row + one row per student (an array of arrays, ready for the app's CSV download).

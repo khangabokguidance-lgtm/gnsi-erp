@@ -13,6 +13,11 @@ import { MOCK_SECTIONS } from './missionSainikData'
 import { omrSheetsHtml } from './lib/omrSheet'
 import { OmrStudentsPanel } from './MissionSainikOmrStudents'
 import MissionSainikOmrScan from './MissionSainikOmrScan'
+import MissionSainikOmrFilter from './MissionSainikOmrFilter'
+import { emptyFilter, isActive, filterItems, checkedFacts } from './lib/omrFilter'
+import { buildReports, reportCardsHtml, classSummaryHtml, sectionMax } from './lib/omrReport'
+import { studentIndex } from './lib/omrMarks'
+import { rollFromGcc } from './lib/omrSheet'
 import { readPlan, roomOfStudent } from './lib/missionSainikSeating'
 import { parseKey, parseBatch, scoreSheet, resultsMatrix } from './lib/omrCheck'
 import { downloadCsv } from './lib/missionSainikExport'
@@ -27,6 +32,8 @@ const PAGE_W = 794, PAGE_H = 1123      // A4 at 96 dpi
 
 export default function MissionSainikOmr({ institute, isMobile, setMsg, today = '', audit = () => {}, settings = {}, isAdmin = false, who = '' }) {
   const roster = useSainikRoster({ photos: false })
+  const [flt, setFlt] = useState(emptyFilter), [scanMeta, setScanMeta] = useState(() => new Map()), [scanCount, setScanCount] = useState({ shown: 0, total: 0 })
+  const [repGrid, setRepGrid] = useState(true), [repAvg, setRepAvg] = useState(true)
   const [kind, setKind] = useState('pre')
   const tests = useMemo(() => DESK_SERIES[kind].tests(), [kind])
   const [testNo, setTestNo] = useState(() => (DESK_SERIES.pre.tests().find(t => t.date >= today) || DESK_SERIES.pre.tests()[0]).no)
@@ -64,7 +71,24 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
     if (kind === 'daily') return { right: r, wrong: w, by: { Mathematics: { right: 3, wrong: w }, Reasoning: { right: 2, wrong: w }, 'English Grammar': { right: 2, wrong: w }, 'General Knowledge': { right: 2, wrong: w } } }
     return { right: r, wrong: w }
   }, [kind, mRight, mWrong])
-  const checked = useMemo(() => parseBatch(respText, total).map(r => ({ who: r.who, result: scoreSheet(r.resp, key, sections, marksCfg) })), [respText, key, total, sections, marksCfg])
+  const checkedAll = useMemo(() => parseBatch(respText, total).map(r => ({ who: r.who, result: scoreSheet(r.resp, key, sections, marksCfg) })), [respText, key, total, sections, marksCfg])
+  // the advanced filter: details on the sheet (from the scan), the student record, and the score. What is shown is what is printed, saved and downloaded.
+  const maxBy = useMemo(() => Object.fromEntries(sectionMax(sections, marksCfg)), [sections, marksCfg])
+  const find = useMemo(() => studentIndex(roster || []), [roster])
+  const factsOfChecked = row => { const st = find(row.who), roll = st ? rollFromGcc(st.gcc).roll : /^\d+$/.test(String(row.who)) ? rollFromGcc(row.who).roll : ''; return checkedFacts(row, st, scanMeta.get(roll), { maxBy }) }
+  const filterOn = isActive(flt, { testNo: test.no })
+  const checked = useMemo(() => (filterOn ? filterItems(checkedAll, factsOfChecked, flt, { testNo: test.no }) : checkedAll), [checkedAll, flt, filterOn, scanMeta, find, maxBy, test.no]) // eslint-disable-line react-hooks/exhaustive-deps
+  const batchNames = useMemo(() => [...new Set((roster || []).map(s => s.batch).filter(Boolean))].sort(), [roster])
+  const reports = useMemo(() => buildReports({ rows: checked, roster: roster || [], sections, marks: marksCfg }), [checked, roster, sections, marksCfg])
+  const printReports = (kind2) => {
+    if (!keyCount) return setMsg?.('Type or load the answer key first.')
+    if (!checked.length) return setMsg?.('There are no checked sheets to print.')
+    const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
+    const o = { institute: institute?.name || '', title: opts.title ? `${opts.title} · subject-wise report` : 'Subject-wise report', date: fmtDay(test.date), classAvg: repAvg, grid: repGrid,
+      marksNote: `${marksCfg.by ? 'each section has its own marks per right answer' : `${marksCfg.right} mark${marksCfg.right === 1 ? '' : 's'} for a right answer`}${marksCfg.wrong ? `, ${marksCfg.wrong} for a wrong answer` : ', no negative marking'}` }
+    w.document.write(kind2 === 'summary' ? classSummaryHtml(reports, o) : reportCardsHtml(reports, o)); w.document.close()
+    audit(kind2 === 'summary' ? 'print_omr_summary' : 'print_omr_reports', `${kind}:${test.no}`, { students: reports.count })
+  }
   // the key is secret until the test day: only an admin may load it from the question bank before then
   const canKey = isAdmin || (test.date && today >= test.date)
   const loadKey = async () => {
@@ -153,8 +177,13 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
         {!hasPlan && kind !== 'daily' && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: save a seating plan for this test in <b>Exam arrangement</b> and the room and seat can be printed on each sheet, and the sheets sorted in seating order.</div>}
       </PremiumCard>
 
+      <PremiumCard title="Filter" subtitle="Narrow the scanned sheets and the checked results by the details on the sheet — what you see here is what the report cards, CSV downloads and Mock marks save use">
+        <MissionSainikOmrFilter value={flt} onChange={setFlt} batches={batchNames} sections={[...new Set(sections.map(s => s.label))]} testNo={test.no} isMobile={isMobile}
+          shown={scanCount.total ? scanCount.shown : checked.length} total={scanCount.total || checkedAll.length} />
+      </PremiumCard>
+
       <PremiumCard title="Scan answer sheets" subtitle="Read candidates’ filled sheets from photos, scans or a PDF — roll number, name and every answer">
-        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg}
+        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount}
           onPrintStudents={list => print(list.map(s => { const p = placeOf ? placeOf(s.id) : null; return { name: s.name, gcc: s.gcc, ...(p ? { room: p.room, seat: p.seat } : {}) } }))}
           onUse={lines => { setRespText(t => (t.trim() ? t.trim() + '\n' : '') + lines); setMsg?.('✅ Sent to the checker below'); setTimeout(() => document.getElementById('omr-checker')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />
         {keyCount === 0 && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: type the answer key in the card below first and each sheet is scored as soon as it is read.</div>}
@@ -198,8 +227,12 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
             {checked[openRow].result.status.map((st, i) => <span key={i} title={`Q${i + 1}: key ${key[i] || '—'}`} style={{ width: 28, textAlign: 'center', borderRadius: 6, padding: '2px 0', fontSize: 11, fontWeight: 700, background: st === 'right' ? '#dcfce7' : st === 'wrong' ? '#fde8e8' : '#f1f5f9', color: st === 'right' ? '#166534' : st === 'wrong' ? '#b42318' : '#64748b' }}>{i + 1}</span>)}
           </div>}
           <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button type="button" className="px-btn gold" disabled={!keyCount || !checked.length} onClick={() => printReports('cards')} title="One page per student: marks, right / wrong / blank, percentage, rank, class average and the question grid, subject by subject">🧾 Report cards ({checked.length})</button>
+            <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports('summary')}>📄 Class summary</button>
             {canSaveMarks && <button type="button" className="px-btn gold" disabled={saving || !keyCount} onClick={saveMarks} title="Writes each matched student's marks per subject into Mock marks">{saving ? 'Saving…' : '💾 Save to Mock marks'}</button>}
             <button type="button" className="px-btn ghost" onClick={() => downloadCsv(`OMR_results_${test.id}.csv`.replace(/\s+/g, '_'), resultsMatrix(checked, sections))}>⬇ Download results (CSV)</button>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={repGrid} onChange={e => setRepGrid(e.target.checked)} /> question grid</label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={repAvg} onChange={e => setRepAvg(e.target.checked)} /> class average</label>
             {canSaveMarks && <span style={{ fontSize: 12, color: PX.sub }}>Matches students by roll number (GCC) or name. Only these students change; everyone else’s saved marks stay.</span>}
           </div>
         </>}

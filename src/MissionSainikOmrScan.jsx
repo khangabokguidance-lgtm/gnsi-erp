@@ -8,6 +8,7 @@ import { scanPage, apply, scaleOf } from './lib/omrScan'
 import { scoreSheet, parseResponses } from './lib/omrCheck'
 import { downloadCsv } from './lib/missionSainikExport'
 import { studentIndex, studentsWithoutSheet } from './lib/omrMarks'
+import { filterItems, isActive, scanFacts } from './lib/omrFilter'
 
 const MAX_W = 2200                                             // pixels across: about 10 per mm, plenty for 3 mm bubbles
 const THUMB_W = 760
@@ -39,7 +40,7 @@ async function fileToCanvases(file, onProgress) {
 
 const ansString = a => a.map(x => x || '-').join('')
 
-export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg }) {
+export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport }) {
   const input = useRef(null)
   const [rows, setRows] = useState([]), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [open, setOpen] = useState(null)
   const find = useMemo(() => studentIndex(roster || []), [roster])
@@ -72,14 +73,20 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
   const scored = r => (r.ok && keyArr.some(Boolean) ? scoreSheet(r.answers, keyArr, sections, marks) : null)
   const counts = r => ({ multi: r.answers.filter(a => a === '*').length, blank: r.answers.filter(a => !a).length })
   const good = rows.filter(r => r.ok)
+  // the advanced filter (details on the sheet, batch, how it was read, how it scored): the table and every action below it use what is shown
+  const factsOf = r => (r.ok ? scanFacts(r, student(r), scored(r), { total, maxBy }) : { text: String(r.label).toLowerCase(), roll: null, section: '', test: null, batch: '', matched: false, score: null, pct: null, multi: 0, blank: 0, review: true, flipped: false, subjectPct: {} })
+  const shown = useMemo(() => (filter && isActive(filter, { testNo }) ? filterItems(rows, factsOf, filter, { testNo }) : rows), [rows, filter, testNo, find, keyArr, marks]) // eslint-disable-line react-hooks/exhaustive-deps
+  const shownGood = shown.filter(r => r.ok)
+  useEffect(() => { onReport?.({ shown: shown.length, total: rows.length }) }, [shown.length, rows.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onMeta?.(new Map(good.filter(r => /^\d{4}$/.test(r.roll)).map(r => [r.roll, { section: r.section, test: r.test, name: r.name, flipped: r.flipped, faint: r.faint.length }]))) }, [rows]) // eslint-disable-line react-hooks/exhaustive-deps
   // students of the scanned batches who have no sheet in this scan (absent, or a sheet that could not be matched)
   const seenIds = useMemo(() => [...new Set(good.map(r => student(r)).filter(Boolean).map(s => s.id))], [rows, find]) // eslint-disable-line react-hooks/exhaustive-deps
   const missing = useMemo(() => studentsWithoutSheet(roster || [], seenIds), [roster, seenIds])
   const unmatched = good.filter(r => !student(r)).length
-  const useAll = () => onUse(good.map(r => { const st = student(r); return `${st ? `${st.name.replace(/[,:;\[\]]/g, ' ')} [${r.roll}]` : r.roll || r.label}: ${ansString(r.answers)}` }).join('\n'))
+  const useAll = () => onUse(shownGood.map(r => { const st = student(r); return `${st ? `${st.name.replace(/[,:;\[\]]/g, ' ')} [${r.roll}]` : r.roll || r.label}: ${ansString(r.answers)}` }).join('\n'))
   const csv = () => downloadCsv(`OMR_scanned_${opts.title || 'sheets'}.csv`.replace(/[^\w.\-]+/g, '_'), [
     ['Source', 'Roll', 'Name on sheet', 'Matched student', 'GCC', 'Test no.', 'Section', ...Array.from({ length: total }, (_, i) => 'Q' + (i + 1))],
-    ...good.map(r => { const st = student(r); return [r.label, r.roll, r.name, st?.name || '', st?.gcc || '', r.test, r.section, ...r.answers] }),
+    ...shownGood.map(r => { const st = student(r); return [r.label, r.roll, r.name, st?.name || '', st?.gcc || '', r.test, r.section, ...r.answers] }),
   ])
 
   // the preview of one page: the picture with a ring round every bubble that was read as marked
@@ -113,10 +120,11 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
       {err && <div role="alert" style={{ color: '#b42318', fontSize: 13, marginBottom: 8 }}>❌ {err}</div>}
 
       {rows.length > 0 && <>
+        {shown.length === 0 && <div style={{ padding: 10, color: PX.sub, fontSize: 13 }}>No sheet matches the filter.</div>}
         <div style={{ overflowX: 'auto', border: `1px solid ${PX.line}`, borderRadius: 10 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
             <thead><tr style={{ background: '#f2f5fa', textAlign: 'left' }}><th style={{ padding: '6px 8px' }}>Sheet</th><th style={{ padding: '6px 8px' }}>Roll</th><th style={{ padding: '6px 8px' }}>Student</th><th style={{ padding: '6px 8px' }}>Read</th>{keyArr.some(Boolean) && <th style={{ padding: '6px 8px' }}>Score</th>}<th style={{ padding: '6px 8px' }}>Check</th></tr></thead>
-            <tbody>{rows.map(r => {
+            <tbody>{shown.map(r => {
               if (!r.ok) return <tr key={r.id} style={{ borderTop: `1px solid ${PX.line}`, background: '#fff5f5' }}><td style={{ padding: '6px 8px', fontWeight: 700 }}>{r.label}</td><td colSpan={5} style={{ padding: '6px 8px', color: '#b42318' }}>⚠ {r.error}</td></tr>
               const st = student(r), c = counts(r), sc = scored(r), wrongTest = r.test && testNo && Number(r.test) !== Number(testNo)
               return <Fragment key={r.id}>
@@ -159,8 +167,8 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
             </div></>}
         </div>}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-          <button type="button" className="px-btn gold" disabled={!good.length} onClick={useAll}>➜ Send {good.length} sheet{good.length === 1 ? '' : 's'} to the checker below</button>
-          <button type="button" className="px-btn ghost" disabled={!good.length} onClick={csv}>⬇ Download what was read (CSV)</button>
+          <button type="button" className="px-btn gold" disabled={!shownGood.length} onClick={useAll}>➜ Send {shownGood.length}{shown.length !== rows.length ? ' filtered' : ''} sheet{shownGood.length === 1 ? '' : 's'} to the checker below</button>
+          <button type="button" className="px-btn ghost" disabled={!shownGood.length} onClick={csv}>⬇ Download what was read (CSV)</button>
         </div>
       </>}
     </div>
