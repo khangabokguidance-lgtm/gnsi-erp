@@ -50,8 +50,9 @@ export function paginate(heights, avail, cols = 1, firstCut = 0, breaks = new Se
 }
 
 // which layout the options use: four in a row when they are short, two rows of two, or one per line
-export const optionLayout = (lengths, mode = 'auto') => {
+export const optionLayout = (lengths, mode = 'auto', hasPic = false) => {
   if (mode !== 'auto') return mode
+  if (hasPic) return 'pic'   // figure options (non-verbal reasoning): four equal picture cells with the letter under each
   const len = Math.max(0, ...lengths)
   return len <= 11 ? 'four' : len <= 27 ? 'two' : 'one'
 }
@@ -64,7 +65,7 @@ export function sheetCss(style) {
 .wp-col{width:${g.colW}px;flex:none}.wp-run{position:absolute;left:${g.margin}px;right:${g.margin}px;top:${g.margin * 0.6}px;text-align:center;font-size:${Math.max(8, pt - 3)}pt;letter-spacing:.04em;border-bottom:.7pt solid #bbb;padding-bottom:3px;color:#222}
 .wp-no{position:absolute;left:0;right:0;bottom:${g.margin * 0.55}px;text-align:center;font-size:${Math.max(8, pt - 3)}pt;color:#222}
 .wp-q{margin:0 0 ${Math.round(pt * 0.9)}px;text-align:${style.align};${style.boldQ ? '' : ''}}.wp-q .qt{display:flex;gap:6px;font-weight:${style.boldQ ? 700 : 400}}.wp-q .qn{min-width:${Math.round(pt * 2)}px;font-weight:700}
-.wp-o{margin:2px 0 0 ${Math.round(pt * 2) + 6}px;${style.italicOpts ? 'font-style:italic;' : ''}}.wp-o.four{display:flex;gap:14px;flex-wrap:wrap}.wp-o.two{display:grid;grid-template-columns:1fr 1fr;gap:1px 14px}.wp-o.one{display:block}
+.wp-o{margin:2px 0 0 ${Math.round(pt * 2) + 6}px;${style.italicOpts ? 'font-style:italic;' : ''}}.wp-o.four{display:flex;gap:14px;flex-wrap:wrap}.wp-o.two{display:grid;grid-template-columns:1fr 1fr;gap:1px 14px}.wp-o.one{display:block}.wp-o.pic{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2mm 3mm;margin-left:${Math.round(pt * 2) + 6}px}.wp-o.pic>span{display:flex;flex-direction:column-reverse;align-items:center;gap:1mm;text-align:center;min-width:0}.wp-o.pic>span>span:first-child{text-transform:uppercase;font-size:.85em}.wp-o.pic img.oi{width:100%;height:auto;max-height:30mm;object-fit:contain;border:.6pt solid #333;background:#fff}
 .wp-ban{border:1px solid #111;background:#e4e5e9;text-align:center;font-variant:small-caps;font-weight:800;letter-spacing:.03em;padding:3px 6px;margin-bottom:8px}.wp-ok{font-weight:800;color:#15803d;background:#dcfce7;border-radius:3px;padding:0 3px}
 .wp-wm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:96px;font-weight:800;letter-spacing:.05em;color:rgba(0,0,0,.07);transform:rotate(-35deg);pointer-events:none;white-space:nowrap;overflow:hidden}
 .wp-q img{max-width:100%;max-height:60mm}.wp-warn{font:11px system-ui,sans-serif;color:#b45309;margin:2px 0 0 ${Math.round(pt * 2) + 6}px}`
