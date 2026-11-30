@@ -4,6 +4,7 @@
 // questions before printing. Edits change only this printout, never the question bank.
 import { useEffect, useRef, useState } from 'react'
 
+const PAPER_W = 820   // A4 (210mm = 794px) plus a little margin
 const DEFAULTS = { size: 0, line: 0, cols: 0, opts: 'auto', gap: 0, banner: true, note: true, wm: true, rule: true }
 
 // CSS that applies the editor's choices over the paper's own stylesheet. Works on both papers:
@@ -37,6 +38,15 @@ export function renumber(doc, restart) {
 
 export default function PaperPreview({ html, title, isAdmin, restart = false, onClose, onPrint }) {
   const ref = useRef(null)
+  const boxRef = useRef(null)
+  const [fit, setFit] = useState({ w: PAPER_W, h: 600, k: 1 })
+  useEffect(() => {
+    const el = boxRef.current; if (!el) return
+    const measure = () => { const w = el.clientWidth, h = el.clientHeight; if (w && h) setFit({ w, h, k: Math.min(1, w / PAPER_W) }) }
+    measure()
+    const ro = new ResizeObserver(measure); ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   const [open, setOpen] = useState(false)          // editor panel shown
   const [editing, setEditing] = useState(false)    // text editing on the page
   const [o, setO] = useState(DEFAULTS)
@@ -120,7 +130,11 @@ export default function PaperPreview({ html, title, isAdmin, restart = false, on
               <button className="px-btn ghost" onClick={reset}>Undo all changes</button>
             </div>
           )}
-          <iframe key={gen} ref={ref} title="Paper preview" srcDoc={html} onLoad={onLoad} style={{ flex: 1, border: 0, width: '100%', background: '#eef1f6' }} sandbox="allow-same-origin allow-modals" />
+          {/* The paper is laid out at true A4 width and scaled to fit the space, so narrow windows / zoomed browsers don't squash the columns */}
+          <div ref={boxRef} style={{ flex: 1, minWidth: 0, overflow: 'hidden', background: '#eef1f6', position: 'relative' }}>
+            <iframe key={gen} ref={ref} title="Paper preview" srcDoc={html} onLoad={onLoad}
+              style={{ border: 0, background: '#eef1f6', width: PAPER_W, height: fit.h / fit.k, transform: `scale(${fit.k})`, transformOrigin: 'top left', position: 'absolute', left: Math.max(0, (fit.w - PAPER_W * fit.k) / 2), top: 0 }} sandbox="allow-same-origin allow-modals" />
+          </div>
         </div>
       </div>
     </div>
