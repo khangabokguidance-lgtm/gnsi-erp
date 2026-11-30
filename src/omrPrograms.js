@@ -6,7 +6,7 @@ import { DESK_SERIES } from './lib/missionSainikDesk'
 import { EXAM_KINDS } from './lib/missionSainikExam'
 import { loadAll, saveRows } from './lib/mockTestStore'
 import { answerKeyFromBank } from './lib/omrKey'
-import { planMockSave } from './lib/omrMarks'
+import { planMockSave, planDailySave } from './lib/omrMarks'
 import { historyFor } from './lib/omrReport'
 import { readPlan } from './lib/missionSainikSeating'
 import { MOCK_SECTIONS } from './missionSainikData'
@@ -24,7 +24,7 @@ export function sainikProgram({ settings = {} } = {}) {
     { id: 'daily', label: 'Daily Test', headline: 'GUIDANCE DAILY CLASS TEST OMR SHEET FOR SAINIK', testLabel: 'TEST NO.' },
   ]
   return {
-    id: 'sainik', noun: 'Mock marks', kinds, defaultRight: 2, setLetters: ['A', 'B', 'C', 'D'], shuffleChoice: true,
+    id: 'sainik', noun: 'marks', kinds, defaultRight: 2, setLetters: ['A', 'B', 'C', 'D'], shuffleChoice: true,
     groups: ['A', 'B', 'C', 'D', 'E'], groupLabel: 'SAINIK SECTION', groupWord: 'Sainik section', autoGroup: () => '',
     tests: kind => DESK_SERIES[kind].tests(),
     sections: kind => DESK_SERIES[kind].sections(),
@@ -36,7 +36,7 @@ export function sainikProgram({ settings = {} } = {}) {
     },
     planOf: (kind, test) => (kind === 'daily' ? null : readPlan(settings[`arrange:${kind}:${test.no}`])),
     keyLocked: lockedUntilDay,
-    canSave: kind => kind !== 'daily', canTrend: kind => kind !== 'daily',
+    canSave: () => true, canTrend: kind => kind !== 'daily',
     async loadKey({ kind, test, sections, set, shuffleQ, shuffleOpts }) {
       const sel = () => supabase.from('mission_sainik_questions').select('*').eq('series', kind).eq('test_no', test.no).order('id')
       let { data, error } = await sel().is('deleted_at', null)
@@ -47,6 +47,15 @@ export function sainikProgram({ settings = {} } = {}) {
     async loadHistory(kind, test, roster) { const r = await loadAll(); return historyFor(r.rows, roster || [], { series: EXAM_KINDS[kind].series, testNo: test.no }) },
     // → { matchedCount, unmatched, summary (for the confirm box), commit() }
     async prepareSave({ kind, test, roster, checked, who }) {
+      // Daily Class Test marks are kept per batch: the batch average of the scanned students, per subject
+      if (kind === 'daily') {
+        const { data, error } = await supabase.from('mission_sainik_marks').select('*').eq('test_no', test.no)
+        if (error) throw error
+        const plan = planDailySave({ test, roster: roster || [], existing: data || [], results: checked, who })
+        const summary = plan.batches.map(b => `• ${b.batch}: average of ${b.scanned} sheet${b.scanned === 1 ? '' : 's'} (Maths ${b.row.maths ?? '—'}/60, Reasoning ${b.row.reasoning ?? '—'}, Grammar ${b.row.grammar ?? '—'}, GK ${b.row.gk ?? '—'})${b.replaced ? ' — replaces the saved row' : ''}`).join('\n')
+        return { matchedCount: plan.matchedCount, unmatched: plan.unmatched, summary: `Class test marks keep one row per batch, so the batch average is saved.\n${summary}`,
+          commit: async () => { const { error: e } = await supabase.from('mission_sainik_marks').upsert(plan.rows, { onConflict: 'test_no,batch' }); if (e) throw e } }
+      }
       const stored = await loadAll(), plan = planMockSave({ kind, series: EXAM_KINDS[kind].series, test, roster: roster || [], existing: stored.rows, results: checked, who })
       const summary = plan.batches.map(b => `• ${b.batch}: ${b.scanned} scanned${b.replaced ? ` (${b.replaced} already had marks — replaced)` : ''}, ${b.kept} other saved marks kept`).join('\n')
       return { matchedCount: plan.matchedCount, unmatched: plan.unmatched, summary, commit: () => saveRows(plan.batches.flatMap(b => b.rows), stored.mode, who) }

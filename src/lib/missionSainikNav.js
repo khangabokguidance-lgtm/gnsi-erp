@@ -5,6 +5,6 @@ export const NAV_GROUPS = [
   // Practice Maker is its own area, apart from the Pre Mock papers: practice sets are PB-NN, Pre Mock tests are PMT-NN.
   { title: 'Practice Maker', items: [['practice', '🗂️', 'Practice bank'], ['practicebuilder', '🧩', 'Practice Maker']] },
   { title: 'Build papers', items: [['prebuilder', '🧱', 'Pre Mock'], ['megabuilder', '🏗️', 'Mega Mock'], ['dailybuilder', '🗓️', 'Daily Test'], ['admit', '🪪', 'Admit cards'], ['arrange', '🪑', 'Exam arrangement'], ['omr', '⭕', 'OMR sheets'], ['desk', '🖥️', 'Computer desk']] },
-  { title: 'Results', items: [['marks', '📝', 'Class test marks'], ['mockmarks', '✍️', 'Mock marks'], ['groups', '🧮', 'Merit groups'], ['premock', '📊', 'Pre analyzer'], ['megamock', '📈', 'Mega analyzer'], ['activity', '🏃', 'Teachers'], ['certs', '🏆', 'Certificates'], ['insights', '💡', 'Insights']] },
+  { title: 'Results', items: [['marks', '📝', 'Class test marks'], ['mockmarks', '✍️', 'Mock marks'], ['studentres', '🧑‍🎓', 'Student results'], ['groups', '🧮', 'Merit groups'], ['premock', '📊', 'Pre analyzer'], ['megamock', '📈', 'Mega analyzer'], ['activity', '🏃', 'Teachers'], ['certs', '🏆', 'Certificates'], ['insights', '💡', 'Insights']] },
   { title: 'Help', items: [['guide', '❓', 'How to use'], ['admin', '⚙️', 'Admin']] },
 ]
