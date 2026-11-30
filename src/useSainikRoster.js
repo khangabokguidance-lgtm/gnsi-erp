@@ -32,7 +32,7 @@ export function useSainikRoster(opts) {
   const [roster, setRoster] = useState(null)
   useEffect(() => {
     let live = true
-    loadSainikRoster(opts).then(r => { if (live) setRoster(r) })
+    loadSainikRoster(opts).then(r => { if (live) setRoster(r) }).catch(() => { if (live) setRoster([]) })
     return () => { live = false }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return roster

@@ -18,6 +18,7 @@ const P = {
   practicebuilder: 'M4 4h16v16H4zM12 8v8M8 12h8',
   admit: 'M3 5h18v14H3zM7 10a2 2 0 1 0 4 0 2 2 0 0 0-4 0M6 16c.6-2.2 4.4-2.2 5 0M14 10h4M14 14h4',
   marks: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  studentres: 'M12 3 2 8l10 5 10-5-10-5zM6 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5',
   mockmarks: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
   groups: 'M5 20V9M12 20V4M19 20v-6M3 20h18M3 9h4M10 4h4M17 14h4',
   premock: 'M5 20V11M12 20V4M19 20v-8M3 20h18',

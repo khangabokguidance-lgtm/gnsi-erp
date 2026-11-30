@@ -15,20 +15,27 @@ import { studentIndex } from './lib/omrMarks'
 import { roomOfStudent } from './lib/missionSainikSeating'
 import { parseKey, parseBatch, scoreSheet, resultsMatrix } from './lib/omrCheck'
 import { downloadCsv } from './lib/missionSainikExport'
+import { readSel, writeSel } from './lib/omrSync'
+import { applyKeyFix, fixImpact, fixText } from './lib/omrKeyFix'
 
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '')
 const PAGE_W = 794, PAGE_H = 1123      // A4 at 96 dpi
 
-export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today = '', audit = () => {}, isAdmin = false, who = '' }) {
+export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today = '', audit = () => {}, isAdmin = false, who = '', onGo = null }) {
   const [flt, setFlt] = useState(emptyFilter), [scanMeta, setScanMeta] = useState(() => new Map()), [scanCount, setScanCount] = useState({ shown: 0, total: 0 })
   const [repGrid, setRepGrid] = useState(true), [repAvg, setRepAvg] = useState(true)
   const [cut, setCut] = useState({ total: '', section: '' }), [showTrend, setShowTrend] = useState(false), [history, setHistory] = useState(null)
-  const [kind, setKind] = useState(P.kinds[0].id)
+  const sel0 = useMemo(() => (onGo ? readSel() : null), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const [kind, setKind] = useState(() => (sel0 && P.kinds.some(k => k.id === sel0.kind) ? sel0.kind : P.kinds[0].id))
   const tests = useMemo(() => P.tests(kind), [P, kind])
-  const [testNo, setTestNo] = useState(() => P.firstTest(P.tests(P.kinds[0].id), today).no)
+  const [testNo, setTestNo] = useState(() => { const l = P.tests(sel0 && P.kinds.some(k => k.id === sel0.kind) ? sel0.kind : P.kinds[0].id); return (sel0 && l.find(t => t.no === sel0.testNo)) ? sel0.testNo : P.firstTest(l, today).no })
   useEffect(() => { setTestNo(n => (tests.some(t => t.no === n) ? n : P.firstTest(tests, today).no)) }, [tests]) // eslint-disable-line react-hooks/exhaustive-deps
   const test = tests.find(t => t.no === Number(testNo)) || tests[0]
   const sections = useMemo(() => P.sections(kind, test), [P, kind, test])
+  useEffect(() => { if (onGo && test) writeSel(kind, test.no) }, [onGo, kind, test])
+  const [savedTo, setSavedTo] = useState(null), [fixQ, setFixQ] = useState(''), [fixTo, setFixTo] = useState(''), [fixLog, setFixLog] = useState([])
+  useEffect(() => { setFixLog([]) }, [kind, testNo])
+  useEffect(() => { setSavedTo(null) }, [kind, testNo])
   const [prefill, setPrefill] = useState(true), [bookletSets, setBookletSets] = useState(false), [barcode, setBarcode] = useState(true), [spares, setSpares] = useState(1)
   const [keyText, setKeyText] = useState(''), [respText, setRespText] = useState(''), [mRight, setMRight] = useState(P.defaultRight), [mWrong, setMWrong] = useState(0), [kSet, setKSet] = useState('A'), [kShufQ, setKShufQ] = useState(false), [kShufO, setKShufO] = useState(false), [kBusy, setKBusy] = useState(false), [saving, setSaving] = useState(false), [openRow, setOpenRow] = useState(null)
   const total = sections.reduce((n, s) => n + s.q, 0)
@@ -128,10 +135,10 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
     try {
       const plan = await P.prepareSave({ kind, test, roster: roster || [], checked, who })
       if (!plan.matchedCount) { setMsg?.(`❌ None of the ${checked.length} sheets matched a student${plan.unmatched.length ? ' (' + plan.unmatched.slice(0, 3).join(', ') + '…)' : ''}.`); setSaving(false); return }
-      if (!window.confirm(`Save to ${P.noun} · ${test.id}?\n\n${plan.summary}${plan.unmatched.length ? `\n\n${plan.unmatched.length} sheet(s) could not be matched and are skipped.` : ''}`)) { setSaving(false); return }
+      if (!window.confirm(`Save to ${kind === 'daily' ? 'Class test marks' : P.noun === 'marks' ? 'Mock marks' : P.noun} · ${test.id}?\n\n${plan.summary}${plan.unmatched.length ? `\n\n${plan.unmatched.length} sheet(s) could not be matched and are skipped.` : ''}`)) { setSaving(false); return }
       await plan.commit()
-      audit('omr_save_marks', `${kind}:${test.no}`, { students: plan.matchedCount })
-      setMsg?.(`✅ ${plan.matchedCount} student${plan.matchedCount === 1 ? '' : 's'} saved to ${P.noun} for ${test.id}${plan.unmatched.length ? ` · ${plan.unmatched.length} skipped (not matched)` : ''}`)
+      audit('omr_save_marks', `${kind}:${test.no}`, { students: plan.matchedCount }); setSavedTo(test.id)
+      setMsg?.(`✅ ${plan.matchedCount} student${plan.matchedCount === 1 ? '' : 's'} saved to ${kind === 'daily' ? 'Class test marks' : P.noun === 'marks' ? 'Mock marks' : P.noun} for ${test.id}${plan.unmatched.length ? ` · ${plan.unmatched.length} skipped (not matched)` : ''}`)
     } catch (e) { setMsg?.('❌ ' + (e.message || e)) }
     setSaving(false)
   }
@@ -141,6 +148,16 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
     w.document.write(omrSheetsHtml({ ...opts, prefill: true, keyLabel: 'MASTER KEY — DO NOT HAND OUT', key, autoPrint: true })); w.document.close()
     audit('print_omr_key', `${kind}:${test.no}`, null)
   }
+  // a wrong key found after checking: change one answer (or make it either / bonus) and every sheet is re-scored at once
+  const applyFix = () => {
+    const f = applyKeyFix(key, { q: fixQ, to: fixTo }, total)
+    if (!f.ok) return setMsg?.('❌ ' + f.error)
+    const im = fixImpact(checkedAll.map(r => ({ resp: r.resp })), key, f.key, sections, marksCfg)
+    setFixLog(l => [...l, { text: fixText(f), prev: keyText, im }]); setKeyText(keyToText(f.key)); setFixQ(''); setFixTo('')
+    setMsg?.(`✅ ${fixText(f)} — ${im.total ? `${im.up} student${im.up === 1 ? '' : 's'} gain, ${im.down} lose` : 'no sheets checked yet'}`)
+    audit('omr_key_fix', `${kind}:${test.no}`, { q: f.q, to: f.to })
+  }
+  const undoFix = () => { const last = fixLog[fixLog.length - 1]; if (!last) return; setKeyText(last.prev); setFixLog(l => l.slice(0, -1)) }
   const print = (students = []) => {
     const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
     w.document.write(omrSheetsHtml({ ...opts, autoPrint: true }, students)); w.document.close()
@@ -216,6 +233,14 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
           <span style={{ color: keyCount === total ? '#0f7a4c' : PX.sub, fontWeight: 700 }}>{keyCount} of {total} answers read</span>
           <button type="button" className="px-btn ghost" disabled={!keyCount} onClick={printKey}>🖨 Print master key sheet</button>
         </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '-6px 0 14px', fontSize: 12.5, fontWeight: 700, color: PX.sub }}>
+          Key correction: question <input className="px-input" type="number" min="1" max={total} style={{ width: 80 }} value={fixQ} onChange={e => setFixQ(e.target.value)} aria-label="Question number" />
+          new answer <input className="px-input" style={{ width: 80 }} placeholder="C, AB, *" value={fixTo} onChange={e => setFixTo(e.target.value.toUpperCase().slice(0, 4))} aria-label="New answer" />
+          <button type="button" className="px-btn ghost" disabled={!keyCount || !fixQ || !fixTo} onClick={applyFix}>Correct &amp; re-score</button>
+          {fixLog.length > 0 && <button type="button" className="px-hbtn" onClick={undoFix}>↶ Undo last</button>}
+          <span style={{ fontWeight: 500 }}>AB = either is right · * = bonus for everyone. Every checked sheet is re-scored at once.</span>
+          {fixLog.map((l, i) => <span key={i} style={{ flexBasis: '100%', fontWeight: 600, color: '#8a5a00' }}>• {l.text} — {l.im.total ? `${l.im.up} gained (+${l.im.gain} marks), ${l.im.down} lost (−${l.im.loss})` : 'before any sheet was checked'}</span>)}
+        </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '-6px 0 14px', fontSize: 12.5, fontWeight: 700, color: PX.sub }}>
           <button type="button" className="px-btn gold" disabled={kBusy || !canKey} onClick={loadKey} title={canKey ? 'Fill the key from the answers saved with the questions' : 'The key is locked until the test date'}>{kBusy ? 'Loading…' : '⬇ Load key from the question bank'}</button>
           <label>Booklet set <select className="px-input" style={{ width: 70 }} value={kSet} onChange={e => setKSet(e.target.value)}>{P.setLetters.map(x => <option key={x}>{x}</option>)}</select></label>
@@ -233,7 +258,7 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
           Cut-off: overall <input className="px-input" type="number" min="0" max="100" style={{ width: 70 }} placeholder="%" value={cut.total} onChange={e => setCut(c => ({ ...c, total: e.target.value }))} aria-label="Overall cut-off percent" />
           each subject <input className="px-input" type="number" min="0" max="100" style={{ width: 70 }} placeholder="%" value={cut.section} onChange={e => setCut(c => ({ ...c, section: e.target.value }))} aria-label="Subject cut-off percent" />
           <span style={{ fontWeight: 500 }}>(blank = none; cards and the merit list then show Qualified / Not qualified)</span>
-          {P.canTrend(kind) && <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={showTrend} onChange={e => setShowTrend(e.target.checked)} /> Show progress from earlier tests <span style={{ fontWeight: 500 }}>(reads saved {P.noun})</span></label>}
+          {P.canTrend(kind) && <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={showTrend} onChange={e => setShowTrend(e.target.checked)} /> Show progress from earlier tests <span style={{ fontWeight: 500 }}>(reads saved marks)</span></label>}
         </div>
         <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Marked answers — one student per line
           <textarea className="px-input" rows={5} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder={'1114 BCADA-BC…\n0809,B,C,A,D,-,B …\nABHINAV LAISHRAM: BCAD…   (use - for blank, * for two bubbles)'} value={respText} onChange={e => setRespText(e.target.value)} />
@@ -256,10 +281,11 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
             <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports('merit')} title="Rank, batch rank, percentile and (with cut-offs) qualified or not">🏅 Merit list</button>
             <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={copyMessages} title="A short result message for each student, ready to paste into WhatsApp">📱 Copy result messages</button>
             <button type="button" className="px-hbtn" disabled={!keyCount || !checked.length} onClick={messagesCsv} title="Name, GCC, phone and message — for a bulk-message tool">⬇ Messages CSV</button>
-            {canSaveMarks && <button type="button" className="px-btn gold" disabled={saving || !keyCount} onClick={saveMarks} title="Writes each matched student's marks per subject into the saved marks">{saving ? 'Saving…' : '💾 Save to ' + P.noun}</button>}
+            {canSaveMarks && <button type="button" className="px-btn gold" disabled={saving || !keyCount} onClick={saveMarks} title="Writes each matched student's marks per subject into the saved marks">{saving ? 'Saving…' : '💾 Save to ' + (P.id === 'sainik' ? (kind === 'daily' ? 'Class test marks' : 'Mock marks') : P.noun)}</button>}
             <button type="button" className="px-btn ghost" onClick={() => downloadCsv(`OMR_results_${test.id}.csv`.replace(/\s+/g, '_'), resultsMatrix(checked, sections))}>⬇ Download results (CSV)</button>
             <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={repGrid} onChange={e => setRepGrid(e.target.checked)} /> question grid</label>
             <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={repAvg} onChange={e => setRepAvg(e.target.checked)} /> class average</label>
+            {canSaveMarks && savedTo && onGo && <button type="button" className="px-btn ghost" onClick={() => onGo(kind === 'daily' ? 'marks' : 'mockmarks')}>✍️ Open {savedTo} in {kind === 'daily' ? 'Class test marks' : 'Mock marks'} →</button>}
             {canSaveMarks && <span style={{ fontSize: 12, color: PX.sub }}>Matches students by roll number (GCC) or name. Only these students change; everyone else’s saved marks stay.</span>}
           </div>
         </>}

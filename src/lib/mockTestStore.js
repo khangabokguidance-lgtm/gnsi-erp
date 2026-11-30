@@ -48,14 +48,25 @@ export async function saveRows(newRows, mode, who = '') {
     if (!lsWrite([...keep, ...withIds])) throw new Error('Browser storage is full — apply the Supabase migration to save permanently.');
     return;
   }
-  for (const k of keys) {
-    const [series, test_no, batch] = k.split('\u0001');
-    const { error } = await supabase.from(TABLE).delete().eq('series', series).eq('test_no', Number(test_no)).eq('batch', batch);
-    if (error) throw error;
-  }
-  for (let i = 0; i < stamped.length; i += 500) {
-    const { error } = await supabase.from(TABLE).insert(stamped.slice(i, i + 500));
-    if (error) throw error;
+  // delete-then-insert is not one database step, so the rows about to be replaced are kept in memory and put back if anything fails half-way
+  const backup = [];
+  const restore = async () => { if (backup.length) { try { await supabase.from(TABLE).insert(backup.map(({ id, ...r }) => r)); } catch { /* nothing more can be done */ } } };
+  try {
+    for (const k of keys) {
+      const [series, test_no, batch] = k.split('\u0001');
+      const old = await supabase.from(TABLE).select('*').eq('series', series).eq('test_no', Number(test_no)).eq('batch', batch);
+      if (old.error) throw old.error;
+      const { error } = await supabase.from(TABLE).delete().eq('series', series).eq('test_no', Number(test_no)).eq('batch', batch);
+      if (error) throw error;
+      backup.push(...(old.data || []));
+    }
+    for (let i = 0; i < stamped.length; i += 500) {
+      const { error } = await supabase.from(TABLE).insert(stamped.slice(i, i + 500));
+      if (error) throw error;
+    }
+  } catch (e) {
+    await restore();
+    throw e;
   }
 }
 

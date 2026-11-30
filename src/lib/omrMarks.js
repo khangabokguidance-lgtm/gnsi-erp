@@ -72,3 +72,28 @@ export function studentsWithoutSheet(roster, matchedIds) {
   const ids = new Set(matchedIds.map(String)), batches = new Set((roster || []).filter(s => ids.has(String(s.id))).map(s => s.batchKey))
   return (roster || []).filter(s => batches.has(s.batchKey) && !ids.has(String(s.id))).sort((a, b) => a.batch.localeCompare(b.batch) || a.name.localeCompare(b.name))
 }
+
+// Daily Class Test marks are kept per batch (one row per test and batch: Maths /60, Reasoning, Grammar, GK /20). So the scanned students of a batch are
+// saved as the batch average for each subject. existing: saved rows of mission_sainik_marks (a batch row that already has a value is replaced).
+export const DAILY_COLS = [['maths', 'Mathematics', 60], ['reasoning', 'Reasoning', 20], ['grammar', 'English Grammar', 20], ['gk', 'General Knowledge', 20]]
+export function planDailySave({ test, roster, existing = [], results, who = '' }) {
+  const find = studentIndex(roster || []), by = new Map(), unmatched = [], seen = new Set()
+  for (const r of results || []) {
+    const s = find(r.who)
+    if (!s) { unmatched.push(r.who); continue }
+    if (seen.has(s.id)) { unmatched.push(`${r.who} (second sheet for ${s.name})`); continue }
+    seen.add(s.id)
+    const e = by.get(s.batch) || { batch: s.batch, students: [] }; e.students.push(r.result); by.set(s.batch, e)
+  }
+  const batches = [...by.values()].map(b => {
+    const row = { test_no: test.no, batch: b.batch, entered_by: who }
+    for (const [k, label, max] of DAILY_COLS) {
+      const v = b.students.map(x => (x.sections.find(sec => sec.label === label) || {}).marks).filter(m => Number.isFinite(m)).map(m => Math.min(max, Math.max(0, m)))
+      row[k] = v.length ? Math.round((v.reduce((a, c) => a + c, 0) / v.length) * 100) / 100 : null
+    }
+    const old = (existing || []).find(x => Number(x.test_no) === Number(test.no) && String(x.batch || '').trim().toLowerCase() === String(b.batch || '').trim().toLowerCase())
+    if (old) { row.batch = old.batch; for (const [k] of DAILY_COLS) if (row[k] == null && old[k] != null) row[k] = old[k] }
+    return { batch: b.batch, scanned: b.students.length, replaced: !!old, row }
+  })
+  return { batches, rows: batches.map(b => b.row), unmatched, matchedCount: seen.size }
+}
