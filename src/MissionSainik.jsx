@@ -442,8 +442,10 @@ function MissionSainikInner({ currentUser: sessionUser }) {
       const v = Number(d[k]); if (Number.isNaN(v) || v < 0 || v > max) return setMsg(`❌ ${k} must be 0–${max}`)
       row[k] = v
     }
-    const { error } = await supabase.from(MARKS_TABLE).upsert(row, { onConflict: 'test_no,batch' })
-    if (error) return setMsg('❌ ' + error.message)
+    if (!row.batch) return setMsg('❌ Type the batch or student name first.')
+    // editing a row changes THAT row (even when its test or batch is changed); a new entry for an existing test + batch overwrites it
+    const { error } = editMarksId ? await supabase.from(MARKS_TABLE).update(row).eq('id', editMarksId) : await supabase.from(MARKS_TABLE).upsert(row, { onConflict: 'test_no,batch' })
+    if (error) return setMsg('❌ ' + (/duplicate|unique/i.test(error.message) ? `T${row.test_no} · ${row.batch} already has marks — edit that entry instead.` : error.message))
     audit('marks_save', `T${row.test_no} ${row.batch}`, null); setMsg('✅ Marks saved'); setMarkDraft({ ...markDraft, maths: '', reasoning: '', grammar: '', gk: '' }); setEditMarksId(null); loadExtra()
   }
   const editMarks = r => {
@@ -835,14 +837,16 @@ function MissionSainikInner({ currentUser: sessionUser }) {
       const es = marks.filter(r => r.test_no === t.no)
       if (!es.length) return null
       const sub = MARK_COLS.map(([k, l, m]) => { const v = es.filter(r => r[k] != null); return { k, l, avg: v.length ? v.reduce((a, r) => a + pct(r[k], m), 0) / v.length : null } })
-      const tots = es.map(r => MARK_COLS.reduce((a, [k]) => a + (Number(r[k]) || 0), 0))
-      return { t, n: es.length, sub, overall: (tots.reduce((a, b) => a + b, 0) / tots.length / 120) * 100 }
+      // a row with only some subjects entered is judged on those subjects, not counted as zero in the rest
+      const pcts = es.map(r => { const got = MARK_COLS.filter(([k]) => r[k] != null); const mx = got.reduce((a, [, , m]) => a + m, 0); return mx ? (got.reduce((a, [k]) => a + Number(r[k]), 0) / mx) * 100 : null }).filter(v => v != null)
+      if (!pcts.length) return null
+      return { t, n: es.length, sub, overall: pcts.reduce((a, b) => a + b, 0) / pcts.length }
     }).filter(Boolean)
     const weak = perTest.flatMap(p => p.sub.filter(x => x.avg != null && x.avg < 60).map(x => ({ t: p.t, ...x })))
     const subjLabel = { maths: 'Mathematics', reasoning: 'Reasoning', grammar: 'English Grammar', gk: 'General Knowledge' }
     // rank by batch / student: average total across their tests
     const byName = {}
-    marks.forEach(r => { const n = r.batch || '(no name)'; (byName[n] = byName[n] || []).push(MARK_COLS.reduce((a, [k]) => a + (Number(r[k]) || 0), 0)) })
+    marks.forEach(r => { const got = MARK_COLS.filter(([k]) => r[k] != null), mx = got.reduce((a, [, , m]) => a + m, 0); if (!mx) return; const n = r.batch || '(no name)'; (byName[n] = byName[n] || []).push((got.reduce((a, [k]) => a + Number(r[k]), 0) / mx) * 120) })   // scaled to /120 so a partly entered row is not counted as zeros
     const ranks = Object.entries(byName).map(([n, v]) => ({ n, avg: v.reduce((a, b) => a + b, 0) / v.length, tests: v.length })).sort((a, b) => b.avg - a.avg)
     // delivery risk
     const open = rows.filter(r => r.status === 'Pending')
@@ -1605,7 +1609,10 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     const { rows: list, errors } = parseMarksText(marksImport, MARK_COLS)
     if (errors.length) return setMsg('❌ ' + errors.slice(0, 3).join(' · '))
     if (!list.length) return setMsg('❌ Nothing to import.')
-    const { error } = await supabase.from(MARKS_TABLE).upsert(list.map(r => ({ ...r, entered_by: currentUser?.name || '' })), { onConflict: 'test_no,batch' })
+    // a mark left empty in the import is skipped: the value already saved for that test + batch stays
+    const had = new Map(marks.map(m => [`${m.test_no}|${String(m.batch || '').trim().toLowerCase()}`, m]))
+    const merged = list.map(r => { const old = had.get(`${r.test_no}|${String(r.batch || '').trim().toLowerCase()}`); const o = { ...r, entered_by: currentUser?.name || '' }; if (old) { o.batch = old.batch; for (const [k] of MARK_COLS) if (o[k] == null && old[k] != null) o[k] = old[k] } return o })
+    const { error } = await supabase.from(MARKS_TABLE).upsert(merged, { onConflict: 'test_no,batch' })
     if (error) return setMsg('❌ ' + error.message)
     audit('marks_import', null, { rows: list.length }); setMarksImport(null); setMsg(`✅ ${list.length} row(s) imported`); loadExtra()
   }
