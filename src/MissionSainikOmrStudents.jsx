@@ -14,10 +14,10 @@ export default function MissionSainikOmrStudents({ onPrint, isMobile }) {
 
 function Loaded(props) { const roster = useSainikRoster({ photos: false }); return <OmrStudentsPanel {...props} roster={roster} /> }
 
-export function OmrStudentsPanel({ onPrint, onClose, isMobile, placeOf = null, roster }) {
-  const [view, setView] = useState('sainik'), [batchKey, setBatchKey] = useState(''), [q, setQ] = useState('')
+export function OmrStudentsPanel({ onPrint, onClose, isMobile, placeOf = null, roster, groups = ['A', 'B', 'C', 'D', 'E'], groupWord = 'Sainik section', autoGroup = null, simple = false }) {
+  const [view, setView] = useState(simple ? 'all' : 'sainik'), [batchKey, setBatchKey] = useState(''), [q, setQ] = useState('')
   const [skip, setSkip] = useState(() => new Set())              // students taken off the list
-  const [section, setSection] = useState(''), [noGcc, setNoGcc] = useState(true), [sort, setSort] = useState('name'), [withSeat, setWithSeat] = useState(true)
+  const [section, setSection] = useState(autoGroup ? '__auto' : ''), [noGcc, setNoGcc] = useState(true), [sort, setSort] = useState('name'), [withSeat, setWithSeat] = useState(true)
   const seated = id => (placeOf ? placeOf(id) : null)
   const counts = useMemo(() => rosterCounts(roster || [], view), [roster, view])
   const list = useMemo(() => {
@@ -40,14 +40,14 @@ export function OmrStudentsPanel({ onPrint, onClose, isMobile, placeOf = null, r
       <div style={{ fontSize: 12.5, color: PX.sub, marginBottom: 10 }}>Roll number = the GCC number (4 digits, e.g. 809 → 0809). The name is written in the boxes and its bubbles are darkened, so students only mark their answers.</div>
       {roster === null ? <div style={{ padding: 12, color: PX.sub }}>Loading students…</div> : (<>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-          {[['sainik', 'Sainik'], ['combined', 'Combined'], ['all', 'All']].map(([k, l]) => <button key={k} type="button" style={chip(view === k)} onClick={() => { setView(k); setBatchKey('') }}>{l}</button>)}
-          <span style={{ width: 8 }} />
+          {!simple && [['sainik', 'Sainik'], ['combined', 'Combined'], ['all', 'All']].map(([k, l]) => <button key={k} type="button" style={chip(view === k)} onClick={() => { setView(k); setBatchKey('') }}>{l}</button>)}
+          {!simple && <span style={{ width: 8 }} />}
           <button type="button" style={chip(!batchKey)} onClick={() => setBatchKey('')}>Every batch</button>
           {counts.batches.map(b => <button key={b.key} type="button" style={chip(batchKey === b.key)} onClick={() => setBatchKey(b.key)}>{b.label} · {b.n}</button>)}
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8, fontSize: 13 }}>
           <input className="px-input" style={{ width: isMobile ? '100%' : 220 }} type="search" placeholder="🔍 Name or GCC…" value={q} onChange={e => setQ(e.target.value)} aria-label="Find a student" />
-          <label style={{ fontWeight: 700, color: PX.sub }}>Sainik section <select className="px-input" style={{ width: 90 }} value={section} onChange={e => setSection(e.target.value)}><option value="">leave blank</option>{['A', 'B', 'C', 'D', 'E'].map(x => <option key={x}>{x}</option>)}</select></label>
+          <label style={{ fontWeight: 700, color: PX.sub }}>{groupWord} <select className="px-input" style={{ width: autoGroup ? 130 : 90 }} value={section} onChange={e => setSection(e.target.value)}>{autoGroup && <option value="__auto">each student’s own</option>}<option value="">leave blank</option>{groups.map(x => <option key={x}>{x}</option>)}</select></label>
           <label style={{ fontWeight: 700, color: PX.sub }}>Order <select className="px-input" style={{ width: 100 }} value={sort} onChange={e => setSort(e.target.value)}><option value="name">Name</option><option value="gcc">GCC no.</option>{placeOf && <option value="seat">Room &amp; seat</option>}</select></label>
           {placeOf && <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 700 }}><input type="checkbox" checked={withSeat} onChange={e => setWithSeat(e.target.checked)} /> Print room &amp; seat</label>}
           <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 700 }}><input type="checkbox" checked={noGcc} onChange={e => setNoGcc(e.target.checked)} /> Skip students with no GCC number</label>
@@ -70,7 +70,7 @@ export function OmrStudentsPanel({ onPrint, onClose, isMobile, placeOf = null, r
           </table>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}>
-          <button type="button" className="px-btn gold" disabled={!picked.length} onClick={() => onPrint(picked.map(s => { const p = withSeat ? seated(s.id) : null; return { name: s.name, gcc: s.gcc, section, ...(p ? { room: p.room, seat: p.seat } : {}) } }))}>🖨 Print {picked.length} sheet{picked.length === 1 ? '' : 's'}</button>
+          <button type="button" className="px-btn gold" disabled={!picked.length} onClick={() => onPrint(picked.map(s => { const p = withSeat ? seated(s.id) : null; return { name: s.name, gcc: s.gcc, section: section === '__auto' ? (autoGroup ? autoGroup(s) : '') : section, ...(p ? { room: p.room, seat: p.seat } : {}) } }))}>🖨 Print {picked.length} sheet{picked.length === 1 ? '' : 's'}</button>
           <button type="button" className="px-hbtn" onClick={() => setSkip(new Set(list.map(s => String(s.id))))}>Untick all</button>
           <button type="button" className="px-hbtn" onClick={() => setSkip(new Set())}>Tick all</button>
           <span style={{ fontSize: 12, color: PX.sub }}>One A4 page per student. Tip: in the print window choose “Background graphics”.</span>

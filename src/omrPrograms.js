@@ -1,0 +1,88 @@
+// omrPrograms.js — what differs between the OMR desks of Mission Sainik and Mission Foundation, in one place. The desk (OmrDesk.jsx) only talks to
+// this interface:   kinds · tests(kind) · sections(kind, test) · groups · marks(kind, right, wrong, test) · planOf(kind, test) · keyLocked(...)
+//                   loadKey(...) · canSave(kind) · canTrend(kind) · loadHistory(...) · prepareSave(...)
+import { supabase } from './supabase'
+import { DESK_SERIES } from './lib/missionSainikDesk'
+import { EXAM_KINDS } from './lib/missionSainikExam'
+import { loadAll, saveRows } from './lib/mockTestStore'
+import { answerKeyFromBank } from './lib/omrKey'
+import { planMockSave, studentIndex } from './lib/omrMarks'
+import { historyFor } from './lib/omrReport'
+import { readPlan } from './lib/missionSainikSeating'
+import { MOCK_SECTIONS } from './missionSainikData'
+import { foundationKit } from './lib/omrFoundation'
+import { BATCHES as F_BATCHES } from './missionFoundationData'
+
+// the key is secret until the test day (admins may always see it)
+const lockedUntilDay = (test, today, isAdmin) => !(isAdmin || (test.date && today >= test.date))
+
+// ───────────────────────────── Mission Sainik ─────────────────────────────
+export function sainikProgram({ settings = {}, today = '' } = {}) {
+  const kinds = [
+    { id: 'pre', label: 'Pre Mock', headline: 'GUIDANCE PRE MOCK TEST SERIES OMR SHEET FOR SAINIK', testLabel: 'PRE MOCK TEST NO.' },
+    { id: 'mega', label: 'Mega Mock', headline: 'GUIDANCE MEGA MOCK TEST SERIES OMR SHEET FOR SAINIK', testLabel: 'MEGA MOCK TEST NO.' },
+    { id: 'daily', label: 'Daily Test', headline: 'GUIDANCE DAILY CLASS TEST OMR SHEET FOR SAINIK', testLabel: 'TEST NO.' },
+  ]
+  return {
+    id: 'sainik', noun: 'Mock marks', kinds, defaultRight: 2, setLetters: ['A', 'B', 'C', 'D'], shuffleChoice: true,
+    groups: ['A', 'B', 'C', 'D', 'E'], groupLabel: 'SAINIK SECTION', groupWord: 'Sainik section', autoGroup: () => '',
+    tests: kind => DESK_SERIES[kind].tests(),
+    sections: kind => DESK_SERIES[kind].sections(),
+    firstTest: (tests, t) => tests.find(x => x.date >= t) || tests[0],
+    marks(kind, right, wrong) {
+      if (kind === 'mega') return { right, wrong, by: Object.fromEntries(MOCK_SECTIONS.map(s => [s.label, { right: s.marks / s.q, wrong }])) }
+      if (kind === 'daily') return { right, wrong, by: { Mathematics: { right: 3, wrong }, Reasoning: { right: 2, wrong }, 'English Grammar': { right: 2, wrong }, 'General Knowledge': { right: 2, wrong } } }
+      return { right, wrong }
+    },
+    planOf: (kind, test) => (kind === 'daily' ? null : readPlan(settings[`arrange:${kind}:${test.no}`])),
+    keyLocked: lockedUntilDay,
+    canSave: kind => kind !== 'daily', canTrend: kind => kind !== 'daily',
+    async loadKey({ kind, test, sections, set, shuffleQ, shuffleOpts }) {
+      const sel = () => supabase.from('mission_sainik_questions').select('*').eq('series', kind).eq('test_no', test.no).order('id')
+      let { data, error } = await sel().is('deleted_at', null)
+      if (error && /deleted_at/.test(error.message || '')) ({ data, error } = await sel())
+      if (error) throw error
+      return answerKeyFromBank(sections, data || [], { series: kind, testNo: test.no, set, shuffleQ, shuffleOpts })
+    },
+    async loadHistory(kind, test, roster) { const r = await loadAll(); return historyFor(r.rows, roster || [], { series: EXAM_KINDS[kind].series, testNo: test.no }) },
+    // → { matchedCount, unmatched, summary (for the confirm box), commit() }
+    async prepareSave({ kind, test, roster, checked, who }) {
+      const stored = await loadAll(), plan = planMockSave({ kind, series: EXAM_KINDS[kind].series, test, roster: roster || [], existing: stored.rows, results: checked, who })
+      const summary = plan.batches.map(b => `• ${b.batch}: ${b.scanned} scanned${b.replaced ? ` (${b.replaced} already had marks — replaced)` : ''}, ${b.kept} other saved marks kept`).join('\n')
+      return { matchedCount: plan.matchedCount, unmatched: plan.unmatched, summary, commit: () => saveRows(plan.batches.flatMap(b => b.rows), stored.mode, who) }
+    },
+  }
+}
+
+// ───────────────────────────── Mission Foundation ─────────────────────────────
+// tests: mission_foundation_tests rows · papersByTest: { [testId]: [papers] } · allMarks: mission_foundation_marks rows · onSaved: reload the marks after a save
+export function foundationProgram({ tests = [], papersByTest = {}, allMarks = [], onSaved = () => {} } = {}) {
+  const K = foundationKit({ tests, papersByTest, allMarks })
+  return {
+    id: 'foundation', noun: 'Foundation marks', defaultRight: 2, setLetters: ['A', 'B', 'C'], shuffleChoice: false,
+    kinds: [{ id: 'weekly', label: 'Weekly test', headline: 'GUIDANCE MISSION FOUNDATION WEEKLY TEST OMR SHEET', testLabel: 'WEEKLY TEST NO.' }],
+    groups: [...F_BATCHES], groupLabel: 'BATCH', groupWord: 'Batch', autoGroup: s => s.batch || '',
+    tests: K.tests, sections: (kind, test) => K.sections(test),
+    firstTest: (list, t) => list.find(x => x.date >= t) || list[list.length - 1] || list[0],
+    marks: (kind, right, wrong, test) => K.marks(right, wrong, test),
+    planOf: () => null, keyLocked: lockedUntilDay, canSave: () => true, canTrend: () => true,
+    async loadKey({ test, sections, set }) {
+      const { data, error } = await supabase.from('mission_foundation_questions').select('*').eq('test_id', test.tid).order('position').order('id')
+      if (error) throw error
+      return K.key(test, sections, set, data || [])
+    },
+    async loadHistory(kind, test, roster) { return K.history(test, roster) },
+    async prepareSave(args) {
+      const plan = K.plan(args), test = args.test
+      return {
+        matchedCount: plan.matchedCount, unmatched: plan.unmatched, summary: plan.summary,
+        commit: async () => {
+          if (test.locked) throw new Error('This test is locked in Mission Foundation. Ask an admin to unlock it.')
+          const { error } = await supabase.from('mission_foundation_marks').upsert(plan.rows, { onConflict: 'test_id,student_id,subject' })
+          if (error) throw error
+          onSaved?.()
+        },
+      }
+    },
+  }
+}
