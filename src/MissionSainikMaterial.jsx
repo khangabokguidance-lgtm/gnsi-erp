@@ -285,7 +285,7 @@ export default function MissionSainikMaterial({ mats, matSetup, draft, setDraft,
 .msm-in:focus{outline:none;border-color:#b8923a!important;box-shadow:0 0 0 4px rgba(184,146,58,.18)}
 .msm-strip{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}.msm-strip::-webkit-scrollbar{display:none}
 .msm-fav{border:none;background:transparent;cursor:pointer;font-size:19px;line-height:1;padding:2px 4px}
-@media (max-width:700px){.msm-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible}.msm-stats .msm-stat{min-width:0;padding:8px 2px}.msm-stats .msm-stat span{font-size:8.5px;letter-spacing:.04em}.msm-item .px-hbtn,.msm-item .px-btn{min-height:42px}}`}</style>
+@media (max-width:899px){.msm-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible}.msm-stats .msm-stat{min-width:0;padding:8px 2px}.msm-stats .msm-stat span{font-size:8.5px;letter-spacing:.04em}.msm-item .px-hbtn,.msm-item .px-btn{min-height:42px}}`}</style>
       {matSetup && <div style={{ padding: 12, marginBottom: 12, borderRadius: 12, background: PX.warnBg, color: PX.warn, fontSize: 13 }}>Run <b>supabase/migrations/20261202_mission_sainik_materials.sql</b> in Supabase to enable study material.</div>}
 
       <div className="msm-hero">

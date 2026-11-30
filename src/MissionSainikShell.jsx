@@ -35,7 +35,7 @@ const CSS = `
 .msx-tap{cursor:pointer;border:0;background:none;position:relative;transition:background .15s,color .15s,border-color .15s,box-shadow .15s}
 .msx button:focus-visible,.msx input:focus-visible,.msx a:focus-visible{outline:3px solid #f2c94c;outline-offset:2px}
 .msx-overlay,.msx-dialog{overscroll-behavior:contain}
-@media (max-width:700px){.msx input:not([type=checkbox]):not([type=radio]):not([type=range]),.msx select,.msx textarea{font-size:16px!important}}   /* iPhones zoom the page when a field under 16px is tapped */
+@media (max-width:899px){.msx input:not([type=checkbox]):not([type=radio]):not([type=range]),.msx select,.msx textarea{font-size:16px!important}}   /* iPhones zoom the page when a field under 16px is tapped */
 .msx-skip{position:absolute;left:8px;top:-60px;z-index:100;background:#fff;color:var(--navy);font-weight:700;padding:10px 16px;border-radius:6px;border:2px solid var(--navy);text-decoration:none}.msx-skip:focus{top:8px}
 
 /* ── Utility bar: accessibility controls, as on official portals ── */
@@ -201,7 +201,7 @@ html{scroll-behavior:smooth}
 
 @media (min-width:900px){.msx-slot{display:block}.msx-bottom{display:none}.msx-fab{bottom:24px}.msx-snack{bottom:24px;left:auto;right:24px;margin:0}.msx-overlay{align-items:center!important}.msx-dialog{border-radius:10px!important}}
 @media (max-width:899px){.msx-find-mobile{display:inline-flex}.msx-act .lbl{display:none}.msx-act{width:40px;padding:0;justify-content:center}.msx-util .org{display:none}.msx-util{justify-content:flex-end}}
-@media (max-width:700px){
+@media (max-width:899px){
   .msx-top{min-height:56px;padding:5px 10px;gap:8px;border-bottom-width:3px}.msx-brand{gap:9px;min-width:0;flex:1}.msx-brand h1{font-size:18px}.msx-brand small{font-size:10.5px;letter-spacing:.04em}.msx-brand svg{width:34px;height:34px}.msx-acts{flex:none}
   .msx-crumbs{padding:0 12px;min-height:36px;font-size:12.5px}.msx-crumbs.on-home{display:none}
   .msx-util{display:none}   /* text-size/theme bar is desktop-only: it ate a whole row of a phone screen */
@@ -280,7 +280,7 @@ html{scroll-behavior:smooth}
 .msx-foot{background:linear-gradient(180deg,#0d2247,#07142a)}.msx-foot .gold{background:var(--goldgrad)}
 .msx-sheet{border-radius:22px 22px 0 0}.msx-bottom{border-top:0;box-shadow:0 -10px 30px -12px rgba(14,32,63,.25)}
 .msx-disp{border-radius:14px}
-@media (max-width:700px){.msx-brand h1{font-size:21px}.msx-brand small{font-size:10px;letter-spacing:.08em}.msx-ph h2{font-size:26px}.msx-main .px-card{border-radius:14px}.msx-main .px-card-t{font-size:17px}}
+@media (max-width:899px){.msx-brand h1{font-size:21px}.msx-brand small{font-size:10px;letter-spacing:.08em}.msx-ph h2{font-size:26px}.msx-main .px-card{border-radius:14px}.msx-main .px-card-t{font-size:17px}}
 
 /* ── Top menu bar with dropdown groups (desktop) ── */
 .msx-stickytop{position:sticky;top:var(--app-bar,0px);z-index:30}

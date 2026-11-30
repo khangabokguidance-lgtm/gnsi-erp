@@ -80,9 +80,9 @@ const dayName = iso => parse(iso).toLocaleDateString('en-GB', { weekday: 'long' 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
 function useIsMobile() {
-  const [m, setM] = useState(typeof window !== 'undefined' && window.innerWidth < 700)
+  const [m, setM] = useState(typeof window !== 'undefined' && window.innerWidth < 900)
   useEffect(() => {
-    const f = () => setM(window.innerWidth < 700)
+    const f = () => setM(window.innerWidth < 900)
     window.addEventListener('resize', f)
     return () => window.removeEventListener('resize', f)
   }, [])
