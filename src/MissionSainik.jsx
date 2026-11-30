@@ -6,6 +6,7 @@
 // Plan and deadlines: missionSainikData.js (Office Order GNSI/MS-2027/PMT/2026/01).
 // Progress is stored in the `mission_sainik_tasks` table (migration 20261201_mission_sainik_tasks.sql).
 import { useState, useEffect, useMemo, useCallback, useRef, Fragment } from 'react'
+import { scrollToTop } from './lib/missionSainikScroll.js'
 import { supabase } from './supabase'
 import MockTestAnalyzer from './MockTestAnalyzer'
 import MissionSainikBuilder from './MissionSainikBuilder'
@@ -445,7 +446,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   }
   const editMarks = r => {
     setMarkDraft({ test_no: r.test_no, batch: r.batch || '', maths: r.maths ?? '', reasoning: r.reasoning ?? '', grammar: r.grammar ?? '', gk: r.gk ?? '' })
-    setEditMarksId(r.id); window.scrollTo?.({ top: 0, behavior: 'smooth' })
+    setEditMarksId(r.id); scrollToTop(true)
   }
   const deleteMarks = async r => {
     if (!isRealAdmin) return setMsg('Only an admin can delete marks.')
@@ -1405,7 +1406,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const startEditMat = m => {
     setEditMat(m); setFileKey(k => k + 1)
     setMatDraft({ title: m.title || '', subject: m.subject || '', test_no: m.test_no || 0, link_url: m.link_url || '', note: m.note || '', body: m.body || '', file: null })
-    window.scrollTo?.({ top: 0, behavior: 'smooth' })
+    scrollToTop(true)
   }
   const deleteMaterial = async m => {
     if (!(isRealAdmin || isMe(m.uploaded_by))) return setMsg('You can delete only your own material.')
@@ -1746,7 +1747,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'mockmarks' && <MissionSainikMockMarks currentUser={currentUser} isMobile={isMobile} setMsg={setMsg} today={today} />}
             {tab === 'certs' && <MissionSainikCertificates institute={institute} isMobile={isMobile} setMsg={setMsg} />}
             {tab === 'admin' && isRealAdmin && AdminPanel()}
-            <FlowNav flow={flowSteps} tab={tab} onGo={t => { setTab(t); window.scrollTo?.({ top: 0, behavior: 'smooth' }) }} progress={flowProgress} />
+            <FlowNav flow={flowSteps} tab={tab} onGo={t => { setTab(t); scrollToTop(true) }} progress={flowProgress} />
           </>
         )}
       </MissionSainikShell>

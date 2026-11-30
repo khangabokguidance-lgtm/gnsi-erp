@@ -18,23 +18,39 @@ export const SUBJECTS = [
   { key: 'vocab',     label: 'Vocabulary',        short: 'Vocab' },
 ]
 
-// Question Setting Panel — every teacher listed sets questions; nobody verifies their own.
+// Question Setting Panel — one Question Setter per subject for the Pre Mock Tests (the Practice Setters are in PRACTICE_PANEL below).
+// Names are the staff first names; they must match the staff list exactly (see nameMatches).
 export const PANEL = {
-  maths:     ['Sumanta', 'Kabiraj'],
-  reasoning: ['Johny', 'Roshan', 'Umesh'],
-  science:   ['Arunkumar', 'Boy'],
+  maths:     ['Sumanta'],
+  reasoning: ['Johny'],
+  science:   ['Arunkumar'],
   gk:        ['Deepak'],
-  grammar:   ['Manglemba', 'Bidyachandra', 'Adision'],
-  vocab:     ['Pawan', 'Fedrava'],
+  grammar:   ['Manglemba'],
+  vocab:     ['Pawan'],
 }
 
-// Verifier rule: two teachers verify each other; three rotate (A→B→C→A); GK is checked by Sir Arunkumar (or the Principal).
+// Practice Question Setting Panel (Annexure-II, second table): verifier + assistants per subject, and the number of
+// practice sets (25 questions each) per chapter — three sets (25+25+25) for every subject.
+// Daily Class Test (Annexure-V): Maths 20 Q × 3 marks, Reasoning / Grammar / GK 10 Q × 2 marks each = 120 marks.
+export const PRACTICE_PANEL = {
+  maths:     { verifier: 'Sumanta',   assistants: ['Kabiraj', 'Bronson'], sets: 3 },
+  reasoning: { verifier: 'Johny',     assistants: ['Roshan', 'Umesh'], sets: 3 },
+  science:   { verifier: 'Arunkumar', assistants: ['Basanta'], sets: 3 },
+  gk:        { verifier: 'Deepak',    assistants: ['Sunder'], sets: 3 },
+  grammar:   { verifier: 'Manglemba', assistants: ['Chetan', 'Adison'], sets: 3 },
+  vocab:     { verifier: 'Pawan',     assistants: ['Arjun'], sets: 3 },
+}
+
+// Verifier rule: the paper is checked by someone other than its setter. With several setters on a subject they check each other (A→B→C→A);
+// GK is checked by Sir Arunkumar (or the Principal); otherwise the first Practice Setter of the subject checks it.
 export function verifierFor(subjectKey, setter) {
   if (subjectKey === 'gk') return 'Arunkumar'
   const list = PANEL[subjectKey] || []
-  const i = list.indexOf(setter)
-  if (i < 0 || list.length < 2) return ''
-  return list[(i + 1) % list.length]
+  if (list.length > 1) {
+    const i = list.indexOf(setter)
+    return i < 0 ? '' : list[(i + 1) % list.length]
+  }
+  return ((PRACTICE_PANEL[subjectKey]?.assistants) || []).find(n => n !== setter) || ''
 }
 
 export const SETTER_TITLES = { Fedrava: 'Miss Fedrava' } // everyone else is "Sir …"
@@ -69,27 +85,33 @@ export const TESTS = RAW.map(([no, date, drafts, verify, print]) => ({ no, id: '
 export const HOLIDAYS = ['2026-12-13', '2026-12-27', '2027-01-01']
 export const JNVST = ['2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29']
 
-// Practice question bank — [subject, setter, count (null = to be notified)]
+// Practice question bank — [subject, setter, count]. Every Question Setter also sets practice questions (25 each);
+// a subject with a single Practice Setter gives that teacher 50, so each subject totals 75 questions (three sets of 25).
 export const PRACTICE = [
-  ['Mathematics',       'Kabiraj',      30],
-  ['Mathematics',       'Sumanta',      null],
-  ['Reasoning',         'Johny',        20],
-  ['Reasoning',         'Roshan',       20],
-  ['Reasoning',         'Umesh',        20],
-  ['English Grammar',   'Manglemba',    30],
-  ['English Grammar',   'Bidyachandra', 20],
-  ['English Grammar',   'Adision',      20],
-  ['Vocabulary',        'Pawan',        25],
-  ['Vocabulary',        'Fedrava',      25],
-  ['Science',           'Arunkumar',    20],
-  ['Science',           'Boy',          20],
-  ['Science / General Knowledge (to be notified)', 'Deepak', 30],
+  ['Mathematics',       'Sumanta',   25],
+  ['Mathematics',       'Kabiraj',   25],
+  ['Mathematics',       'Bronson',   25],
+  ['Reasoning',         'Johny',     25],
+  ['Reasoning',         'Roshan',    25],
+  ['Reasoning',         'Umesh',     25],
+  ['Science',           'Arunkumar', 25],
+  ['Science',           'Basanta',   50],
+  ['General Knowledge', 'Deepak',    25],
+  ['General Knowledge', 'Sunder',    50],
+  ['English Grammar',   'Manglemba', 25],
+  ['English Grammar',   'Chetan',    25],
+  ['English Grammar',   'Adison',    25],
+  ['Vocabulary',        'Pawan',     25],
+  ['Vocabulary',        'Arjun',     50],
 ].map(([subject, setter, count]) => {
   const key = SUBJECTS.find(s => s.label === subject)?.key
-  return { subject, setter, count, verifier: key ? verifierFor(key, setter) : 'Arunkumar' }
+  // Practice sets are checked by the subject's Question Setter; the Question Setter's own set by the first Practice Setter.
+  const pp = key && PRACTICE_PANEL[key]
+  const verifier = pp ? (pp.verifier !== setter ? pp.verifier : (pp.assistants[0] || '')) : 'Arunkumar'
+  return { subject, setter, count, verifier }
 })
 
-// Rows to create in `mission_sainik_tasks`: 20 tests × 6 sections + 13 practice sets.
+// Rows to create in `mission_sainik_tasks`: 20 tests × 6 sections + 15 practice sets.
 export function buildSeedRows() {
   const rows = []
   TESTS.forEach((t, i) => {
@@ -118,17 +140,6 @@ export const MOCK_SECTIONS = [
   { label: 'Grammar + Vocabulary', q: 25, marks: 50 }, { label: 'Science + GK', q: 25, marks: 50 },
 ]
 
-// Practice Question Setting Panel (Annexure-II, second table): verifier + assistants per subject, and the number of
-// practice sets (25 questions each) per chapter — Maths 25+25+25, Reasoning/Science/GK/Vocabulary 25+25, Grammar 25+25+25.
-// Daily Class Test (Annexure-V): Maths 20 Q × 3 marks, Reasoning / Grammar / GK 10 Q × 2 marks each = 120 marks.
-export const PRACTICE_PANEL = {
-  maths:     { verifier: 'Sumanta',   assistants: ['Sunder', 'Kabiraj', 'Bronson'], sets: 3 },
-  reasoning: { verifier: 'Johny',     assistants: ['Umesh'], sets: 2 },
-  science:   { verifier: 'Arunkumar', assistants: ['Basanta'], sets: 2 },
-  gk:        { verifier: 'Deepak',    assistants: ['Chetan'], sets: 2 },
-  grammar:   { verifier: 'Manglemba', assistants: ['Bidyachandra', 'Adision'], sets: 3 },
-  vocab:     { verifier: 'Pawan',     assistants: ['Fedrava'], sets: 2 },
-}
 
 // Whole-word, case-insensitive match of a panel name ("Sumanta") inside a login / display name ("Sir Sumanta Singh").
 // Stricter than String.includes so "Boy" never matches "Boyd" and "Johny" never matches "Johnyson".

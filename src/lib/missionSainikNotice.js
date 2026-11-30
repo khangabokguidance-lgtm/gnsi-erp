@@ -12,12 +12,12 @@ const dayS = iso => d(iso).toLocaleDateString('en-GB', { weekday: 'short' })
 
 // Annexure-II as printed in the notice (one setter per subject; practice verifier + assistants).
 export const NOTICE_PANEL = [
-  ['Mathematics', 'Sir Sumanta', 'Q1 – Q25', 'Sir Sunder, Sir Kabiraj, Sir Bronson', '25 + 25 + 25'],
-  ['Reasoning', 'Sir Johny', 'Q26 – Q50', 'Sir Umesh', '25 + 25'],
-  ['Science', 'Sir Arunkumar', 'Q51 – Q75', 'Sir Basanta', '25 + 25'],
-  ['General Knowledge', 'Sir Deepak', 'Q76 – Q100', 'Sir Chetan', '25 + 25'],
-  ['English Grammar', 'Sir Manglemba', 'Q101 – Q125', 'Sir Bidyachandra, Sir Adision', '25 + 25 + 25'],
-  ['Vocabulary', 'Sir Pawan', 'Q126 – Q150', 'Miss Fedrava', '25 + 25'],
+  ['Mathematics', 'Sir Sumanta', 'Q1 – Q25', 'Sir Kabiraj, Sir Bronson', '25 + 25 + 25'],
+  ['Reasoning', 'Sir Johny', 'Q26 – Q50', 'Sir Roshan, Sir Umesh', '25 + 25 + 25'],
+  ['Science', 'Sir Arunkumar', 'Q51 – Q75', 'Sir Basanta', '25 + 25 + 25'],
+  ['General Knowledge', 'Sir Deepak', 'Q76 – Q100', 'Sir Sunder', '25 + 25 + 25'],
+  ['English Grammar', 'Sir Manglemba', 'Q101 – Q125', 'Sir Chetan, Sir Adison', '25 + 25 + 25'],
+  ['Vocabulary', 'Sir Pawan', 'Q126 – Q150', 'Sir Arjun', '25 + 25 + 25'],
 ]
 // Annexure-III column order in the notice
 const SYL_COLS = ['Mathematics', 'Reasoning', 'English Grammar', 'General Knowledge', 'Science', 'Vocabulary']

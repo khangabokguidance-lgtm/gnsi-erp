@@ -21,7 +21,8 @@ export const SUBJECTS = [
 export const subjectByLabel = label => SUBJECTS.find(s => s.label === label)
 export const maxMarks = p => (Number(p?.questions) || 0) * (Number(p?.marks_each) || 0)
 
-// Foundation teachers on the October 2026 timetable (Udaan / Pragati columns). Editable in the Teachers tab.
+// Foundation teachers on the final time table (Udaan / Pragati columns). Editable in the Teachers tab.
+// Where a subject has two names they take turns setting the weekly paper.
 export const DEFAULT_PANEL = {
   'Mathematics I':   ['Kabiraj', 'Lenin'],
   'Mathematics II':  ['Lenin', 'Kabiraj'],
@@ -30,6 +31,10 @@ export const DEFAULT_PANEL = {
   'EVS':             ['Arjun'],
   'Passage':         ['Sandhya'],
 }
+// A co-setter who sets every paper of the subject together with the main setter (paper.setter2).
+export const DEFAULT_CO_SETTERS = { 'Reasoning': 'Umesh' }
+// Every paper is checked by Sir Himan.
+export const DEFAULT_CHECKER = 'Himan'
 
 export const PAPER_FLOW = ['Pending', 'Submitted', 'Checked', 'Approved']
 export const TEST_FLOW = ['Planned', 'Ready', 'Conducted', 'Results out']
@@ -48,25 +53,26 @@ export function weeklyDates(start, count = DEFAULT_PLAN.count, weekday = DEFAULT
   return Array.from({ length: Math.max(0, Math.min(52, Number(count) || 0)) }, (_, i) => addDays(first, i * 7))
 }
 
-// Who checks a setter's paper: the next teacher of the same subject; with one teacher, the next subject's first teacher.
+// Who checks a setter's paper: Sir Himan checks every paper. If Sir Himan is the setter himself, the next teacher of the same subject
+// checks it; with one teacher, the next subject's first teacher.
 export function checkerFor(subject, setter, panel) {
-  const list = panel[subject] || []
+  if (setter !== DEFAULT_CHECKER) return DEFAULT_CHECKER
+  const list = (panel || {})[subject] || []
   if (list.length > 1) {
     const i = list.indexOf(setter)
     return list[((i < 0 ? 0 : i) + 1) % list.length]
   }
   const subjects = SUBJECTS.map(s => s.label)
   for (let k = 1; k < subjects.length; k++) {
-    const other = panel[subjects[(subjects.indexOf(subject) + k) % subjects.length]] || []
+    const other = (panel || {})[subjects[(subjects.indexOf(subject) + k) % subjects.length]] || []
     const pick = other.find(t => t !== setter)
     if (pick) return pick
   }
   return ''
 }
 
-// The rows to create for a schedule: one test a week, each with all six subject papers.
 // Setters take turns within each subject. startNo numbers the tests after any that already exist.
-export function buildSchedule({ start = DEFAULT_PLAN.start, count = DEFAULT_PLAN.count, weekday = DEFAULT_PLAN.weekday, panel = DEFAULT_PANEL, startNo = 1, skipDates = [] }) {
+export function buildSchedule({ start = DEFAULT_PLAN.start, count = DEFAULT_PLAN.count, weekday = DEFAULT_PLAN.weekday, panel = DEFAULT_PANEL, coSetters = DEFAULT_CO_SETTERS, startNo = 1, skipDates = [] }) {
   const turns = {}
   const nextSetter = subject => {
     const list = panel[subject] || []
@@ -82,7 +88,8 @@ export function buildSchedule({ start = DEFAULT_PLAN.start, count = DEFAULT_PLAN
       test: { test_no: no, test_date: date, title: `Test ${String(no).padStart(2, '0')}`, batches: [...BATCHES], status: 'Planned' },
       papers: SUBJECTS.map(s => {
         const setter = nextSetter(s.label)
-        return { subject: s.label, questions: s.questions, marks_each: s.marks_each, setter, verifier: setter ? checkerFor(s.label, setter, panel) : '', status: 'Pending' }
+        const co = coSetters[s.label]
+        return { subject: s.label, questions: s.questions, marks_each: s.marks_each, setter, ...(co && co !== setter ? { setter2: co } : {}), verifier: setter ? checkerFor(s.label, setter, panel) : '', status: 'Pending' }
       }),
     }
   })
