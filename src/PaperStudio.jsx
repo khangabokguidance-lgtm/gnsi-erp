@@ -6,12 +6,14 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 export const PAPER_W = 820   // A4 (210mm = 794px) plus a little margin
-const DEFAULTS = { size: 0, line: 0, cols: 0, opts: 'auto', gap: 0, banner: true, note: true, wm: true, rule: true, font: '', margin: 0, head: '', foot: '', pgno: true, wmText: '' }
+const DEFAULTS = { size: 0, line: 0, cols: 0, opts: 'auto', gap: 0, banner: true, note: true, wm: true, rule: true, font: '', margin: 0, head: '', foot: '', pgno: true, wmText: '', qnum: 0, oind: 0, smart: true, keep: true, bal: false }
 
 // CSS that applies the editor's choices over the paper's own stylesheet. Works on both papers:
 // Mission Sainik (.o options, .banner, .note, .ins) and Mission Foundation (.op options, .hd header, .in instructions).
 export function editorCss(o) {
-  const r = []
+  const r = [`body{--qnum:${o.qnum || 2.6}em;--oind:${o.oind || 0}em}`]
+  if (o.keep) r.push('.q,.sec{break-inside:avoid}')
+  if (o.bal) r.push('.cols{column-fill:balance}')
   if (o.font) r.push(`body,.q,.o,.op,.pass,.ps,.ins,.in,.sec{font-family:${o.font}!important}`)
   if (o.size) r.push(`body,.q,.o,.op,.pass,.ps,.ins,.in{font-size:${o.size}pt!important}`)
   if (o.line) r.push(`body,.q,.o,.op{line-height:${o.line}!important}`)
@@ -79,9 +81,11 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const [dictating, setDictating] = useState(false)
   const [lang, setLang] = useState('en-IN')
   const [draft, setDraft] = useState(null)           // a saved draft found for this paper
+  const oRef = useRef(DEFAULTS)
   const painter = useRef(null), recog = useRef(null), loadedHtml = useRef('')
   const draftKey = 'gnsi_paperstudio_' + (title || 'paper')
   const [fmtState, setFmtState] = useState({})
+  oRef.current = o
   const doc = () => ref.current?.contentDocument
   const win = () => ref.current?.contentWindow
   const k = zoom || Math.min(1, (fit.w - 48) / PAPER_W)
@@ -118,13 +122,30 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const apply = () => {
     const d = doc(); if (!d?.head) return
     let st = d.getElementById('pe-style'); if (!st) { st = d.createElement('style'); st.id = 'pe-style'; d.head.appendChild(st) }
-    st.textContent = editorCss(o) + '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}.pe-cmt{background:#fff3a3;border-bottom:2px solid #f5b400;cursor:help}.pe-fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 2px}.pe-fr>span{display:block;padding:0 3px;line-height:1.25}.pe-fr>span:first-child{border-bottom:.8pt solid currentColor}.pe-rt{border-top:.8pt solid currentColor;padding:0 2px}.pe-lines{margin:1.5mm 0}.pe-lines i{display:block;border-bottom:.7pt dotted #666;height:6.5mm}'
+    st.textContent = editorCss(o) + '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}.pe-cmt{background:#fff3a3;border-bottom:2px solid #f5b400;cursor:help}.pe-fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 2px}.pe-fr>span{display:block;padding:0 3px;line-height:1.25}.pe-fr>span:first-child{border-bottom:.8pt solid currentColor}.pe-rt{border-top:.8pt solid currentColor;padding:0 2px}.q:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);column-gap:0;padding-left:0!important;text-indent:0!important}.q:has(>b:first-child)>b{grid-column:1;width:auto!important;display:block!important;text-indent:0}.q:has(>b:first-child)>*:not(b){grid-column:2;min-width:0}.q:has(>b:first-child) .o,.q:has(>b:first-child) .op{padding-left:var(--oind,0em)!important;margin-left:0!important}.o span,.op span{display:flex!important;gap:.4em;padding-left:0!important;text-indent:0!important;min-width:0;overflow-wrap:anywhere}.o span>i,.op span>i{flex:none;min-width:1.9em}.pe-lines{margin:1.5mm 0}.pe-lines i{display:block;border-bottom:.7pt dotted #666;height:6.5mm}'
     d.designMode = 'on'
     d.body.spellcheck = spell
   }
   useEffect(apply)   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = setTimeout(() => { doc()?.querySelectorAll('.q .o,.q .op').forEach(e => { delete e.dataset.n }); measure() }, 60); return () => clearTimeout(t) }, [o])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const measure = () => { const d = doc(); if (!d?.documentElement) return; setDocH(Math.max(1123, d.documentElement.offsetHeight + 40)); setStats({ words: (d.body.innerText.match(/\S+/g) || []).length })
+  // Smart option layout: measures the real text width of every option at the current font size and picks 4-in-a-row, 2 x 2 or 1-per-line to fit the column.
+  const cvs = useRef(null)
+  const smartFit = () => {
+    const d = doc(), w = win(); if (!d?.body || !oRef.current.smart) return
+    const ctx = (cvs.current ||= document.createElement('canvas')).getContext('2d')
+    d.querySelectorAll('.q .o, .q .op').forEach(el => {
+      if (el.dataset.manual) return
+      const sp = [...el.children]; if (sp.length < 2) return
+      const cs = w.getComputedStyle(sp[0]); ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+      const em = parseFloat(cs.fontSize) || 14
+      const need = Math.max(...sp.map(x => ctx.measureText(x.textContent.replace(/\s+/g, ' ').trim()).width)) + em * 1.1
+      const W = el.getBoundingClientRect().width, gap = em * .9
+      const n = 4 * need + 3 * gap <= W ? 4 : 2 * need + gap <= W ? 2 : 1
+      if (el.dataset.n !== String(n)) { el.dataset.n = n; el.style.display = 'grid'; el.style.gridTemplateColumns = `repeat(${n},minmax(0,1fr))`; el.style.columnGap = gap + 'px' }
+    })
+  }
+  const measure = () => { const d = doc(); if (!d?.documentElement) return; smartFit(); setDocH(Math.max(1123, d.documentElement.offsetHeight + 40)); setStats({ words: (d.body.innerText.match(/\S+/g) || []).length })
     const label = el => (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 52)
     setNavItems({ heads: [...d.querySelectorAll('.sec,h1,h2,h3,.q')].slice(0, 500).map(el => ({ el, t: el.classList.contains('q') ? 'q' : 'h', text: label(el) })), cmts: [...d.querySelectorAll('.pe-cmt')].map(el => ({ el, text: el.title, ref: label(el) })) })
     try { const st = d.getSelection(); const n = st?.anchorNode; setInTable(!!(n?.nodeType === 1 ? n : n?.parentElement)?.closest('td,th')) } catch { /* ignore */ } }
@@ -194,6 +215,11 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   }
   const addSection = () => { snap(); const s = doc().createElement('div'); s.className = 'sec'; s.textContent = 'New section'; place(s); measure() }
   const addText = () => { snap(); const d = doc(); const s = d.createElement('div'); s.className = d.querySelector('.in') && !d.querySelector('.ins') ? 'in' : 'ins'; s.textContent = 'Type instructions or any text here'; place(s); measure() }
+  const optsEl = () => cur()?.querySelector('.o,.op')
+  const optLayoutSel = n => { const el = optsEl(); if (!el) return setNote('Select a question first'); snap(); el.dataset.manual = '1'; el.classList.remove('two', 'one', 'four'); el.classList.add({ 4: 'four', 2: 'two', 1: 'one' }[n]); el.style.display = 'grid'; el.style.gridTemplateColumns = `repeat(${n},minmax(0,1fr))`; measure() }
+  const autoFitAll = () => { snap(); doc().querySelectorAll('.q .o,.q .op').forEach(e => { delete e.dataset.manual; delete e.dataset.n; e.style.display = ''; e.style.gridTemplateColumns = '' }); setO(x => ({ ...x, smart: true })); setTimeout(measure, 30); setNote('Options re-fitted to the column width') }
+  const addOption = () => { const el = optsEl(); const last = el?.lastElementChild; if (!last) return setNote('Select a question first'); snap(); const c = last.cloneNode(true); const i = c.querySelector('i'); const ch = String.fromCharCode(97 + el.children.length); if (i) i.textContent = `(${ch})`; const t = [...c.childNodes].find(x => x !== i); if (t) t.textContent = ' New option'; last.after(c); measure() }
+  const delOption = () => { const el = optsEl(); if (!el || el.children.length < 2) return; snap(); el.lastElementChild.remove(); measure() }
   const addPage = () => { snap(); const s = doc().createElement('div'); s.className = 'pe-pbreak'; s.style.height = '1px'; place(s); setNote('Page break added') }
   const addTable = () => {
     const rc = window.prompt('Table size — rows x columns', '3x3'); if (!rc) return
@@ -336,6 +362,10 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     if (key === 'f1') { stop(); setHelp(h => !h); return }
     if (key === 'f3') { stop(); findNext(); return }
     if (typing) return
+    if (key === 'enter' && inPage && !mod && !alt) {
+      const n = doc().getSelection()?.anchorNode; const el = n?.nodeType === 1 ? n : n?.parentElement
+      if (el?.closest('.q') && !el.closest('td,th,li')) { stop(); fmt('insertLineBreak'); return }
+    }
     if (key === 'pagedown' || key === 'pageup') { stop(); const c = boxRef.current; c.scrollBy({ top: (key === 'pagedown' ? 1 : -1) * c.clientHeight * .9 }); return }
     if (alt && sh && (key === 'arrowup' || key === 'arrowdown')) { stop(); moveCaretBlock(key === 'arrowup' ? -1 : 1); return }
     if (key === 'tab' && inPage && !mod && !alt) {
@@ -494,6 +524,14 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
             <label style={lab}>Line spacing<select className="wd-sel" value={o.line} onChange={e => set({ line: Number(e.target.value) })}><option value={0}>Default</option><option value={1.1}>Tight</option><option value={1.25}>Normal</option><option value={1.4}>Relaxed</option><option value={1.6}>Wide</option></select></label>
             <label style={lab}>Between questions ({o.gap || 'default'}{o.gap ? ' mm' : ''})<input type="range" min="0" max="12" step="0.5" value={o.gap} onChange={e => set({ gap: Number(e.target.value) })} style={{ width: 130 }} /></label>
           </Group>
+          <Group name="Indent & fit">
+            <label style={lab}>Number column ({o.qnum || 2.6} em)<input type="range" min="1.4" max="5" step="0.1" value={o.qnum || 2.6} onChange={e => set({ qnum: Number(e.target.value) })} style={{ width: 130 }} /></label>
+            <label style={lab}>Option indent ({o.oind || 0} em)<input type="range" min="0" max="5" step="0.1" value={o.oind} onChange={e => set({ oind: Number(e.target.value) })} style={{ width: 130 }} /></label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600 }}><input type="checkbox" checked={o.smart} onChange={e => set({ smart: e.target.checked })} />Smart option layout</label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600 }}><input type="checkbox" checked={o.keep} onChange={e => set({ keep: e.target.checked })} />Keep question together</label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600 }}><input type="checkbox" checked={o.bal} onChange={e => set({ bal: e.target.checked })} />Balance columns</label>
+            <Btn wide tip="Re-fit every question's options to the current font size and column width" onClick={autoFitAll}>⚡ Auto-fit all</Btn>
+          </Group>
           <Group name="Options">
             <label style={lab}>Option layout<select className="wd-sel" value={o.opts} onChange={e => set({ opts: e.target.value })}><option value="auto">As printed</option><option value="two">2 × 2</option><option value="four">4 in a row</option><option value="one">One per line</option></select></label>
           </Group>
@@ -536,6 +574,12 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
           <Group name="Selected block">
             <Big icon="⬆" label="Move up" disabled={!sel} onClick={() => move(-1)} /><Big icon="⬇" label="Move down" disabled={!sel} onClick={() => move(1)} />
             <Big icon="⧉" label="Duplicate" disabled={!sel} onClick={duplicate} /><Big icon="🗑" label="Delete" disabled={!sel} onClick={remove} />
+          </Group>
+          <Group name="Options of selected question">
+            <Big icon="▦" label="2 × 2" disabled={sel !== 'q'} onClick={() => optLayoutSel(2)} tip="Options in 2 columns" />
+            <Big icon="▤" label="4 in a row" disabled={sel !== 'q'} onClick={() => optLayoutSel(4)} />
+            <Big icon="☰" label="One per line" disabled={sel !== 'q'} onClick={() => optLayoutSel(1)} />
+            <Big icon="＋" label="Add option" disabled={sel !== 'q'} onClick={addOption} /><Big icon="－" label="Remove last" disabled={sel !== 'q'} onClick={delOption} />
           </Group>
           <Group name="Breaks"><Big icon="┆" label="Column break" disabled={!sel} onClick={() => brk('col')} /><Big icon="⤓" label="Page break" disabled={!sel} onClick={() => brk('page')} /></Group>
           <Group name="Numbering"><Big icon="1." label="Renumber" onClick={() => { snap(); renum(); setNote('Questions renumbered') }} /></Group>
