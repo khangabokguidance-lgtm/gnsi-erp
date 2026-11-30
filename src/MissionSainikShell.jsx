@@ -202,9 +202,10 @@ html{scroll-behavior:smooth}
 @media (min-width:900px){.msx-slot{display:block}.msx-bottom{display:none}.msx-fab{bottom:24px}.msx-snack{bottom:24px;left:auto;right:24px;margin:0}.msx-overlay{align-items:center!important}.msx-dialog{border-radius:10px!important}}
 @media (max-width:899px){.msx-find-mobile{display:inline-flex}.msx-act .lbl{display:none}.msx-act{width:40px;padding:0;justify-content:center}.msx-util .org{display:none}.msx-util{justify-content:flex-end}}
 @media (max-width:700px){
-  .msx-top{min-height:60px;padding:6px 10px;gap:8px;border-bottom-width:3px}.msx-brand{gap:9px}.msx-brand h1{font-size:18px}.msx-brand small{font-size:11px}.msx-brand svg{width:36px;height:36px}
-  .msx-crumbs{padding:0 12px;min-height:36px;font-size:12.5px}
-  .msx-util{padding:3px 8px;gap:8px}.msx-util .hide-sm{display:none}
+  .msx-top{min-height:56px;padding:5px 10px;gap:8px;border-bottom-width:3px}.msx-brand{gap:9px;min-width:0;flex:1}.msx-brand h1{font-size:18px}.msx-brand small{font-size:10.5px;letter-spacing:.04em}.msx-brand svg{width:34px;height:34px}.msx-acts{flex:none}
+  .msx-crumbs{padding:0 12px;min-height:36px;font-size:12.5px}.msx-crumbs.on-home{display:none}
+  .msx-util{padding:2px 8px;gap:6px;min-height:32px}.msx-util .hide-sm{display:none}.msx-util button{height:26px}
+  .msx-fab{height:44px;padding:0 16px;gap:6px;font-size:13px;border-radius:14px}
   .msx-main{padding:14px 12px 96px;font-size:15px}.msx-main .px-card-h{padding:13px 15px}
   .msx-ph{margin-bottom:14px}.msx-ph h2{font-size:22px}.msx-ph p{font-size:13.5px}
   .msx-bi{font-size:10.5px}
@@ -493,7 +494,7 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
       </nav>
       </div>
 
-      <nav className="msx-crumbs" aria-label="Breadcrumb">
+      <nav className={'msx-crumbs' + (active === 'overview' ? ' on-home' : '')} aria-label="Breadcrumb">
         <button type="button" className="msx-tap" onClick={() => go('overview')}>Home</button>
         <span className="sp" aria-hidden="true">›</span>
         {active === 'overview' ? <span className="cur" aria-current="page">Mission Sainik</span> : (
