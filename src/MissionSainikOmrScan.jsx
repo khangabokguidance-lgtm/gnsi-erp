@@ -9,6 +9,7 @@ import { scoreSheet, parseResponses } from './lib/omrCheck'
 import { downloadCsv } from './lib/missionSainikExport'
 import { studentIndex, studentsWithoutSheet, nameMatchesSheet, duplicateRolls } from './lib/omrMarks'
 import { filterItems, isActive, scanFacts } from './lib/omrFilter'
+import { omrColumns } from './lib/omrSheet'
 
 const MAX_W = 2200                                             // pixels across: about 10 per mm, plenty for 3 mm bubbles
 const THUMB_W = 760
@@ -69,6 +70,9 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
 
   const patch = (id, p) => setRows(rs => rs.map(r => (r.id === id ? { ...r, ...p } : r)))
   const setAnswers = (id, text) => patch(id, { answers: parseResponses(text, total) })
+  // click a bubble to correct one answer (click the same letter again to clear it; “2” marks a double mark)
+  const setOne = (id, q, v) => setRows(rs => rs.map(r => (r.id === id ? { ...r, answers: r.answers.map((a, i) => (i === q - 1 ? (a === v ? '' : v) : a)) } : r)))
+  const cols = useMemo(() => omrColumns(sections), [sections])
   const student = r => (r.roll && /^\d{4}$/.test(r.roll) ? find(r.roll) : null)
   const scored = r => (r.ok && keyArr.some(Boolean) ? scoreSheet(r.answers, keyArr, sections, marks) : null)
   const counts = r => ({ multi: r.answers.filter(a => a === '*').length, blank: r.answers.filter(a => !a).length })
@@ -148,7 +152,19 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
                   <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(260px, 1fr) minmax(0, 1.2fr)', gap: 14 }}>
                     <div><canvas ref={overlay} style={{ width: '100%', border: `1px solid ${PX.line}`, borderRadius: 6 }} /><div style={{ fontSize: 11.5, color: PX.sub, marginTop: 4 }}>Rings: <b style={{ color: '#16a34a' }}>green</b> read, <b style={{ color: '#dc2626' }}>red</b> two bubbles, <b style={{ color: '#f59e0b' }}>amber</b> a faint mark.</div></div>
                     <div>
-                      <label style={{ fontSize: 12, fontWeight: 700, color: PX.sub }}>Answers read — {total} questions ( - blank, * two bubbles). Correct anything that looks wrong:
+                      <div style={{ fontSize: 12, fontWeight: 700, color: PX.sub, marginBottom: 4 }}>Click a bubble to correct an answer</div>
+                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', maxHeight: 330, overflow: 'auto', padding: 4, border: `1px solid ${PX.line}`, borderRadius: 8, background: '#fff' }}>
+                        {cols.map(c => <div key={c.from} style={{ minWidth: 150 }}>
+                          <div style={{ fontSize: 10.5, fontWeight: 800, color: PX.navy, textTransform: 'uppercase', letterSpacing: '.04em', marginBottom: 2 }}>{c.label}</div>
+                          {Array.from({ length: c.count }, (_, i) => { const q = c.from + i, a = r.answers[q - 1] || '', weak = r.faint.includes(q)
+                            return <div key={q} style={{ display: 'flex', alignItems: 'center', gap: 2, marginBottom: 1, background: weak ? '#fff8e1' : undefined, borderRadius: 4 }}>
+                              <span style={{ width: 24, textAlign: 'right', fontSize: 11, color: PX.sub, marginRight: 2 }}>{q}</span>
+                              {['A', 'B', 'C', 'D'].map(l => <button key={l} type="button" onClick={() => setOne(r.id, q, l)} aria-label={`Question ${q} ${l}`} aria-pressed={a === l} style={{ width: 20, height: 20, borderRadius: '50%', border: `1.3px solid ${a === l ? '#111' : '#e6007e'}`, background: a === l ? '#111' : '#fff', color: a === l ? '#fff' : '#e6007e', fontSize: 9.5, fontWeight: 700, cursor: 'pointer', padding: 0 }}>{l}</button>)}
+                              <button type="button" onClick={() => setOne(r.id, q, '*')} title="Two bubbles marked" aria-label={`Question ${q} two bubbles`} aria-pressed={a === '*'} style={{ width: 18, height: 18, borderRadius: 4, border: `1.3px solid ${a === '*' ? '#b91c1c' : '#cbd5e1'}`, background: a === '*' ? '#b91c1c' : '#fff', color: a === '*' ? '#fff' : '#94a3b8', fontSize: 9, fontWeight: 800, cursor: 'pointer', padding: 0 }}>2</button>
+                            </div> })}
+                        </div>)}
+                      </div>
+                      <label style={{ fontSize: 12, fontWeight: 700, color: PX.sub, display: 'block', marginTop: 8 }}>Or type all {total} answers ( - blank, * two bubbles):
                         <textarea className="px-input" rows={4} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace', letterSpacing: '.06em' }} value={ansString(r.answers)} onChange={e => setAnswers(r.id, e.target.value)} />
                       </label>
                       {r.faint.length > 0 && <div style={{ fontSize: 12.5, color: '#8a5a00', marginTop: 6 }}>Look at question{r.faint.length > 1 ? 's' : ''}: {r.faint.join(', ')}</div>}

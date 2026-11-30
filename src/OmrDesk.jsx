@@ -1,0 +1,299 @@
+// OmrDesk.jsx — the OMR tab, shared by Mission Sainik and Mission Foundation. Everything that differs between the two (series, tests, sections, marks,
+// where the key comes from, where marks are saved) comes from the program adapter `P` (see omrPrograms.js).
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { PremiumCard, PX } from './premiumUI'
+import { keyToText } from './lib/omrKey'
+import { omrSheetsHtml, rollFromGcc } from './lib/omrSheet'
+import { OmrStudentsPanel } from './MissionSainikOmrStudents'
+import MissionSainikOmrScan from './MissionSainikOmrScan'
+import MissionSainikOmrFilter from './MissionSainikOmrFilter'
+import { emptyFilter, isActive, filterItems, checkedFacts } from './lib/omrFilter'
+import { buildReports, reportCardsHtml, classSummaryHtml, meritListHtml, sectionMax } from './lib/omrReport'
+import { similarPairs, similarityMatrix, similarityHtml } from './lib/omrSimilarity'
+import { analyseItems, analysisMatrix, analysisHtml, messagesOf, FLAG_TEXT } from './lib/omrAnalysis'
+import { studentIndex } from './lib/omrMarks'
+import { roomOfStudent } from './lib/missionSainikSeating'
+import { parseKey, parseBatch, scoreSheet, resultsMatrix } from './lib/omrCheck'
+import { downloadCsv } from './lib/missionSainikExport'
+
+const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '')
+const PAGE_W = 794, PAGE_H = 1123      // A4 at 96 dpi
+
+export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today = '', audit = () => {}, isAdmin = false, who = '' }) {
+  const [flt, setFlt] = useState(emptyFilter), [scanMeta, setScanMeta] = useState(() => new Map()), [scanCount, setScanCount] = useState({ shown: 0, total: 0 })
+  const [repGrid, setRepGrid] = useState(true), [repAvg, setRepAvg] = useState(true)
+  const [cut, setCut] = useState({ total: '', section: '' }), [showTrend, setShowTrend] = useState(false), [history, setHistory] = useState(null)
+  const [kind, setKind] = useState(P.kinds[0].id)
+  const tests = useMemo(() => P.tests(kind), [P, kind])
+  const [testNo, setTestNo] = useState(() => P.firstTest(P.tests(P.kinds[0].id), today).no)
+  useEffect(() => { setTestNo(n => (tests.some(t => t.no === n) ? n : P.firstTest(tests, today).no)) }, [tests]) // eslint-disable-line react-hooks/exhaustive-deps
+  const test = tests.find(t => t.no === Number(testNo)) || tests[0]
+  const sections = useMemo(() => P.sections(kind, test), [P, kind, test])
+  const [prefill, setPrefill] = useState(true), [bookletSets, setBookletSets] = useState(false), [barcode, setBarcode] = useState(true), [spares, setSpares] = useState(1)
+  const [keyText, setKeyText] = useState(''), [respText, setRespText] = useState(''), [mRight, setMRight] = useState(P.defaultRight), [mWrong, setMWrong] = useState(0), [kSet, setKSet] = useState('A'), [kShufQ, setKShufQ] = useState(false), [kShufO, setKShufO] = useState(false), [kBusy, setKBusy] = useState(false), [saving, setSaving] = useState(false), [openRow, setOpenRow] = useState(null)
+  const total = sections.reduce((n, s) => n + s.q, 0)
+
+  const opts = useMemo(() => ({
+    ...P.kinds.find(k => k.id === kind), groups: P.groups, groupLabel: P.groupLabel, testCount: tests.length, testNo: test.no, prefill, bookletSets, barcode, sections, institute: institute?.name || '',
+    title: [test.id, fmtDay(test.date)].filter(Boolean).join(' · '),
+  }), [P, kind, tests, test, prefill, bookletSets, barcode, sections, institute])
+  const preview = useMemo(() => omrSheetsHtml({ ...opts, autoPrint: false }), [opts])
+
+  // fit the A4 preview to the width of its box
+  const box = useRef(null), [scale, setScale] = useState(0.6)
+  useEffect(() => {
+    const el = box.current; if (!el) return
+    const m = () => setScale(Math.max(0.3, Math.min(1, (el.clientWidth - 2) / PAGE_W)))
+    m(); const ro = new ResizeObserver(m); ro.observe(el); return () => ro.disconnect()
+  }, [])
+
+  // the seating plan of this test (Exam arrangement), if one was saved: room and seat of each student
+  const plan = useMemo(() => P.planOf(kind, test), [P, kind, test])
+  const hasPlan = !!plan && Object.keys(plan.assign || {}).length > 0
+  const placeOf = useMemo(() => (hasPlan ? id => roomOfStudent(plan, id) : null), [hasPlan, plan])
+  const key = useMemo(() => parseKey(keyText, total), [keyText, total])
+  const keyCount = key.filter(Boolean).length
+  // marks per question: Pre Mock is one value for every section; Mega Mock and Daily tests carry their own marks per question in each section
+  const marksCfg = useMemo(() => P.marks(kind, Number(mRight) || 0, Number(mWrong) || 0, test), [P, kind, test, mRight, mWrong])
+  const checkedAll = useMemo(() => parseBatch(respText, total).map(r => ({ who: r.who, resp: r.resp, result: scoreSheet(r.resp, key, sections, marksCfg) })), [respText, key, total, sections, marksCfg])
+  // the advanced filter: details on the sheet (from the scan), the student record, and the score. What is shown is what is printed, saved and downloaded.
+  const maxBy = useMemo(() => Object.fromEntries(sectionMax(sections, marksCfg)), [sections, marksCfg])
+  const find = useMemo(() => studentIndex(roster || []), [roster])
+  const factsOfChecked = row => { const st = find(row.who), roll = st ? rollFromGcc(st.gcc).roll : /^\d+$/.test(String(row.who)) ? rollFromGcc(row.who).roll : ''; return checkedFacts(row, st, scanMeta.get(roll), { maxBy }) }
+  const filterOn = isActive(flt, { testNo: test.no })
+  const checked = useMemo(() => (filterOn ? filterItems(checkedAll, factsOfChecked, flt, { testNo: test.no }) : checkedAll), [checkedAll, flt, filterOn, scanMeta, find, maxBy, test.no]) // eslint-disable-line react-hooks/exhaustive-deps
+  const batchNames = useMemo(() => [...new Set((roster || []).map(s => s.batch).filter(Boolean))].sort(), [roster])
+  // progress from the earlier tests: reads the saved Mock marks once, when switched on
+  useEffect(() => {
+    if (!showTrend || !P.canTrend(kind)) { setHistory(null); return undefined }
+    let live = true; P.loadHistory(kind, test, roster || []).then(h => live && setHistory(h)).catch(() => live && setHistory(new Map()))
+    return () => { live = false }
+  }, [showTrend, P, kind, test, roster])
+  const reports = useMemo(() => buildReports({ rows: checked, roster: roster || [], sections, marks: marksCfg, cutoffs: cut, history, test: { no: test.no, id: test.id } }), [checked, roster, sections, marksCfg, cut, history, test])
+  // answers that are alike: the same wrong options on many questions (a hint for a person to look at, never proof)
+  const sim = useMemo(() => {
+    if (!keyCount || checked.length < 6) return null
+    const rowsS = checked.map((r, i) => { const st = find(r.who); return { id: st?.id ?? `row${i}`, name: st?.name || String(r.who), resp: r.resp } })
+    return similarPairs(rowsS, key, placeOf ? id => placeOf(id) : null)
+  }, [checked, key, keyCount, find, placeOf])
+  // question analysis of what is shown, and result messages for parents
+  const analysis = useMemo(() => (keyCount && checked.length ? analyseItems(checked, key, sections) : null), [checked, key, sections, keyCount])
+  const [anOpen, setAnOpen] = useState(false)
+  const reportOpts = () => ({ institute: institute?.name || '', title: opts.title ? `${opts.title} · result` : 'Test result' })
+  const copyMessages = async () => {
+    const list = messagesOf(reports.cards, reportOpts()); if (!list.length) return setMsg?.('There are no checked sheets.')
+    try { await navigator.clipboard.writeText(list.map(m => m.text).join('\n\n──────────\n\n')); setMsg?.(`✅ ${list.length} message${list.length === 1 ? '' : 's'} copied — paste them into WhatsApp`) } catch { setMsg?.('❌ The browser blocked copying') }
+  }
+  const messagesCsv = () => downloadCsv(`Result_messages_${test.id}.csv`.replace(/\s+/g, '_'), [['Name', 'GCC', 'Phone', 'Message'], ...messagesOf(reports.cards, reportOpts()).map(m => [m.name, m.gcc, m.phone, m.text])])
+  const printAnalysis = () => {
+    const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
+    w.document.write(analysisHtml(analysis, { title: `${opts.title || ''} · question analysis`, institute: institute?.name || '' })); w.document.close()
+  }
+  // keep your work: the key and the marked answers are saved in this browser, so a refresh or a closed tab does not lose them
+  const draftKey = `gnsi_omr_draft:${kind}:${test.no}`
+  const [draft, setDraft] = useState(null)
+  useEffect(() => { try { const d = JSON.parse(localStorage.getItem(draftKey) || 'null'); setDraft(d && (d.keyText || d.respText) ? d : null) } catch { setDraft(null) } }, [draftKey])
+  useEffect(() => {
+    if (!keyText && !respText) return undefined
+    const t = setTimeout(() => { try { localStorage.setItem(draftKey, JSON.stringify({ keyText, respText, mRight, mWrong, at: Date.now() })) } catch { /* storage full or blocked */ } }, 800)
+    return () => clearTimeout(t)
+  }, [keyText, respText, mRight, mWrong, draftKey])
+  const printReports = (kind2) => {
+    if (!keyCount) return setMsg?.('Type or load the answer key first.')
+    if (!checked.length) return setMsg?.('There are no checked sheets to print.')
+    const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
+    const o = { institute: institute?.name || '', title: opts.title ? `${opts.title} · subject-wise report` : 'Subject-wise report', date: fmtDay(test.date), classAvg: repAvg, grid: repGrid,
+      marksNote: `${marksCfg.by ? 'each section has its own marks per right answer' : `${marksCfg.right} mark${marksCfg.right === 1 ? '' : 's'} for a right answer`}${marksCfg.wrong ? `, ${marksCfg.wrong} for a wrong answer` : ', no negative marking'}` }
+    o.cutText = [cut.total !== '' ? `overall cut-off ${cut.total}%` : '', cut.section !== '' ? `each subject ${cut.section}%` : ''].filter(Boolean).join(', ')
+    w.document.write(kind2 === 'summary' ? classSummaryHtml(reports, o) : kind2 === 'merit' ? meritListHtml(reports, o) : reportCardsHtml(reports, o)); w.document.close()
+    audit(kind2 === 'summary' ? 'print_omr_summary' : 'print_omr_reports', `${kind}:${test.no}`, { students: reports.count })
+  }
+  // the key is secret until the test day: only an admin may load it from the question bank before then
+  const canKey = !P.keyLocked(test, today, isAdmin)
+  const loadKey = async () => {
+    if (!canKey) return setMsg?.('🔒 The answer key is locked until the test date.')
+    setKBusy(true)
+    try {
+      const { key: k, short } = await P.loadKey({ kind, test, sections, set: kSet, shuffleQ: kShufQ, shuffleOpts: kShufO })
+      if (!k.some(Boolean)) setMsg?.('❌ No questions with answers are saved for this test yet.')
+      else { setKeyText(keyToText(k)); setMsg?.(short.length ? `✅ Key loaded — still missing: ${short.map(x => `${x.label} (${x.have}/${x.need})`).join(', ')}` : `✅ Key loaded from the question bank (${total} answers, Set ${kSet})`) }
+    } catch (e) { setMsg?.('❌ Could not load the questions: ' + (e.message || e)) }
+    setKBusy(false)
+  }
+  // checked scores → Mock marks (only the scanned students change; everyone else's saved marks stay)
+  const canSaveMarks = isAdmin && P.canSave(kind)
+  const saveMarks = async () => {
+    if (!keyCount) return setMsg?.('Type or load the answer key first.')
+    setSaving(true)
+    try {
+      const plan = await P.prepareSave({ kind, test, roster: roster || [], checked, who })
+      if (!plan.matchedCount) { setMsg?.(`❌ None of the ${checked.length} sheets matched a student${plan.unmatched.length ? ' (' + plan.unmatched.slice(0, 3).join(', ') + '…)' : ''}.`); setSaving(false); return }
+      if (!window.confirm(`Save to ${P.noun} · ${test.id}?\n\n${plan.summary}${plan.unmatched.length ? `\n\n${plan.unmatched.length} sheet(s) could not be matched and are skipped.` : ''}`)) { setSaving(false); return }
+      await plan.commit()
+      audit('omr_save_marks', `${kind}:${test.no}`, { students: plan.matchedCount })
+      setMsg?.(`✅ ${plan.matchedCount} student${plan.matchedCount === 1 ? '' : 's'} saved to ${P.noun} for ${test.id}${plan.unmatched.length ? ` · ${plan.unmatched.length} skipped (not matched)` : ''}`)
+    } catch (e) { setMsg?.('❌ ' + (e.message || e)) }
+    setSaving(false)
+  }
+  const printKey = () => {
+    if (!keyCount) return setMsg?.('Type the answer key first.')
+    const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
+    w.document.write(omrSheetsHtml({ ...opts, prefill: true, keyLabel: 'MASTER KEY — DO NOT HAND OUT', key, autoPrint: true })); w.document.close()
+    audit('print_omr_key', `${kind}:${test.no}`, null)
+  }
+  const print = (students = []) => {
+    const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
+    w.document.write(omrSheetsHtml({ ...opts, autoPrint: true }, students)); w.document.close()
+    audit(students.length ? 'print_omr_students' : 'print_omr', `${kind}:${test.no}`, students.length ? { sheets: students.length } : null)
+  }
+  const chip = on => ({ padding: '6px 14px', borderRadius: 99, border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? PX.navy : '#fff', color: on ? '#fff' : PX.navy, fontWeight: 800, fontSize: 13, cursor: 'pointer' })
+
+  return (
+    <>
+      <PremiumCard title="OMR answer sheets" subtitle={`The same sheet layout as the printed Pre Mock sheet: name, roll number, test number, ${P.groupWord.toLowerCase()} and the answer boxes.`}>
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(280px, 1fr) minmax(0, 1.1fr)', gap: 18, alignItems: 'start' }}>
+          <div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+              {P.kinds.length > 1 && P.kinds.map(k => <button key={k.id} type="button" style={chip(kind === k.id)} onClick={() => setKind(k.id)}>{k.label}</button>)}
+            </div>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub, marginBottom: 10 }}>Test
+              <select className="px-input" style={{ width: '100%', marginTop: 3 }} value={test.no} onChange={e => setTestNo(Number(e.target.value))}>
+                {tests.map(t => <option key={t.no} value={t.no}>{t.id} · {fmtDay(t.date)}</option>)}
+              </select>
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, marginBottom: 12 }}>
+              <input type="checkbox" checked={prefill} onChange={e => setPrefill(e.target.checked)} /> Darken this test’s number on the sheet
+            </label>
+            <div style={{ fontSize: 12.5, color: PX.sub, marginBottom: 12, lineHeight: 1.5 }}>
+              <b style={{ color: PX.navy }}>{total} questions</b> in {sections.length} section{sections.length === 1 ? '' : 's'}:<br />{sections.map(s => `${s.label} (${s.q})`).join(' · ')}
+            </div>
+            <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 12, fontSize: 13, fontWeight: 700 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><input type="checkbox" checked={bookletSets} onChange={e => setBookletSets(e.target.checked)} /> Booklet set bubbles (A–D)</label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><input type="checkbox" checked={barcode} onChange={e => setBarcode(e.target.checked)} /> Barcode on student sheets</label>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button type="button" className="px-btn gold" onClick={() => print(Array(Math.max(1, Math.min(500, Number(spares) || 1))).fill(null))}>🖨 Print {Math.max(1, Number(spares) || 1) === 1 ? 'a blank sheet' : `${Math.max(1, Math.min(500, Number(spares) || 1))} blank sheets`}</button>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: PX.sub }}>Copies <input className="px-input" type="number" min="1" max="500" style={{ width: 70 }} value={spares} onChange={e => setSpares(e.target.value)} aria-label="Number of blank sheets" /></label>
+            </div>
+            <div style={{ fontSize: 12, color: PX.sub, marginTop: 8, lineHeight: 1.5 }}>Use the browser’s “Save as PDF” to keep a copy. Print at 100% (actual size) with “Background graphics” on, and scan one printed sheet to check it against your OMR software.</div>
+          </div>
+          <div ref={box} style={{ minWidth: 0 }}>
+            <div style={{ height: PAGE_H * scale, border: `1px solid ${PX.line}`, borderRadius: 8, overflow: 'hidden', background: '#e8e8e8' }}>
+              <iframe title="OMR sheet preview" srcDoc={preview} sandbox="" style={{ width: PAGE_W, height: PAGE_H, border: 0, transform: `scale(${scale})`, transformOrigin: 'top left', background: '#fff', pointerEvents: 'none' }} />
+            </div>
+          </div>
+        </div>
+      </PremiumCard>
+
+      <PremiumCard title="OMR sheet for each student" subtitle={`${test.id} · roll number from the GCC number and the name already written and darkened`}>
+        <OmrStudentsPanel onPrint={print} isMobile={isMobile} placeOf={placeOf} roster={roster} groups={P.groups} groupWord={P.groupWord} autoGroup={P.autoGroup} simple={P.id !== 'sainik'} />
+        {!hasPlan && P.id === 'sainik' && kind !== 'daily' && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: save a seating plan for this test in <b>Exam arrangement</b> and the room and seat can be printed on each sheet, and the sheets sorted in seating order.</div>}
+      </PremiumCard>
+
+      <PremiumCard title="Filter" subtitle="Narrow the scanned sheets and the checked results by the details on the sheet — what you see here is what the report cards, CSV downloads and Mock marks save use">
+        <MissionSainikOmrFilter groups={P.groups} groupWord={P.groupWord} value={flt} onChange={setFlt} batches={batchNames} sections={[...new Set(sections.map(s => s.label))]} testNo={test.no} isMobile={isMobile}
+          shown={scanCount.total ? scanCount.shown : checked.length} total={scanCount.total || checkedAll.length} />
+      </PremiumCard>
+
+      <PremiumCard title="Scan answer sheets" subtitle="Read candidates’ filled sheets from photos, scans or a PDF — roll number, name and every answer">
+        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount}
+          onPrintStudents={list => print(list.map(s => { const p = placeOf ? placeOf(s.id) : null; return { name: s.name, gcc: s.gcc, section: P.autoGroup(s), ...(p ? { room: p.room, seat: p.seat } : {}) } }))}
+          onUse={lines => { setRespText(t => (t.trim() ? t.trim() + '\n' : '') + lines); setMsg?.('✅ Sent to the checker below'); setTimeout(() => document.getElementById('omr-checker')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />
+        {keyCount === 0 && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: type the answer key in the card below first and each sheet is scored as soon as it is read.</div>}
+      </PremiumCard>
+
+      {draft && <div role="status" style={{ marginBottom: 12, padding: '10px 14px', borderRadius: 12, background: '#fff8d6', border: '1px solid #e6c84a', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
+        💾 Saved work found for {test.id} ({new Date(draft.at).toLocaleString('en-GB')}): {draft.keyText ? 'answer key' : ''}{draft.keyText && draft.respText ? ' and ' : ''}{draft.respText ? `${parseBatch(draft.respText, total).length} student sheet(s)` : ''}.
+        <button type="button" className="px-btn gold" onClick={() => { setKeyText(draft.keyText || ''); setRespText(draft.respText || ''); if (draft.mRight != null) setMRight(draft.mRight); if (draft.mWrong != null) setMWrong(draft.mWrong); setDraft(null) }}>Restore</button>
+        <button type="button" className="px-hbtn" onClick={() => { try { localStorage.removeItem(draftKey) } catch { /* ignore */ } setDraft(null) }}>Discard</button>
+      </div>}
+      <div id="omr-checker" style={{ scrollMarginTop: 80 }} />
+      <PremiumCard title="Answer key & checker" subtitle="Print a master key sheet, and check marked answers against the key (scores per subject, wrong and blank counts)">
+        <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Answer key — {total} questions
+          <textarea className="px-input" rows={2} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder="1B 2C 3A 4D …   or just   BCAD…   ·   12*  = bonus (everyone gets it)   ·   15AB = either A or B is right" value={keyText} onChange={e => setKeyText(e.target.value)} />
+        </label>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0 14px', fontSize: 13 }}>
+          <span style={{ color: keyCount === total ? '#0f7a4c' : PX.sub, fontWeight: 700 }}>{keyCount} of {total} answers read</span>
+          <button type="button" className="px-btn ghost" disabled={!keyCount} onClick={printKey}>🖨 Print master key sheet</button>
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '-6px 0 14px', fontSize: 12.5, fontWeight: 700, color: PX.sub }}>
+          <button type="button" className="px-btn gold" disabled={kBusy || !canKey} onClick={loadKey} title={canKey ? 'Fill the key from the answers saved with the questions' : 'The key is locked until the test date'}>{kBusy ? 'Loading…' : '⬇ Load key from the question bank'}</button>
+          <label>Booklet set <select className="px-input" style={{ width: 70 }} value={kSet} onChange={e => setKSet(e.target.value)}>{P.setLetters.map(x => <option key={x}>{x}</option>)}</select></label>
+          {P.shuffleChoice && <><label style={{ display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={kShufQ} onChange={e => setKShufQ(e.target.checked)} /> questions shuffled</label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={kShufO} onChange={e => setKShufO(e.target.checked)} /> options shuffled</label></>}
+          {!canKey && <span style={{ color: '#8a5a00', fontWeight: 600 }}>🔒 locked until {fmtDay(test.date)}</span>}
+          {P.shuffleChoice && <span style={{ fontWeight: 500 }}>Tick the shuffles only if the printed paper used them — the letters then match that set’s booklet.</span>}
+        </div>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', fontSize: 13, fontWeight: 700, color: PX.sub, marginBottom: 6 }}>
+          Marks for a right answer{marksCfg.by ? ' (used only where a section has no marks of its own)' : ''} <input className="px-input" type="number" step="0.25" style={{ width: 80 }} value={mRight} onChange={e => setMRight(e.target.value)} />
+          for a wrong answer <input className="px-input" type="number" step="0.25" style={{ width: 80 }} value={mWrong} onChange={e => setMWrong(e.target.value)} />
+          <span style={{ fontWeight: 500 }}>(blank = 0; a double mark counts as wrong)</span>
+        </div>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', fontSize: 13, fontWeight: 700, color: PX.sub, marginBottom: 6 }}>
+          Cut-off: overall <input className="px-input" type="number" min="0" max="100" style={{ width: 70 }} placeholder="%" value={cut.total} onChange={e => setCut(c => ({ ...c, total: e.target.value }))} aria-label="Overall cut-off percent" />
+          each subject <input className="px-input" type="number" min="0" max="100" style={{ width: 70 }} placeholder="%" value={cut.section} onChange={e => setCut(c => ({ ...c, section: e.target.value }))} aria-label="Subject cut-off percent" />
+          <span style={{ fontWeight: 500 }}>(blank = none; cards and the merit list then show Qualified / Not qualified)</span>
+          {P.canTrend(kind) && <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={showTrend} onChange={e => setShowTrend(e.target.checked)} /> Show progress from earlier tests <span style={{ fontWeight: 500 }}>(reads saved {P.noun})</span></label>}
+        </div>
+        <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Marked answers — one student per line
+          <textarea className="px-input" rows={5} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder={'1114 BCADA-BC…\n0809,B,C,A,D,-,B …\nABHINAV LAISHRAM: BCAD…   (use - for blank, * for two bubbles)'} value={respText} onChange={e => setRespText(e.target.value)} />
+        </label>
+        {checked.length > 0 && <>
+          <div style={{ overflowX: 'auto', marginTop: 10, border: `1px solid ${PX.line}`, borderRadius: 10 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+              <thead><tr style={{ background: '#f2f5fa', textAlign: 'left' }}><th style={{ padding: '6px 8px' }}>Student</th>{(checked[0].result.sections).map(s => <th key={s.label} style={{ padding: '6px 8px' }}>{s.label}</th>)}<th style={{ padding: '6px 8px' }}>Right</th><th style={{ padding: '6px 8px' }}>Wrong</th><th style={{ padding: '6px 8px' }}>Blank</th><th style={{ padding: '6px 8px' }}>Total</th></tr></thead>
+              <tbody>{checked.map((r, i) => <tr key={i} style={{ borderTop: `1px solid ${PX.line}`, cursor: 'pointer', background: openRow === i ? '#fffaf0' : undefined }} onClick={() => setOpenRow(openRow === i ? null : i)} title="Click to see every question">
+                <td style={{ padding: '4px 8px', fontWeight: 700 }}>{r.who}</td>{r.result.sections.map(s => <td key={s.label} style={{ padding: '4px 8px' }}>{s.right}/{s.q} · {s.marks}</td>)}
+                <td style={{ padding: '4px 8px', color: '#0f7a4c', fontWeight: 700 }}>{r.result.right}</td><td style={{ padding: '4px 8px', color: '#b42318', fontWeight: 700 }}>{r.result.wrong}</td><td style={{ padding: '4px 8px' }}>{r.result.blank}</td><td style={{ padding: '4px 8px', fontWeight: 900, color: PX.navy }}>{r.result.score}</td></tr>)}</tbody>
+            </table>
+          </div>
+          {openRow != null && checked[openRow] && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
+            {checked[openRow].result.status.map((st, i) => <span key={i} title={`Q${i + 1}: key ${key[i] || '—'}`} style={{ width: 28, textAlign: 'center', borderRadius: 6, padding: '2px 0', fontSize: 11, fontWeight: 700, background: st === 'right' ? '#dcfce7' : st === 'wrong' ? '#fde8e8' : '#f1f5f9', color: st === 'right' ? '#166534' : st === 'wrong' ? '#b42318' : '#64748b' }}>{i + 1}</span>)}
+          </div>}
+          <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button type="button" className="px-btn gold" disabled={!keyCount || !checked.length} onClick={() => printReports('cards')} title="One page per student: marks, right / wrong / blank, percentage, rank, class average and the question grid, subject by subject">🧾 Report cards ({checked.length})</button>
+            <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports('summary')}>📄 Class summary</button>
+            <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports('merit')} title="Rank, batch rank, percentile and (with cut-offs) qualified or not">🏅 Merit list</button>
+            <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={copyMessages} title="A short result message for each student, ready to paste into WhatsApp">📱 Copy result messages</button>
+            <button type="button" className="px-hbtn" disabled={!keyCount || !checked.length} onClick={messagesCsv} title="Name, GCC, phone and message — for a bulk-message tool">⬇ Messages CSV</button>
+            {canSaveMarks && <button type="button" className="px-btn gold" disabled={saving || !keyCount} onClick={saveMarks} title="Writes each matched student's marks per subject into the saved marks">{saving ? 'Saving…' : '💾 Save to ' + P.noun}</button>}
+            <button type="button" className="px-btn ghost" onClick={() => downloadCsv(`OMR_results_${test.id}.csv`.replace(/\s+/g, '_'), resultsMatrix(checked, sections))}>⬇ Download results (CSV)</button>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={repGrid} onChange={e => setRepGrid(e.target.checked)} /> question grid</label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={repAvg} onChange={e => setRepAvg(e.target.checked)} /> class average</label>
+            {canSaveMarks && <span style={{ fontSize: 12, color: PX.sub }}>Matches students by roll number (GCC) or name. Only these students change; everyone else’s saved marks stay.</span>}
+          </div>
+        </>}
+      </PremiumCard>
+
+      <PremiumCard title="Question analysis" subtitle="Which questions were hard, skipped or look wrong — from the checked sheets shown above"
+        right={analysis ? <span style={{ display: 'flex', gap: 6 }}><button type="button" className="px-hbtn" onClick={printAnalysis}>🖨 Print</button><button type="button" className="px-hbtn" onClick={() => downloadCsv(`Question_analysis_${test.id}.csv`.replace(/\s+/g, '_'), analysisMatrix(analysis))}>⬇ CSV</button></span> : null}>
+        {!analysis ? <div style={{ color: PX.sub, fontSize: 13 }}>Check some sheets first (type or load the answer key, then scan or paste the marked answers). At least 10 sheets give a reliable picture.</div> : <>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+            {analysis.sections.map(s => <div key={s.label} style={{ padding: '8px 12px', borderRadius: 10, background: '#f7f9fc', border: `1px solid ${PX.line}` }}><div style={{ fontSize: 11, fontWeight: 800, color: PX.sub, textTransform: 'uppercase', letterSpacing: '.06em' }}>{s.label}</div><div style={{ fontSize: 18, fontWeight: 900, color: s.avgRight < 40 ? '#b42318' : s.avgRight >= 70 ? '#0f7a4c' : PX.navy }}>{s.avgRight}%</div><div style={{ fontSize: 11, color: PX.sub }}>avg right</div></div>)}
+          </div>
+          {(() => { const look = analysis.items.filter(q => q.flags.some(f => f === 'check key' || f === 'weak' || f === 'hard' || f === 'skipped')); return look.length ? <div style={{ border: '1px solid #f1d98a', background: '#fffbe6', borderRadius: 10, padding: '8px 12px', fontSize: 12.5, marginBottom: 10 }}><b style={{ color: '#8a5a00' }}>Look at these {look.length} question{look.length > 1 ? 's' : ''}:</b><div style={{ marginTop: 4, lineHeight: 1.7 }}>{look.map(q => <span key={q.no} title={q.flags.map(f => FLAG_TEXT[f]).join(' · ')} style={{ display: 'inline-block', margin: '0 6px 2px 0', padding: '1px 8px', borderRadius: 99, background: q.flags.includes('check key') || q.flags.includes('weak') ? '#fde8e8' : '#fff', border: '1px solid #e6c97a', fontWeight: 700 }}>Q{q.no}{q.flags.includes('check key') ? ' · check key' : q.flags.includes('weak') ? ' · weak' : q.flags.includes('skipped') ? ' · skipped' : ' · hard'}</span>)}</div></div> : <div style={{ fontSize: 12.5, color: '#0f7a4c', marginBottom: 10 }}>✓ No question stands out.</div> })()}
+          <button type="button" className="px-hbtn" onClick={() => setAnOpen(o => !o)}>{anOpen ? '▾ Hide' : '▸ Show'} every question</button>
+          {anOpen && <div style={{ overflowX: 'auto', marginTop: 8, border: `1px solid ${PX.line}`, borderRadius: 10, maxHeight: 420, overflowY: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead><tr style={{ position: 'sticky', top: 0, background: '#f2f5fa', textAlign: 'center' }}><th style={{ padding: '5px 6px' }}>Q</th><th style={{ padding: '5px 6px', textAlign: 'left' }}>Section</th><th>Key</th><th>Right</th><th>Blank</th><th>A</th><th>B</th><th>C</th><th>D</th><th style={{ textAlign: 'left', padding: '5px 6px' }}>Note</th></tr></thead>
+              <tbody>{analysis.items.map(q => <tr key={q.no} style={{ borderTop: `1px solid ${PX.line}`, textAlign: 'center', background: q.flags.length ? '#fffdf5' : undefined }}><td style={{ padding: '3px 6px', fontWeight: 700 }}>{q.no}</td><td style={{ textAlign: 'left', padding: '3px 6px', color: PX.sub }}>{q.section}</td><td style={{ fontWeight: 800 }}>{q.key || '—'}</td><td style={{ fontWeight: 700, color: (q.pctRight ?? 100) < 25 ? '#b42318' : (q.pctRight ?? 0) >= 75 ? '#0f7a4c' : '#8a5a00' }}>{q.pctRight ?? '—'}{q.pctRight != null ? '%' : ''}</td><td>{q.pctBlank ?? '—'}{q.pctBlank != null ? '%' : ''}</td>
+                {['A', 'B', 'C', 'D'].map(l => <td key={l} style={{ background: q.key && q.key !== '*' && q.key.includes(l) ? '#dcfce7' : undefined, fontWeight: q.key.includes(l) && q.key !== '*' ? 800 : 400 }}>{q.counts[l] ?? 0}</td>)}
+                <td style={{ textAlign: 'left', padding: '3px 6px', fontSize: 11, color: '#b45309' }}>{q.flags.map(f => FLAG_TEXT[f]).join(' · ')}</td></tr>)}</tbody>
+            </table></div>}
+        </>}
+      </PremiumCard>
+
+      <PremiumCard title="Answer similarity" subtitle="Pairs of students who chose the same WRONG answers on many questions — an indicator to look at, never proof"
+        right={sim ? <span style={{ display: 'flex', gap: 6 }}><button type="button" className="px-hbtn" onClick={() => { const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print'); w.document.write(similarityHtml(sim, { title: `${opts.title || ''} · answer similarity`, institute: institute?.name || '' })); w.document.close() }}>🖨 Print</button><button type="button" className="px-hbtn" onClick={() => downloadCsv(`Answer_similarity_${test.id}.csv`.replace(/\s+/g, '_'), similarityMatrix(sim))}>⬇ CSV</button></span> : null}>
+        {!sim ? <div style={{ color: PX.sub, fontSize: 13 }}>Needs the answer key and at least 6 checked sheets.</div> : sim.pairs.length === 0 ? <div style={{ color: '#0f7a4c', fontSize: 13 }}>✓ No pair of the {sim.students} sheets stands out.</div> : <>
+          <div style={{ fontSize: 12.5, color: PX.sub, marginBottom: 8 }}>{sim.total} pair{sim.total === 1 ? '' : 's'} stand out among {sim.students} sheets{placeOf ? '; seating comes from the saved plan' : ' (save a seating plan in Exam arrangement to see who sat together)'}.</div>
+          <div style={{ overflowX: 'auto', border: `1px solid ${PX.line}`, borderRadius: 10 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+              <thead><tr style={{ background: '#f2f5fa', textAlign: 'left' }}><th style={{ padding: '6px 8px' }}>Student</th><th style={{ padding: '6px 8px' }}>Student</th><th style={{ padding: '6px 8px' }}>Same wrong answers</th><th style={{ padding: '6px 8px' }}>By chance</th><th style={{ padding: '6px 8px' }}>Strength</th><th style={{ padding: '6px 8px' }}>Longest run</th>{placeOf && <th style={{ padding: '6px 8px' }}>Seats</th>}</tr></thead>
+              <tbody>{sim.pairs.map((p, i) => <tr key={i} style={{ borderTop: `1px solid ${PX.line}`, background: p.near ? '#fff5f5' : undefined }}><td style={{ padding: '4px 8px', fontWeight: 700 }}>{p.a.name}</td><td style={{ padding: '4px 8px', fontWeight: 700 }}>{p.b.name}</td><td style={{ padding: '4px 8px', fontWeight: 800, color: '#b42318' }}>{p.common}</td><td style={{ padding: '4px 8px' }}>{p.expected}</td><td style={{ padding: '4px 8px', fontWeight: 700 }}>{p.z}</td><td style={{ padding: '4px 8px' }}>{p.run}</td>{placeOf && <td style={{ padding: '4px 8px', color: p.near ? '#b42318' : PX.sub, fontWeight: p.near ? 800 : 400 }}>{p.seats ? (p.near ? `next to each other (${p.seats[0].seat} / ${p.seats[1].seat})` : `${p.seats[0].room} ${p.seats[0].seat} / ${p.seats[1].room} ${p.seats[1].seat}`) : '—'}</td>}</tr>)}</tbody>
+            </table></div>
+        </>}
+      </PremiumCard>
+    </>
+  )
+}

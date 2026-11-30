@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { PX } from './premiumUI'
 import { emptyFilter, activeParts } from './lib/omrFilter'
 
-export default function MissionSainikOmrFilter({ value, onChange, batches = [], sections = [], testNo, shown, total, isMobile }) {
+export default function MissionSainikOmrFilter({ groups = ['A', 'B', 'C', 'D', 'E'], groupWord = 'Sainik', value, onChange, batches = [], sections = [], testNo, shown, total, isMobile }) {
   const [open, setOpen] = useState(false)
   const parts = activeParts(value, { testNo }), on = parts.length > 0
   const set = patch => onChange({ ...value, ...patch })
@@ -23,7 +23,7 @@ export default function MissionSainikOmrFilter({ value, onChange, batches = [], 
       {on && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>{parts.map(p => chip(p.k, p.text))}</div>}
       {open && <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4, minmax(0, 1fr))', gap: 10, marginTop: 10 }}>
         <div style={{ gridColumn: isMobile ? 'span 2' : 'span 1' }}><span style={lab}>Roll number</span><div style={{ display: 'flex', gap: 4, marginTop: 3 }}><input className="px-input" inputMode="numeric" placeholder="from" value={value.rollFrom} onChange={e => set({ rollFrom: e.target.value.replace(/\D/g, '') })} aria-label="Roll number from" /><input className="px-input" inputMode="numeric" placeholder="to" value={value.rollTo} onChange={e => set({ rollTo: e.target.value.replace(/\D/g, '') })} aria-label="Roll number to" /></div></div>
-        <label style={lab}>Section on the sheet<select className="px-input" style={inp} value={value.section} onChange={e => set({ section: e.target.value })}><option value="">Any</option>{['A', 'B', 'C', 'D', 'E'].map(x => <option key={x} value={x}>Sainik {x}</option>)}<option value="none">Not marked</option></select></label>
+        <label style={lab}>Section on the sheet<select className="px-input" style={inp} value={value.section} onChange={e => set({ section: e.target.value })}><option value="">Any</option>{groups.map(x => <option key={x} value={x}>{groupWord.replace(/ section$/i, '')} {x}</option>)}<option value="none">Not marked</option></select></label>
         <label style={lab}>Test number on the sheet<select className="px-input" style={inp} value={value.test} onChange={e => set({ test: e.target.value })}><option value="">Any</option><option value="this">This test only</option><option value="other">A different test</option><option value="none">Not marked</option></select></label>
         <label style={lab}>Batch<select className="px-input" style={inp} value={value.batch} onChange={e => set({ batch: e.target.value })}><option value="">Any</option>{batches.map(b => <option key={b} value={b}>{b}</option>)}</select></label>
         <label style={lab}>Student record<select className="px-input" style={inp} value={value.match} onChange={e => set({ match: e.target.value })}><option value="">Any</option><option value="matched">Matched to a student</option><option value="unmatched">Not matched</option></select></label>

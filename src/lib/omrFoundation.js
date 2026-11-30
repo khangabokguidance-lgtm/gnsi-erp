@@ -1,0 +1,58 @@
+// omrFoundation.js — the Mission Foundation side of the OMR desk, without any database calls (pure, so it can be tested):
+// the tests and their subjects, the answer key from the saved questions, the history of earlier tests and the marks rows to save.
+import { paperModel } from './missionFoundationPaper.js'
+import { studentIndex } from './omrMarks.js'
+import { historyFor } from './omrReport.js'
+import { SUBJECTS as F_SUBJECTS, maxMarks } from '../missionFoundationData.js'
+
+export function foundationKit({ tests = [], papersByTest = {}, allMarks = [] } = {}) {
+  const sorted = [...tests].sort((a, b) => a.test_no - b.test_no)
+  const papersOf = test => ((papersByTest[test?.tid] || []).length ? papersByTest[test.tid] : F_SUBJECTS.map(s => ({ subject: s.label, questions: s.questions, marks_each: s.marks_each })))
+  return {
+    papersOf,
+    tests: () => sorted.map(t => ({ no: t.test_no, id: t.title || `Test ${String(t.test_no).padStart(2, '0')}`, date: t.test_date || '', tid: t.id, locked: !!t.locked })),
+    sections: test => papersOf(test).map(p => ({ label: p.subject, q: Number(p.questions) || 25 })),
+    marks(right, wrong, test) {
+      const by = {}; for (const p of papersOf(test)) by[p.subject] = { right: Number(p.marks_each) || right, wrong }
+      return { right, wrong, by }
+    },
+    // Set A is the paper as typed; B and C shuffle the questions inside each subject and their options (the same seed as the paper builder)
+    key(test, sections, set, questions) {
+      const model = paperModel(papersOf(test), questions || [], { set: set || 'A', seed: test.tid }), key = [], short = []
+      model.sections.forEach((s, i) => {
+        const need = sections[i]?.q ?? s.wanted
+        for (let k = 0; k < need; k++) key.push(String(s.items[k]?.answer || '').toUpperCase().slice(0, 1))
+        if (s.items.length < need) short.push({ label: s.subject, have: s.items.length, need })
+      })
+      return { key, short }
+    },
+    history(test, roster) {
+      const byTest = new Map(sorted.map(t => [t.id, t])), rows = new Map()
+      for (const m of allMarks) {
+        const t = byTest.get(m.test_id); if (!t || m.absent || m.marks == null) continue
+        const paper = (papersByTest[m.test_id] || []).find(p => p.subject === m.subject), max = paper ? maxMarks(paper) : 50
+        const k = `${m.test_id}|${m.student_id}`, e = rows.get(k) || { series: 'foundation', test_no: t.test_no, test_name: t.title || `Test ${t.test_no}`, gcc_no: m.gcc_no, student_name: m.student_name, total: 0, max_total: 0 }
+        e.total += Number(m.marks) || 0; e.max_total += max; rows.set(k, e)
+      }
+      return historyFor([...rows.values()], roster || [], { series: 'foundation', testNo: test.no })
+    },
+    plan({ test, roster, checked, who }) {
+      const find = studentIndex(roster || []), papers = papersOf(test), maxOf = Object.fromEntries(papers.map(p => [p.subject, maxMarks(p)]))
+      const have = new Set(allMarks.filter(m => m.test_id === test.tid).map(m => `${m.student_id}|${m.subject}`))
+      const rows = [], unmatched = [], seen = new Set(); let replaced = 0
+      for (const r of checked) {
+        const s = find(r.who)
+        if (!s) { unmatched.push(r.who); continue }
+        if (seen.has(s.id)) { unmatched.push(`${r.who} (second sheet for ${s.name})`); continue }
+        seen.add(s.id)
+        for (const sec of r.result.sections) {
+          if (!(sec.label in maxOf)) continue
+          if (have.has(`${s.id}|${sec.label}`)) replaced++
+          rows.push({ test_id: test.tid, student_id: String(s.id), gcc_no: s.gcc ? String(s.gcc) : null, student_name: s.name, batch: s.batch, subject: sec.label, marks: Math.min(maxOf[sec.label], Math.max(0, sec.marks)), absent: false, entered_by: who, updated_at: new Date().toISOString() })
+        }
+      }
+      const summary = `• ${seen.size} student${seen.size === 1 ? '' : 's'} × ${papers.length} subjects\n${replaced ? `• ${replaced} subject mark${replaced === 1 ? '' : 's'} already saved — replaced\n` : ''}• everyone else’s marks stay`
+      return { rows, unmatched, matchedCount: seen.size, replaced, summary }
+    },
+  }
+}
