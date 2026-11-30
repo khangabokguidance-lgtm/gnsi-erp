@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 
 const PAPERS = { a4: [794, 1123, 'A4'], a5: [559, 794, 'A5'], letter: [816, 1056, 'Letter'], legal: [816, 1344, 'Legal'] }
 export const PAPER_W = 820   // A4 (210mm = 794px) plus a little margin
-const DEFAULTS = { size: 0, line: 0, cols: 0, opts: 'auto', gap: 0, banner: true, note: true, wm: true, rule: true, font: '', margin: 0, head: '', foot: '', pgno: true, wmText: '', qnum: 0, oind: 0, smart: true, keep: true, bal: false, paper: 'a4', orient: 'p', numFmt: '{n}.', numStart: 1, pgBorder: '' }
+const DEFAULTS = { size: 10.5, line: 0, cols: 0, opts: 'auto', gap: 0, banner: true, note: true, wm: true, rule: true, font: '"Arial",sans-serif', margin: 0, head: '', foot: '', pgno: true, wmText: '', qnum: 0, oind: 0, smart: true, keep: true, bal: false, paper: 'a4', orient: 'p', numFmt: '{n}.', numStart: 1, pgBorder: '', fitOn: true, fitPages: 8 }
 
 // CSS that applies the editor's choices over the paper's own stylesheet. Works on both papers:
 // Mission Sainik (.o options, .banner, .note, .ins) and Mission Foundation (.op options, .hd header, .in instructions).
@@ -135,7 +135,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const apply = () => {
     const d = doc(); if (!d?.head) return
     let st = d.getElementById('pe-style'); if (!st) { st = d.createElement('style'); st.id = 'pe-style'; d.head.appendChild(st) }
-    const css = editorCss(o) + '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}.pe-cmt{background:#fff3a3;border-bottom:2px solid #f5b400;cursor:help}.pe-fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 2px}.pe-fr>span{display:block;padding:0 3px;line-height:1.25}.pe-fr>span:first-child{border-bottom:.8pt solid currentColor}.pe-rt{border-top:.8pt solid currentColor;padding:0 2px}.q:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);column-gap:0;padding-left:0!important;text-indent:0!important}.q:has(>b:first-child)>b{grid-column:1;width:auto!important;display:block!important;text-indent:0}.q:has(>b:first-child)>*:not(b){grid-column:2;min-width:0}.q:has(>b:first-child) .o,.q:has(>b:first-child) .op{padding-left:var(--oind,0em)!important;margin-left:0!important}.o span,.op span{display:flex!important;gap:.4em;padding-left:0!important;text-indent:0!important;min-width:0;overflow-wrap:break-word}.o span>i,.op span>i{flex:none;min-width:1.9em}.pe-lock{outline:1px dotted #888}@media print{.pe-lock{outline:none!important}}.pe-tb{border:1pt solid #444;padding:3mm;margin:2mm 0;resize:both;overflow:auto;min-height:14mm}.pe-lines{margin:1.5mm 0}.pe-lines i{display:block;border-bottom:.7pt dotted #666;height:6.5mm}'
+    const css = editorCss(o) + '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}.pe-cmt{background:#fff3a3;border-bottom:2px solid #f5b400;cursor:help}.pe-fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 2px}.pe-fr>span{display:block;padding:0 3px;line-height:1.25}.pe-fr>span:first-child{border-bottom:.8pt solid currentColor}.pe-rt{border-top:.8pt solid currentColor;padding:0 2px}.q:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);column-gap:0;padding-left:0!important;text-indent:0!important}.q:has(>b:first-child)>b{grid-column:1;width:auto!important;display:block!important;text-indent:0}.q:has(>b:first-child)>*:not(b){grid-column:2;min-width:0}.q:has(>b:first-child) .o,.q:has(>b:first-child) .op{padding-left:var(--oind,0em)!important;margin-left:0!important}.o span,.op span{display:flex!important;gap:.4em;padding-left:0!important;text-indent:0!important;min-width:0;overflow-wrap:break-word}.o span>i,.op span>i{flex:none;min-width:1.9em}.sol:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);padding-left:0!important;text-indent:0!important}.sol:has(>b:first-child)>b{width:auto!important;display:block!important}.pe-lock{outline:1px dotted #888}@media print{.pe-lock{outline:none!important}}.pe-tb{border:1pt solid #444;padding:3mm;margin:2mm 0;resize:both;overflow:auto;min-height:14mm}.pe-lines{margin:1.5mm 0}.pe-lines i{display:block;border-bottom:.7pt dotted #666;height:6.5mm}'
     if (st.textContent !== css) st.textContent = css
     if (d.designMode !== 'on') d.designMode = 'on'
     if (d.body && d.body.spellcheck !== spell) d.body.spellcheck = spell
@@ -158,6 +158,26 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
       el.dataset.n = n; el.style.gridTemplateColumns = `repeat(${n},minmax(0,1fr))`; el.style.columnGap = gap + 'px'
     })
   }
+  // Fit the paper into N pages: tries gentler -> tighter settings (14 px Arial first) and keeps the first that fits.
+  const fitPages = target => {
+    const d = doc(); if (!d?.body) return
+    setNote(`Fitting to ${target} pages…`)
+    setTimeout(() => {
+      let st = d.getElementById('pe-fit'); if (!st) { st = d.createElement('style'); st.id = 'pe-fit'; d.head.appendChild(st) }
+      const LEVELS = [[10.5, 0, 0], [10.5, 1.2, 2.2], [10.5, 1.15, 1.6], [10.5, 1.1, 1.2], [10.2, 1.1, 1.1], [9.9, 1.1, 1], [9.6, 1.08, .8], [9.3, 1.05, .7], [9, 1.05, .6]]
+      const room = phRef.current - 132; let pick = LEVELS.length - 1, pg = 0
+      for (let i = 0; i < LEVELS.length; i++) {
+        const [z, ln, gp] = LEVELS[i]
+        st.textContent = `body,.q,.o,.op,.pass,.ps,.ins,.in{font-size:${z}pt!important}${ln ? `body,.q,.o,.op{line-height:${ln}!important}` : ''}${gp ? `.q{margin-bottom:${gp}mm!important}` : ''}`
+        smartFit(); pg = Math.ceil((d.documentElement.offsetHeight - 40) / room)
+        if (pg <= target) { pick = i; break }
+      }
+      st.remove()
+      const [z, ln, gp] = LEVELS[pick]
+      setO(x => ({ ...x, size: z, line: ln, gap: gp })); measure()
+      setNote(pg <= target ? `Fits in ${pg} page${pg > 1 ? 's' : ''} (${Math.round(z * 4 / 3)} px text)` : `Needs about ${pg} pages even at the smallest size (12 px)`)
+    }, 40)
+  }
   const mt = useRef(0), navOpen = useRef(false)
   navOpen.current = nav
   const measure = () => { clearTimeout(mt.current); mt.current = setTimeout(measureNow, 150) }
@@ -172,8 +192,12 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const doUndo = () => { const d = doc(); if (!d) return; if (undo.current.length) { redo.current.push(d.body.innerHTML); restore(undo.current.pop()); sync() } else d.execCommand('undo') }
   const doRedo = () => { const d = doc(); if (!d) return; if (redo.current.length) { undo.current.push(d.body.innerHTML); restore(redo.current.pop()); sync() } else d.execCommand('redo') }
 
-  const readFmt = () => {
+  const rfT = useRef(0)
+  const readFmt = () => { clearTimeout(rfT.current); rfT.current = setTimeout(readFmtNow, 90) }
+  const isLargeSel = d => { const sn = d.getSelection(); return !!sn && !sn.isCollapsed && sn.toString().length > 1500 }
+  const readFmtNow = () => {
     const d = doc(); if (!d) return
+    if (isLargeSel(d)) return   // querying the format of a whole-paper selection is very slow
     const q = c => { try { return d.queryCommandState(c) } catch { return false } }
     try { const n = d.getSelection()?.anchorNode; setInTable(!!(n?.nodeType === 1 ? n : n?.parentElement)?.closest('td,th')) } catch { /* ignore */ }
     const nf = { bold: q('bold'), italic: q('italic'), underline: q('underline'), strikeThrough: q('strikeThrough'), superscript: q('superscript'), subscript: q('subscript'), ul: q('insertUnorderedList'), ol: q('insertOrderedList'), l: q('justifyLeft'), c: q('justifyCenter'), r: q('justifyRight'), j: q('justifyFull') }
@@ -182,6 +206,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const onLoad = () => {
     const d = doc(); if (!d) return
     apply(); measure(); loadedHtml.current = d.body.innerHTML
+    if (oRef.current.fitOn) setTimeout(() => fitPages(oRef.current.fitPages || 8), 250)
     try { const sv = JSON.parse(localStorage.getItem(draftKey) || 'null'); if (sv?.h && sv.h !== loadedHtml.current) setDraft(sv) } catch { /* storage unavailable */ }
     d.addEventListener('mouseup', () => {
       const pt = painter.current; if (!pt) return
@@ -222,9 +247,11 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const fmt = (cmd, val) => withSel(d => d.execCommand(cmd, false, val))
   const keep = e => e.preventDefault()
   const fontSizePt = pt => withSel(d => {
+    if (isLargeSel(d)) { set({ size: Number(pt) }); setNote(`Text size ${pt} pt applied to the whole paper`); return }
     d.execCommand('fontSize', false, '7')
     d.querySelectorAll('font[size="7"]').forEach(f => { const sp = d.createElement('span'); sp.style.fontSize = pt + 'pt'; sp.innerHTML = f.innerHTML; f.replaceWith(sp) })
   })
+  const fontFamilyPick = f => withSel(d => { if (isLargeSel(d)) { set({ font: `"${f}",sans-serif` }); setNote(`${f} applied to the whole paper`) } else d.execCommand('fontName', false, f) })
   const lineSpace = v => withSel(d => { const n = d.getSelection()?.anchorNode; const b = (n?.nodeType === 1 ? n : n?.parentElement)?.closest('.q,.sec,.ins,.in,.note,p,div,li'); if (b && b !== d.body) b.style.lineHeight = v })
   const block = tag => withSel(d => d.execCommand('formatBlock', false, tag))
 
@@ -525,7 +552,8 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const lab = { display: 'grid', gap: 3, fontSize: 11.5, fontWeight: 700, color: '#334155' }
   const Tab = ({ id, children }) => <button type="button" className={'wd-tab' + (tab === id && ribbon ? ' on' : '')} onClick={() => { setTab(id); setFileMenu(false); setRibbon(true) }} onDoubleClick={() => setRibbon(v => !v)}>{children}</button>
   kRef.current = k
-  const pages = Math.max(1, Math.ceil(docH / ph))
+  const avail = Math.max(300, ph - 132)   // printable height of a page (A4 margins ≈ 35 mm)
+  const pages = Math.max(1, Math.ceil((docH - 40) / avail))
   const ticks = Array.from({ length: 22 }, (_, i) => i)
 
   return createPortal(
@@ -582,7 +610,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
           </Group>
           <Group name="Font">
             <div style={{ display: 'flex', gap: 3, width: '100%' }}>
-              <select className="wd-sel" style={{ width: 130 }} defaultValue="" aria-label="Font" onChange={e => { if (e.target.value) fmt('fontName', e.target.value); e.target.value = '' }}><option value="">Font…</option>{FONTS.map(f => <option key={f} value={f} style={{ fontFamily: f }}>{f}</option>)}</select>
+              <select className="wd-sel" style={{ width: 130 }} defaultValue="" aria-label="Font" onChange={e => { if (e.target.value) fontFamilyPick(e.target.value); e.target.value = '' }}><option value="">Font…</option>{FONTS.map(f => <option key={f} value={f} style={{ fontFamily: f }}>{f}</option>)}</select>
               <select className="wd-sel" style={{ width: 62 }} defaultValue="" aria-label="Font size" onChange={e => { if (e.target.value) fontSizePt(e.target.value); e.target.value = '' }}><option value="">Size</option>{SIZES.map(z => <option key={z} value={z}>{z}</option>)}</select>
             </div>
             <Cmd cmd="bold" tip="Bold (Ctrl+B)" on={fmtState.bold}><b>B</b></Cmd><Cmd cmd="italic" tip="Italic (Ctrl+I)" on={fmtState.italic}><i>I</i></Cmd><Cmd cmd="underline" tip="Underline (Ctrl+U)" on={fmtState.underline}><u>U</u></Cmd><Cmd cmd="strikeThrough" tip="Strikethrough" on={fmtState.strikeThrough}><s>ab</s></Cmd>
@@ -638,6 +666,11 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
         </>}
 
         {tab === 'layout' && <>
+          <Group name="Fit to pages">
+            <label style={lab}>Target pages<input type="number" min="1" max="60" className="wd-sel" style={{ width: 70 }} value={o.fitPages} onChange={e => set({ fitPages: Math.max(1, Number(e.target.value) || 8) })} /></label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600 }}><input type="checkbox" checked={o.fitOn} onChange={e => set({ fitOn: e.target.checked })} />Auto-fit when opened</label>
+            <Btn wide tip="Shrinks line spacing, gaps and, if needed, text (14 px down to 12 px) until the paper fits" onClick={() => fitPages(o.fitPages || 8)}>⤢ Fit now</Btn>
+          </Group>
           <Group name="Page setup">
             <label style={lab}>Margins ({o.margin || 'default'}{o.margin ? ' mm' : ''})<input type="range" min="0" max="25" value={o.margin} onChange={e => set({ margin: Number(e.target.value) })} style={{ width: 130 }} /></label>
             <label style={lab}>Columns<select className="wd-sel" value={o.cols} onChange={e => set({ cols: Number(e.target.value) })}><option value={0}>Paper default</option><option value={1}>One</option><option value={2}>Two</option><option value={3}>Three</option></select></label>
@@ -827,7 +860,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
       </div>
 
       <div className="wd-status">
-        <span>Page 1 of ≈{pages}</span><span style={{ cursor: 'pointer' }} title="Word count" onClick={() => setDlg('stats')}>{stats.words} words</span>{note && <span className="wd-note">{note}</span>}
+        <span style={pages > (o.fitPages || 8) && o.fitOn ? { color: '#ffd166', fontWeight: 700 } : undefined} title={`Target: ${o.fitPages || 8} pages`}>Page 1 of ≈{pages}{pages > (o.fitPages || 8) && o.fitOn ? ' ⚠' : ''}</span><span style={{ cursor: 'pointer' }} title="Word count" onClick={() => setDlg('stats')}>{stats.words} words</span>{note && <span className="wd-note">{note}</span>}
         <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
           <button className="wd-qa" style={{ height: 20, minWidth: 20, fontSize: 14 }} onClick={() => setZoom(Math.max(.4, +(k - .1).toFixed(2)))}>−</button>
           <input type="range" min="40" max="200" value={Math.round(k * 100)} onChange={e => setZoom(Number(e.target.value) / 100)} aria-label="Zoom" />
