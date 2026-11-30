@@ -59,3 +59,16 @@ test('a class with its own paper is capped at that paper’s maximum', () => {
   assert.equal(plan.rows.find(r => r.student_id === 's1').marks, 20)   // Udaan: 4 × 5
   assert.equal(plan.rows.find(r => r.student_id === 's2').marks, 8)    // Pragati: shared paper, 4 × 2
 })
+
+test('marks become one result per student and test with the class paper maximum, absent subjects left out', async () => {
+  const { marksAsResults } = await import('../src/lib/omrFoundation.js')
+  const all = { t1: [...papers.t1.map(p => ({ ...p, class_name: '' })), { subject: 'Maths', questions: 4, marks_each: 5, class_name: 'Udaan' }] }
+  const tt = tests.map(t => ({ ...t }))
+  const res = marksAsResults({ tests: tt, allPapersByTest: all, allMarks: [
+    { test_id: 't1', student_id: 's1', student_name: 'Asha', gcc_no: '809', batch: 'Udaan', subject: 'Maths', marks: 12 },
+    { test_id: 't1', student_id: 's1', student_name: 'Asha', gcc_no: '809', batch: 'Udaan', subject: 'English', marks: 2 },
+    { test_id: 't1', student_id: 's1', student_name: 'Asha', gcc_no: '809', batch: 'Udaan', subject: 'GK', marks: null, absent: true },
+  ] })
+  assert.equal(res.length, 1); assert.equal(res[0].total, 14); assert.equal(res[0].max_total, 23)   // Udaan Maths 4×5 + English 3×1
+  assert.deepEqual(Object.keys(res[0].marks), ['Maths', 'English'])
+})

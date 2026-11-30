@@ -32,6 +32,7 @@ import MissionSainikArrange from './MissionSainikArrange'
 import MissionSainikGroups from './MissionSainikGroups'
 import MissionSainikOmr from './MissionSainikOmr'
 import MissionSainikStudentResults from './MissionSainikStudentResults'
+import MissionSainikPrizes from './MissionSainikPrizes'
 import MissionSainikDesk from './MissionSainikDesk'
 import MissionSainikControl from './MissionSainikControl'
 import MissionSainikMockMarks from './MissionSainikMockMarks'
@@ -1756,6 +1757,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'omr' && <MissionSainikOmr institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} audit={audit} settings={settings} isAdmin={isRealAdmin} who={currentUser?.name || ''} onGo={setTab} />}
             {tab === 'admit' && <MissionSainikAdmit institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} />}
             {tab === 'groups' && <MissionSainikGroups institute={institute} isMobile={isMobile} setMsg={setMsg} />}
+            {tab === 'prizes' && <MissionSainikPrizes institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'studentres' && <MissionSainikStudentResults institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'mockmarks' && <MissionSainikMockMarks onGo={setTab} currentUser={currentUser} isMobile={isMobile} setMsg={setMsg} today={today} />}
             {tab === 'certs' && <MissionSainikCertificates institute={institute} isMobile={isMobile} setMsg={setMsg} />}
