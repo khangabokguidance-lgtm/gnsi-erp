@@ -135,7 +135,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const apply = () => {
     const d = doc(); if (!d?.head) return
     let st = d.getElementById('pe-style'); if (!st) { st = d.createElement('style'); st.id = 'pe-style'; d.head.appendChild(st) }
-    const css = editorCss(o) + '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}.pe-cmt{background:#fff3a3;border-bottom:2px solid #f5b400;cursor:help}.pe-fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 2px}.pe-fr>span{display:block;padding:0 3px;line-height:1.25}.pe-fr>span:first-child{border-bottom:.8pt solid currentColor}.pe-rt{border-top:.8pt solid currentColor;padding:0 2px}.q:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);column-gap:0;padding-left:0!important;text-indent:0!important}.q:has(>b:first-child)>b{grid-column:1;width:auto!important;display:block!important;text-indent:0}.q:has(>b:first-child)>*:not(b){grid-column:2;min-width:0}.q:has(>b:first-child) .o,.q:has(>b:first-child) .op{padding-left:var(--oind,0em)!important;margin-left:0!important}.o span,.op span{display:flex!important;gap:.4em;padding-left:0!important;text-indent:0!important;min-width:0;overflow-wrap:anywhere}.o span>i,.op span>i{flex:none;min-width:1.9em}.pe-lock{outline:1px dotted #888}@media print{.pe-lock{outline:none!important}}.pe-tb{border:1pt solid #444;padding:3mm;margin:2mm 0;resize:both;overflow:auto;min-height:14mm}.pe-lines{margin:1.5mm 0}.pe-lines i{display:block;border-bottom:.7pt dotted #666;height:6.5mm}'
+    const css = editorCss(o) + '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}.pe-cmt{background:#fff3a3;border-bottom:2px solid #f5b400;cursor:help}.pe-fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 2px}.pe-fr>span{display:block;padding:0 3px;line-height:1.25}.pe-fr>span:first-child{border-bottom:.8pt solid currentColor}.pe-rt{border-top:.8pt solid currentColor;padding:0 2px}.q:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);column-gap:0;padding-left:0!important;text-indent:0!important}.q:has(>b:first-child)>b{grid-column:1;width:auto!important;display:block!important;text-indent:0}.q:has(>b:first-child)>*:not(b){grid-column:2;min-width:0}.q:has(>b:first-child) .o,.q:has(>b:first-child) .op{padding-left:var(--oind,0em)!important;margin-left:0!important}.o span,.op span{display:flex!important;gap:.4em;padding-left:0!important;text-indent:0!important;min-width:0;overflow-wrap:break-word}.o span>i,.op span>i{flex:none;min-width:1.9em}.pe-lock{outline:1px dotted #888}@media print{.pe-lock{outline:none!important}}.pe-tb{border:1pt solid #444;padding:3mm;margin:2mm 0;resize:both;overflow:auto;min-height:14mm}.pe-lines{margin:1.5mm 0}.pe-lines i{display:block;border-bottom:.7pt dotted #666;height:6.5mm}'
     if (st.textContent !== css) st.textContent = css
     if (d.designMode !== 'on') d.designMode = 'on'
     if (d.body && d.body.spellcheck !== spell) d.body.spellcheck = spell
@@ -144,22 +144,19 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   useEffect(() => { const t = setTimeout(() => { doc()?.querySelectorAll('.q .o,.q .op').forEach(e => { delete e.dataset.n }); measure() }, 60); return () => clearTimeout(t) }, [o])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Smart option layout: measures the real text width of every option at the current font size and picks 4-in-a-row, 2 x 2 or 1-per-line to fit the column.
-  const cvs = useRef(null)
+  // Real-width measuring (works whatever font size the text carries): read widths -> put options in max-content mode -> read item widths -> write the final layout.
   const smartFit = () => {
     const d = doc(), w = win(); if (!d?.body || !oRef.current.smart) return
-    const ctx = (cvs.current ||= document.createElement('canvas')).getContext('2d')
-    const work = []
-    d.querySelectorAll('.q .o, .q .op').forEach(el => {   // phase 1: read only — no style writes, so the browser lays out once
-      if (el.dataset.manual) return
-      const sp = [...el.children]; if (sp.length < 2) return
-      const cs = w.getComputedStyle(sp[0]); ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
-      const em = parseFloat(cs.fontSize) || 14
-      const need = Math.max(...sp.map(x => ctx.measureText(x.textContent.replace(/\s+/g, ' ').trim()).width)) + em * 1.1
-      const W = el.getBoundingClientRect().width, gap = em * .9
-      const n = 4 * need + 3 * gap <= W ? 4 : 2 * need + gap <= W ? 2 : 1
-      if (el.dataset.n !== String(n)) work.push([el, n, gap])
+    const els = [...d.querySelectorAll('.q .o, .q .op')].filter(el => !el.dataset.manual && el.children.length > 1)
+    if (!els.length) return
+    const info = els.map(el => { const cs = w.getComputedStyle(el); return { el, W: el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0), em: parseFloat(cs.fontSize) || 14 } })
+    info.forEach(({ el }) => { el.style.display = 'grid'; el.style.gridTemplateColumns = 'none'; el.style.gridAutoFlow = 'column'; el.style.gridAutoColumns = 'max-content'; el.style.width = 'max-content'; el.style.maxWidth = 'none' })
+    info.forEach(x => { x.need = Math.max(...[...x.el.children].map(c => c.offsetWidth)) * 1.05 + 3 })
+    info.forEach(({ el, W, em, need }) => {
+      const gap = em * .9, n = 4 * need + 3 * gap <= W ? 4 : 2 * need + gap <= W ? 2 : 1
+      el.style.gridAutoFlow = ''; el.style.gridAutoColumns = ''; el.style.width = ''; el.style.maxWidth = ''
+      el.dataset.n = n; el.style.gridTemplateColumns = `repeat(${n},minmax(0,1fr))`; el.style.columnGap = gap + 'px'
     })
-    work.forEach(([el, n, gap]) => { el.dataset.n = n; el.style.display = 'grid'; el.style.gridTemplateColumns = `repeat(${n},minmax(0,1fr))`; el.style.columnGap = gap + 'px' })   // phase 2: write only
   }
   const mt = useRef(0), navOpen = useRef(false)
   navOpen.current = nav
