@@ -28,7 +28,7 @@ test('PMT sheet: name grid, roll number, test number and Sainik section', () => 
 test('the test number bubble is printed darkened for that test only (and can be left blank)', () => {
   const on = omrSheetHtml({ sections: PMT, testNo: 7, autoPrint: false })
   assert.equal(count(on, /class="b f"/g), 1)
-  assert.match(on, /<b>7<\/b><i class="b f">/)
+  assert.match(on, /<b>7<\/b><i class="b f" data-k="t" data-v="7">/)
   const off = omrSheetHtml({ sections: PMT, testNo: 7, prefill: false, autoPrint: false })
   assert.equal(count(off, /class="b f"/g), 0)
 })
