@@ -15,7 +15,8 @@ import { OmrStudentsPanel } from './MissionSainikOmrStudents'
 import MissionSainikOmrScan from './MissionSainikOmrScan'
 import MissionSainikOmrFilter from './MissionSainikOmrFilter'
 import { emptyFilter, isActive, filterItems, checkedFacts } from './lib/omrFilter'
-import { buildReports, reportCardsHtml, classSummaryHtml, sectionMax } from './lib/omrReport'
+import { buildReports, reportCardsHtml, classSummaryHtml, meritListHtml, historyFor, sectionMax } from './lib/omrReport'
+import { similarPairs, similarityMatrix, similarityHtml } from './lib/omrSimilarity'
 import { analyseItems, analysisMatrix, analysisHtml, messagesOf, FLAG_TEXT } from './lib/omrAnalysis'
 import { studentIndex } from './lib/omrMarks'
 import { rollFromGcc } from './lib/omrSheet'
@@ -35,6 +36,7 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
   const roster = useSainikRoster({ photos: false })
   const [flt, setFlt] = useState(emptyFilter), [scanMeta, setScanMeta] = useState(() => new Map()), [scanCount, setScanCount] = useState({ shown: 0, total: 0 })
   const [repGrid, setRepGrid] = useState(true), [repAvg, setRepAvg] = useState(true)
+  const [cut, setCut] = useState({ total: '', section: '' }), [showTrend, setShowTrend] = useState(false), [saved, setSaved] = useState(null)
   const [kind, setKind] = useState('pre')
   const tests = useMemo(() => DESK_SERIES[kind].tests(), [kind])
   const [testNo, setTestNo] = useState(() => (DESK_SERIES.pre.tests().find(t => t.date >= today) || DESK_SERIES.pre.tests()[0]).no)
@@ -80,7 +82,16 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
   const filterOn = isActive(flt, { testNo: test.no })
   const checked = useMemo(() => (filterOn ? filterItems(checkedAll, factsOfChecked, flt, { testNo: test.no }) : checkedAll), [checkedAll, flt, filterOn, scanMeta, find, maxBy, test.no]) // eslint-disable-line react-hooks/exhaustive-deps
   const batchNames = useMemo(() => [...new Set((roster || []).map(s => s.batch).filter(Boolean))].sort(), [roster])
-  const reports = useMemo(() => buildReports({ rows: checked, roster: roster || [], sections, marks: marksCfg }), [checked, roster, sections, marksCfg])
+  // progress from the earlier tests: reads the saved Mock marks once, when switched on
+  useEffect(() => { if (showTrend && saved === null && kind !== 'daily') loadAll().then(r => setSaved(r.rows)).catch(() => setSaved([])) }, [showTrend, saved, kind])
+  const history = useMemo(() => (showTrend && saved && kind !== 'daily' ? historyFor(saved, roster || [], { series: EXAM_KINDS[kind].series, testNo: test.no }) : null), [showTrend, saved, roster, kind, test.no])
+  const reports = useMemo(() => buildReports({ rows: checked, roster: roster || [], sections, marks: marksCfg, cutoffs: cut, history, test: { no: test.no, id: test.id } }), [checked, roster, sections, marksCfg, cut, history, test])
+  // answers that are alike: the same wrong options on many questions (a hint for a person to look at, never proof)
+  const sim = useMemo(() => {
+    if (!keyCount || checked.length < 6) return null
+    const rowsS = checked.map((r, i) => { const st = find(r.who); return { id: st?.id ?? `row${i}`, name: st?.name || String(r.who), resp: r.resp } })
+    return similarPairs(rowsS, key, placeOf ? id => placeOf(id) : null)
+  }, [checked, key, keyCount, find, placeOf])
   // question analysis of what is shown, and result messages for parents
   const analysis = useMemo(() => (keyCount && checked.length ? analyseItems(checked, key, sections) : null), [checked, key, sections, keyCount])
   const [anOpen, setAnOpen] = useState(false)
@@ -109,7 +120,8 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
     const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
     const o = { institute: institute?.name || '', title: opts.title ? `${opts.title} · subject-wise report` : 'Subject-wise report', date: fmtDay(test.date), classAvg: repAvg, grid: repGrid,
       marksNote: `${marksCfg.by ? 'each section has its own marks per right answer' : `${marksCfg.right} mark${marksCfg.right === 1 ? '' : 's'} for a right answer`}${marksCfg.wrong ? `, ${marksCfg.wrong} for a wrong answer` : ', no negative marking'}` }
-    w.document.write(kind2 === 'summary' ? classSummaryHtml(reports, o) : reportCardsHtml(reports, o)); w.document.close()
+    o.cutText = [cut.total !== '' ? `overall cut-off ${cut.total}%` : '', cut.section !== '' ? `each subject ${cut.section}%` : ''].filter(Boolean).join(', ')
+    w.document.write(kind2 === 'summary' ? classSummaryHtml(reports, o) : kind2 === 'merit' ? meritListHtml(reports, o) : reportCardsHtml(reports, o)); w.document.close()
     audit(kind2 === 'summary' ? 'print_omr_summary' : 'print_omr_reports', `${kind}:${test.no}`, { students: reports.count })
   }
   // the key is secret until the test day: only an admin may load it from the question bank before then
@@ -239,6 +251,12 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
           for a wrong answer <input className="px-input" type="number" step="0.25" style={{ width: 80 }} value={mWrong} onChange={e => setMWrong(e.target.value)} />
           <span style={{ fontWeight: 500 }}>(blank = 0; a double mark counts as wrong)</span>
         </div>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', fontSize: 13, fontWeight: 700, color: PX.sub, marginBottom: 6 }}>
+          Cut-off: overall <input className="px-input" type="number" min="0" max="100" style={{ width: 70 }} placeholder="%" value={cut.total} onChange={e => setCut(c => ({ ...c, total: e.target.value }))} aria-label="Overall cut-off percent" />
+          each subject <input className="px-input" type="number" min="0" max="100" style={{ width: 70 }} placeholder="%" value={cut.section} onChange={e => setCut(c => ({ ...c, section: e.target.value }))} aria-label="Subject cut-off percent" />
+          <span style={{ fontWeight: 500 }}>(blank = none; cards and the merit list then show Qualified / Not qualified)</span>
+          {kind !== 'daily' && <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={showTrend} onChange={e => setShowTrend(e.target.checked)} /> Show progress from earlier tests <span style={{ fontWeight: 500 }}>(reads saved Mock marks)</span></label>}
+        </div>
         <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Marked answers — one student per line
           <textarea className="px-input" rows={5} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder={'1114 BCADA-BC…\n0809,B,C,A,D,-,B …\nABHINAV LAISHRAM: BCAD…   (use - for blank, * for two bubbles)'} value={respText} onChange={e => setRespText(e.target.value)} />
         </label>
@@ -257,6 +275,7 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
           <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <button type="button" className="px-btn gold" disabled={!keyCount || !checked.length} onClick={() => printReports('cards')} title="One page per student: marks, right / wrong / blank, percentage, rank, class average and the question grid, subject by subject">🧾 Report cards ({checked.length})</button>
             <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports('summary')}>📄 Class summary</button>
+            <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports('merit')} title="Rank, batch rank, percentile and (with cut-offs) qualified or not">🏅 Merit list</button>
             <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={copyMessages} title="A short result message for each student, ready to paste into WhatsApp">📱 Copy result messages</button>
             <button type="button" className="px-hbtn" disabled={!keyCount || !checked.length} onClick={messagesCsv} title="Name, GCC, phone and message — for a bulk-message tool">⬇ Messages CSV</button>
             {canSaveMarks && <button type="button" className="px-btn gold" disabled={saving || !keyCount} onClick={saveMarks} title="Writes each matched student's marks per subject into Mock marks">{saving ? 'Saving…' : '💾 Save to Mock marks'}</button>}
@@ -283,6 +302,18 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
                 {['A', 'B', 'C', 'D'].map(l => <td key={l} style={{ background: q.key && q.key !== '*' && q.key.includes(l) ? '#dcfce7' : undefined, fontWeight: q.key.includes(l) && q.key !== '*' ? 800 : 400 }}>{q.counts[l] ?? 0}</td>)}
                 <td style={{ textAlign: 'left', padding: '3px 6px', fontSize: 11, color: '#b45309' }}>{q.flags.map(f => FLAG_TEXT[f]).join(' · ')}</td></tr>)}</tbody>
             </table></div>}
+        </>}
+      </PremiumCard>
+
+      <PremiumCard title="Answer similarity" subtitle="Pairs of students who chose the same WRONG answers on many questions — an indicator to look at, never proof"
+        right={sim ? <span style={{ display: 'flex', gap: 6 }}><button type="button" className="px-hbtn" onClick={() => { const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print'); w.document.write(similarityHtml(sim, { title: `${opts.title || ''} · answer similarity`, institute: institute?.name || '' })); w.document.close() }}>🖨 Print</button><button type="button" className="px-hbtn" onClick={() => downloadCsv(`Answer_similarity_${test.id}.csv`.replace(/\s+/g, '_'), similarityMatrix(sim))}>⬇ CSV</button></span> : null}>
+        {!sim ? <div style={{ color: PX.sub, fontSize: 13 }}>Needs the answer key and at least 6 checked sheets.</div> : sim.pairs.length === 0 ? <div style={{ color: '#0f7a4c', fontSize: 13 }}>✓ No pair of the {sim.students} sheets stands out.</div> : <>
+          <div style={{ fontSize: 12.5, color: PX.sub, marginBottom: 8 }}>{sim.total} pair{sim.total === 1 ? '' : 's'} stand out among {sim.students} sheets{placeOf ? '; seating comes from the saved plan' : ' (save a seating plan in Exam arrangement to see who sat together)'}.</div>
+          <div style={{ overflowX: 'auto', border: `1px solid ${PX.line}`, borderRadius: 10 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+              <thead><tr style={{ background: '#f2f5fa', textAlign: 'left' }}><th style={{ padding: '6px 8px' }}>Student</th><th style={{ padding: '6px 8px' }}>Student</th><th style={{ padding: '6px 8px' }}>Same wrong answers</th><th style={{ padding: '6px 8px' }}>By chance</th><th style={{ padding: '6px 8px' }}>Strength</th><th style={{ padding: '6px 8px' }}>Longest run</th>{placeOf && <th style={{ padding: '6px 8px' }}>Seats</th>}</tr></thead>
+              <tbody>{sim.pairs.map((p, i) => <tr key={i} style={{ borderTop: `1px solid ${PX.line}`, background: p.near ? '#fff5f5' : undefined }}><td style={{ padding: '4px 8px', fontWeight: 700 }}>{p.a.name}</td><td style={{ padding: '4px 8px', fontWeight: 700 }}>{p.b.name}</td><td style={{ padding: '4px 8px', fontWeight: 800, color: '#b42318' }}>{p.common}</td><td style={{ padding: '4px 8px' }}>{p.expected}</td><td style={{ padding: '4px 8px', fontWeight: 700 }}>{p.z}</td><td style={{ padding: '4px 8px' }}>{p.run}</td>{placeOf && <td style={{ padding: '4px 8px', color: p.near ? '#b42318' : PX.sub, fontWeight: p.near ? 800 : 400 }}>{p.seats ? (p.near ? `next to each other (${p.seats[0].seat} / ${p.seats[1].seat})` : `${p.seats[0].room} ${p.seats[0].seat} / ${p.seats[1].room} ${p.seats[1].seat}`) : '—'}</td>}</tr>)}</tbody>
+            </table></div>
         </>}
       </PremiumCard>
     </>

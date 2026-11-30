@@ -25,9 +25,26 @@ export function sectionMax(sections, marks) {
   return base
 }
 
+// Earlier results of each student from the saved Mock marks (rows of mock_test_results of this series), before the current test.
+// → Map(student id → [{ no, label, pct }] oldest first)
+export function historyFor(saved, roster, { series, testNo }) {
+  const nk = s => String(s || '').toLowerCase().replace(/[^a-z]/g, ''), gk = s => String(s || '').replace(/\D/g, '').replace(/^0+/, '')
+  const byG = new Map(), byN = new Map()
+  for (const s of roster || []) { if (gk(s.gcc)) byG.set(gk(s.gcc), s); if (nk(s.name)) byN.set(nk(s.name), s) }
+  const out = new Map()
+  for (const r of saved || []) {
+    if (r.series !== series || Number(r.test_no) >= Number(testNo) || !(Number(r.max_total) > 0)) continue
+    const st = (gk(r.gcc_no) && byG.get(gk(r.gcc_no))) || byN.get(nk(r.student_name)); if (!st) continue
+    const list = out.get(st.id) || []; list.push({ no: Number(r.test_no), label: r.test_name || `T${r.test_no}`, pct: r1((Number(r.total) / Number(r.max_total)) * 100) }); out.set(st.id, list)
+  }
+  for (const l of out.values()) l.sort((a, b) => a.no - b.no)
+  return out
+}
+
 // rows: [{ who, result }] · roster: the student list · sections: [{ label, q }] · marks: { right, wrong, by? }
+// cutoffs: { total: 40, section: 30 } (percent; blank = none) · history: from historyFor · test: { no, id } (for the progress line)
 // → { cards: [...] best first, classAvg: {label: n}, top: {label: n}, count }
-export function buildReports({ rows, roster, sections, marks }) {
+export function buildReports({ rows, roster, sections, marks, cutoffs = {}, history = null, test = null }) {
   const find = studentIndex(roster || []), max = sectionMax(sections, marks), labels = [...max.keys()]
   const seen = new Set(), list = []
   for (const r of rows || []) {
@@ -50,14 +67,31 @@ export function buildReports({ rows, roster, sections, marks }) {
     const strongest = ranked.length > 1 ? sorted.filter(s => s.pct === sorted[0].pct).map(s => s.label) : []
     const weakest = ranked.length > 1 ? sorted.filter(s => s.pct === sorted[sorted.length - 1].pct).map(s => s.label) : []
     return {
-      name: st?.name || String(who || '').replace(/\s*\[\d+\]\s*$/, ''), gcc: st?.gcc || '', roll: st ? rollFromGcc(st.gcc).roll : (/^\d+$/.test(String(who)) ? String(who) : ''), batch: st?.batch || '', phone: st?.phone || '', matched: !!st,
+      id: st?.id ?? null, name: st?.name || String(who || '').replace(/\s*\[\d+\]\s*$/, ''), gcc: st?.gcc || '', roll: st ? rollFromGcc(st.gcc).roll : (/^\d+$/.test(String(who)) ? String(who) : ''), batch: st?.batch || '', phone: st?.phone || '', matched: !!st,
       subjects: subs, total, max: totalMax, pct, band: band(pct), right: result.right, wrong: result.wrong, blank: result.blank, attempted: result.attempted,
       status: result.status, strongest: strongest.length === ranked.length ? [] : strongest, weakest: weakest.length === ranked.length ? [] : weakest,
     }
   })
   cards.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
   cards.forEach((c, i) => { c.rank = i && cards[i - 1].total === c.total ? cards[i - 1].rank : i + 1; c.of = cards.length })
-  return { cards, classAvg: avg, top, count: cards.length, totalMax }
+  // percentile (share of the group scoring below, ties counted half) and the rank inside the batch
+  cards.forEach(c => { const below = cards.filter(x => x.total < c.total).length, same = cards.filter(x => x.total === c.total).length; c.percentile = Math.round(((below + same / 2) / Math.max(1, cards.length)) * 1000) / 10 })
+  const perBatch = new Map(); cards.forEach(c => { const l = perBatch.get(c.batch) || []; l.push(c); perBatch.set(c.batch, l) })
+  for (const l of perBatch.values()) l.forEach((c, i) => { c.batchRank = i && l[i - 1].total === c.total ? l[i - 1].batchRank : i + 1; c.batchOf = l.length })
+  // qualifying: the overall percentage and (if set) every subject's percentage must reach the cut-off
+  const ct = Number(cutoffs.total), cs = Number(cutoffs.section), haveCut = (cutoffs.total !== '' && cutoffs.total != null && !Number.isNaN(ct)) || (cutoffs.section !== '' && cutoffs.section != null && !Number.isNaN(cs))
+  if (haveCut) for (const c of cards) {
+    const why = []
+    if (cutoffs.total !== '' && cutoffs.total != null && !Number.isNaN(ct) && (c.pct ?? 0) < ct) why.push(`Total ${c.pct ?? 0}% is below ${ct}%`)
+    if (cutoffs.section !== '' && cutoffs.section != null && !Number.isNaN(cs)) for (const s of c.subjects) if (s.q > 0 && (s.pct ?? 0) < cs) why.push(`${s.label} ${s.pct ?? 0}% is below ${cs}%`)
+    c.qualified = { ok: why.length === 0, reasons: why }
+  }
+  // progress across tests (needs the saved Mock marks of the earlier tests)
+  if (history) for (const c of cards) {
+    const prev = c.id != null ? history.get(c.id) : null
+    if (prev?.length) { c.trend = { points: [...prev, { no: test?.no ?? 9999, label: test?.id || 'This test', pct: c.pct ?? 0 }], delta: r1((c.pct ?? 0) - prev[prev.length - 1].pct), last: prev[prev.length - 1].label } }
+  }
+  return { cards, classAvg: avg, top, count: cards.length, totalMax, cutoffs: haveCut }
 }
 
 // ── printable HTML ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -84,6 +118,16 @@ tr.tot td{background:#f1f5f9;font-weight:800}
 
 const head = (o, badge) => `<div class="hd"><div class="ti"><div class="in">${esc(o.institute || 'Mission Sainik 2027')}</div><div class="ex">${esc(o.title || 'Test report')}</div><div class="dt">${esc(o.date || '')}</div></div>${badge ? `<div class="badge"><small>${esc(badge[0])}</small>${esc(badge[1])}</div>` : ''}</div>`
 
+// a small line chart of the percentage in each test, oldest to this one
+function trendHtml(t) {
+  const pts = t.points, W = 360, H = 70, px = i => 14 + (pts.length === 1 ? 0 : (i * (W - 28)) / (pts.length - 1)), py = v => H - 12 - (Math.max(0, Math.min(100, v)) / 100) * (H - 26)
+  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${px(i).toFixed(1)},${py(p.pct).toFixed(1)}`).join(' ')
+  const up = t.delta > 0, flat = t.delta === 0
+  return `<div class="box" style="margin-top:10px"><h3>📈 Progress across tests <span class="pill" style="background:${flat ? '#f1f5f9' : up ? '#dcfce7' : '#fee2e2'};color:${flat ? '#475569' : up ? '#166534' : '#b91c1c'}">${flat ? '＝ same as' : up ? '▲ +' + t.delta + '% vs' : '▼ ' + t.delta + '% vs'} ${esc(t.last)}</span></h3>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px"><line x1="14" x2="${W - 14}" y1="${py(40)}" y2="${py(40)}" stroke="#e2e8f0" stroke-dasharray="3 3"/><path d="${path}" fill="none" stroke="#132a4f" stroke-width="2"/>
+    ${pts.map((p, i) => `<circle cx="${px(i)}" cy="${py(p.pct)}" r="3.4" fill="${i === pts.length - 1 ? '#c58b00' : '#132a4f'}"/><text x="${px(i)}" y="${py(p.pct) - 6}" font-size="8" text-anchor="middle" fill="#334155">${p.pct}</text><text x="${px(i)}" y="${H - 1}" font-size="7" text-anchor="middle" fill="#64748b">${esc(String(p.label).replace(/^PMT-?/i, 'T'))}</text>`).join('')}</svg></div>`
+}
+
 function cardHtml(c, o) {
   const rows = c.subjects.map(s => `<tr><td class="l"><b>${esc(s.label)}</b></td><td>${s.q}</td><td style="color:#15803d;font-weight:700">${s.right}</td><td style="color:#b91c1c;font-weight:700">${s.wrong}</td><td>${s.blank}</td><td><b>${r2(s.marks)}</b></td><td>${s.max}</td><td><b>${s.pct ?? '—'}${s.pct != null ? '%' : ''}</b></td>
     ${o.classAvg ? `<td>${s.avg}</td><td>${s.top}</td>` : ''}
@@ -92,14 +136,16 @@ function cardHtml(c, o) {
   const grid = o.grid ? `<div class="grid"><h2>Question by question</h2>${(() => { let n = 0; return c.subjects.map(s => `<div class="sj">${esc(s.label)}</div><div class="cells">${Array.from({ length: s.q }, () => { n++; const st = c.status?.[n - 1]; return `<span class="${st === 'right' ? 'r' : st === 'wrong' ? 'w' : st === 'blank' ? 'b' : 'n'}">${n}</span>` }).join('')}</div>`).join('') })()}
     <div class="legend"><span><i class="r"></i>right</span><span><i class="w"></i>wrong</span><span><i class="b"></i>not attempted</span></div></div>` : ''
   return `<div class="pg">${head(o, ['RANK', `${c.rank} / ${c.of}`])}
-<div class="who"><div><small>Student</small><b>${esc(c.name)}</b></div><div><small>GCC no.</small><b>${esc(c.gcc || '—')}</b></div><div><small>Batch</small><b>${esc(c.batch || '—')}</b></div><div><small>Total</small><b>${r2(c.total)} / ${c.max}</b> <span class="pill" style="background:${c.band.bg};color:${c.band.color}">${c.pct ?? '—'}%</span></div></div>
+<div class="who"><div><small>Student</small><b>${esc(c.name)}</b></div><div><small>GCC no.</small><b>${esc(c.gcc || '—')}</b></div><div><small>Batch${c.batchOf > 1 ? ' rank' : ''}</small><b>${esc(c.batch || '—')}</b>${c.batchOf > 1 ? ` <span class="pill" style="background:#eef2f8;color:#132a4f">${c.batchRank} / ${c.batchOf}</span>` : ''}</div><div><small>Total</small><b>${r2(c.total)} / ${c.max}</b> <span class="pill" style="background:${c.band.bg};color:${c.band.color}">${c.pct ?? '—'}%</span></div></div>
 <h2>Subject-wise performance</h2>
 <table><thead><tr><th class="l">Subject</th><th>Questions</th><th>Right</th><th>Wrong</th><th>Not attempted</th><th>Marks</th><th>Out of</th><th>%</th>${o.classAvg ? '<th>Class avg</th><th>Topper</th>' : ''}<th>Progress${o.classAvg ? ' <small>(| = class avg)</small>' : ''}</th><th>Remark</th></tr></thead>
 <tbody>${rows}<tr class="tot"><td class="l">Total</td><td>${c.subjects.reduce((a, s) => a + s.q, 0)}</td><td>${c.right}</td><td>${c.wrong}</td><td>${c.blank}</td><td>${r2(c.total)}</td><td>${c.max}</td><td>${c.pct ?? '—'}%</td>${o.classAvg ? '<td></td><td></td>' : ''}<td></td><td><span class="pill" style="background:${c.band.bg};color:${c.band.color}">${esc(c.band.label)}</span></td></tr></tbody></table>
+${c.qualified ? `<div class="box" style="margin-top:10px;border-color:${c.qualified.ok ? '#86efac' : '#fca5a5'};background:${c.qualified.ok ? '#f0fdf4' : '#fef2f2'}"><h3 style="color:${c.qualified.ok ? '#166534' : '#b91c1c'}">${c.qualified.ok ? '✅ Qualified — reached every cut-off' : '❌ Not qualified'}</h3>${c.qualified.ok ? 'Total and every subject are at or above the cut-off.' : esc(c.qualified.reasons.join(' · '))}</div>` : ''}
 <div class="two">
  <div class="box"><h3>💪 Strongest</h3>${c.strongest.length ? esc(c.strongest.join(', ')) : 'Even across subjects'}</div>
  <div class="box"><h3>🎯 Needs the most work</h3>${c.weakest.length ? esc(c.weakest.join(', ')) : 'Even across subjects'}</div>
 </div>
+${c.trend ? trendHtml(c.trend) : ''}
 ${grid}
 <div class="foot">Marks: ${esc(o.marksNote || '')}. “Not attempted” = left blank. A question with two bubbles marked counts as wrong.${c.matched ? '' : ' · This sheet could not be matched to a student record.'}</div>
 <div class="sig"><div>Class teacher</div><div>Principal</div><div>Parent / guardian</div></div></div>`
@@ -114,12 +160,23 @@ export function reportCardsHtml(reports, o = {}, { autoPrint = true, accent = '#
 // One page for the whole class: rank, name, each subject, total, % and the class average row.
 export function classSummaryHtml(reports, o = {}, { autoPrint = true, accent = '#132a4f' } = {}) {
   const labels = reports.cards[0]?.subjects.map(s => s.label) || []
-  const rows = reports.cards.map(c => `<tr><td>${c.rank}</td><td class="l"><b>${esc(c.name)}</b></td><td>${esc(c.roll || c.gcc || '')}</td><td class="l">${esc(c.batch)}</td>${c.subjects.map(s => `<td style="background:${s.band.bg}">${r2(s.marks)}</td>`).join('')}<td><b>${r2(c.total)}</b></td><td>${c.pct ?? '—'}%</td></tr>`).join('')
+  const rows = reports.cards.map(c => `<tr><td>${c.rank}</td><td class="l"><b>${esc(c.name)}</b></td><td>${esc(c.roll || c.gcc || '')}</td><td class="l">${esc(c.batch)}</td>${c.subjects.map(s => `<td style="background:${s.band.bg}">${r2(s.marks)}</td>`).join('')}<td><b>${r2(c.total)}</b></td><td>${c.pct ?? '—'}%</td>${reports.cutoffs ? `<td style="font-weight:800;color:${c.qualified?.ok ? '#166534' : '#b91c1c'}">${c.qualified?.ok ? 'Qualified' : 'No'}</td>` : ''}${reports.cards.some(x => x.trend) ? `<td>${c.trend ? (c.trend.delta > 0 ? '▲ +' : c.trend.delta < 0 ? '▼ ' : '＝ ') + c.trend.delta : ''}</td>` : ''}</tr>`).join('')
   const avg = `<tr class="tot"><td></td><td class="l">Class average</td><td></td><td></td>${labels.map(l => `<td>${reports.classAvg[l]}</td>`).join('')}<td>${r2(reports.cards.reduce((a, c) => a + c.total, 0) / Math.max(1, reports.count))}</td><td>${r1(reports.cards.reduce((a, c) => a + (c.pct || 0), 0) / Math.max(1, reports.count))}%</td></tr>
     <tr class="tot"><td></td><td class="l">Highest</td><td></td><td></td>${labels.map(l => `<td>${reports.top[l]}</td>`).join('')}<td>${reports.cards[0]?.total ?? ''}</td><td></td></tr>
     <tr class="tot"><td></td><td class="l">Maximum</td><td></td><td></td>${reports.cards[0]?.subjects.map(s => `<td>${s.max}</td>`).join('') || ''}<td>${reports.totalMax}</td><td></td></tr>`
   return `<!doctype html><html><head><meta charset="utf-8"><title>Class summary – ${esc(o.title || '')}</title><style>${CSS(accent)}table{font-size:9pt}th,td{padding:3px 5px}tr{page-break-inside:avoid}thead{display:table-header-group}</style></head><body>
 ${head(o, ['SHEETS', String(reports.count)])}<h2>Class summary — subject-wise marks</h2>
-<table><thead><tr><th>Rank</th><th class="l">Student</th><th>Roll</th><th class="l">Batch</th>${labels.map(l => `<th>${esc(l)}</th>`).join('')}<th>Total</th><th>%</th></tr></thead><tbody>${rows}${avg}</tbody></table>
+<table><thead><tr><th>Rank</th><th class="l">Student</th><th>Roll</th><th class="l">Batch</th>${labels.map(l => `<th>${esc(l)}</th>`).join('')}<th>Total</th><th>%</th>${reports.cutoffs ? '<th>Result</th>' : ''}${reports.cards.some(c => c.trend) ? '<th>vs last</th>' : ''}</tr></thead><tbody>${rows}${avg}</tbody></table>
 <div class="foot">${esc(o.marksNote || '')}</div>${autoPrint ? '<script>window.onload=function(){setTimeout(function(){window.print()},400)}</script>' : ''}</body></html>`
+}
+
+// The merit list: rank, name, roll, batch, total, percentage, percentile and (when cut-offs are set) whether the student qualified.
+export function meritListHtml(reports, o = {}, { autoPrint = true, accent = '#132a4f' } = {}) {
+  const cut = reports.cutoffs, qn = reports.cards.filter(c => c.qualified?.ok).length
+  const rows = reports.cards.map(c => `<tr style="${c.qualified && !c.qualified.ok ? 'color:#7f1d1d' : ''}"><td><b>${c.rank}</b></td><td class="l"><b>${esc(c.name)}</b></td><td>${esc(c.roll || c.gcc || '')}</td><td class="l">${esc(c.batch)}</td><td>${c.batchOf > 1 ? c.batchRank + ' / ' + c.batchOf : ''}</td><td><b>${r2(c.total)}</b> / ${c.max}</td><td>${c.pct ?? '—'}%</td><td>${c.percentile}</td>${cut ? `<td style="font-weight:800;color:${c.qualified?.ok ? '#166534' : '#b91c1c'}">${c.qualified?.ok ? 'Qualified' : 'Not qualified'}</td>` : ''}</tr>`).join('')
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Merit list – ${esc(o.title || '')}</title><style>${CSS(accent)}table{font-size:9.5pt}th,td{padding:4px 6px}tr{page-break-inside:avoid}thead{display:table-header-group}</style></head><body>
+${head(o, ['MERIT LIST', cut ? `${qn} / ${reports.count}` : String(reports.count)])}<h2>Merit list</h2>
+<table><thead><tr><th>Rank</th><th class="l">Name</th><th>Roll</th><th class="l">Batch</th><th>Batch rank</th><th>Marks</th><th>%</th><th>Percentile</th>${cut ? '<th>Result</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>
+<div class="foot">${esc(o.marksNote || '')}${cut && o.cutText ? ' · ' + esc(o.cutText) : ''}. Percentile = share of the group that scored below the student (ties count half).</div>
+<div class="sig" style="position:static;margin-top:30mm"><div>Exam controller</div><div>Principal</div></div>${autoPrint ? '<script>window.onload=function(){setTimeout(function(){window.print()},400)}</script>' : ''}</body></html>`
 }
