@@ -2,6 +2,7 @@
 // utility bar (accessibility controls), official-style header with emblem, breadcrumb bar, grouped side navigation,
 // page heading, footer, plus a phone layout with bottom navigation, an "All sections" sheet, toast, FAB and confetti.
 import { useState, useEffect, useRef, useMemo } from 'react'
+import { scrollToTop } from './lib/missionSainikScroll.js'
 import { useNoPullToRefresh } from './lib/useNoPullToRefresh'
 import { NAV_GROUPS } from './lib/missionSainikNav'
 import { Icon, hasIcon, Emblem } from './MissionSainikIcons'
@@ -64,7 +65,7 @@ const CSS = `
 
 /* ── Layout ── */
 .msx-body{display:flex;max-width:1440px;margin:0 auto;align-items:flex-start}
-.msx-slot{display:none;flex:none;position:sticky;top:var(--msx-top,121px);align-self:flex-start;height:calc(100vh - var(--msx-top,121px));z-index:20}
+.msx-slot{display:none;flex:none;position:sticky;top:calc(var(--app-bar,0px) + var(--msx-top,121px));align-self:flex-start;height:calc(100vh - var(--app-bar,0px) - var(--msx-top,121px));z-index:20}
 .msx-rail{display:block;width:268px;height:100%;padding:14px 12px 40px;overflow:auto;background:#fff;border-right:1px solid var(--line);transition:width .2s ease}
 .msx-rail h4{margin:16px 8px 6px;padding-bottom:6px;font-size:11.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--navy);border-bottom:2px solid var(--tint)}
 .msx-ri{display:flex;align-items:center;gap:12px;width:100%;min-height:42px;padding:9px 12px;border-radius:6px;font-size:14px;font-weight:600;color:#26354f;text-align:left}
@@ -280,7 +281,7 @@ html{scroll-behavior:smooth}
 @media (max-width:700px){.msx-brand h1{font-size:21px}.msx-brand small{font-size:10px;letter-spacing:.08em}.msx-ph h2{font-size:26px}.msx-main .px-card{border-radius:14px}.msx-main .px-card-t{font-size:17px}}
 
 /* ── Top menu bar with dropdown groups (desktop) ── */
-.msx-stickytop{position:sticky;top:0;z-index:30}
+.msx-stickytop{position:sticky;top:var(--app-bar,0px);z-index:30}
 .msx-menubar{display:none;position:relative;align-items:stretch;gap:2px;padding:0 20px;min-height:46px;background:linear-gradient(180deg,#14336a,#0d2247);border-bottom:1px solid rgba(230,195,94,.4);box-shadow:0 10px 24px -16px rgba(11,28,54,.7)}
 .msx-mb{position:relative;display:flex}
 .msx-mb>button{display:flex;align-items:center;gap:8px;height:46px;padding:0 16px;color:#e4ecfa;font-size:14px;font-weight:600;letter-spacing:.01em;border-bottom:3px solid transparent;background:transparent}
@@ -394,7 +395,7 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
   })
   const go = id => {
     try { navigator.vibrate?.(8) } catch { /* not supported */ }
-    setSheet(false); setQ(''); setMenu(null); onChange(id); window.scrollTo?.({ top: 0 })
+    setSheet(false); setQ(''); setMenu(null); onChange(id); scrollToTop()
     setRecent(r => { const n = [id, ...r.filter(x => x !== id)].slice(0, 5); store.set('msx-recent', n); return n })
   }
   const groups = (navGroups || NAV_GROUPS).map(g => ({ ...g, items: g.items.filter(i => i[0] !== 'admin' || isAdmin) }))
