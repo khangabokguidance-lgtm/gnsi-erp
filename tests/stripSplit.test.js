@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { inkCounts, findDivider, findCaptionCut, optionColumns, inkBox, planSplit, findOptionRuns, planSeriesPage } from '../src/lib/stripSplit.js'
+import { inkCounts, findDivider, findCaptionCut, optionColumns, inkBox, planSplit, findOptionRuns, planSeriesPage, frameSpan, tightFrames } from '../src/lib/stripSplit.js'
 
 // Draw a synthetic strip: question box on the left, a divider, four option boxes, caption text rows underneath.
 function strip({ w = 1000, h = 250, div = 200, captions = true } = {}) {
@@ -138,4 +138,16 @@ test('planSeriesPage cuts one question strip and four answer figures per row, ig
     assert.ok(r.question.x0 >= 150 && r.question.x1 <= 480, 'the strip, without the printed number')
     assert.ok(r.options.every(o => o.x0 > 500))
   }
+})
+
+test('option boxes stop at the frame, so printed "(1)" captions right under it are not kept', () => {
+  const w = 400, h = 140, lum = new Uint8Array(w * h).fill(255)
+  const fill = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) lum[y * w + x] = 0 }
+  const cols = []
+  for (let k = 0; k < 4; k++) { const x0 = 20 + 90 * k; fill(x0, 10, x0 + 70, 11); fill(x0, 80, x0 + 70, 81); fill(x0, 10, x0 + 1, 81); fill(x0 + 69, 10, x0 + 70, 81); fill(x0 + 30, 84, x0 + 40, 94); cols.push([x0 - 6, x0 + 76]) }   // caption starts 2 rows under the frame
+  const span = frameSpan(lum, w, cols[0][0], cols[0][1], 0, h)
+  assert.equal(span.y0, 10); assert.equal(span.y1, 82)
+  const { top, bottom } = tightFrames(lum, w, cols, 0, 100)
+  assert.ok(top >= 7 && top <= 10, 'top ' + top)
+  assert.ok(bottom >= 82 && bottom <= 85, 'bottom ' + bottom)
 })

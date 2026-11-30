@@ -93,6 +93,23 @@ export function inkBox(lum, w, x0, x1, y0, y1, pad = 4, dark = 150) {
   return { x0: clamp(minX - pad, x0, x1), x1: clamp(maxX + 1 + pad, x0, x1), y0: clamp(minY - pad, y0, y1), y1: clamp(maxY + 1 + pad, y0, y1) }
 }
 
+// Framed figures (every Navodaya-style figure sits in a box): the rows where a long horizontal border runs across the column.
+// Used to cut printed "(1) (2)" or "(A) (B)" captions that sit right under a frame, even with no blank gap to find.
+export function frameSpan(lum, w, x0, x1, y0, y1, ratio = 0.55, dark = 150) {
+  const need = (x1 - x0) * ratio; let top = -1, bottom = -1
+  for (let y = y0; y < y1; y++) {
+    let n = 0; for (let x = x0; x < x1; x++) if (lum[y * w + x] < dark) n++
+    if (n >= need) { if (top < 0) top = y; bottom = y }
+  }
+  return top < 0 ? null : { y0: top, y1: bottom + 1 }
+}
+// One shared top/bottom for the four option boxes, tightened to their frames when every one has a frame (else unchanged).
+export function tightFrames(lum, w, cols, top, bottom, pad = 3) {
+  const spans = cols.map(([a, b]) => frameSpan(lum, w, a, b, top, bottom))
+  if (spans.length && spans.every(Boolean)) return { top: Math.max(top, Math.min(...spans.map(v => v.y0)) - pad), bottom: Math.min(bottom, Math.max(...spans.map(v => v.y1)) + pad) }
+  return { top, bottom }
+}
+
 // The whole plan from a grayscale picture: where to cut. dividerPct / captionPct override the detection.
 export function planSplit(lum, w, h, { dividerX = null, cutY = null } = {}) {
   const { colInk, rowInk } = inkCounts(lum, w, h)
@@ -113,7 +130,8 @@ export function planSplit(lum, w, h, { dividerX = null, cutY = null } = {}) {
   const boxes = cols.map(([a, b]) => inkBox(lum, w, a, b, 0, cut, 6))
   // keep the four option pictures the same size: one shared top/bottom
   const ys = boxes.filter(Boolean)
-  const top = ys.length ? Math.min(...ys.map(b => b.y0)) : 0, bottom = ys.length ? Math.max(...ys.map(b => b.y1)) : cut
+  let top = ys.length ? Math.min(...ys.map(b => b.y0)) : 0, bottom = ys.length ? Math.max(...ys.map(b => b.y1)) : cut
+  ;({ top, bottom } = tightFrames(lum, w, cols, top, bottom))   // printed captions right under a frame are cut off
   return { divider, cut, question: qBox, options: cols.map(([a, b]) => ({ x0: a, x1: b, y0: top, y1: bottom })), detected: { divider: dividerX == null && findDivider(colInk, h) != null, caption: cutY == null && cut < h, frames: !!runs } }
 }
 
@@ -177,7 +195,8 @@ export function planPage(lum, w, h) {
     if (four) { const widest = Math.max(...four.frames.map(([a, b]) => b - a)) + 12; cols = four.frames.map(([a, b]) => { const m = (a + b) / 2; return [Math.max(0, Math.round(m - widest / 2)), Math.min(w, Math.round(m + widest / 2))] }) }
     else { const from = runs.length > 1 ? runs[0][1] + 3 : 0; cols = optionColumns(from, w, 4) }
     const boxes = cols.map(([a, b]) => inkBox(lum, w, a, b, r.y0, figY1, 4)).filter(Boolean)
-    const top = boxes.length ? Math.min(...boxes.map(b => b.y0)) : r.y0, bottom = boxes.length ? Math.max(...boxes.map(b => b.y1)) : figY1
+    let top = boxes.length ? Math.min(...boxes.map(b => b.y0)) : r.y0, bottom = boxes.length ? Math.max(...boxes.map(b => b.y1)) : figY1
+    ;({ top, bottom } = tightFrames(lum, w, cols, top, bottom))
     out.push({ y0: r.y0, y1: r.y1, exact, options: cols.map(([a, b]) => ({ x0: a, x1: b, y0: top, y1: bottom })) })
   }
   return { rows: out, found: out.length }
@@ -207,7 +226,8 @@ export function planSeriesPage(lum, w, h) {
     if (four) { const widest = Math.max(...four.frames.map(([a, b]) => b - a)) + 12; cols = four.frames.map(([a, b]) => { const m = (a + b) / 2; return [Math.max(rx0, Math.round(m - widest / 2)), Math.min(rx1, Math.round(m + widest / 2))] }) }
     else cols = optionColumns(rx0, rx1, 4)
     const boxes = cols.map(([a, b]) => inkBox(lum, w, a, b, r.y0, figY1, 4)).filter(Boolean)
-    const top = boxes.length ? Math.min(...boxes.map(b => b.y0)) : r.y0, bottom = boxes.length ? Math.max(...boxes.map(b => b.y1)) : figY1
+    let top = boxes.length ? Math.min(...boxes.map(b => b.y0)) : r.y0, bottom = boxes.length ? Math.max(...boxes.map(b => b.y1)) : figY1
+    ;({ top, bottom } = tightFrames(lum, w, cols, top, bottom))
     const lruns = columnRuns(lum, w, 2, Math.max(3, dx - 3), r.y0, figY1, Math.max(10, Math.round(w * 0.012)))
     const widest = lruns.slice().sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0]
     const question = widest && widest[1] - widest[0] >= w * 0.08 ? inkBox(lum, w, Math.max(0, widest[0] - 4), Math.min(dx - 2, widest[1] + 4), Math.max(0, r.y0 - 4), Math.min(h, figY1 + 4), 4) : null
