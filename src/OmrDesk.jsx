@@ -15,20 +15,25 @@ import { studentIndex } from './lib/omrMarks'
 import { roomOfStudent } from './lib/missionSainikSeating'
 import { parseKey, parseBatch, scoreSheet, resultsMatrix } from './lib/omrCheck'
 import { downloadCsv } from './lib/missionSainikExport'
+import { readSel, writeSel } from './lib/omrSync'
 
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '')
 const PAGE_W = 794, PAGE_H = 1123      // A4 at 96 dpi
 
-export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today = '', audit = () => {}, isAdmin = false, who = '' }) {
+export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today = '', audit = () => {}, isAdmin = false, who = '', onGo = null }) {
   const [flt, setFlt] = useState(emptyFilter), [scanMeta, setScanMeta] = useState(() => new Map()), [scanCount, setScanCount] = useState({ shown: 0, total: 0 })
   const [repGrid, setRepGrid] = useState(true), [repAvg, setRepAvg] = useState(true)
   const [cut, setCut] = useState({ total: '', section: '' }), [showTrend, setShowTrend] = useState(false), [history, setHistory] = useState(null)
-  const [kind, setKind] = useState(P.kinds[0].id)
+  const sel0 = useMemo(() => (onGo ? readSel() : null), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const [kind, setKind] = useState(() => (sel0 && P.kinds.some(k => k.id === sel0.kind) ? sel0.kind : P.kinds[0].id))
   const tests = useMemo(() => P.tests(kind), [P, kind])
-  const [testNo, setTestNo] = useState(() => P.firstTest(P.tests(P.kinds[0].id), today).no)
+  const [testNo, setTestNo] = useState(() => { const l = P.tests(sel0 && P.kinds.some(k => k.id === sel0.kind) ? sel0.kind : P.kinds[0].id); return (sel0 && l.find(t => t.no === sel0.testNo)) ? sel0.testNo : P.firstTest(l, today).no })
   useEffect(() => { setTestNo(n => (tests.some(t => t.no === n) ? n : P.firstTest(tests, today).no)) }, [tests]) // eslint-disable-line react-hooks/exhaustive-deps
   const test = tests.find(t => t.no === Number(testNo)) || tests[0]
   const sections = useMemo(() => P.sections(kind, test), [P, kind, test])
+  useEffect(() => { if (onGo && test) writeSel(kind, test.no) }, [onGo, kind, test])
+  const [savedTo, setSavedTo] = useState(null)
+  useEffect(() => { setSavedTo(null) }, [kind, testNo])
   const [prefill, setPrefill] = useState(true), [bookletSets, setBookletSets] = useState(false), [barcode, setBarcode] = useState(true), [spares, setSpares] = useState(1)
   const [keyText, setKeyText] = useState(''), [respText, setRespText] = useState(''), [mRight, setMRight] = useState(P.defaultRight), [mWrong, setMWrong] = useState(0), [kSet, setKSet] = useState('A'), [kShufQ, setKShufQ] = useState(false), [kShufO, setKShufO] = useState(false), [kBusy, setKBusy] = useState(false), [saving, setSaving] = useState(false), [openRow, setOpenRow] = useState(null)
   const total = sections.reduce((n, s) => n + s.q, 0)
@@ -130,7 +135,7 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
       if (!plan.matchedCount) { setMsg?.(`❌ None of the ${checked.length} sheets matched a student${plan.unmatched.length ? ' (' + plan.unmatched.slice(0, 3).join(', ') + '…)' : ''}.`); setSaving(false); return }
       if (!window.confirm(`Save to ${P.noun} · ${test.id}?\n\n${plan.summary}${plan.unmatched.length ? `\n\n${plan.unmatched.length} sheet(s) could not be matched and are skipped.` : ''}`)) { setSaving(false); return }
       await plan.commit()
-      audit('omr_save_marks', `${kind}:${test.no}`, { students: plan.matchedCount })
+      audit('omr_save_marks', `${kind}:${test.no}`, { students: plan.matchedCount }); setSavedTo(test.id)
       setMsg?.(`✅ ${plan.matchedCount} student${plan.matchedCount === 1 ? '' : 's'} saved to ${P.noun} for ${test.id}${plan.unmatched.length ? ` · ${plan.unmatched.length} skipped (not matched)` : ''}`)
     } catch (e) { setMsg?.('❌ ' + (e.message || e)) }
     setSaving(false)
@@ -260,6 +265,7 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
             <button type="button" className="px-btn ghost" onClick={() => downloadCsv(`OMR_results_${test.id}.csv`.replace(/\s+/g, '_'), resultsMatrix(checked, sections))}>⬇ Download results (CSV)</button>
             <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={repGrid} onChange={e => setRepGrid(e.target.checked)} /> question grid</label>
             <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={repAvg} onChange={e => setRepAvg(e.target.checked)} /> class average</label>
+            {canSaveMarks && savedTo && onGo && <button type="button" className="px-btn ghost" onClick={() => onGo('mockmarks')}>✍️ Open {savedTo} in Mock marks →</button>}
             {canSaveMarks && <span style={{ fontSize: 12, color: PX.sub }}>Matches students by roll number (GCC) or name. Only these students change; everyone else’s saved marks stay.</span>}
           </div>
         </>}

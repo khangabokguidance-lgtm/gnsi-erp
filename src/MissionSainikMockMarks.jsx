@@ -6,20 +6,24 @@ import { Avatar, Pill } from './MissionSainikUI'
 import { useSainikRoster } from './useSainikRoster'
 import { loadAll, saveRows } from './lib/mockTestStore'
 import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
+import { readSel, writeSel } from './lib/omrSync'
 import { EXAM_KINDS, examSections, parseMark, buildMarkRows, entriesFromRows } from './lib/missionSainikExam'
 
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '')
 
-export default function MissionSainikMockMarks({ currentUser, setMsg, isMobile, today = '' }) {
+export default function MissionSainikMockMarks({ currentUser, setMsg, isMobile, today = '', onGo = null }) {
+  const sel0 = useMemo(() => readSel(), [])
+  const k0 = sel0 && EXAM_KINDS[sel0.kind] ? sel0.kind : 'pre'
   const roster = useSainikRoster({ photos: false })
-  const [kind, setKind] = useState('pre')
+  const [kind, setKind] = useState(k0)
   const tests = useMemo(() => EXAM_KINDS[kind].tests(), [kind])
-  const [testNo, setTestNo] = useState(() => (EXAM_KINDS.pre.tests().filter(t => t.date <= today).pop() || EXAM_KINDS.pre.tests()[0]).no)
+  const [testNo, setTestNo] = useState(() => (sel0 && EXAM_KINDS[k0].tests().some(t => t.no === sel0.testNo) ? sel0.testNo : (EXAM_KINDS[k0].tests().filter(t => t.date <= today).pop() || EXAM_KINDS[k0].tests()[0]).no))
   const test = tests.find(t => t.no === Number(testNo)) || tests[0]
   const sections = useMemo(() => examSections(kind), [kind])
+  useEffect(() => { writeSel(kind, test.no) }, [kind, test.no])
   const [batchKey, setBatchKey] = useState('')
   const [stored, setStored] = useState({ rows: [], mode: 'cloud', note: '' })
-  const [series, setSeries] = useState(EXAM_KINDS.pre.series)
+  const [series, setSeries] = useState(EXAM_KINDS[k0].series)
   const [entries, setEntries] = useState({})
   const [busy, setBusy] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -64,7 +68,7 @@ export default function MissionSainikMockMarks({ currentUser, setMsg, isMobile, 
 
   return (
     <PremiumCard title="Mock test marks" subtitle="Enter each student's marks for a Pre Mock or Mega Mock test. Mark Absent for those who did not appear. The analyzers use these marks."
-      right={<button type="button" className="px-btn gold" disabled={busy || !batchKey} onClick={save}>{busy ? 'Saving…' : 'Save marks'}</button>}>
+      right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{onGo && <button type="button" className="px-hbtn" onClick={() => onGo('omr')} title="Scan the answer sheets of this test and save the marks here">⭕ Scan in OMR</button>}<button type="button" className="px-btn gold" disabled={busy || !batchKey} onClick={save}>{busy ? 'Saving…' : 'Save marks'}</button></span>}>
       {stored.mode === 'local' && <div role="note" style={{ padding: '9px 12px', borderRadius: 12, background: PX.warnBg, color: PX.warn, fontSize: 13, marginBottom: 12 }}>{stored.note || 'The results table is not created in Supabase yet, so marks are kept in this browser only.'}</div>}
       <div data-ti-skip role="tablist" aria-label="Test series" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         {Object.entries(EXAM_KINDS).map(([k, v]) => <button key={k} type="button" role="tab" aria-selected={kind === k} style={chip(kind === k)} onClick={() => switchKind(k)}>{v.label}</button>)}
