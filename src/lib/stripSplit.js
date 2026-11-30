@@ -182,3 +182,36 @@ export function planPage(lum, w, h) {
   }
   return { rows: out, found: out.length }
 }
+
+// ───────────────────────── A whole SERIES PAGE (Navodaya-style) ─────────────────────────
+// One page, two columns: on the left the question figures (a strip of boxes ending in "?"), a vertical divider, and on the right the
+// four answer figures with (A)–(D) captions, row after row. Rows are found in the ANSWER column (the divider would otherwise join them),
+// then each row yields the question strip (the widest run on the left; the printed number is dropped) and four same-size option boxes.
+// → { divider, found, rows: [{ question: box|null, options: [box ×4], exact }] }
+export function planSeriesPage(lum, w, h) {
+  const { colInk } = inkCounts(lum, w, h)
+  let dx = findDivider(colInk, h, { from: 0.35, to: 0.65, minRatio: 0.5 }); const hasDivider = dx != null
+  if (dx == null) dx = Math.round(w * 0.5)
+  const rx0 = dx + Math.max(4, Math.round(w * 0.006)), rx1 = w - 2
+  const rowInk = new Array(h).fill(0)
+  for (let y = 0; y < h; y++) { let n = 0; for (let x = rx0; x < rx1; x++) if (lum[y * w + x] < 150) n++; rowInk[y] = n }
+  const cand = findRows(rowInk).map(r => ({ ...r, figY1: r.y0 + findCaptionCut(rowInk.slice(r.y0, r.y1)) }))
+  const med = median(cand.map(r => r.figY1 - r.y0).filter(v => v >= h * 0.025)) || median(cand.map(r => r.figY1 - r.y0))
+  const rows = cand.filter(r => r.figY1 - r.y0 >= med * 0.6)                // banners, headings and the footer bar are shorter than a figure row
+  const out = []
+  for (const r of rows) {
+    const figY1 = r.figY1
+    const runs = columnRuns(lum, w, rx0, rx1, r.y0, figY1, Math.max(6, Math.round(w * 0.008)))
+    const four = fourFrames(runs, Math.max(10, Math.round(w * 0.04)))
+    let cols; const exact = !!four?.exact
+    if (four) { const widest = Math.max(...four.frames.map(([a, b]) => b - a)) + 12; cols = four.frames.map(([a, b]) => { const m = (a + b) / 2; return [Math.max(rx0, Math.round(m - widest / 2)), Math.min(rx1, Math.round(m + widest / 2))] }) }
+    else cols = optionColumns(rx0, rx1, 4)
+    const boxes = cols.map(([a, b]) => inkBox(lum, w, a, b, r.y0, figY1, 4)).filter(Boolean)
+    const top = boxes.length ? Math.min(...boxes.map(b => b.y0)) : r.y0, bottom = boxes.length ? Math.max(...boxes.map(b => b.y1)) : figY1
+    const lruns = columnRuns(lum, w, 2, Math.max(3, dx - 3), r.y0, figY1, Math.max(10, Math.round(w * 0.012)))
+    const widest = lruns.slice().sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0]
+    const question = widest && widest[1] - widest[0] >= w * 0.08 ? inkBox(lum, w, Math.max(0, widest[0] - 4), Math.min(dx - 2, widest[1] + 4), Math.max(0, r.y0 - 4), Math.min(h, figY1 + 4), 4) : null
+    out.push({ question, exact: exact && !!question, options: cols.map(([a, b]) => ({ x0: a, x1: b, y0: top, y1: bottom })) })
+  }
+  return { divider: hasDivider ? dx : null, found: out.length, rows: out }
+}

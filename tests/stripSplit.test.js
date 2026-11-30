@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { inkCounts, findDivider, findCaptionCut, optionColumns, inkBox, planSplit, findOptionRuns } from '../src/lib/stripSplit.js'
+import { inkCounts, findDivider, findCaptionCut, optionColumns, inkBox, planSplit, findOptionRuns, planSeriesPage } from '../src/lib/stripSplit.js'
 
 // Draw a synthetic strip: question box on the left, a divider, four option boxes, caption text rows underneath.
 function strip({ w = 1000, h = 250, div = 200, captions = true } = {}) {
@@ -115,4 +115,27 @@ test('findRows / fourFrames basics', () => {
   assert.deepEqual(findRows(new Array(100).fill(0)), [])
   assert.equal(fourFrames([[0, 5], [50, 100]], 10), null); assert.equal(fourFrames([[0, 100], [150, 400]], 10).exact, false)
   assert.equal(fourFrames([[10, 30], [50, 120], [140, 210], [230, 300], [320, 390]], 10).frames.length, 4)
+})
+
+// A Navodaya-style series page: banner on top, question strips on the left, a divider, four answer figures with captions on the right, footer bar.
+test('planSeriesPage cuts one question strip and four answer figures per row, ignoring banner, headings and footer', () => {
+  const w = 1000, h = 1260, lum = new Uint8Array(w * h).fill(255)
+  const fill = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) lum[y * w + x] = 0 }
+  const box = (x0, y0, x1, y1) => { fill(x0, y0, x1, y0 + 1); fill(x0, y1 - 1, x1, y1); fill(x0, y0, x0 + 1, y1); fill(x1 - 1, y0, x1, y1) }
+  fill(496, 150, 498, 1215); fill(90, 5, 900, 40); fill(90, 1216, 900, 1245); fill(290, 160, 330, 172); fill(690, 160, 730, 172)
+  for (let i = 0; i < 9; i++) {
+    const y0 = 185 + 113 * i
+    fill(128, y0 + 30, 142, y0 + 45)
+    for (let k = 0; k < 4; k++) box(165 + 74 * k, y0, 165 + 74 * (k + 1), y0 + 74)
+    for (let k = 0; k < 4; k++) { const x0 = 528 + 95 * k; box(x0, y0, x0 + 74, y0 + 74); fill(x0 + 28, y0 + 84, x0 + 46, y0 + 94) }
+  }
+  const p = planSeriesPage(lum, w, h)
+  assert.equal(p.found, 9)
+  assert.ok(p.divider >= 495 && p.divider <= 499)
+  for (const r of p.rows) {
+    assert.ok(r.exact)
+    assert.equal(r.options.length, 4)
+    assert.ok(r.question.x0 >= 150 && r.question.x1 <= 480, 'the strip, without the printed number')
+    assert.ok(r.options.every(o => o.x0 > 500))
+  }
 })
