@@ -1,7 +1,7 @@
 // MissionSainikArrange.jsx — Exam arrangement for the Mission Sainik mock tests: rooms, automatic seat allocation (by roll, name, mixed batches or
 // random), manual seat moves, invigilator duty, a checklist of problems, and printouts (seating plan, door list, attendance sheets, duty chart, CSV).
 // The plan of each test is saved as one setting ("arrange:<kind>:<test>"), so it is shared with everyone who opens this screen.
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { useSainikRoster } from './useSainikRoster'
 import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
@@ -99,7 +99,9 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   const out = {
     plan: () => printHtml('Seating plan', plan.rooms.filter(r => seated(r).length).map(r => {
       const at = new Map(seated(r).map(s => [plan.assign[s.id].seat, s]))
-      const rows = Array.from({ length: r.rows }, (_, i) => `<tr>${Array.from({ length: r.cols }, (_, j) => { const s = at.get(seatLabel(i, j)); return `<td><b>${seatLabel(i, j)}</b>${s ? esc(short(s.name)) + '<br>' + esc(s.gcc) : ''}</td>` }).join('')}</tr>`).join('')
+      const L = r.cols > 1 ? Math.ceil(r.cols / 2) : r.cols, aisle = '<td style="width:12mm;border:0;background:none"></td>'
+      const bench = r.cols > 1 ? `<tr><th colspan="${L}">◀ LEFT BENCH</th><th style="border:0;background:none"></th><th colspan="${r.cols - L}">RIGHT BENCH ▶</th></tr>` : ''
+      const rows = bench + Array.from({ length: r.rows }, (_, i) => `<tr>${Array.from({ length: r.cols }, (_, j) => { const s = at.get(seatLabel(i, j)); return (r.cols > 1 && j === L ? aisle : '') + `<td><b>${seatLabel(i, j)}</b>${s ? esc(short(s.name)) + '<br>' + esc(s.gcc) : ''}</td>` }).join('')}</tr>`).join('')
       return `<div class="pg">${head}<h2>${esc(r.name)} · ${seated(r).length} students</h2><div class="sub">Invigilators: ${esc(dutyOf(r))}</div><div class="front">FRONT / BOARD</div><table class="grid">${rows}</table></div>`
     }).join('') || '<p>No seats allotted yet.</p>'),
     door: () => printHtml('Door list', `<div>${head}<h2>Where to sit — all students (A–Z)</h2><table><tr><th>#</th><th>Name</th><th>GCC</th><th>Batch</th><th>Room</th><th>Seat</th></tr>${[...everyone].filter(s => plan.assign[s.id]).sort((a, b) => a.name.localeCompare(b.name)).map((s, i) => { const p = roomOfStudent(plan, s.id); return `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.gcc)}</td><td>${esc(s.batch)}</td><td>${esc(p?.room)}</td><td>${esc(p?.seat)}</td></tr>` }).join('')}</table></div>`),
@@ -204,9 +206,11 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
             <div key={r.id} style={{ marginBottom: 16 }}>
               <div style={{ fontWeight: 800, color: PX.navy, marginBottom: 6 }}>{r.name} · {at.size}/{capacityOf(r)}</div>
               <div style={{ overflowX: 'auto' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: `repeat(${r.cols}, minmax(78px, 1fr))`, gap: 4, minWidth: Math.min(r.cols, 12) * 82 }}>
-                  {seatsOf(r).map(seat => { const s = at.get(seat), on = pick && pick.room === r.id && pick.seat === seat, bl = (plan.blocked || []).includes(blockKey(r.id, seat)), pin = s && (plan.pinned || []).map(String).includes(String(s.id)), hit = s && find.trim().length > 1 && (s.name + ' ' + s.gcc).toLowerCase().includes(find.trim().toLowerCase())
-                    return <button key={seat} type="button" disabled={!editable} onClick={() => seatClick(r.id, seat)} title={bl ? 'Blocked' : s ? `${s.name} · ${s.batch}` : 'Empty'} style={{ textAlign: 'left', padding: '4px 6px', minHeight: 44, borderRadius: 8, border: `1.5px solid ${hit ? '#d97706' : on ? PX.gold || '#c8962a' : s ? '#bfe3cc' : PX.line}`, background: bl ? 'repeating-linear-gradient(45deg,#eee,#eee 4px,#ddd 4px,#ddd 8px)' : hit ? '#fff1d6' : on ? '#fff6dc' : s ? '#f3fbf6' : '#fafafa', cursor: editable ? 'pointer' : 'default', fontSize: 11 }}><small style={{ color: PX.sub }}>{seat}{pin ? ' 📌' : ''}{bl ? ' 🚫' : ''}</small><span style={{ display: 'block', fontWeight: 700, color: PX.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s ? short(s.name) : ''}</span></button> })}
+                {(() => { const L = r.cols > 1 ? Math.ceil(r.cols / 2) : r.cols, R = r.cols - L, bench = { padding: '4px 8px', borderRadius: 8, background: '#eaf0fb', color: PX.navy, fontWeight: 800, fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', textAlign: 'center' }
+                  return r.cols > 1 ? <div style={{ display: 'grid', gridTemplateColumns: `repeat(${L}, minmax(78px, 1fr)) 34px ${R ? `repeat(${R}, minmax(78px, 1fr))` : ''}`, gap: 4, marginBottom: 4, minWidth: Math.min(r.cols, 12) * 82 + 34 }}><div style={{ ...bench, gridColumn: `span ${L}` }}>◀ Left bench</div><div />{R > 0 && <div style={{ ...bench, gridColumn: `span ${R}` }}>Right bench ▶</div>}</div> : null })()}
+                <div style={{ display: 'grid', gridTemplateColumns: r.cols > 1 ? `repeat(${Math.ceil(r.cols / 2)}, minmax(78px, 1fr)) 34px repeat(${r.cols - Math.ceil(r.cols / 2)}, minmax(78px, 1fr))` : `repeat(${r.cols}, minmax(78px, 1fr))`, gap: 4, minWidth: Math.min(r.cols, 12) * 82 + (r.cols > 1 ? 34 : 0) }}>
+                  {seatsOf(r).map((seat, idx) => { const s = at.get(seat), on = pick && pick.room === r.id && pick.seat === seat, bl = (plan.blocked || []).includes(blockKey(r.id, seat)), pin = s && (plan.pinned || []).map(String).includes(String(s.id)), hit = s && find.trim().length > 1 && (s.name + ' ' + s.gcc).toLowerCase().includes(find.trim().toLowerCase())
+                    return <Fragment key={seat}>{r.cols > 1 && idx % r.cols === Math.ceil(r.cols / 2) && <div aria-hidden="true" style={{ borderLeft: '2px dashed #cdd6e6', margin: '0 15px' }} />}<button type="button" disabled={!editable} onClick={() => seatClick(r.id, seat)} title={bl ? 'Blocked' : s ? `${s.name} · ${s.batch}` : 'Empty'} style={{ textAlign: 'left', padding: '4px 6px', minHeight: 44, borderRadius: 8, border: `1.5px solid ${hit ? '#d97706' : on ? PX.gold || '#c8962a' : s ? '#bfe3cc' : PX.line}`, background: bl ? 'repeating-linear-gradient(45deg,#eee,#eee 4px,#ddd 4px,#ddd 8px)' : hit ? '#fff1d6' : on ? '#fff6dc' : s ? '#f3fbf6' : '#fafafa', cursor: editable ? 'pointer' : 'default', fontSize: 11 }}><small style={{ color: PX.sub }}>{seat}{pin ? ' 📌' : ''}{bl ? ' 🚫' : ''}</small><span style={{ display: 'block', fontWeight: 700, color: PX.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s ? short(s.name) : ''}</span></button></Fragment> })}
                 </div>
               </div>
             </div>)
