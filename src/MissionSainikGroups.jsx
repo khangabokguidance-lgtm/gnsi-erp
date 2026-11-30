@@ -1,12 +1,13 @@
-// MissionSainikGroups.jsx — "Merit groups": rank the Sainik students by a mock test (or several together) and split them into
+// MissionSainikGroups.jsx — "Merit groups": rank the Sainik students by a monthly test of the Exams module (or a saved mock test) and split them into
 // Sainik A–E of 30 in merit order. Reads the Sainik roster (Students) and the saved mock results (the same store as Mock marks).
 import { useEffect, useMemo, useState } from 'react'
 import { useSainikRoster } from './useSainikRoster'
 import { PremiumCard, PX } from './premiumUI'
 import { Pill } from './MissionSainikUI'
 import { loadAll } from './lib/mockTestStore'
+import { supabase } from './supabase'
 import { filterRoster } from './lib/missionSainikStudents'
-import { rankStudents, splitGroups, testsWithResults, groupRange, GROUP_NAMES } from './lib/missionSainikGroups'
+import { rankStudents, rankFromExams, scheduledCourses, splitGroups, testsWithResults, groupRange, GROUP_NAMES } from './lib/missionSainikGroups'
 import { downloadCsv } from './lib/missionSainikExport'
 import { printPremium } from './lib/printPremium'
 
@@ -14,7 +15,11 @@ const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 
 export default function MissionSainikGroups({ institute, isMobile, setMsg }) {
   const roster = useSainikRoster({ photos: false })
+  const [source, setSource] = useState('exam')             // 'exam' = a monthly test of the Exams module · 'mock' = the saved Pre / Mega mock results
   const [stored, setStored] = useState(null)               // { rows, mode, note } or null while loading
+  const [exam, setExam] = useState(null)                   // { types, schedules } from the Exams module, or null while loading
+  const [typeId, setTypeId] = useState('')
+  const [examMarks, setExamMarks] = useState(null)         // marks of the chosen exam type (null while loading)
   const [series, setSeries] = useState('')
   const [testNo, setTestNo] = useState(null)               // null = the latest test, 0 = every test of the series together
   const [withCombined, setWithCombined] = useState(false)
@@ -22,15 +27,54 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg }) {
   const [keepTies, setKeepTies] = useState(true)
   useEffect(() => { loadAll().then(setStored).catch(e => { setStored({ rows: [], mode: 'cloud', note: '' }); setMsg?.('❌ Could not load the mock results: ' + (e.message || e)) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Exams module: every exam type that has a schedule for a Sainik class, newest first.
+  useEffect(() => {
+    let live = true
+    ;(async () => {
+      const page = async (table, cols, order) => { const out = []; for (let from = 0; ; from += 1000) { let q = supabase.from(table).select(cols).range(from, from + 999); if (order) q = q.order(order, { ascending: false }); const { data, error } = await q; if (error) throw error; out.push(...data); if (data.length < 1000) break } return out }
+      try {
+        const [types, schedules] = await Promise.all([page('exam_types', '*'), page('exam_schedule', 'id,exam_type_id,subject,total_marks,course,exam_date')])
+        if (live) setExam({ types, schedules })
+      } catch (e) { if (live) { setExam({ types: [], schedules: [] }); setMsg?.('❌ Could not load the Exams module: ' + (e.message || e)) } }
+    })()
+    return () => { live = false }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   const pool = useMemo(() => filterRoster(roster || [], { view: withCombined ? 'all' : 'sainik' }), [roster, withCombined])
+  const sainikKeys = useMemo(() => new Set(pool.map(r => r.batchKey)), [pool])
+  const examSchedules = useMemo(() => (exam?.schedules || []).filter(r => scheduledCourses([r]).some(k => sainikKeys.has(k))), [exam, sainikKeys])
+  const examTypes = useMemo(() => {
+    const has = new Set(examSchedules.map(r => String(r.exam_type_id)))
+    const latestDate = id => examSchedules.filter(r => String(r.exam_type_id) === String(id)).reduce((m, r) => (r.exam_date && r.exam_date > m ? r.exam_date : m), '')
+    return (exam?.types || []).filter(t => has.has(String(t.id))).sort((a, b) => latestDate(b.id).localeCompare(latestDate(a.id)) || String(b.created_at || '').localeCompare(String(a.created_at || '')))
+  }, [exam, examSchedules])
+  const effType = examTypes.some(t => String(t.id) === String(typeId)) ? typeId : (examTypes[0]?.id ?? '')
+  useEffect(() => {
+    if (source !== 'exam' || effType === '') return undefined
+    let live = true
+    setExamMarks(null)   // eslint-disable-line react-hooks/set-state-in-effect -- loading flag before the fetch
+    ;(async () => {
+      const out = []
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from('exam_marks').select('student_id,exam_id,marks_obtained').eq('exam_type_id', effType).range(from, from + 999)
+        if (error) { if (live) { setExamMarks([]); setMsg?.('❌ Could not load the marks: ' + error.message) } return }
+        out.push(...data); if (data.length < 1000) break
+      }
+      if (live) setExamMarks(out)
+    })()
+    return () => { live = false }
+  }, [source, effType]) // eslint-disable-line react-hooks/exhaustive-deps
+  const examName = examTypes.find(t => String(t.id) === String(effType))?.name || ''
   const seriesList = useMemo(() => [...new Set((stored?.rows || []).map(r => r.series))].sort(), [stored])
   const sel = series || (seriesList.includes('Pre Mock Test 2026') ? 'Pre Mock Test 2026' : seriesList[0] || '')
   const tests = useMemo(() => testsWithResults(stored?.rows || [], sel, pool), [stored, sel, pool])
   const latest = tests.length ? tests[tests.length - 1].no : 0
   const effNo = testNo === 0 ? 0 : testNo && tests.some(t => t.no === testNo) ? testNo : latest
-  const ranked = useMemo(() => rankStudents(pool, stored?.rows || [], { series: sel, testNos: effNo ? [effNo] : [] }), [pool, stored, sel, effNo])
+  const ranked = useMemo(() => (source === 'exam'
+    ? rankFromExams(pool, examSchedules.filter(r => String(r.exam_type_id) === String(effType)), examMarks || [])
+    : rankStudents(pool, stored?.rows || [], { series: sel, testNos: effNo ? [effNo] : [] })), [source, pool, examSchedules, effType, examMarks, stored, sel, effNo])
   const split = useMemo(() => splitGroups(ranked, { size: Math.max(1, Number(size) || 30), keepTies }), [ranked, size, keepTies])
-  const what = effNo ? `${sel} · Test ${effNo}` : `${sel} · all tests together`
+  const what = source === 'exam' ? `Exams · ${examName}` : effNo ? `${sel} · Test ${effNo}` : `${sel} · all tests together`
   const total = split.groups.reduce((n, g) => n + g.students.length, 0)
 
   const csv = () => downloadCsv('Mission_Sainik_merit_groups.csv', [['Group', 'Merit rank', 'Name', 'GCC no.', 'Batch', 'Marks', 'Out of', 'Percent'],
@@ -54,18 +98,24 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg }) {
     <PremiumCard title="Merit groups" subtitle="Rank the Sainik students by a mock test and split them into Sainik A–E in merit order."
       right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="px-hbtn" onClick={print}>🖨 Print</button><button className="px-hbtn" onClick={csv}>⬇ CSV</button></span>}>
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(auto-fit,minmax(170px,1fr))', marginBottom: 12 }}>
-        <label style={label}>Series<select style={field} value={sel} onChange={e => { setSeries(e.target.value); setTestNo(null) }}>{seriesList.map(s => <option key={s}>{s}</option>)}</select></label>
-        <label style={label}>Test<select style={field} value={effNo} onChange={e => setTestNo(Number(e.target.value))}>
-          <option value={0}>All tests together</option>{tests.map(t => <option key={t.no} value={t.no}>Test {t.no}{t.no === latest ? ' (latest)' : ''}</option>)}</select></label>
+        <label style={label}>Take marks from<select style={field} value={source} onChange={e => setSource(e.target.value)}><option value="exam">Exams module · monthly tests</option><option value="mock">Mock tests (saved results)</option></select></label>
+        {source === 'exam'
+          ? <label style={label}>Test<select style={field} value={effType} onChange={e => setTypeId(e.target.value)}>{examTypes.map(t => <option key={t.id} value={t.id}>{t.name}{t.id === examTypes[0]?.id ? ' (latest)' : ''}</option>)}</select></label>
+          : <>
+            <label style={label}>Series<select style={field} value={sel} onChange={e => { setSeries(e.target.value); setTestNo(null) }}>{seriesList.map(x => <option key={x}>{x}</option>)}</select></label>
+            <label style={label}>Test<select style={field} value={effNo} onChange={e => setTestNo(Number(e.target.value))}>
+              <option value={0}>All tests together</option>{tests.map(t => <option key={t.no} value={t.no}>Test {t.no}{t.no === latest ? ' (latest)' : ''}</option>)}</select></label>
+          </>}
         <label style={label}>Students per group<input style={field} type="number" min="1" max="200" value={size} onChange={e => setSize(e.target.value)} /></label>
       </div>
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 12, fontSize: 13.5 }}>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={keepTies} onChange={e => setKeepTies(e.target.checked)} />Keep students on the same score in one group</label>
-        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={withCombined} onChange={e => setWithCombined(e.target.checked)} />Include the Combined course students</label>
+        {source === 'mock' && <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={withCombined} onChange={e => setWithCombined(e.target.checked)} />Include the Combined course students</label>}
       </div>
-      {stored === null || roster === null ? <div style={{ padding: 20, color: PX.sub }}>Loading students and results…</div>
+      {roster === null || (source === 'exam' ? exam === null || (effType !== '' && examMarks === null) : stored === null) ? <div style={{ padding: 20, color: PX.sub }}>Loading students and results…</div>
         : !pool.length ? <div style={{ padding: 20, color: PX.sub }}>No Sainik students found in Students.</div>
-          : !tests.length ? <div style={{ padding: 20, color: PX.sub }}>No saved mock results for these {pool.length} Sainik students in “{sel || 'any series'}” yet. Enter them under Mock marks (or upload the result sheet in the Pre / Mega analyzer), then come back.</div> : (
+          : source === 'exam' && !examTypes.length ? <div style={{ padding: 20, color: PX.sub }}>The Exams module has no test with a schedule for the Sainik classes (Achiever, Leader, Champion) yet.</div>
+          : source === 'mock' && !tests.length ? <div style={{ padding: 20, color: PX.sub }}>No saved mock results for these {pool.length} Sainik students in “{sel || 'any series'}” yet. Enter them under Mock marks (or upload the result sheet in the Pre / Mega analyzer), then come back.</div> : (
             <>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
                 <Pill tone="info">{what}</Pill><Pill tone="ok">{total} ranked</Pill>{split.noResult.length > 0 && <Pill tone="warn">{split.noResult.length} with no result</Pill>}

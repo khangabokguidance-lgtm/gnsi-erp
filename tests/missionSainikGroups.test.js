@@ -65,3 +65,28 @@ test('testsWithResults lists only tests that include these students', () => {
   const res = [...results(ps, () => 50, 3), ...results([{ gcc: 'X', name: 'Other' }], () => 50, 4), ...results(ps, () => 50, 1, 'Mega Mock Test 2026')]
   assert.deepEqual(testsWithResults(res, 'Pre Mock Test 2026', ps), [{ no: 3, name: '' }])
 })
+
+import { rankFromExams, scheduledCourses } from '../src/lib/missionSainikGroups.js'
+
+test('Exams module: score = marks over the student\'s own class subjects / that class\'s total marks', () => {
+  const schedules = [
+    { id: 'a1', subject: 'Maths', total_marks: 75, course: 'ACHIEVER' }, { id: 'a2', subject: 'Reasoning', total_marks: 25, course: 'ACHIEVER' },
+    { id: 'c1', subject: 'Maths', total_marks: 50, course: 'CHAMPION' },
+  ]
+  const students = [
+    { id: 1, name: 'Anil', gcc: 'G1', batch: 'Achiever', batchKey: 'achiever' },
+    { id: 2, name: 'Bina', gcc: 'G2', batch: 'Champion', batchKey: 'champion' },
+    { id: 3, name: 'Chandra', gcc: 'G3', batch: 'Achiever', batchKey: 'achiever' },        // absent: no marks
+    { id: 4, name: 'Dev', gcc: 'G4', batch: 'Leader', batchKey: 'leader' },                // class has no schedule
+  ]
+  const marks = [
+    { student_id: 1, exam_id: 'a1', marks_obtained: 60 }, { student_id: 1, exam_id: 'a2', marks_obtained: 20 },
+    { student_id: 2, exam_id: 'c1', marks_obtained: 45 },
+    { student_id: 3, exam_id: 'a1', marks_obtained: null },
+    { student_id: 1, exam_id: 'c1', marks_obtained: 50 },                                   // another class's subject: ignored
+  ]
+  const r = rankFromExams(students, schedules, marks)
+  assert.deepEqual(r.map(x => [x.name, x.pct, x.rank]), [['Bina', 90, 1], ['Anil', 80, 2], ['Chandra', null, null], ['Dev', null, null]])
+  assert.equal(r[1].total, 80); assert.equal(r[1].max, 100)
+  assert.deepEqual(scheduledCourses(schedules).sort(), ['achiever', 'champion'])
+})
