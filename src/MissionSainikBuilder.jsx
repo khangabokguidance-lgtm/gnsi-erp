@@ -25,7 +25,9 @@ import { kindOf, KIND_HELP, detectTarget, isKeyOnly, assembleText, giveFigures, 
 import { applyAnswerKey } from './lib/questionPaste'
 import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { usedQuestions, pickSummary, contributors, flavours, flavourItems, flavourStatus, mergeTeacherSets } from './lib/missionSainikPick'
-import { makeVersion, paperHealth, csvToQuestionText, CSV_TEMPLATE, omrHtml, wordWrap, mergePaperConfig, orderedSections, FONT_STACKS } from './lib/missionSainikPaper'
+import { omrSheetsHtml } from './lib/omrSheet'
+import MissionSainikOmrStudents from './MissionSainikOmrStudents'
+import { makeVersion, paperHealth, csvToQuestionText, CSV_TEMPLATE, wordWrap, mergePaperConfig, orderedSections, FONT_STACKS } from './lib/missionSainikPaper'
 import PaperPreview from './PaperPreview'
 import QuestionFilterBar from './QuestionFilterBar'
 import { EMPTY_FILTER, filterQuestions } from './lib/questionFilter'
@@ -785,11 +787,16 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
       audit('export_word', `${series}:${t}`, { key, docx: true, answers: showAnswers })
     } catch (e) { setMsg('❌ Could not make the Word file: ' + (e?.message || e)) }
   }
-  const printOmr = t => {
+  const printOmr = (t, students = []) => {
     if (blocked(t)) return setMsg('🔒 Locked until the test date (embargo).')
     const w = window.open('', '_blank'); if (!w) return setMsg('❌ Allow pop-ups to print')
-    w.document.write(omrHtml({ title: docTitle(t, false).replace(' Question Paper', ''), institute: institute?.name || '', total: mergeNow ? assemble(t).reduce((n, x) => n + x.items.length, 0) || totalQ(t) : totalQ(t), setLabel: nSets() > 1 ? '____' : '' }))   // a merged paper is longer than one set; w.document.close()
-    audit('print_omr', `${series}:${t}`, null)
+    const total = mergeNow ? assemble(t).reduce((n, x) => n + x.items.length, 0) || totalQ(t) : totalQ(t)   // a merged paper is longer than one set
+    const day = cfg.tests.find(x => x.no === t)?.date, stamp = day ? new Date(day + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : ''
+    const secs = mergeNow ? [{ label: 'Questions', q: total }] : cfg.sections.map(x => ({ label: x.label, q: x.q }))
+    const heads = { pre: ['GUIDANCE PRE MOCK TEST SERIES OMR SHEET FOR SAINIK', 'PRE MOCK TEST NO.'], mega: ['GUIDANCE MEGA MOCK TEST SERIES OMR SHEET FOR SAINIK', 'MEGA MOCK TEST NO.'], daily: ['GUIDANCE DAILY CLASS TEST OMR SHEET FOR SAINIK', 'TEST NO.'], practice: ['GUIDANCE PRACTICE MAKER OMR SHEET FOR SAINIK', 'TEST NO.'] }[series] || ['GUIDANCE OMR SHEET FOR SAINIK', 'TEST NO.']
+    w.document.write(omrSheetsHtml({ headline: heads[0], testLabel: heads[1], testCount: cfg.tests.length, testNo: t, title: [docTitle(t, false).replace(' Question Paper', ''), stamp].filter(Boolean).join(' · '), institute: institute?.name || '', sections: secs, setLabel: nSets() > 1 ? '____' : '' }, students))
+    w.document.close()
+    audit(students.length ? 'print_omr_students' : 'print_omr', `${series}:${t}`, students.length ? { sheets: students.length } : null)
   }
   // ── Portable question bank (JSON): back up, share between institutes, reuse in another series ──
   const bankRows = scope => {
@@ -1266,6 +1273,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
           <button className="px-hbtn" onClick={() => exportWord(testNo, false)}>📝 Word paper (.docx)</button>
           <button className="px-hbtn" onClick={() => exportWord(testNo, true)}>📝 Word key (.docx)</button>
           <button className="px-hbtn" onClick={() => printOmr(testNo)}>⭕ OMR sheet</button>
+          <MissionSainikOmrStudents isMobile={isMobile} onPrint={students => printOmr(testNo, students)} />
         </div>
       </PremiumCard>}
 
