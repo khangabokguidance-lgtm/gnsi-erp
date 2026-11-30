@@ -1,26 +1,25 @@
 // ─── GNSI Time Table — shared data source ────────────────────────────────
-// Extracted from Time_Table_October_2026.docx — academic periods 1–6 plus the
-// Boarder Time Table (Winter Session) for the rest of the day.
+// Final (corrected) academic time table: periods 1–6 for Sainik A–E, Udaan and Pragati,
+// plus the boarder routine for the rest of the day.
 // Used by Timetable.jsx (grid seed, reports) and anything that needs the
 // recurring Mon–Sat schedule without a database round-trip.
 
-// Column order follows the source document.
+// Column order follows the printed time table. `sub` is the course: Sainik A–E are the five
+// Mission Sainik groups (30 students each); Udaan and Pragati are the Mission Foundation batches.
 export const BATCHES = [
-  { name: 'Lakshya A',  sub: 'Navodaya',  color: '#A05A00', light: '#F5E3CC' },
-  { name: 'Lakshya B',  sub: 'Navodaya',  color: '#8C5F00', light: '#F2E6CC' },
-  { name: 'Umeed',      sub: 'Navodaya',  color: '#B23A48', light: '#F5DADE' },
-  { name: 'Champion',   sub: 'Sainik',    color: '#1F4E79', light: '#D9E6F2' },
-  { name: 'Achiever',   sub: 'Sainik',    color: '#2E5E4E', light: '#DCEDE7' },
-  { name: 'Leader',     sub: 'Sainik',    color: '#6A2C70', light: '#E8DCEB' },
-  { name: 'Udaan',      sub: 'Combined',  color: '#1B5E5E', light: '#D6EDED' },
-  { name: 'Pragati',    sub: 'Combined',  color: '#4A4A00', light: '#EFEFCC' },
+  { name: 'Sainik A', sub: 'Sainik',     color: '#1F4E79', light: '#D9E6F2' },
+  { name: 'Sainik B', sub: 'Sainik',     color: '#2E5E4E', light: '#DCEDE7' },
+  { name: 'Sainik C', sub: 'Sainik',     color: '#6A2C70', light: '#E8DCEB' },
+  { name: 'Sainik D', sub: 'Sainik',     color: '#A05A00', light: '#F5E3CC' },
+  { name: 'Sainik E', sub: 'Sainik',     color: '#B23A48', light: '#F5DADE' },
+  { name: 'Udaan',    sub: 'Foundation', color: '#1B5E5E', light: '#D6EDED' },
+  { name: 'Pragati',  sub: 'Foundation', color: '#4A4A00', light: '#EFEFCC' },
 ]
 
-// Boarder self-study slots are set per group: Navodaya (3 batches), Sainik (3), Combined (2).
-const group = (navodaya, sainik, combined) => [
-  [navodaya, null], [navodaya, null], [navodaya, null],
-  [sainik, null], [sainik, null], [sainik, null],
-  [combined, null], [combined, null],
+// Boarder self-study slots are set per group: Sainik A–E (5 batches) and Foundation (Udaan, Pragati).
+const group = (sainik, foundation) => [
+  [sainik, null], [sainik, null], [sainik, null], [sainik, null], [sainik, null],
+  [foundation, null], [foundation, null],
 ]
 // A slot the whole institute keeps together (assembly, meals, breaks, lights off).
 // The grid draws these as a single dark band across every batch.
@@ -32,73 +31,63 @@ export const TIMETABLE_ROWS = [
   // ── Boarder: early morning ──
   {
     from: '6:20 AM', to: '7:10 AM',
-    cells: group('Passage Practice', 'Meitei Mayek & EVS Class (Combined Group) · Mathematics Practice', 'Meitei Mayek Practice'),
+    cells: group('Meitei Mayek & EVS Class (Combined Group) · Mathematics Practice', 'Meitei Mayek Practice'),
   },
   whole('7:10 AM', '7:25 AM', 'Morning Assembly'),
-  // ── Academic periods 1–6 ──
+  // ── Academic periods 1–6 (Sainik A–E, Udaan, Pragati) ──
   {
-    from: '7:30 AM', to: '8:20 AM',
+    from: '8:00 AM', to: '8:50 AM',
     cells: [
-      ['Environmental Studies II', 'Sir Arunkumar'], ['Environmental Studies II Revision', 'Sir Chetan'], ['Environmental Studies I', 'Sir Pawan'],
-      ['Science', 'Sir Basanta'], ['GK', 'Sir Deepak'], ['Mathematics II', 'Sir Himan'],
-      ['Reasoning', 'Sir Roshan'], ['Environmental Studies', 'Sir Arjun'],
+      ['Mathematics', 'Sir Sunder'], ['Grammar', 'Sir Manglemba'], ['Vocabulary', 'Sir Pawan'], ['Mathematics', 'Sir Kabiraj'], ['Science', 'Sir Basanta'],
+      ['Reasoning', 'Sir Roshan'], ['EVS (Nav)', 'Sir Arjun'],
     ],
   },
-  // Lakshya B + Umeed sit together for Sir Himan's revision class this period.
   {
-    from: '8:20 AM', to: '9:10 AM',
+    from: '8:50 AM', to: '9:40 AM',
     cells: [
-      ['Mathematics Revision', 'Sir Bronson'], ['Mathematics Revision', 'Sir Himan'], ['Mathematics Revision', 'Sir Himan'],
-      ['GK', 'Sir Deepak'], ['Mathematics I', 'Sir Lenin'], ['Grammar', 'Sir Manglemba'],
-      ['Mathematics (Navodaya)', 'Sir Kabiraj'], ['Reasoning', 'Sir Roshan'],
+      ['Reasoning', 'Sir Johny'], ['GK', 'Sir Deepak'], ['Grammar', 'Sir Chetan'], ['Science', 'Sir Arunkumar'], ['Mathematics', 'Sir Sumanta'],
+      ['Maths I', 'Sir Lenin'], ['Meitei Mayek', 'Madam Sandhya'],
     ],
   },
-  whole('9:10 AM', '9:40 AM', 'Heavy Breakfast'),
-  // Champion has a double period of Mathematics II (Sir Sumanta) across periods 3–4.
   {
     from: '9:40 AM', to: '10:30 AM',
     cells: [
-      ['Mathematics Revision', 'Sir Himan'], ['Mathematics Revision', 'Sir Johny'], ['Environmental Studies I Revision', 'Sir Sunder'],
-      ['Mathematics II', 'Sir Sumanta'], ['Science', 'Sir Arunkumar'], ['GK', 'Sir Deepak'],
-      ['Passage', 'Madam Sandhya'], ['Mathematics (Navodaya)', 'Sir Lenin'],
+      ['GK', 'Sir Deepak'], ['Vocabulary', 'Sir Pawan'], ['Science', 'Sir Arunkumar'], ['Reasoning', 'Sir Roshan'], ['Grammar', 'Sir Chetan'],
+      ['Meitei Mayek', 'Madam Sandhya'], ['Maths I', 'Sir Lenin'],
     ],
   },
-  {
-    from: '10:30 AM', to: '11:20 AM',
-    cells: [
-      ['Environmental Studies I', 'Sir Pawan'], ['Environmental Studies I Revision', 'Sir Sunder'], ['Environmental Studies II Revision', 'Sir Deepak'],
-      ['Mathematics II', 'Sir Sumanta'], ['Grammar', 'Sir Manglemba'], ['Mathematics I', 'Sir Kabiraj'],
-      ['Mathematics (Navodaya)', 'Sir Lenin'], ['Passage', 'Madam Sandhya'],
-    ],
-  },
-  whole('11:20 AM', '11:30 AM', 'Short Break'),
+  whole('10:30 AM', '11:30 AM', 'Interval'),
   {
     from: '11:30 AM', to: '12:20 PM',
     cells: [
-      ['Environmental Studies II Revision', 'Sir Chetan'], ['Environmental Studies I', 'Sir Pawan'], ['Mathematics Revision', 'Sir Lenin'],
-      ['Reasoning', 'Sir Johny'], ['Mathematics II', 'Sir Sumanta'], ['Science', 'Sir Arunkumar'],
-      ['Environmental Studies (Navodaya)', 'Sir Arjun'], ['Mathematics I (Navodaya)', 'Sir Kabiraj'],
+      ['Vocabulary', 'Sir Pawan'], ['Mathematics', 'Sir Sumanta'], ['Reasoning', 'Sir Johny'], ['Vocabulary', 'Sir Lenin'], ['Reasoning', 'Sir Roshan'],
+      ['Grammar', 'Sir Manglemba'], ['Maths II', 'Sir Kabiraj'],
     ],
   },
   {
     from: '12:20 PM', to: '1:10 PM',
     cells: [
-      ['Environmental Studies I Revision', 'Sir Sunder'], ['Environmental Studies II', 'Sir Arunkumar'], ['Environmental Studies II', 'Sir Chetan'],
-      ['Grammar', 'Sir Bidyachandra'], ['Reasoning', 'Sir Roshan'], ['Reasoning', 'Sir Johny'],
-      ['Grammar', 'Sir Manglemba'], ['Grammar', 'Sir Adison'],
+      ['Science', 'Sir Arunkumar'], ['Reasoning', 'Sir Johny'], ['Mathematics', 'Sir Sumanta'], ['GK', 'Sir Sunder'], ['Vocabulary', 'Sir Arjun'],
+      ['Maths II', 'Sir Kabiraj'], ['Grammar', 'Sir Adison'],
+    ],
+  },
+  {
+    from: '1:10 PM', to: '2:00 PM',
+    cells: [
+      ['Grammar', 'Sir Manglemba'], ['Science', 'Sir Arunkumar'], ['GK', 'Sir Sunder'], ['Grammar', 'Sir Chetan'], ['GK', 'Sir Deepak'],
+      ['EVS (Nav)', 'Sir Arjun'], ['Reasoning', 'Sir Umesh'],
     ],
   },
   // ── Boarder Time Table (Winter Session) ──
-  whole('1:30 PM', '2:30 PM', 'Lunch Time'),
+  whole('2:00 PM', '2:30 PM', 'Lunch Time'),
   whole('2:30 PM', '3:30 PM', 'Refresh Hour'),
-  { from: '3:30 PM', to: '4:30 PM', cells: group('Pre Mock Test Daily', 'Pre Mock Test Daily', 'Mathematics I Practice') },
-  { from: '4:30 PM', to: '5:30 PM', cells: group('Pre Mock Test Daily', 'Mathematics I & II Practice (Sainik Group)', 'Recreation') },
+  { from: '3:30 PM', to: '4:30 PM', cells: group('Pre Mock Test Daily', 'Mathematics I Practice') },
+  { from: '4:30 PM', to: '5:30 PM', cells: group('Mathematics I & II Practice (Sainik Group)', 'Recreation') },
   whole('5:30 PM', '6:00 PM', 'Tea Break'),
-  // Source document prints this slot as "6:00 – 7:30 AM"; it falls between Tea Break and Dinner, so PM.
-  { from: '6:00 PM', to: '7:30 PM', cells: group('EVS Practice', 'EVS & Passage (Combined Group) · Reasoning & Science, GK (Sainik Group)', 'EVS & English Grammar') },
+  { from: '6:00 PM', to: '7:30 PM', cells: group('EVS & Passage (Combined Group) · Reasoning & Science, GK (Sainik Group)', 'EVS & English Grammar') },
   whole('7:30 PM', '8:30 PM', 'Dinner Time'),
   whole('8:30 PM', '9:00 PM', 'Refresh / Duty / Boarder Staff Dinner Time'),
-  { from: '9:00 PM', to: '10:30 PM', cells: group('Maths Practice', 'Maths Practice (Combined Group) · English Grammar, Vocabulary (Sainik Group)', 'Reasoning / Maths II') },
+  { from: '9:00 PM', to: '10:30 PM', cells: group('Maths Practice (Combined Group) · English Grammar, Vocabulary (Sainik Group)', 'Reasoning / Maths II') },
   whole('10:30 PM', null, 'Lights Off'),
 ]
 

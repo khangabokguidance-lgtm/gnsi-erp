@@ -27,9 +27,18 @@ test('schedule: every test has all six subjects; setters take turns; nobody chec
   assert.equal(more[0].test.test_no, 9)
 })
 
-test('checker for a one-teacher subject comes from another subject', () => {
-  assert.equal(checkerFor('Reasoning', 'Roshan', DEFAULT_PANEL), 'Manglemba')
-  assert.equal(checkerFor('English Grammar', 'Manglemba', DEFAULT_PANEL), 'Adison')
+test('Sir Himan checks every paper; if he is the setter the next teacher does', () => {
+  assert.equal(checkerFor('Reasoning', 'Roshan', DEFAULT_PANEL), 'Himan')
+  assert.equal(checkerFor('English Grammar', 'Manglemba', DEFAULT_PANEL), 'Himan')
+  assert.equal(checkerFor('English Grammar', 'Himan', { 'English Grammar': ['Himan', 'Adison'] }), 'Adison')
+})
+
+test('Reasoning papers get Umesh as co-setter; every paper is checked by Himan', () => {
+  const [week] = buildSchedule({ start: '2026-12-07', count: 1 })
+  const reasoning = week.papers.find(p => p.subject === 'Reasoning')
+  assert.equal(reasoning.setter, 'Roshan'); assert.equal(reasoning.setter2, 'Umesh')
+  assert.ok(week.papers.filter(p => p.subject !== 'Reasoning').every(p => !p.setter2))
+  assert.ok(week.papers.every(p => p.verifier === 'Himan'))
 })
 
 const papers = [{ subject: 'Mathematics I', questions: 25, marks_each: 2 }, { subject: 'EVS', questions: 10, marks_each: 2 }]

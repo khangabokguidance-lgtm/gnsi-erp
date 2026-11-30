@@ -80,6 +80,7 @@ const INSTITUTE = {
 }
 
 const BATCH_PALETTE = {
+  Sainik:   { bg: '#EEF2FA', border: '#B9C7E6', text: '#1E3A6E', dot: '#2A4A9E' },   // Sainik A–E
   Achiever: { bg: '#EEF2FA', border: '#B9C7E6', text: '#1E3A6E', dot: '#2A4A9E' },
   Leader:   { bg: '#E9F5EF', border: '#9FD6BB', text: '#155A3B', dot: '#1B8F55' },
   Champion: { bg: '#F3EEFA', border: '#CBB6E8', text: '#5A2E8E', dot: '#7C3EC4' },
