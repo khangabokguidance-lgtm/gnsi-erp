@@ -599,7 +599,12 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:3p
 .sol{padding-left:8.6mm;text-indent:-8.6mm;margin:0 0 1.6mm;break-inside:avoid}.sol>b:first-child{display:inline-block;width:8.6mm;text-indent:0}.sol .m{font-size:8.5pt;color:#555;font-style:italic}
 .conf{margin-top:3mm;font-size:8.5pt;color:#a00;text-align:center;break-inside:avoid}.meta{font-weight:700;font-size:9.5pt;display:flex;justify-content:space-between;margin:0 0 2mm}
 .note,.ins{position:relative;font-size:9pt;font-style:normal;font-weight:400;margin:3.5mm 0 3.5mm;padding:2.4mm 3.6mm 2.3mm 4.2mm;border:.6pt solid #cfd6e3;border-left:2.4pt solid var(--ac,#132a4f);border-radius:1.5pt;background:#f8f9fc;break-inside:avoid;line-height:1.45}.note:before,.ins:before{content:"Directions";display:block;position:static;background:none;color:var(--ac,#132a4f);font:800 7pt ${F};letter-spacing:.16em;text-transform:uppercase;margin:0 0 .8mm;padding:0;border-radius:0}
-.cand{display:flex;gap:6mm;align-items:flex-end;margin:0 0 6mm;font:700 8.6pt ${F};color:#2b3550}.cand span{display:flex;align-items:flex-end;gap:1.6mm;flex:1}.cand span.w{flex:2.2}.cand i{flex:1;border-bottom:.7pt solid #8a93a8;height:4.2mm;min-width:14mm}`
+.cand{display:flex;gap:6mm;align-items:flex-end;margin:0 0 6mm;font:700 8.6pt ${F};color:#2b3550}.cand span{display:flex;align-items:flex-end;gap:1.6mm;flex:1}.cand span.w{flex:2.2}.cand i{flex:1;border-bottom:.7pt solid #8a93a8;height:4.2mm;min-width:14mm}
+/* ── Publisher polish: tinted masthead, section ribbons, refined numbering ── */
+.banner{border-top:3.2pt solid var(--ac,#132a4f);border-bottom:.7pt solid var(--ac,#132a4f);padding:3.4mm 3mm 3.2mm;background:linear-gradient(90deg,color-mix(in srgb,var(--ac,#132a4f) 9%,#fff),#fff 78%)}
+.sec{border:none;border-left:3pt solid var(--ac,#132a4f);background:color-mix(in srgb,var(--ac,#132a4f) 8%,#fff);padding:1.3mm 3mm 1.2mm;border-radius:0 2pt 2pt 0;letter-spacing:.14em}
+.q>b{font-weight:800}.o span i{font-weight:800}
+.q{border-bottom:.3pt dotted #c9cfdb;padding-bottom:1.6mm}.q:last-child{border-bottom:none}`
   // ── Branding: logo, name, tagline, cover page, watermark, footer ──
   const brand = pc.brand || {}
   const instName = brand.name?.trim() || institute?.name || 'Guidance Navodaya & Sainik Institute'
@@ -1031,8 +1036,8 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
             </div>
             <div className="acts">
               {(!embargo || isAdmin) && <button type="button" onClick={exportCsv}><Icon name="upload" size={16} style={{ transform: 'rotate(180deg)' }} />Export bank</button>}
-              <button type="button" onClick={() => printDoc(testNo, false)}><Icon name="print" size={16} />Question paper</button>
-              <button type="button" className="gold" onClick={() => printDoc(testNo, true)}><Icon name="certs" size={16} />Answer key</button>
+              <button type="button" onClick={() => previewDoc(testNo, false)} title="Preview the paper, edit it in the paper editor, then print or export"><Icon name="print" size={16} />Question paper</button>
+              <button type="button" className="gold" onClick={() => previewDoc(testNo, true)} title="Preview the answer key, edit it in the paper editor, then print or export"><Icon name="certs" size={16} />Answer key</button>
               {(!embargo || isAdmin) && <>
                 <button type="button" onClick={() => exportWord(testNo, false)} title="The question paper as a Word (.docx) file"><Icon name="print" size={16} />Paper .docx</button>
                 <button type="button" onClick={() => exportWord(testNo, true)} title="The answer key as a Word (.docx) file"><Icon name="certs" size={16} />Key .docx</button>
