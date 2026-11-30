@@ -593,7 +593,7 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:3p
 .sec{break-inside:avoid;break-after:avoid;border:none;border-bottom:1.2pt solid var(--ac,#132a4f);background:none;color:var(--ac,#132a4f);text-align:left;font-weight:800;font-size:10.2pt;letter-spacing:.1em;text-transform:uppercase;width:auto;max-width:100%;margin:4.5mm 0 3.2mm;padding:0 0 1.1mm}
 .q{break-inside:avoid;margin:0 0 2.9mm;padding-left:8.6mm;text-indent:-8.6mm;orphans:3;widows:3;hyphens:none}
 .q>b{display:inline-block;width:8.6mm;text-indent:0;color:var(--ac,#132a4f)}.q .t{display:inline}.o{display:block;margin:.6mm 0 0 0;text-indent:0;padding-left:8.6mm;font-style:normal}.o span{padding-left:5.5mm;text-indent:-5.5mm}.o span i{font-style:normal;font-weight:700;color:var(--ac,#132a4f)}
-.o.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4mm 2mm}.o.four span{white-space:nowrap}.o.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4mm 3mm}.o span{display:block}.o.one span{display:block}
+.o.pic{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.5mm 2.5mm;padding-left:8.6mm}.o.pic span{display:flex;flex-direction:column-reverse;align-items:center;gap:.8mm;text-align:center;padding-left:0;text-indent:0}.o.pic span i{text-transform:uppercase;font-size:.85em}.o.pic img.oi{width:100%;height:auto;max-height:30mm;object-fit:contain;border:.6pt solid #333;background:#fff}.o.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4mm 2mm}.o.four span{white-space:nowrap}.o.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4mm 3mm}.o span{display:block}.o.one span{display:block}
 .key{width:100%;border-collapse:collapse;font-size:9.5pt}.key td,.key th{border:.6pt solid #666;padding:1.5pt 4pt;text-align:left;vertical-align:top}.key th{background:#e4e5e9}
 .pass{text-align:justify;margin:0 0 2mm;text-indent:4mm}.fig{text-align:center;margin:1.5mm 0 1mm;text-indent:0;padding-left:0}.fig img{max-width:100%;max-height:48mm}
 .sol{padding-left:8.6mm;text-indent:-8.6mm;margin:0 0 1.6mm;break-inside:avoid}.sol>b:first-child{display:inline-block;width:8.6mm;text-indent:0}.sol .m{font-size:8.5pt;color:#555;font-style:italic}
@@ -659,7 +659,8 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:3p
     const len = Math.max(...o.map(x => mathPlain(x.text).length))
     const wide = pc.columns === 1 || ver.layout !== 'book'   // a one-column page has about twice the room per option
     // Automatic: options in 2 rows (a b / c d) wherever they fit in half the column; one per line only when an option is too long.
-    const cls = ['two', 'one', 'four'].includes(pc.optStyle) ? pc.optStyle : len <= (wide ? 50 : 24) ? 'two' : 'one'
+    const hasPic = o.some(x => /\[\[img:/.test(x.text))
+    const cls = hasPic ? 'pic' : ['two', 'one', 'four'].includes(pc.optStyle) ? pc.optStyle : len <= (wide ? 50 : 24) ? 'two' : 'one'
     return `<div class="o ${cls}">${o.map(x => `<span><i>(${x.k})</i> ${mathToHtml(x.text)}</span>`).join('')}</div>`
   }
   // Passage header for the first question of a run that shares a passage, plus the figure under a stem.

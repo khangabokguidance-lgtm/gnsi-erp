@@ -101,20 +101,22 @@ export function PaperPreview({ cards, startNo, title, showAns }) {
   const serif = "Arial,Helvetica,sans-serif"
   return (
     <div style={{ background: '#fff', border: `1px solid ${PX.line}`, borderRadius: 6, padding: '22px 24px', fontFamily: serif, color: '#111', fontSize: 12, fontStyle: 'normal', fontWeight: 400, lineHeight: 1.5, boxShadow: '0 4px 18px rgba(15,27,46,.12)' }}>
+      <style>{`.pq-pic{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px 10px!important}.pq-pic>span{display:flex;flex-direction:column-reverse;align-items:center;gap:3px;text-align:center}.pq-pic img.oi{width:100%;height:auto;max-height:90px;object-fit:contain;border:1px solid #333;background:#fff}`}</style>
       <div style={{ border: '1px solid #111', background: '#e4e5e9', textAlign: 'center', fontVariant: 'small-caps', fontWeight: 800, letterSpacing: '.03em', padding: '3px 6px', marginBottom: 10 }}>{title}</div>
       {list.length === 0 && <div style={{ textAlign: 'center', color: '#8a93a6', fontStyle: 'italic', padding: '24px 0' }}>Start typing a question — it appears here exactly as it will print.</div>}
       {list.map((c, i) => {
         const p = c.passage.trim(); const showP = p && p !== last; last = p
         const opts = ['a', 'b', 'c', 'd'].map(k => ({ k, text: c[k].trim() }))
         const len = Math.max(...opts.map(o => mathPlain(o.text).length))
-        const cls = len <= 11 ? 'four' : len <= 27 ? 'two' : 'one'
+        const hasPic = opts.some(o => /\[\[img:/.test(o.text))
+        const cls = hasPic ? 'pic' : len <= 11 ? 'four' : len <= 27 ? 'two' : 'one'
         const ok = c.question.trim() && opts.every(o => o.text) && c.ans
         return (
           <div key={c.id} style={{ marginBottom: 12, breakInside: 'avoid' }}>
             {(showP || (c.type === 'passage' && c.image && !p)) && <><div style={{ fontStyle: 'italic', fontWeight: 700 }}>Read the following passage and answer the questions:</div>{p && <div style={{ textAlign: 'justify', margin: '2px 0 6px', textIndent: 18 }} dangerouslySetInnerHTML={{ __html: mathToHtml(p) }} />}</>}
             <div style={{ display: 'flex', gap: 8 }}><b style={{ minWidth: 26 }}>{startNo + i}.</b>{c.question.trim() ? <span dangerouslySetInnerHTML={{ __html: mathToHtml(splitStatementLines(c.question.trim())) }} /> : <i style={{ color: '#b45309' }}>(question missing)</i>}</div>
             {c.type !== 'normal' && (c.image ? <div style={{ textAlign: 'center', margin: '4px 0' }}><img src={c.image} alt={c.type === 'passage' ? 'Passage' : 'Figure'} style={{ maxWidth: '100%', maxHeight: 190 }} /></div> : <div style={{ margin: '3px 0 0 26px', fontSize: 11.5, color: '#b45309', fontFamily: 'system-ui,sans-serif' }}>⚠ {c.type === 'venn' ? 'Venn diagram not added yet' : c.type === 'nonverbal' ? (allOptionPictures(c) ? '' : 'Figure not added yet') : c.type === 'figure' ? 'Figure picture not added yet' : ''}</div>)}
-            <div style={{ margin: '3px 0 0 26px', display: cls === 'two' ? 'grid' : 'flex', gridTemplateColumns: '1fr 1fr', flexDirection: cls === 'one' ? 'column' : undefined, gap: cls === 'four' ? 14 : '2px 14px', flexWrap: 'wrap' }}>
+            <div className={cls === 'pic' ? 'pq-pic' : undefined} style={{ margin: '3px 0 0 26px', display: cls === 'two' ? 'grid' : 'flex', gridTemplateColumns: '1fr 1fr', flexDirection: cls === 'one' ? 'column' : undefined, gap: cls === 'four' ? 14 : '2px 14px', flexWrap: 'wrap' }}>
               {opts.map(o => {
                 const right = showAns && c.ans === o.k.toUpperCase()
                 return <span key={o.k} style={{ fontWeight: right ? 800 : 400, color: right ? '#15803d' : undefined, background: right ? '#dcfce7' : undefined, borderRadius: 4, padding: right ? '0 4px' : 0 }}>({o.k}) {o.text ? <span dangerouslySetInnerHTML={{ __html: mathToHtml(o.text) }} /> : <i style={{ color: '#b45309' }}>(missing)</i>}{right ? ' ✓' : ''}</span>

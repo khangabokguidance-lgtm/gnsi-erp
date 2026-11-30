@@ -32,7 +32,7 @@ function Ed({ value, onChange, edit, placeholder, keep = '', reg, spell, hit, cu
 
 function Block({ c, no, edit, showAns, optMode, onEdit, lastPassage, reg, spell, hits, cur, onPick }) {
   const opts = ['a', 'b', 'c', 'd'].map(k => ({ k, v: String(c[k] || '') }))
-  const layout = optionLayout(opts.map(o => mathPlain(withoutPictureRaw(o.v)).length), optMode)
+  const layout = optionLayout(opts.map(o => mathPlain(withoutPictureRaw(o.v)).length), optMode, opts.some(o => pictureOf(o.v)))
   const ok = String(c.question || '').trim() && opts.every(o => o.v.trim()) && c.ans
   const p = String(c.passage || '').trim()
   const hf = f => hits?.some(h => h.id === c.id && h.field === f), cf = f => cur && cur.id === c.id && cur.field === f
