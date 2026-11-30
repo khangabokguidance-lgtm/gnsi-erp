@@ -6,7 +6,7 @@ import { DESK_SERIES } from './lib/missionSainikDesk'
 import { EXAM_KINDS } from './lib/missionSainikExam'
 import { loadAll, saveRows } from './lib/mockTestStore'
 import { answerKeyFromBank } from './lib/omrKey'
-import { planMockSave, studentIndex } from './lib/omrMarks'
+import { planMockSave } from './lib/omrMarks'
 import { historyFor } from './lib/omrReport'
 import { readPlan } from './lib/missionSainikSeating'
 import { MOCK_SECTIONS } from './missionSainikData'
@@ -17,7 +17,7 @@ import { BATCHES as F_BATCHES } from './missionFoundationData'
 const lockedUntilDay = (test, today, isAdmin) => !(isAdmin || (test.date && today >= test.date))
 
 // ───────────────────────────── Mission Sainik ─────────────────────────────
-export function sainikProgram({ settings = {}, today = '' } = {}) {
+export function sainikProgram({ settings = {} } = {}) {
   const kinds = [
     { id: 'pre', label: 'Pre Mock', headline: 'GUIDANCE PRE MOCK TEST SERIES OMR SHEET FOR SAINIK', testLabel: 'PRE MOCK TEST NO.' },
     { id: 'mega', label: 'Mega Mock', headline: 'GUIDANCE MEGA MOCK TEST SERIES OMR SHEET FOR SAINIK', testLabel: 'MEGA MOCK TEST NO.' },
