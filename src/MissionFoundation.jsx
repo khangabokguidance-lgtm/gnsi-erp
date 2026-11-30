@@ -23,6 +23,10 @@ import TeacherPicker from './TeacherPicker'
 import { staffOptions, staffNameFor } from './lib/teacherPick'
 import { Faces, WithFace } from './MissionFoundationFaces'
 import MissionFoundationOmr from './MissionFoundationOmr'
+import MissionFoundationAdmit from './MissionFoundationAdmit'
+import MissionFoundationGuide from './MissionFoundationGuide'
+import MissionSainikStudentResults from './MissionSainikStudentResults'
+import { marksAsResults } from './lib/omrFoundation'
 import { FOUNDATION_FLOW } from './lib/missionFoundationFlow'
 import { getInstitute } from './systemSettings'
 import { buildTableDocx, downloadDocx } from './lib/missionSainikDocx'
@@ -235,6 +239,8 @@ export default function MissionFoundation({ currentUser }) {
   // A teacher's flow, first to last: teach -> set & check papers -> enter marks -> see results. The admin's set-up steps stay with the admin.
   const flow = useMemo(() => (isAdmin ? FOUNDATION_FLOW : FOUNDATION_FLOW.filter(st => ['teach', 'papers', 'marks', 'results'].includes(st.id))), [isAdmin])
   const omrStudents = useMemo(() => (students || []).filter(s => BATCHES.includes(s.batchName)).map(s => ({ id: s.id, name: s.name, gcc: s.gcc_no, phone: s.phone, batch: s.batchName })), [students])
+  const studentResRoster = useMemo(() => omrStudents.map(s => ({ ...s, batchKey: String(s.batch || '').toLowerCase() })), [omrStudents])
+  const studentResRows = useMemo(() => marksAsResults({ tests, allPapersByTest, allMarks }), [tests, allPapersByTest, allMarks])
   const groups = [
     { label: 'Plan', color: '#185FA5', tabs: [
       { id: 'schedule', label: 'Schedule & syllabus', icon: PIcon.calendar, hint: '8 Monday tests, chapters and paper pattern' },
@@ -249,15 +255,18 @@ export default function MissionFoundation({ currentUser }) {
     ] },
     { label: 'Test day', color: '#a7771f', tabs: [
       { id: 'conduct', label: 'Test day', icon: PIcon.shield, hint: 'Checklist, attendance and marks sheets' },
+      { id: 'admit', label: 'Admit cards', icon: PIcon.shield, hint: 'Print admit cards for a test' },
       { id: 'marks', label: 'Marks entry', icon: PIcon.list, hint: 'All subjects, one batch at a time' },
       { id: 'omr', label: 'OMR sheets', icon: PIcon.file, hint: 'Print sheets per student, scan and check answers, report cards' },
     ] },
     { label: 'Results & prizes', color: '#7c3aed', tabs: [
       { id: 'results', label: 'Results', icon: PIcon.report, hint: 'Rank list, Excel, print' },
+      { id: 'studentres', label: 'Student results', icon: PIcon.cap, hint: 'One student: every test, rank, subjects, progress' },
       { id: 'analyser', label: 'Analyser', icon: PIcon.chart, hint: 'Subjects, batches, weak areas, progress' },
       { id: 'prizes', label: 'Prizes', icon: PIcon.cap, hint: 'Winners, certificates, ceremony list' },
     ] },
     { label: 'Team', color: '#0e7490', tabs: [
+      { id: 'guide', label: 'How to use', icon: PIcon.file, hint: 'What every tab is for, step by step' },
       { id: 'chat', label: 'Group chat', icon: PIcon.whatsapp, hint: 'Messages and files for all teachers' },
       ...(isAdmin ? [{ id: 'audit', label: 'Audit log', icon: PIcon.shield, hint: 'Who changed what, and when (admin)' }] : []),
     ] },
@@ -312,7 +321,10 @@ export default function MissionFoundation({ currentUser }) {
               {tab === 'mine' && <MineTab {...{ photoOf, papers, testById, me, isAdmin, allTeachers, savePaper, today, goMaker: id => { openWork(id); setTab('maker') } }} />}
               {tab === 'teachers' && <TeachersTab {...{ panel, panelFromDb, staffDir, tests, papersByTest, savePaper, isAdmin, me, load, flash }} />}
               {tab === 'marks' && <MarksTab {...{ allPapersByTest, tests, papersByTest, me, flash, students, isAdmin, audit, initialTest: activeTest, onSaved: loadMarks }} />}
-              {tab === 'omr' && <MissionFoundationOmr {...{ tests, papersByTest, allMarks, isMobile, today, isAdmin }} students={omrStudents} institute={getInstitute()} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} audit={audit} who={me || ''} onSaved={loadMarks} />}
+              {tab === 'admit' && <MissionFoundationAdmit institute={getInstitute()} setMsg={flash} isMobile={isMobile} today={today} students={omrStudents} tests={tests} allPapersByTest={allPapersByTest} initialTest={activeTest} />}
+              {tab === 'studentres' && <MissionSainikStudentResults institute={getInstitute()} isMobile={isMobile} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} onGo={setTab} students={studentResRoster} results={studentResRows} noun="Foundation" kindName={() => 'Test'} marksTab="marks" marksLabel="Marks entry" />}
+              {tab === 'guide' && <MissionFoundationGuide onGo={setTab} isMobile={isMobile} isAdmin={isAdmin} />}
+              {tab === 'omr' && <MissionFoundationOmr {...{ tests, papersByTest, allPapersByTest, allMarks, isMobile, today, isAdmin }} students={omrStudents} institute={getInstitute()} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} audit={audit} who={me || ''} onSaved={loadMarks} />}
               {tab === 'results' && <ResultsTab {...{ allPapersByTest, tests, papersByTest, flash, today }} />}
               {tab === 'analyser' && <AnalyserTab {...{ tests, papersByTest, allMarks, today }} />}
               {tab === 'material' && <MaterialTab {...{ tests, me, isAdmin, flash }} />}

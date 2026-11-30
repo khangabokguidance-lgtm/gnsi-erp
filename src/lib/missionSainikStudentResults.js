@@ -48,10 +48,10 @@ export function studentSheetCsv(st, sheet) {
     ...sheet.tests.map(t => [t.series, t.name, t.absent ? '' : t.total, t.max, t.absent ? '' : t.pct, t.rank ?? '', t.of || '', ...labels.map(l => t.subjects.find(s => s.label === l)?.got ?? ''), t.absent ? 'Absent' : 'Appeared'])]
 }
 
-export function studentMessage(st, sheet, institute = '') {
+export function studentMessage(st, sheet, institute = '', noun = 'Mock Test') {
   const s = sheet.summary, last = [...sheet.tests].reverse().find(t => !t.absent)
-  if (!last) return `Dear Parent, ${st.name} has no Mock Test result yet.${institute ? ` — ${institute}` : ''}`
-  return [`Dear Parent, ${st.name}'s Mock Test progress:`, `Latest: ${last.name} — ${last.total}/${last.max} (${last.pct}%), rank ${last.rank} of ${last.of}.`,
+  if (!last) return `Dear Parent, ${st.name} has no ${noun} result yet.${institute ? ` — ${institute}` : ''}`
+  return [`Dear Parent, ${st.name}'s ${noun} progress:`, `Latest: ${last.name} — ${last.total}/${last.max} (${last.pct}%), rank ${last.rank} of ${last.of}.`,
     `Average of ${s.sat} test${s.sat === 1 ? '' : 's'}: ${s.avg}%${s.absent ? ` · absent in ${s.absent}` : ''}.`,
     s.weakest && s.subjects.length > 1 ? `Needs most practice: ${s.weakest.label} (${s.weakest.pct}%). Strongest: ${s.strongest.label} (${s.strongest.pct}%).` : '', institute ? `— ${institute}` : ''].filter(Boolean).join('\n')
 }

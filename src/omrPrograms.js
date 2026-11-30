@@ -65,8 +65,8 @@ export function sainikProgram({ settings = {} } = {}) {
 
 // ───────────────────────────── Mission Foundation ─────────────────────────────
 // tests: mission_foundation_tests rows · papersByTest: { [testId]: [papers] } · allMarks: mission_foundation_marks rows · onSaved: reload the marks after a save
-export function foundationProgram({ tests = [], papersByTest = {}, allMarks = [], onSaved = () => {} } = {}) {
-  const K = foundationKit({ tests, papersByTest, allMarks })
+export function foundationProgram({ tests = [], papersByTest = {}, allPapersByTest = null, allMarks = [], onSaved = () => {} } = {}) {
+  const K = foundationKit({ tests, papersByTest, allMarks, allPapersByTest })
   return {
     id: 'foundation', noun: 'Foundation marks', defaultRight: 2, setLetters: ['A', 'B', 'C'], shuffleChoice: false,
     kinds: [{ id: 'weekly', label: 'Weekly test', headline: 'GUIDANCE MISSION FOUNDATION WEEKLY TEST OMR SHEET', testLabel: 'WEEKLY TEST NO.' }],
@@ -86,7 +86,6 @@ export function foundationProgram({ tests = [], papersByTest = {}, allMarks = []
       return {
         matchedCount: plan.matchedCount, unmatched: plan.unmatched, summary: plan.summary,
         commit: async () => {
-          if (test.locked) throw new Error('This test is locked in Mission Foundation. Ask an admin to unlock it.')
           const { error } = await supabase.from('mission_foundation_marks').upsert(plan.rows, { onConflict: 'test_id,student_id,subject' })
           if (error) throw error
           onSaved?.()
