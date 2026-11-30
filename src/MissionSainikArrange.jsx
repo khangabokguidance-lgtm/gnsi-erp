@@ -98,7 +98,65 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
     setMsg?.(unseated.length ? `⚠️ ${unseated.length} student(s) did not fit — add rooms or seats.` : `✅ ${Object.keys(assign).length} students seated`)
   }
   const clearSeats = () => { if (window.confirm('Clear every seat of this test?')) edit({ assign: {} }) }
+  // ── advanced tools ──
+  const [showConf, setShowConf] = useState(false)       // outline seats that sit next to a classmate of the same batch
+  const dragRef = useRef(null)
+  const batchOf = id => byId.get(String(id))?.batch || ''
+  // cost of an arrangement: same-batch neighbours (left/right weigh 2, front/back weigh 1); also returns the seats involved
+  const adjacency = assign => {
+    let cost = 0; const bad = new Set(); const byRoom = new Map()
+    Object.entries(assign).forEach(([id, a]) => { if (!byRoom.has(a.room)) byRoom.set(a.room, new Map()); byRoom.get(a.room).set(a.seat, batchOf(id)) })
+    byRoom.forEach((m, room) => m.forEach((b, seat) => {
+      const q = parseSeat(seat); if (!q || !b) return
+      const right = m.get(seatLabel(q.row, q.col + 1)), down = m.get(seatLabel(q.row + 1, q.col))
+      if (right && right === b) { cost += 2; bad.add(room + '|' + seat); bad.add(room + '|' + seatLabel(q.row, q.col + 1)) }
+      if (down && down === b) { cost += 1; bad.add(room + '|' + seat); bad.add(room + '|' + seatLabel(q.row + 1, q.col)) }
+    }))
+    return { cost, bad }
+  }
+  const conflicts = useMemo(() => adjacency(plan.assign), [plan.assign, everyone]) // eslint-disable-line react-hooks/exhaustive-deps
+  const optimise = () => {
+    const pinned = new Set((plan.pinned || []).map(String)), before = adjacency(plan.assign).cost
+    const byRoom = {}; Object.entries(plan.assign).forEach(([id, a]) => { if (!pinned.has(String(id))) (byRoom[a.room] ||= []).push(id) })
+    let assign = { ...plan.assign }, best = before; const rooms = Object.values(byRoom).filter(l => l.length > 1)
+    if (!rooms.length || !best) return setMsg?.(best ? 'Nothing to move.' : '✅ No same-batch neighbours — already ideal.')
+    for (let i = 0; i < 5000 && best > 0; i++) {
+      const l = rooms[(Math.random() * rooms.length) | 0], a = l[(Math.random() * l.length) | 0], b = l[(Math.random() * l.length) | 0]
+      if (a === b || batchOf(a) === batchOf(b)) continue
+      const next = { ...assign, [a]: assign[b], [b]: assign[a] }, c = adjacency(next).cost
+      if (c < best) { assign = next; best = c }
+    }
+    edit({ assign }); setMsg?.(`✅ Same-batch neighbour score ${before} → ${best}`)
+  }
+  const applyFront = () => {
+    const ids = (plan.front || []).map(String).filter(id => plan.assign[id]); if (!ids.length) return setMsg?.('Add students to the front-row list first.')
+    let assign = { ...plan.assign }; const taken = new Set()
+    ids.forEach(id => {
+      const room = roomOf(assign[id].room); if (!room) return
+      const seat = seatsOf(room).find(st => parseSeat(st).row === 0 && !taken.has(room.id + '|' + st) && !(plan.blocked || []).includes(blockKey(room.id, st)))
+      if (seat) { assign = moveStudent(assign, id, room.id, seat); taken.add(room.id + '|' + seat) }
+    })
+    edit({ assign, pinned: [...new Set([...(plan.pinned || []).map(String), ...ids])] }); setMsg?.('✅ Front-row students moved to row A and pinned')
+  }
+  const fitRooms = () => {
+    const need = everyone.length - cap; if (need <= 0) return
+    const t = plan.rooms[plan.rooms.length - 1] || { rows: 6, cols: 4, desks: 2 }, per = Math.max(1, t.rows * t.cols), n = Math.ceil(need / per)
+    edit({ rooms: [...plan.rooms, ...Array.from({ length: n }, (_, i) => ({ ...newRoom(plan.rooms.length + i + 1), rows: t.rows, cols: t.cols, desks: t.desks || 2 }))] }); setMsg?.(`✅ Added ${n} room(s) like the last one`)
+  }
+  const dropOn = (room, seat) => {
+    const d = dragRef.current; dragRef.current = null; if (!d || !editable || seatMode !== 'move') return
+    if ((plan.blocked || []).includes(blockKey(room, seat))) return setMsg?.('❌ That seat is blocked.')
+    if (d.room === room && d.seat === seat) return
+    const mover = Object.entries(plan.assign).find(([, a]) => a.room === d.room && a.seat === d.seat); if (!mover) return
+    edit({ assign: moveStudent(plan.assign, mover[0], room, seat) })
+  }
+  const copyMessage = async () => {
+    const lines = [`*${institute || 'Mission Sainik 2027'} · ${pr.title || test.id}*`, `${fmtDay(test.date)}${plan.time ? ' · ' + plan.time : ''}`, '']
+    plan.rooms.filter(r => seated(r).length).forEach(r => { lines.push(`*${r.name}* — Invigilators: ${dutyOf(r)}`); seated(r).forEach(s => lines.push(`${plan.assign[s.id].seat}  ${s.name}${s.gcc ? ' (' + s.gcc + ')' : ''}`)); lines.push('') })
+    try { await navigator.clipboard.writeText(lines.join('\n')); setMsg?.('✅ Copied — paste it into WhatsApp') } catch { setMsg?.('❌ The browser blocked copying') }
+  }
   const seatClick = (room, seat) => {
+    if (seatMode === 'attend' && canEdit) { const here = Object.entries(plan.assign).find(([, a]) => a.room === room && a.seat === seat); if (here) setAbsent(here[0], !(plan.absent || []).map(String).includes(String(here[0]))); return }
     if (!editable) return
     if (seatMode === 'block') {
       const k = blockKey(room, seat), has = (plan.blocked || []).includes(k)
@@ -256,15 +314,29 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(5, 1fr)', gap: 8, marginBottom: 10 }}>
           {[['Seated', seatedAll.length + ' / ' + everyone.length, '#0f7a4c'], ['Unseated', Math.max(0, everyone.length - seatedAll.length), everyone.length - seatedAll.length ? '#b42318' : '#0f7a4c'], ['Capacity', cap, PX.navy], ['Free seats', Math.max(0, cap - (plan.blocked || []).length - seatedAll.length), PX.navy], ['Blocked', (plan.blocked || []).length, '#8a5a00']].map(([l, v, c]) => <div key={l} style={{ padding: '10px 12px', borderRadius: 12, background: '#f7f9fc', border: `1px solid ${PX.line}` }}><div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: PX.sub }}>{l}</div><div style={{ fontSize: 22, fontWeight: 900, color: c }}>{v}</div></div>)}
         </div>
+        {seatedAll.length > 0 && (() => { const a = attendanceSummary(plan, everyone); return a.total ? <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', margin: '0 0 10px', fontSize: 13, fontWeight: 700 }}><span style={{ color: '#0f7a4c' }}>✔ {a.present} present</span><span style={{ color: '#b42318' }}>✖ {a.absent} absent</span><span style={{ color: PX.sub }}>Same-batch neighbour score: <b style={{ color: conflicts.cost ? '#b42318' : '#0f7a4c' }}>{conflicts.cost}</b>{conflicts.cost ? '' : ' (ideal)'}</span></div> : <div style={{ margin: '0 0 10px', fontSize: 13, fontWeight: 700, color: PX.sub }}>Same-batch neighbour score: <b style={{ color: conflicts.cost ? '#b42318' : '#0f7a4c' }}>{conflicts.cost}</b>{conflicts.cost ? ' — use ✨ Optimise on the seat map' : ' (ideal)'}</div> })()}
+        {batchColor.size > 0 && plan.rooms.length > 0 && <div style={{ overflowX: 'auto', marginBottom: 10 }}><table style={{ borderCollapse: 'collapse', fontSize: 12.5, minWidth: 320 }}><thead><tr><th style={{ textAlign: 'left', padding: '4px 10px', color: PX.sub }}>Room</th>{[...batchColor.keys()].map(b => <th key={b} style={{ padding: '4px 10px', color: PX.sub }}>{b}</th>)}<th style={{ padding: '4px 10px', color: PX.sub }}>Total</th></tr></thead><tbody>{plan.rooms.map(r => { const l = seated(r); return <tr key={r.id} style={{ borderTop: `1px solid ${PX.line}` }}><td style={{ padding: '4px 10px', fontWeight: 800, color: PX.navy }}>{r.name}</td>{[...batchColor.keys()].map(b => <td key={b} style={{ textAlign: 'center', padding: '4px 10px' }}>{l.filter(x => x.batch === b).length || '–'}</td>)}<td style={{ textAlign: 'center', padding: '4px 10px', fontWeight: 800 }}>{l.length}/{capacityOf(r)}</td></tr> })}</tbody></table></div>}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           {[...batchColor.entries()].map(([b, c]) => <button key={b} type="button" onClick={() => setHiBatch(h => (h === b ? '' : b))} style={{ padding: '4px 11px', borderRadius: 99, border: `1.5px solid ${hiBatch === b ? PX.navy : c[1]}`, background: c[0], fontWeight: 700, fontSize: 12.5, cursor: 'pointer', color: '#222' }}>{b} · {seatedAll.filter(s => s.batch === b).length}</button>)}
           {hiBatch && <button type="button" className="px-hbtn" onClick={() => setHiBatch('')}>Clear highlight</button>}
+          {everyone.length > cap && editable && <button type="button" className="px-btn gold" onClick={fitRooms}>＋ Add rooms to fit everyone ({everyone.length - cap} short)</button>}
           <label style={{ marginLeft: 'auto', fontSize: 12.5, fontWeight: 700, color: PX.sub, display: 'flex', alignItems: 'center', gap: 6 }}><input type="checkbox" checked={dense} onChange={e => setDense(e.target.checked)} /> Compact seats</label>
         </div>
       </PremiumCard>
 
-      <PremiumCard title="Seat map" right={editable ? <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button type="button" style={chip(seatMode === 'move')} onClick={() => { setSeatMode('move'); setPick(null) }}>↔ Move / swap</button><button type="button" style={chip(seatMode === 'block')} onClick={() => { setSeatMode('block'); setPick(null) }}>🚫 Block seats</button><button type="button" className="px-hbtn" disabled={!history.length} onClick={undo}>↩ Undo</button></span> : null}
-        subtitle={editable ? (seatMode === 'block' ? 'Click an empty seat to block it (broken desk, reserved) or to unblock it' : pick ? `Now click the seat to move ${short(byId.get(String(Object.entries(plan.assign).find(([, a]) => a.room === pick.room && a.seat === pick.seat)?.[0]))?.name)} to (an occupied seat swaps)` : 'Click a student’s seat, then another seat to move or swap') : 'Where everyone sits'}>
+      <PremiumCard title="Priority seating" subtitle="Students who must sit in the front row (eyesight, hearing, other needs). They are moved to row A of their room and pinned.">
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {(plan.front || []).map(id => { const st = byId.get(String(id)); return st ? <span key={id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 99, background: '#fff6dc', border: '1px solid #e6c97a', fontWeight: 700, fontSize: 12.5 }}>{short(st.name)}<button type="button" disabled={!editable} onClick={() => edit({ front: (plan.front || []).filter(x => String(x) !== String(id)) })} aria-label={`Remove ${st.name}`} style={{ border: 0, background: 'none', cursor: 'pointer' }}>✕</button></span> : null })}
+          <select className="px-input" style={{ width: 240 }} disabled={!editable} value="" aria-label="Add a student" onChange={e => { if (e.target.value) edit({ front: [...new Set([...(plan.front || []).map(String), e.target.value])] }) }}>
+            <option value="">＋ Add a student…</option>
+            {[...everyone].sort((a, b) => a.name.localeCompare(b.name)).filter(st => !(plan.front || []).map(String).includes(String(st.id))).map(st => <option key={st.id} value={st.id}>{st.name} · {st.gcc}</option>)}
+          </select>
+          <button type="button" className="px-btn gold" disabled={!editable || !(plan.front || []).length} onClick={applyFront}>Move to front row</button>
+        </div>
+      </PremiumCard>
+
+      <PremiumCard title="Seat map" right={canEdit ? <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button type="button" disabled={!editable} style={chip(seatMode === 'move')} onClick={() => { setSeatMode('move'); setPick(null) }}>↔ Move / swap</button><button type="button" disabled={!editable} style={chip(seatMode === 'block')} onClick={() => { setSeatMode('block'); setPick(null) }}>🚫 Block seats</button><button type="button" style={chip(seatMode === 'attend')} onClick={() => { setSeatMode('attend'); setPick(null) }}>✔ Attendance</button><button type="button" style={chip(showConf)} onClick={() => setShowConf(v => !v)} title="Outline seats next to a classmate of the same batch">⚠ Neighbours {conflicts.bad.size ? `(${conflicts.bad.size})` : ''}</button><button type="button" className="px-hbtn" disabled={!editable || !conflicts.cost} onClick={optimise} title="Swaps students inside each room to reduce same-batch neighbours (pinned students stay)">✨ Optimise</button><button type="button" className="px-hbtn" disabled={!editable || !history.length} onClick={undo}>↩ Undo</button></span> : null}
+        subtitle={seatMode === 'attend' ? 'Attendance mode: tap a seat to mark that student absent (red) or present again' : editable ? (seatMode === 'block' ? 'Click an empty seat to block it (broken desk, reserved) or to unblock it' : pick ? `Now click the seat to move ${short(byId.get(String(Object.entries(plan.assign).find(([, a]) => a.room === pick.room && a.seat === pick.seat)?.[0]))?.name)} to (an occupied seat swaps)` : 'Click a student’s seat, then another seat to move or swap') : 'Where everyone sits'}>
         {plan.rooms.map(r => {
           const at = new Map(everyone.filter(s => plan.assign[s.id]?.room === r.id).map(s => [plan.assign[s.id].seat, s]))
           return (
@@ -282,7 +354,7 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
                     {r.cols > 1 && <div style={{ display: 'grid', gridTemplateColumns: tpl, gap: 4, marginBottom: 4, minWidth: minW }}>{groups.map((n, i) => <Fragment key={i}>{i > 0 && <div />}<div style={{ ...bench, gridColumn: `span ${n}` }}>{benchName(i, groups.length)}</div></Fragment>)}</div>}
                     <div style={{ display: 'grid', gridTemplateColumns: tpl, gap: 4, minWidth: minW }}>
                   {seatsOf(r).map((seat, idx) => { const s = at.get(seat), on = pick && pick.room === r.id && pick.seat === seat, bl = (plan.blocked || []).includes(blockKey(r.id, seat)), pin = s && (plan.pinned || []).map(String).includes(String(s.id)), hit = s && find.trim().length > 1 && (s.name + ' ' + s.gcc).toLowerCase().includes(find.trim().toLowerCase())
-                    return <Fragment key={seat}>{r.cols > 1 && idx % r.cols > 0 && (idx % r.cols) % benchesOf(r).D === 0 && <div aria-hidden="true" style={{ borderLeft: '2px dashed #cdd6e6', margin: '0 15px' }} />}<button type="button" disabled={!editable} onClick={() => seatClick(r.id, seat)} title={bl ? 'Blocked' : s ? `${s.name} · ${s.batch}` : 'Empty'} style={{ textAlign: 'left', padding: '4px 6px', minHeight: dense ? 34 : 46, borderRadius: 8, border: `1.5px solid ${hit ? '#d97706' : on ? PX.gold || '#c8962a' : s ? (batchColor.get(s.batch)?.[1] || '#bfe3cc') : PX.line}`, background: bl ? 'repeating-linear-gradient(45deg,#eee,#eee 4px,#ddd 4px,#ddd 8px)' : hit ? '#fff1d6' : on ? '#fff6dc' : s ? (batchColor.get(s.batch)?.[0] || '#f3fbf6') : '#fafafa', cursor: editable ? 'pointer' : 'default', fontSize: 11, opacity: hiBatch && (!s || s.batch !== hiBatch) ? 0.28 : 1 }}><small style={{ color: PX.sub }}>{seat}{pin ? ' 📌' : ''}{bl ? ' 🚫' : ''}</small><span style={{ display: 'block', fontWeight: 700, color: PX.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s ? short(s.name) : ''}</span></button></Fragment> })}
+                    return <Fragment key={seat}>{r.cols > 1 && idx % r.cols > 0 && (idx % r.cols) % benchesOf(r).D === 0 && <div aria-hidden="true" style={{ borderLeft: '2px dashed #cdd6e6', margin: '0 15px' }} />}<button type="button" disabled={!(editable || (canEdit && seatMode === 'attend'))} draggable={editable && seatMode === 'move' && !!s} onDragStart={() => { dragRef.current = { room: r.id, seat } }} onDragOver={e => { if (editable && seatMode === 'move') e.preventDefault() }} onDrop={e => { e.preventDefault(); dropOn(r.id, seat) }} onClick={() => seatClick(r.id, seat)} title={bl ? 'Blocked' : s ? `${s.name} · ${s.batch}` : 'Empty'} style={{ textAlign: 'left', padding: '4px 6px', minHeight: dense ? 34 : 46, borderRadius: 8, border: showConf && conflicts.bad.has(r.id + '|' + seat) ? '3px dashed #dc2626' : `1.5px solid ${hit ? '#d97706' : on ? PX.gold || '#c8962a' : s ? (batchColor.get(s.batch)?.[1] || '#bfe3cc') : PX.line}`, background: bl ? 'repeating-linear-gradient(45deg,#eee,#eee 4px,#ddd 4px,#ddd 8px)' : hit ? '#fff1d6' : on ? '#fff6dc' : s ? (batchColor.get(s.batch)?.[0] || '#f3fbf6') : '#fafafa', cursor: editable ? 'pointer' : 'default', fontSize: 11, opacity: hiBatch && (!s || s.batch !== hiBatch) ? 0.28 : 1, ...(s && (plan.absent || []).map(String).includes(String(s.id)) ? { background: '#fde8e8', textDecoration: 'line-through' } : {}) }}><small style={{ color: PX.sub }}>{seat}{pin ? ' 📌' : ''}{bl ? ' 🚫' : ''}</small><span style={{ display: 'block', fontWeight: 700, color: PX.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s ? short(s.name) : ''}</span></button></Fragment> })}
                     </div>
                   </> })()}
               </div>
@@ -337,6 +409,7 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.attend}>📋 Attendance sheets</button>
           <button type="button" className="px-btn ghost" onClick={out.duty}>🧑‍🏫 Duty chart</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.csv}>⬇ CSV</button>
+          <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={copyMessage}>📱 Copy as message</button>
         </div>
       </PremiumCard>
     </>
