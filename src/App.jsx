@@ -625,6 +625,7 @@ function Sidebar({ activePage, setActivePage, onLogout, currentUser, permMap, co
         {activePage !== 'missionsainik' && <div style={{ fontSize: 11, color: D.accentLight, fontWeight: 600, background: D.accentGlow, border: `1px solid ${D.accentBorder}`, borderRadius: 6, padding: '3px 8px', maxWidth: 80, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>
           <span style={{ display: 'inline-flex', verticalAlign: 'middle', marginRight: 6 }}><NavIcon id={activePage} size={14} /></span>{ALL_ITEMS.find(i => i.id === activePage)?.label || activePage}
         </div>}
+        <button type="button" onClick={() => window.location.reload()} aria-label="Refresh this page" title="Refresh" style={{ background: D.accentGlow, border: `1px solid ${D.accentBorder}`, borderRadius: 8, padding: '6px 9px', cursor: 'pointer', color: D.accentLight, fontSize: 16, flexShrink: 0, lineHeight: 1 }}>⟳</button>
         <button type="button" onClick={openPalette} aria-label="Go to a module or action" title="Go to…" style={{ background: D.accentGlow, border: `1px solid ${D.accentBorder}`, borderRadius: 8, padding: '6px 8px', cursor: 'pointer', color: D.accentLight, flexShrink: 0, lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><NavIcon id="search" size={18} /></button>
         <button onClick={onLogout} style={{ background: 'rgba(220,38,38,.12)', border: '1px solid rgba(220,38,38,.25)', borderRadius: 8, padding: '7px 10px', cursor: 'pointer', color: '#fca5a5', fontSize: 16, flexShrink: 0, lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>🚪</button>
       </div>
@@ -768,6 +769,34 @@ function AppInner() {
   const [permMap,          setPermMap]          = useState({})
   const [permLoading,      setPermLoading]      = useState(false)
   const isMobile = useIsMobile()
+  // Scroll from anywhere: wheel / touch-drag over the fixed header, sidebar or any
+  // non-scrollable area scrolls the page if the browser didn't already do it.
+  useEffect(() => {
+    const canScroll = (el, dy) => {
+      for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+        const oy = getComputedStyle(el).overflowY
+        if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 1) {
+          if (dy < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true
+        }
+      }
+      return false
+    }
+    const root = () => document.scrollingElement || document.documentElement
+    const nudge = (target, dy) => {
+      if (!dy || document.body.style.overflow === 'hidden' || target?.closest?.('[role="dialog"],.msx-overlay,.msx-dialog,textarea,select,input[type=range]')) return
+      if (canScroll(target, dy)) return
+      const before = root().scrollTop
+      requestAnimationFrame(() => { if (root().scrollTop === before && !canScroll(target, dy)) window.scrollBy(0, dy) })
+    }
+    const onWheel = e => { if (!e.ctrlKey && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) nudge(e.target, e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY) }
+    let y0 = null
+    const onStart = e => { y0 = e.touches[0]?.clientY ?? null }
+    const onMove = e => { if (y0 == null) return; const y = e.touches[0].clientY; const dy = y0 - y; y0 = y; nudge(e.target, dy) }
+    document.addEventListener('wheel', onWheel, { passive: true })
+    document.addEventListener('touchstart', onStart, { passive: true })
+    document.addEventListener('touchmove', onMove, { passive: true })
+    return () => { document.removeEventListener('wheel', onWheel); document.removeEventListener('touchstart', onStart); document.removeEventListener('touchmove', onMove) }
+  }, [])
   // System Settings drive branding, security and defaults across the
   // portal; re-render when an admin saves them, and refresh on each login.
   const sysSettings = useSystemSettings()
@@ -1208,6 +1237,8 @@ function AppInner() {
             </button>
             <button type="button" onClick={toggleFullscreen} title={isFs ? 'Exit full screen (F11 / Esc)' : 'Full screen (F11)'}
               style={{ background: '#fff', border: '1px solid #E8E1D0', borderRadius: 999, padding: '7px 13px', cursor: 'pointer', color: '#0B1E3D', fontSize: 12.5, fontWeight: 700 }}>{isFs ? '🗗 Exit full screen' : '⛶ Full screen'}</button>
+            <button type="button" onClick={() => window.location.reload()} title="Refresh this page" aria-label="Refresh this page"
+              style={{ background: '#fff', border: '1px solid #E8E1D0', borderRadius: 999, padding: '7px 13px', cursor: 'pointer', color: '#0B1E3D', fontSize: 12.5, fontWeight: 700 }}>⟳ Refresh</button>
             {active !== 'help' && (
               <button type="button" title="Step-by-step guide for this page" onClick={() => { try { sessionStorage.setItem('gnsi_help_open', active) } catch { /* storage unavailable */ } setActive('help') }}
                 style={{ background: '#fff', border: '1px solid #E8E1D0', borderRadius: 999, padding: '7px 13px', cursor: 'pointer', color: '#0B1E3D', fontSize: 12.5, fontWeight: 700 }}>📖 Help for this page</button>
