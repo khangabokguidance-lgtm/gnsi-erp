@@ -23,6 +23,10 @@ function printHtml(title, body) {
   w.document.close(); return true
 }
 
+// A classroom bench seats a fixed number of desks per row (default 2). A row is a run of benches with an aisle between them.
+const benchesOf = r => { const D = Math.max(1, Math.min(Number(r.cols) || 1, Number(r.desks) || 2)), groups = []; for (let c = 0; c < (Number(r.cols) || 0); c += D) groups.push(Math.min(D, r.cols - c)); return { D, groups } }
+const benchName = (i, n) => (n === 2 ? (i ? 'Right bench ▶' : '◀ Left bench') : `Bench ${i + 1}`)
+
 export default function MissionSainikArrange({ settings = {}, putSetting, staffNames = [], setMsg, isMobile, today = '', canEdit = false, institute = '' }) {
   const roster = useSainikRoster({ photos: false })
   const [kind, setKind] = useState('pre')
@@ -99,9 +103,9 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   const out = {
     plan: () => printHtml('Seating plan', plan.rooms.filter(r => seated(r).length).map(r => {
       const at = new Map(seated(r).map(s => [plan.assign[s.id].seat, s]))
-      const L = r.cols > 1 ? Math.ceil(r.cols / 2) : r.cols, aisle = '<td style="width:12mm;border:0;background:none"></td>'
-      const bench = r.cols > 1 ? `<tr><th colspan="${L}">◀ LEFT BENCH</th><th style="border:0;background:none"></th><th colspan="${r.cols - L}">RIGHT BENCH ▶</th></tr>` : ''
-      const rows = bench + Array.from({ length: r.rows }, (_, i) => `<tr>${Array.from({ length: r.cols }, (_, j) => { const s = at.get(seatLabel(i, j)); return (r.cols > 1 && j === L ? aisle : '') + `<td><b>${seatLabel(i, j)}</b>${s ? esc(short(s.name)) + '<br>' + esc(s.gcc) : ''}</td>` }).join('')}</tr>`).join('')
+      const { D, groups } = benchesOf(r), aisle = '<td style="width:12mm;border:0;background:none"></td>', blank = '<th style="border:0;background:none"></th>'
+      const bench = r.cols > 1 ? `<tr>${groups.map((n, i) => (i ? blank : '') + `<th colspan="${n}">${benchName(i, groups.length).replace('◀ ', '').replace(' ▶', '').toUpperCase()}</th>`).join('')}</tr>` : ''
+      const rows = bench + Array.from({ length: r.rows }, (_, i) => `<tr>${Array.from({ length: r.cols }, (_, j) => { const s = at.get(seatLabel(i, j)); return (j > 0 && j % D === 0 ? aisle : '') + `<td><b>${seatLabel(i, j)}</b>${s ? esc(short(s.name)) + '<br>' + esc(s.gcc) : ''}</td>` }).join('')}</tr>`).join('')
       return `<div class="pg">${head}<h2>${esc(r.name)} · ${seated(r).length} students</h2><div class="sub">Invigilators: ${esc(dutyOf(r))}</div><div class="front">FRONT / BOARD</div><table class="grid">${rows}</table></div>`
     }).join('') || '<p>No seats allotted yet.</p>'),
     door: () => printHtml('Door list', `<div>${head}<h2>Where to sit — all students (A–Z)</h2><table><tr><th>#</th><th>Name</th><th>GCC</th><th>Batch</th><th>Room</th><th>Seat</th></tr>${[...everyone].filter(s => plan.assign[s.id]).sort((a, b) => a.name.localeCompare(b.name)).map((s, i) => { const p = roomOfStudent(plan, s.id); return `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.gcc)}</td><td>${esc(s.batch)}</td><td>${esc(p?.room)}</td><td>${esc(p?.seat)}</td></tr>` }).join('')}</table></div>`),
@@ -142,11 +146,12 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
         right={editable ? <button type="button" className="px-hbtn" onClick={addRoom}>＋ Add room</button> : null}>
         <div style={{ display: 'grid', gap: 8 }}>
           {plan.rooms.map(r => (
-            <div key={r.id} style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '2fr 1fr 1fr 1fr auto', gap: 8, alignItems: 'end' }}>
+            <div key={r.id} style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '2fr 1fr 1fr 1fr 1.4fr auto', gap: 8, alignItems: 'end' }}>
               <label style={lab}>Name<input className="px-input" disabled={!editable} value={r.name} onChange={e => setRoom(r.id, { name: e.target.value })} /></label>
               <label style={lab}>Rows<input className="px-input" type="number" min="1" max="40" disabled={!editable} value={r.rows} onChange={e => setRoom(r.id, { rows: Math.max(1, Math.min(40, Number(e.target.value) || 1)) })} /></label>
               <label style={lab}>Seats per row<input className="px-input" type="number" min="1" max="40" disabled={!editable} value={r.cols} onChange={e => setRoom(r.id, { cols: Math.max(1, Math.min(40, Number(e.target.value) || 1)) })} /></label>
-              <div style={{ ...lab, paddingBottom: 10 }}>{capacityOf(r)} seats</div>
+              <label style={lab}>Desks per bench<input className="px-input" type="number" min="1" max="6" disabled={!editable} value={r.desks || 2} onChange={e => setRoom(r.id, { desks: Math.max(1, Math.min(6, Number(e.target.value) || 2)) })} /></label>
+              <div style={{ ...lab, paddingBottom: 10 }}>{capacityOf(r)} seats · {benchesOf(r).groups.length} bench{benchesOf(r).groups.length > 1 ? 'es' : ''} per row</div>
               {editable && plan.rooms.length > 1 && <button type="button" className="px-hbtn" onClick={() => dropRoom(r.id)} aria-label={`Remove ${r.name}`}>🗑</button>}
             </div>))}
         </div>
@@ -206,12 +211,14 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
             <div key={r.id} style={{ marginBottom: 16 }}>
               <div style={{ fontWeight: 800, color: PX.navy, marginBottom: 6 }}>{r.name} · {at.size}/{capacityOf(r)}</div>
               <div style={{ overflowX: 'auto' }}>
-                {(() => { const L = r.cols > 1 ? Math.ceil(r.cols / 2) : r.cols, R = r.cols - L, bench = { padding: '4px 8px', borderRadius: 8, background: '#eaf0fb', color: PX.navy, fontWeight: 800, fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', textAlign: 'center' }
-                  return r.cols > 1 ? <div style={{ display: 'grid', gridTemplateColumns: `repeat(${L}, minmax(78px, 1fr)) 34px ${R ? `repeat(${R}, minmax(78px, 1fr))` : ''}`, gap: 4, marginBottom: 4, minWidth: Math.min(r.cols, 12) * 82 + 34 }}><div style={{ ...bench, gridColumn: `span ${L}` }}>◀ Left bench</div><div />{R > 0 && <div style={{ ...bench, gridColumn: `span ${R}` }}>Right bench ▶</div>}</div> : null })()}
-                <div style={{ display: 'grid', gridTemplateColumns: r.cols > 1 ? `repeat(${Math.ceil(r.cols / 2)}, minmax(78px, 1fr)) 34px repeat(${r.cols - Math.ceil(r.cols / 2)}, minmax(78px, 1fr))` : `repeat(${r.cols}, minmax(78px, 1fr))`, gap: 4, minWidth: Math.min(r.cols, 12) * 82 + (r.cols > 1 ? 34 : 0) }}>
+                {(() => { const { groups } = benchesOf(r), tpl = groups.map(n => `repeat(${n}, minmax(78px, 1fr))`).join(' 34px '), bench = { padding: '4px 8px', borderRadius: 8, background: '#eaf0fb', color: PX.navy, fontWeight: 800, fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', textAlign: 'center' }, minW = Math.min(r.cols, 12) * 82 + (groups.length - 1) * 34
+                  return <>
+                    {r.cols > 1 && <div style={{ display: 'grid', gridTemplateColumns: tpl, gap: 4, marginBottom: 4, minWidth: minW }}>{groups.map((n, i) => <Fragment key={i}>{i > 0 && <div />}<div style={{ ...bench, gridColumn: `span ${n}` }}>{benchName(i, groups.length)}</div></Fragment>)}</div>}
+                    <div style={{ display: 'grid', gridTemplateColumns: tpl, gap: 4, minWidth: minW }}>
                   {seatsOf(r).map((seat, idx) => { const s = at.get(seat), on = pick && pick.room === r.id && pick.seat === seat, bl = (plan.blocked || []).includes(blockKey(r.id, seat)), pin = s && (plan.pinned || []).map(String).includes(String(s.id)), hit = s && find.trim().length > 1 && (s.name + ' ' + s.gcc).toLowerCase().includes(find.trim().toLowerCase())
-                    return <Fragment key={seat}>{r.cols > 1 && idx % r.cols === Math.ceil(r.cols / 2) && <div aria-hidden="true" style={{ borderLeft: '2px dashed #cdd6e6', margin: '0 15px' }} />}<button type="button" disabled={!editable} onClick={() => seatClick(r.id, seat)} title={bl ? 'Blocked' : s ? `${s.name} · ${s.batch}` : 'Empty'} style={{ textAlign: 'left', padding: '4px 6px', minHeight: 44, borderRadius: 8, border: `1.5px solid ${hit ? '#d97706' : on ? PX.gold || '#c8962a' : s ? '#bfe3cc' : PX.line}`, background: bl ? 'repeating-linear-gradient(45deg,#eee,#eee 4px,#ddd 4px,#ddd 8px)' : hit ? '#fff1d6' : on ? '#fff6dc' : s ? '#f3fbf6' : '#fafafa', cursor: editable ? 'pointer' : 'default', fontSize: 11 }}><small style={{ color: PX.sub }}>{seat}{pin ? ' 📌' : ''}{bl ? ' 🚫' : ''}</small><span style={{ display: 'block', fontWeight: 700, color: PX.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s ? short(s.name) : ''}</span></button></Fragment> })}
-                </div>
+                    return <Fragment key={seat}>{r.cols > 1 && idx % r.cols > 0 && (idx % r.cols) % benchesOf(r).D === 0 && <div aria-hidden="true" style={{ borderLeft: '2px dashed #cdd6e6', margin: '0 15px' }} />}<button type="button" disabled={!editable} onClick={() => seatClick(r.id, seat)} title={bl ? 'Blocked' : s ? `${s.name} · ${s.batch}` : 'Empty'} style={{ textAlign: 'left', padding: '4px 6px', minHeight: 44, borderRadius: 8, border: `1.5px solid ${hit ? '#d97706' : on ? PX.gold || '#c8962a' : s ? '#bfe3cc' : PX.line}`, background: bl ? 'repeating-linear-gradient(45deg,#eee,#eee 4px,#ddd 4px,#ddd 8px)' : hit ? '#fff1d6' : on ? '#fff6dc' : s ? '#f3fbf6' : '#fafafa', cursor: editable ? 'pointer' : 'default', fontSize: 11 }}><small style={{ color: PX.sub }}>{seat}{pin ? ' 📌' : ''}{bl ? ' 🚫' : ''}</small><span style={{ display: 'block', fontWeight: 700, color: PX.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s ? short(s.name) : ''}</span></button></Fragment> })}
+                    </div>
+                  </> })()}
               </div>
             </div>)
         })}
