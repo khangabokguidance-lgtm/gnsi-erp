@@ -5,6 +5,9 @@ import { PremiumCard, PX } from './premiumUI'
 import { DESK_SERIES } from './lib/missionSainikDesk'
 import { omrSheetsHtml } from './lib/omrSheet'
 import { OmrStudentsPanel } from './MissionSainikOmrStudents'
+import { readPlan, roomOfStudent } from './lib/missionSainikSeating'
+import { parseKey, parseBatch, scoreSheet, resultsMatrix } from './lib/omrCheck'
+import { downloadCsv } from './lib/missionSainikExport'
 
 const KINDS = {
   pre: { headline: 'GUIDANCE PRE MOCK TEST SERIES OMR SHEET FOR SAINIK', testLabel: 'PRE MOCK TEST NO.' },
@@ -14,20 +17,21 @@ const KINDS = {
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '')
 const PAGE_W = 794, PAGE_H = 1123      // A4 at 96 dpi
 
-export default function MissionSainikOmr({ institute, isMobile, setMsg, today = '', audit = () => {} }) {
+export default function MissionSainikOmr({ institute, isMobile, setMsg, today = '', audit = () => {}, settings = {} }) {
   const [kind, setKind] = useState('pre')
   const tests = useMemo(() => DESK_SERIES[kind].tests(), [kind])
   const [testNo, setTestNo] = useState(() => (DESK_SERIES.pre.tests().find(t => t.date >= today) || DESK_SERIES.pre.tests()[0]).no)
   useEffect(() => { setTestNo(n => (tests.some(t => t.no === n) ? n : (tests.find(t => t.date >= today) || tests[0]).no)) }, [tests]) // eslint-disable-line react-hooks/exhaustive-deps
   const test = tests.find(t => t.no === Number(testNo)) || tests[0]
   const sections = useMemo(() => DESK_SERIES[kind].sections(), [kind])
-  const [prefill, setPrefill] = useState(true)
+  const [prefill, setPrefill] = useState(true), [bookletSets, setBookletSets] = useState(false), [barcode, setBarcode] = useState(true), [spares, setSpares] = useState(1)
+  const [keyText, setKeyText] = useState(''), [respText, setRespText] = useState(''), [mRight, setMRight] = useState(1), [mWrong, setMWrong] = useState(0), [openRow, setOpenRow] = useState(null)
   const total = sections.reduce((n, s) => n + s.q, 0)
 
   const opts = useMemo(() => ({
-    ...KINDS[kind], testCount: tests.length, testNo: test.no, prefill, sections, institute: institute?.name || '',
+    ...KINDS[kind], testCount: tests.length, testNo: test.no, prefill, bookletSets, barcode, sections, institute: institute?.name || '',
     title: [test.id, fmtDay(test.date)].filter(Boolean).join(' · '),
-  }), [kind, tests, test, prefill, sections, institute])
+  }), [kind, tests, test, prefill, bookletSets, barcode, sections, institute])
   const preview = useMemo(() => omrSheetsHtml({ ...opts, autoPrint: false }), [opts])
 
   // fit the A4 preview to the width of its box
@@ -38,6 +42,19 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
     m(); const ro = new ResizeObserver(m); ro.observe(el); return () => ro.disconnect()
   }, [])
 
+  // the seating plan of this test (Exam arrangement), if one was saved: room and seat of each student
+  const plan = useMemo(() => (kind === 'daily' ? null : readPlan(settings[`arrange:${kind}:${test.no}`])), [settings, kind, test])
+  const hasPlan = !!plan && Object.keys(plan.assign || {}).length > 0
+  const placeOf = useMemo(() => (hasPlan ? id => roomOfStudent(plan, id) : null), [hasPlan, plan])
+  const key = useMemo(() => parseKey(keyText, total), [keyText, total])
+  const keyCount = key.filter(Boolean).length
+  const checked = useMemo(() => parseBatch(respText, total).map(r => ({ who: r.who, result: scoreSheet(r.resp, key, sections, { right: Number(mRight) || 0, wrong: Number(mWrong) || 0 }) })), [respText, key, total, sections, mRight, mWrong])
+  const printKey = () => {
+    if (!keyCount) return setMsg?.('Type the answer key first.')
+    const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
+    w.document.write(omrSheetsHtml({ ...opts, prefill: true, keyLabel: 'MASTER KEY — DO NOT HAND OUT', key, autoPrint: true })); w.document.close()
+    audit('print_omr_key', `${kind}:${test.no}`, null)
+  }
   const print = (students = []) => {
     const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
     w.document.write(omrSheetsHtml({ ...opts, autoPrint: true }, students)); w.document.close()
@@ -64,8 +81,13 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
             <div style={{ fontSize: 12.5, color: PX.sub, marginBottom: 12, lineHeight: 1.5 }}>
               <b style={{ color: PX.navy }}>{total} questions</b> in {sections.length} section{sections.length === 1 ? '' : 's'}:<br />{sections.map(s => `${s.label} (${s.q})`).join(' · ')}
             </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="px-btn gold" onClick={() => print()}>🖨 Print blank sheet</button>
+            <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 12, fontSize: 13, fontWeight: 700 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><input type="checkbox" checked={bookletSets} onChange={e => setBookletSets(e.target.checked)} /> Booklet set bubbles (A–D)</label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><input type="checkbox" checked={barcode} onChange={e => setBarcode(e.target.checked)} /> Barcode on student sheets</label>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button type="button" className="px-btn gold" onClick={() => print(Array(Math.max(1, Math.min(500, Number(spares) || 1))).fill(null))}>🖨 Print {Math.max(1, Number(spares) || 1) === 1 ? 'a blank sheet' : `${Math.max(1, Math.min(500, Number(spares) || 1))} blank sheets`}</button>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: PX.sub }}>Copies <input className="px-input" type="number" min="1" max="500" style={{ width: 70 }} value={spares} onChange={e => setSpares(e.target.value)} aria-label="Number of blank sheets" /></label>
             </div>
             <div style={{ fontSize: 12, color: PX.sub, marginTop: 8, lineHeight: 1.5 }}>Use the browser’s “Save as PDF” to keep a copy. Print at 100% (actual size) with “Background graphics” on, and scan one printed sheet to check it against your OMR software.</div>
           </div>
@@ -78,7 +100,40 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
       </PremiumCard>
 
       <PremiumCard title="OMR sheet for each student" subtitle={`${test.id} · roll number from the GCC number and the name already written and darkened`}>
-        <OmrStudentsPanel onPrint={print} isMobile={isMobile} />
+        <OmrStudentsPanel onPrint={print} isMobile={isMobile} placeOf={placeOf} />
+        {!hasPlan && kind !== 'daily' && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: save a seating plan for this test in <b>Exam arrangement</b> and the room and seat can be printed on each sheet, and the sheets sorted in seating order.</div>}
+      </PremiumCard>
+
+      <PremiumCard title="Answer key & checker" subtitle="Print a master key sheet, and check marked answers against the key (scores per subject, wrong and blank counts)">
+        <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Answer key — {total} questions
+          <textarea className="px-input" rows={2} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder="1B 2C 3A 4D …   or just   BCAD…" value={keyText} onChange={e => setKeyText(e.target.value)} />
+        </label>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0 14px', fontSize: 13 }}>
+          <span style={{ color: keyCount === total ? '#0f7a4c' : PX.sub, fontWeight: 700 }}>{keyCount} of {total} answers read</span>
+          <button type="button" className="px-btn ghost" disabled={!keyCount} onClick={printKey}>🖨 Print master key sheet</button>
+        </div>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', fontSize: 13, fontWeight: 700, color: PX.sub, marginBottom: 6 }}>
+          Marks for a right answer <input className="px-input" type="number" step="0.25" style={{ width: 80 }} value={mRight} onChange={e => setMRight(e.target.value)} />
+          for a wrong answer <input className="px-input" type="number" step="0.25" style={{ width: 80 }} value={mWrong} onChange={e => setMWrong(e.target.value)} />
+          <span style={{ fontWeight: 500 }}>(blank = 0; a double mark counts as wrong)</span>
+        </div>
+        <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Marked answers — one student per line
+          <textarea className="px-input" rows={5} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder={'1114 BCADA-BC…\n0809,B,C,A,D,-,B …\nABHINAV LAISHRAM: BCAD…   (use - for blank, * for two bubbles)'} value={respText} onChange={e => setRespText(e.target.value)} />
+        </label>
+        {checked.length > 0 && <>
+          <div style={{ overflowX: 'auto', marginTop: 10, border: `1px solid ${PX.line}`, borderRadius: 10 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+              <thead><tr style={{ background: '#f2f5fa', textAlign: 'left' }}><th style={{ padding: '6px 8px' }}>Student</th>{(checked[0].result.sections).map(s => <th key={s.label} style={{ padding: '6px 8px' }}>{s.label}</th>)}<th style={{ padding: '6px 8px' }}>Right</th><th style={{ padding: '6px 8px' }}>Wrong</th><th style={{ padding: '6px 8px' }}>Blank</th><th style={{ padding: '6px 8px' }}>Total</th></tr></thead>
+              <tbody>{checked.map((r, i) => <tr key={i} style={{ borderTop: `1px solid ${PX.line}`, cursor: 'pointer', background: openRow === i ? '#fffaf0' : undefined }} onClick={() => setOpenRow(openRow === i ? null : i)} title="Click to see every question">
+                <td style={{ padding: '4px 8px', fontWeight: 700 }}>{r.who}</td>{r.result.sections.map(s => <td key={s.label} style={{ padding: '4px 8px' }}>{s.right}/{s.q} · {s.marks}</td>)}
+                <td style={{ padding: '4px 8px', color: '#0f7a4c', fontWeight: 700 }}>{r.result.right}</td><td style={{ padding: '4px 8px', color: '#b42318', fontWeight: 700 }}>{r.result.wrong}</td><td style={{ padding: '4px 8px' }}>{r.result.blank}</td><td style={{ padding: '4px 8px', fontWeight: 900, color: PX.navy }}>{r.result.score}</td></tr>)}</tbody>
+            </table>
+          </div>
+          {openRow != null && checked[openRow] && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
+            {checked[openRow].result.status.map((st, i) => <span key={i} title={`Q${i + 1}: key ${key[i] || '—'}`} style={{ width: 28, textAlign: 'center', borderRadius: 6, padding: '2px 0', fontSize: 11, fontWeight: 700, background: st === 'right' ? '#dcfce7' : st === 'wrong' ? '#fde8e8' : '#f1f5f9', color: st === 'right' ? '#166534' : st === 'wrong' ? '#b42318' : '#64748b' }}>{i + 1}</span>)}
+          </div>}
+          <div style={{ marginTop: 10 }}><button type="button" className="px-btn ghost" onClick={() => downloadCsv(`OMR_results_${test.id}.csv`.replace(/\s+/g, '_'), resultsMatrix(checked, sections))}>⬇ Download results (CSV)</button></div>
+        </>}
       </PremiumCard>
     </>
   )
