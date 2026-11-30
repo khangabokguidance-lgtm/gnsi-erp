@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 export const PAPER_W = 820   // A4 (210mm = 794px) plus a little margin
-const DEFAULTS = { size: 0, line: 0, cols: 0, opts: 'auto', gap: 0, banner: true, note: true, wm: true, rule: true, font: '', margin: 0 }
+const DEFAULTS = { size: 0, line: 0, cols: 0, opts: 'auto', gap: 0, banner: true, note: true, wm: true, rule: true, font: '', margin: 0, head: '', foot: '', pgno: true, wmText: '' }
 
 // CSS that applies the editor's choices over the paper's own stylesheet. Works on both papers:
 // Mission Sainik (.o options, .banner, .note, .ins) and Mission Foundation (.op options, .hd header, .in instructions).
@@ -18,6 +18,11 @@ export function editorCss(o) {
   if (o.cols) r.push(`.cols{column-count:${o.cols}!important}`)
   if (!o.rule) r.push('.cols{column-rule:none!important}')
   if (o.margin) r.push(`@page{margin:${o.margin}mm!important}`)
+  const cs = v => String(v).replace(/[\\"]/g, m => '\\' + m).replace(/[\r\n]+/g, ' ')
+  if (o.head) r.push(`@page{@top-center{content:"${cs(o.head)}"!important;font:700 8pt sans-serif;letter-spacing:.12em;color:#4a5366}}`)
+  if (o.foot) r.push(`@page{@bottom-left{content:"${cs(o.foot)}"!important;font:600 8pt sans-serif;color:#4a5366}}`)
+  if (!o.pgno) r.push('@page{@bottom-right{content:none!important}}')
+  if (o.wmText) r.push(`body::before{content:"${cs(o.wmText)}";position:fixed;left:0;right:0;top:40%;text-align:center;font:800 88pt sans-serif;color:rgba(170,0,0,.09);transform:rotate(-28deg);pointer-events:none;z-index:0}`)
   if (o.opts !== 'auto') {
     const n = { four: 4, two: 2, one: 1 }[o.opts] || 2
     r.push(`.o,.op{display:grid!important;grid-template-columns:repeat(${n},minmax(0,1fr))!important;gap:.4mm 3mm!important}.o span,.op span{white-space:normal!important}`)
@@ -65,6 +70,17 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const [find, setFind] = useState(null)              // { q, r } when the Find & Replace box is open
   const [stats, setStats] = useState({ words: 0 })
   const [ruler, setRuler] = useState(true)
+  const [spell, setSpell] = useState(true)
+  const [nav, setNav] = useState(false)
+  const [navItems, setNavItems] = useState({ heads: [], cmts: [] })
+  const [dlg, setDlg] = useState(null)               // 'stats'
+  const [inTable, setInTable] = useState(false)
+  const [painting, setPainting] = useState(false)
+  const [dictating, setDictating] = useState(false)
+  const [lang, setLang] = useState('en-IN')
+  const [draft, setDraft] = useState(null)           // a saved draft found for this paper
+  const painter = useRef(null), recog = useRef(null), loadedHtml = useRef('')
+  const draftKey = 'gnsi_paperstudio_' + (title || 'paper')
   const [fmtState, setFmtState] = useState({})
   const doc = () => ref.current?.contentDocument
   const win = () => ref.current?.contentWindow
@@ -76,26 +92,42 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     m(); const ro = new ResizeObserver(m); ro.observe(el); return () => ro.disconnect()
   }, [])
   useEffect(() => {
-    const h = e => {
-      if (e.key === 'Escape' && !fileMenu && !find) onClose()
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); setFind(f => f || { q: '', r: '' }) }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); doPrint() }
-    }
+    const t = setInterval(() => {
+      const d = doc(); if (!d?.body || !loadedHtml.current) return
+      const h = d.body.innerHTML; if (h === loadedHtml.current) return
+      try { localStorage.setItem(draftKey, JSON.stringify({ h, o, at: Date.now() })) } catch { /* quota or private mode */ }
+    }, 4000)
+    return () => clearInterval(t)
+  })
+  const keyRef = useRef(() => {})
+  useEffect(() => {
+    const h = e => keyRef.current(e)
     document.addEventListener('keydown', h)
     const prev = document.body.style.overflow; document.body.style.overflow = 'hidden'
     return () => { document.removeEventListener('keydown', h); document.body.style.overflow = prev }
-  })
+  }, [])
+  // Ctrl + mouse wheel zooms (over the page or the desk), like Word
+  const wheelRef = useRef(() => {})
+  useEffect(() => {
+    const el = boxRef.current; if (!el) return
+    const h = e => wheelRef.current(e)
+    el.addEventListener('wheel', h, { passive: false }); return () => el.removeEventListener('wheel', h)
+  }, [])
   useEffect(() => { if (note) { const t = setTimeout(() => setNote(''), 2600); return () => clearTimeout(t) } }, [note])
 
   const apply = () => {
     const d = doc(); if (!d?.head) return
     let st = d.getElementById('pe-style'); if (!st) { st = d.createElement('style'); st.id = 'pe-style'; d.head.appendChild(st) }
-    st.textContent = editorCss(o) + '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}'
+    st.textContent = editorCss(o) + '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}.pe-cmt{background:#fff3a3;border-bottom:2px solid #f5b400;cursor:help}.pe-fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 2px}.pe-fr>span{display:block;padding:0 3px;line-height:1.25}.pe-fr>span:first-child{border-bottom:.8pt solid currentColor}.pe-rt{border-top:.8pt solid currentColor;padding:0 2px}.pe-lines{margin:1.5mm 0}.pe-lines i{display:block;border-bottom:.7pt dotted #666;height:6.5mm}'
     d.designMode = 'on'
+    d.body.spellcheck = spell
   }
   useEffect(apply)   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const measure = () => { const d = doc(); if (!d?.documentElement) return; setDocH(Math.max(1123, d.documentElement.offsetHeight + 40)); setStats({ words: (d.body.innerText.match(/\S+/g) || []).length }) }
+  const measure = () => { const d = doc(); if (!d?.documentElement) return; setDocH(Math.max(1123, d.documentElement.offsetHeight + 40)); setStats({ words: (d.body.innerText.match(/\S+/g) || []).length })
+    const label = el => (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 52)
+    setNavItems({ heads: [...d.querySelectorAll('.sec,h1,h2,h3,.q')].slice(0, 500).map(el => ({ el, t: el.classList.contains('q') ? 'q' : 'h', text: label(el) })), cmts: [...d.querySelectorAll('.pe-cmt')].map(el => ({ el, text: el.title, ref: label(el) })) })
+    try { const st = d.getSelection(); const n = st?.anchorNode; setInTable(!!(n?.nodeType === 1 ? n : n?.parentElement)?.closest('td,th')) } catch { /* ignore */ } }
   const sync = () => setHist(n => n + 1)
   const snap = () => { const d = doc(); if (!d?.body) return; undo.current.push(d.body.innerHTML); if (undo.current.length > 60) undo.current.shift(); redo.current = []; sync() }
   const restore = h => { const d = doc(); d.body.innerHTML = h; setSel(null); measure() }
@@ -105,17 +137,26 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const readFmt = () => {
     const d = doc(); if (!d) return
     const q = c => { try { return d.queryCommandState(c) } catch { return false } }
+    try { const n = d.getSelection()?.anchorNode; setInTable(!!(n?.nodeType === 1 ? n : n?.parentElement)?.closest('td,th')) } catch { /* ignore */ }
     setFmtState({ bold: q('bold'), italic: q('italic'), underline: q('underline'), strikeThrough: q('strikeThrough'), superscript: q('superscript'), subscript: q('subscript'), ul: q('insertUnorderedList'), ol: q('insertOrderedList'), l: q('justifyLeft'), c: q('justifyCenter'), r: q('justifyRight'), j: q('justifyFull') })
   }
   const onLoad = () => {
     const d = doc(); if (!d) return
-    apply(); measure()
-    d.addEventListener('selectionchange', () => { const s = d.getSelection(); if (s?.rangeCount) savedRange.current = s.getRangeAt(0).cloneRange(); readFmt() })
+    apply(); measure(); loadedHtml.current = d.body.innerHTML
+    try { const sv = JSON.parse(localStorage.getItem(draftKey) || 'null'); if (sv?.h && sv.h !== loadedHtml.current) setDraft(sv) } catch { /* storage unavailable */ }
+    d.addEventListener('mouseup', () => {
+      const pt = painter.current; if (!pt) return
+      const sn = d.getSelection(); if (!sn || sn.isCollapsed || !sn.rangeCount) return
+      snap(); const r = sn.getRangeAt(0); const sp = d.createElement('span'); Object.assign(sp.style, pt); sp.appendChild(r.extractContents()); r.insertNode(sp)
+      painter.current = null; setPainting(false); measure()
+    })
+    d.addEventListener('selectionchange', () => { const s = d.getSelection(); if (s?.rangeCount) { savedRange.current = s.getRangeAt(0).cloneRange(); caretIntoView(s.getRangeAt(0)) } readFmt() })
     d.addEventListener('click', e => {
       const q = e.target.closest?.('.q, .sec, .pass, .ps, .ins, .in, .note'); d.querySelectorAll('.pe-sel').forEach(x => x.classList.remove('pe-sel'))
       if (q) { q.classList.add('pe-sel'); setSel(q.classList.contains('q') ? 'q' : q.classList.contains('sec') ? 'sec' : 'block') } else setSel(null)
     })
-    d.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && undo.current.length) { e.preventDefault(); doUndo() } })
+    d.addEventListener('keydown', e => keyRef.current(e))
+    d.addEventListener('wheel', e => wheelRef.current(e), { passive: false })
     d.addEventListener('input', measure)
     new ResizeObserver(measure).observe(d.body)
   }
@@ -176,7 +217,10 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   // ── Export ──
   const cleanHtml = () => {
     const d = doc(); d.querySelectorAll('.pe-sel').forEach(x => x.classList.remove('pe-sel'))
-    d.designMode = 'off'; const out = '<!doctype html>\n' + d.documentElement.outerHTML; d.designMode = 'on'; return out
+    const c = d.documentElement.cloneNode(true)
+    c.querySelectorAll('.pe-cmt').forEach(x => x.replaceWith(...x.childNodes))
+    c.querySelectorAll('[contenteditable],[spellcheck]').forEach(x => { x.removeAttribute('contenteditable'); x.removeAttribute('spellcheck') })
+    return '<!doctype html>\n' + c.outerHTML
   }
   const slug = (title || 'paper').replace(/[^\w\-]+/g, '_').slice(0, 60)
   const doPrint = () => {
@@ -189,7 +233,150 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const doWord = () => { const out = cleanHtml().replace('<html', '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"'); download(slug + '.doc', '﻿' + out, 'application/msword'); setFileMenu(false); setNote('Word file downloaded') }
   const doHtml = () => { download(slug + '.html', cleanHtml(), 'text/html'); setFileMenu(false); setNote('HTML file downloaded') }
   const doCopy = async () => { try { await navigator.clipboard.writeText(doc().body.innerText); setNote('Paper text copied') } catch { setNote('Copy blocked by the browser') } setFileMenu(false) }
-  const reset = () => { if (!window.confirm('Undo every change and reload the original paper?')) return; setO(DEFAULTS); setSel(null); undo.current = []; redo.current = []; sync(); setGen(g => g + 1); setFileMenu(false) }
+  const reset = () => { if (!window.confirm('Undo every change and reload the original paper?')) return; setO(DEFAULTS); setSel(null); undo.current = []; redo.current = []; sync(); setGen(g => g + 1); setFileMenu(false); dropDraft() }
+
+  // ── Advanced features ──
+  const blockOf = () => { const n = savedRange.current?.startContainer; return (n?.nodeType === 1 ? n : n?.parentElement)?.closest('.q,.sec,.ins,.in,.note,.pass,.ps,p,div,li,td,h1,h2,h3') }
+  const formatPainter = () => {
+    const d = doc(); const n = savedRange.current?.startContainer; const el = n?.nodeType === 1 ? n : n?.parentElement; if (!el) return setNote('Click in some formatted text first')
+    const cs = win().getComputedStyle(el)
+    painter.current = { fontFamily: cs.fontFamily, fontSize: cs.fontSize, color: cs.color, fontWeight: cs.fontWeight, fontStyle: cs.fontStyle, textDecorationLine: cs.textDecorationLine }
+    setPainting(true); setNote('Now select the text to format'); d.body.focus()
+  }
+  const changeCase = mode => withSel(d => {
+    const t = d.getSelection().toString(); if (!t) return
+    const out = mode === 'upper' ? t.toUpperCase() : mode === 'lower' ? t.toLowerCase() : mode === 'title' ? t.toLowerCase().replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()) : t.toLowerCase().replace(/(^\s*|[.!?]\s+)(\S)/g, (m, a, b) => a + b.toUpperCase())
+    snap(); d.execCommand('insertText', false, out)
+  })
+  const shade = c => { const b = blockOf(); if (b) { snap(); b.style.background = c } }
+  const border = () => { const b = blockOf(); if (b) { snap(); b.style.border = b.style.border ? '' : '.8pt solid #444'; b.style.padding = b.style.border ? '2mm' : '' } }
+  const cell = () => { const n = savedRange.current?.startContainer; return (n?.nodeType === 1 ? n : n?.parentElement)?.closest('td,th') }
+  const tbl = fn => { const td = cell(); if (!td) return setNote('Click inside a table first'); snap(); fn(td, td.parentElement, td.closest('table')); measure() }
+  const addRow = after => tbl((td, tr) => { const c = tr.cloneNode(true); c.querySelectorAll('td,th').forEach(x => { x.innerHTML = '&nbsp;'; x.style.background = '' }); after ? tr.after(c) : tr.before(c) })
+  const addCol = after => tbl((td, tr, t) => { const i = [...tr.children].indexOf(td); t.querySelectorAll('tr').forEach(r => { const c = r.children[i]; if (!c) return; const n = c.cloneNode(false); n.innerHTML = '&nbsp;'; after ? c.after(n) : c.before(n) }) })
+  const delRow = () => tbl((td, tr, t) => { tr.remove(); if (!t.querySelector('tr')) t.remove() })
+  const delCol = () => tbl((td, tr, t) => { const i = [...tr.children].indexOf(td); t.querySelectorAll('tr').forEach(r => r.children[i]?.remove()); if (!t.querySelector('td,th')) t.remove() })
+  const delTable = () => tbl((td, tr, t) => t.remove())
+  const shadeCell = c => tbl(td => { td.style.background = c })
+  const tableBorders = mode => tbl((td, tr, t) => { t.querySelectorAll('td,th').forEach(x => { x.style.border = mode === 'none' ? 'none' : '.7pt solid #555' }) })
+  const EQ = { frac: '<span class="pe-fr"><span>a</span><span>b</span></span>', sqrt: '√<span class="pe-rt">x</span>', pow: 'x<sup>2</sup>', sub: 'x<sub>n</sub>', mixed: '2<span class="pe-fr"><span>1</span><span>3</span></span>', ratio: 'a : b', abs: '|x|', deg: '90°' }
+  const addEq = k => { if (EQ[k]) { snap(); fmt('insertHTML', EQ[k] + '&nbsp;') } }
+  const AIDS = {
+    blank: '________________',
+    lines: '<div class="pe-lines"><i></i><i></i><i></i></div>',
+    marks: '<span style="float:right;border:.7pt solid #444;padding:0 5px;font-size:.85em">[ 1 mark ]</span>',
+    rough: '<div style="border:.8pt dashed #777;min-height:30mm;padding:2mm;margin:2mm 0;font-size:.85em;color:#777">Rough work</div>',
+    cand: '<div class="cand"><span class="w">Name <i></i></span><span>Roll No. <i></i></span><span>Date <i></i></span></div>',
+    omr: '<div style="margin:2mm 0">Answer: ○ (a) &nbsp; ○ (b) &nbsp; ○ (c) &nbsp; ○ (d)</div>',
+  }
+  const addAid = k => { if (AIDS[k]) { snap(); fmt('insertHTML', AIDS[k]) } }
+  const addComment = () => {
+    const d = doc(); const r = savedRange.current; if (!r || r.collapsed) return setNote('Select some text first, then add a comment')
+    const c = window.prompt('Comment'); if (!c) return
+    snap(); const sp = d.createElement('span'); sp.className = 'pe-cmt'; sp.title = c
+    try { r.surroundContents(sp) } catch { sp.appendChild(r.extractContents()); r.insertNode(sp) }
+    measure(); setNav(true); setNote('Comment added (not printed)')
+  }
+  const clearComments = () => { const d = doc(); const n = d.querySelectorAll('.pe-cmt'); if (!n.length) return; snap(); n.forEach(x => x.replaceWith(...x.childNodes)); measure() }
+  const jump = el => {
+    const c = boxRef.current, f = ref.current; if (!c || !el) return
+    const top = f.getBoundingClientRect().top - c.getBoundingClientRect().top + c.scrollTop + el.getBoundingClientRect().top * k
+    c.scrollTo({ top: Math.max(0, top - 60), behavior: 'smooth' })
+    el.animate?.([{ outline: '3px solid #f5b400' }, { outline: '3px solid transparent' }], { duration: 1400 })
+  }
+  const dictate = () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition
+    if (!SR) return setNote('Dictation is not supported in this browser (use Chrome or Edge)')
+    if (dictating) { recog.current?.stop(); setDictating(false); return }
+    const r = new SR(); r.lang = lang; r.continuous = true; r.interimResults = false
+    r.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) withSel(d => d.execCommand('insertText', false, e.results[i][0].transcript + ' ')) }
+    r.onend = () => setDictating(false); r.onerror = () => setDictating(false)
+    recog.current = r; r.start(); setDictating(true); setNote('Listening… speak now')
+  }
+  useEffect(() => () => recog.current?.stop(), [])
+  const docStats = () => {
+    const d = doc(); const t = d?.body.innerText || ''; const w = (t.match(/\S+/g) || []).length
+    return [['Pages (approx.)', pages], ['Words', w], ['Characters (no spaces)', t.replace(/\s/g, '').length], ['Characters (with spaces)', t.length], ['Sections', d?.querySelectorAll('.sec').length || 0], ['Questions', d?.querySelectorAll('.q').length || 0], ['Tables', d?.querySelectorAll('table').length || 0], ['Pictures', d?.querySelectorAll('img').length || 0], ['Comments', d?.querySelectorAll('.pe-cmt').length || 0], ['Reading time', Math.max(1, Math.round(w / 200)) + ' min']]
+  }
+  const restoreDraft = () => { const d = doc(); d.body.innerHTML = draft.h; if (draft.o) setO({ ...DEFAULTS, ...draft.o }); setDraft(null); measure(); setNote('Draft restored') }
+  const dropDraft = () => { try { localStorage.removeItem(draftKey) } catch { /* ignore */ } setDraft(null) }
+
+  // ── Word keyboard shortcuts & mouse ──
+  const [help, setHelp] = useState(false)
+  const caretIntoView = r => {
+    const c = boxRef.current, f = ref.current; if (!c || !f || !r.collapsed) return
+    const rr = r.getBoundingClientRect(); if (!rr || (!rr.height && !rr.top)) return
+    const fb = f.getBoundingClientRect(), cb = c.getBoundingClientRect()
+    const top = fb.top + rr.top * k, bot = fb.top + rr.bottom * k
+    if (top < cb.top + 8) c.scrollTop -= cb.top + 8 - top
+    else if (bot > cb.bottom - 8) c.scrollTop += bot - (cb.bottom - 8)
+  }
+  const stepSize = dir => {
+    const d = doc(); const n = d?.getSelection()?.anchorNode; const el = n?.nodeType === 1 ? n : n?.parentElement; if (!el) return
+    const pt = parseFloat(win().getComputedStyle(el).fontSize) * 0.75
+    const next = dir > 0 ? SIZES.find(z => z > pt + .4) : [...SIZES].reverse().find(z => z < pt - .4)
+    if (next) fontSizePt(next)
+  }
+  const nextCell = (d, back) => {
+    const n = d.getSelection()?.anchorNode; const td = (n?.nodeType === 1 ? n : n?.parentElement)?.closest('td,th'); if (!td) return false
+    const cells = [...td.closest('table').querySelectorAll('td,th')]; let i = cells.indexOf(td) + (back ? -1 : 1)
+    if (i >= cells.length) { snap(); const tr = td.parentElement.cloneNode(true); tr.querySelectorAll('td,th').forEach(c => { c.innerHTML = '&nbsp;' }); td.parentElement.after(tr); i = cells.length }
+    const t = td.closest('table').querySelectorAll('td,th')[Math.max(0, i)]; const r = d.createRange(); r.selectNodeContents(t); r.collapse(true); const s = d.getSelection(); s.removeAllRanges(); s.addRange(r); return true
+  }
+  const moveCaretBlock = dir => {
+    const d = doc(); const n = d.getSelection()?.anchorNode; const b = (n?.nodeType === 1 ? n : n?.parentElement)?.closest('.q,.sec,.ins,.in,.note,.pass,.ps'); if (!b) return
+    d.querySelectorAll('.pe-sel').forEach(x => x.classList.remove('pe-sel')); b.classList.add('pe-sel'); setSel(b.classList.contains('q') ? 'q' : b.classList.contains('sec') ? 'sec' : 'block'); move(dir)
+  }
+  keyRef.current = e => {
+    const mod = e.ctrlKey || e.metaKey, sh = e.shiftKey, alt = e.altKey, key = e.key.toLowerCase(), code = e.code
+    const stop = () => { e.preventDefault(); e.stopPropagation() }
+    const inPage = e.target?.ownerDocument === doc()
+    const typing = !inPage && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')
+    if (key === 'escape') { if (help) setHelp(false); else if (find) setFind(null); else if (fileMenu) setFileMenu(false); else onClose(); return }
+    if (key === 'f1') { stop(); setHelp(h => !h); return }
+    if (key === 'f3') { stop(); findNext(); return }
+    if (typing) return
+    if (key === 'pagedown' || key === 'pageup') { stop(); const c = boxRef.current; c.scrollBy({ top: (key === 'pagedown' ? 1 : -1) * c.clientHeight * .9 }); return }
+    if (alt && sh && (key === 'arrowup' || key === 'arrowdown')) { stop(); moveCaretBlock(key === 'arrowup' ? -1 : 1); return }
+    if (key === 'tab' && inPage && !mod && !alt) {
+      stop(); const d = doc()
+      if (nextCell(d, sh)) return
+      if (fmtState.ul || fmtState.ol) { fmt(sh ? 'outdent' : 'indent'); return }
+      if (sh) fmt('outdent'); else fmt('insertText', '    '); return
+    }
+    if (!mod) return
+    if (key === 'enter') { stop(); snap(); fmt('insertHTML', '<div class="pe-pbreak" style="height:1px"></div><p><br></p>'); return }
+    if (key === ' ' && sh) { stop(); fmt('insertText', ' '); return }
+    if (key === ' ') { stop(); fmt('removeFormat'); return }
+    if (alt && ['1', '2', '3'].includes(key)) { stop(); block('h' + key); return }
+    if (alt) return
+    const hit = { l: () => fmt('justifyLeft'), e: () => fmt('justifyCenter'), r: () => fmt('justifyRight'), j: () => fmt('justifyFull'),
+      m: () => fmt(sh ? 'outdent' : 'indent'), k: () => { const u = window.prompt('Link address (https://…)'); if (u) fmt('createLink', u) },
+      s: doWord, p: doPrint, f: () => setFind(f => f || { q: '', r: '' }), h: () => setFind(f => f || { q: '', r: '' }),
+      a: null, b: null, i: null, u: null, x: null, c: null, v: null, z: null, y: null }
+    if (!sh && key === 'y') { stop(); doRedo(); return }
+    if (sh && key === 'z') { stop(); doRedo(); return }
+    if (!sh && key === 'z' && inPage && undo.current.length) { stop(); doUndo(); return }
+    if (sh && key === 'n') { stop(); block('p'); return }
+    if (sh && key === 'l') { stop(); fmt('insertUnorderedList'); return }
+    if (sh && code === 'Digit8') { stop(); fmt('insertUnorderedList'); return }
+    if (!sh && code === 'Equal') { stop(); fmt('subscript'); return }
+    if (sh && code === 'Equal') { stop(); fmt('superscript'); return }
+    if (sh && code === 'Period') { stop(); stepSize(1); return }
+    if (sh && code === 'Comma') { stop(); stepSize(-1); return }
+    if (!sh && code === 'BracketRight') { stop(); stepSize(1); return }
+    if (!sh && code === 'BracketLeft') { stop(); stepSize(-1); return }
+    if (!sh && code === 'Digit0') { stop(); setZoom(0); return }
+    if (!sh && key === '1') { stop(); lineSpace('1'); return }
+    if (!sh && key === '2') { stop(); lineSpace('2'); return }
+    if (!sh && key === '5') { stop(); lineSpace('1.5'); return }
+    if (hit[key] && !sh) { stop(); hit[key](); return }
+    if (sh && key === 'p') return
+  }
+  wheelRef.current = e => {
+    if (!(e.ctrlKey || e.metaKey)) return
+    e.preventDefault(); setZoom(z => { const cur = z || k; return Math.min(2, Math.max(.4, +(cur + (e.deltaY < 0 ? .1 : -.1)).toFixed(2))) })
+  }
 
   // ── Ribbon building blocks ──
   const Btn = ({ onClick, tip, on, children, wide, disabled }) => <button type="button" className={'wd-b' + (on ? ' on' : '') + (wide ? ' wide' : '')} title={tip} disabled={disabled} onMouseDown={keep} onClick={onClick}>{children}</button>
@@ -238,13 +425,13 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
       </div>
       <div className="wd-tabs" role="tablist">
         <button className="wd-tab file" onClick={() => setFileMenu(v => !v)}>File</button>
-        <Tab id="home">Home</Tab><Tab id="insert">Insert</Tab><Tab id="layout">Layout</Tab><Tab id="paper">Paper</Tab><Tab id="view">View</Tab>
+        <Tab id="home">Home</Tab><Tab id="insert">Insert</Tab><Tab id="layout">Layout</Tab><Tab id="review">Review</Tab><Tab id="paper">Paper</Tab><Tab id="view">View</Tab>{inTable && <button type="button" className={'wd-tab' + (tab === 'table' ? ' on' : '')} style={tab === 'table' ? undefined : { background: '#217346' }} onClick={() => setTab('table')}>Table tools</button>}
       </div>
 
       <div className="wd-rib" onMouseDown={e => { if (!/^(SELECT|INPUT|OPTION)$/.test(e.target.tagName)) e.preventDefault() }}>
         {tab === 'home' && <>
           <Group name="Clipboard">
-            <Big icon="✂️" label="Cut" onClick={() => fmt('cut')} /><Big icon="📄" label="Copy" onClick={() => fmt('copy')} />
+            <Big icon="✂️" label="Cut" onClick={() => fmt('cut')} /><Big icon="📄" label="Copy" onClick={() => fmt('copy')} /><Big icon={painting ? '🖌️' : '🖌'} label={painting ? 'Painting…' : 'Format painter'} onClick={formatPainter} tip="Copy the look of some text, then select other text to apply it" />
           </Group>
           <Group name="Font">
             <div style={{ display: 'flex', gap: 3, width: '100%' }}>
@@ -256,18 +443,23 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
             <label className="wd-col" title="Font colour" style={{ color: '#c00000' }}>A̲<input type="color" defaultValue="#c00000" onChange={e => fmt('foreColor', e.target.value)} /></label>
             <label className="wd-col" title="Highlight colour">🖍<input type="color" defaultValue="#fff176" onChange={e => fmt('hiliteColor', e.target.value)} /></label>
             <Cmd cmd="removeFormat" tip="Clear all formatting">⌫</Cmd>
+            <select className="wd-sel" style={{ width: 76 }} defaultValue="" aria-label="Change case" onChange={e => { if (e.target.value) changeCase(e.target.value); e.target.value = '' }}><option value="">Aa Case</option><option value="sentence">Sentence case</option><option value="lower">lowercase</option><option value="upper">UPPERCASE</option><option value="title">Title Case</option></select>
           </Group>
           <Group name="Paragraph">
             <Cmd cmd="insertUnorderedList" tip="Bullets" on={fmtState.ul}>•≡</Cmd><Cmd cmd="insertOrderedList" tip="Numbering" on={fmtState.ol}>1≡</Cmd>
             <Cmd cmd="outdent" tip="Decrease indent">⇤</Cmd><Cmd cmd="indent" tip="Increase indent">⇥</Cmd>
             <Cmd cmd="justifyLeft" tip="Align left" on={fmtState.l}>⯇≡</Cmd><Cmd cmd="justifyCenter" tip="Centre" on={fmtState.c}>≡</Cmd><Cmd cmd="justifyRight" tip="Align right" on={fmtState.r}>≡⯈</Cmd><Cmd cmd="justifyFull" tip="Justify" on={fmtState.j}>☰</Cmd>
             <select className="wd-sel" style={{ width: 84 }} defaultValue="" aria-label="Line spacing" onChange={e => { if (e.target.value) lineSpace(e.target.value); e.target.value = '' }}><option value="">Spacing</option>{['1', '1.15', '1.5', '2', '2.5'].map(v => <option key={v} value={v}>{v}</option>)}</select>
+            <label className="wd-col" title="Paragraph shading">▨<input type="color" defaultValue="#e8f0fe" onChange={e => shade(e.target.value)} /></label>
+            <Btn tip="Paragraph border on / off" onClick={border}>▢</Btn>
           </Group>
           <Group name="Styles">
             {STYLES.map(([t, l]) => <button key={t} type="button" className="wd-b wide" style={{ border: '1px solid #c5cbd6', background: '#fff', fontWeight: t === 'p' ? 400 : 700, fontSize: t === 'h1' ? 15 : t === 'h2' ? 13.5 : 12.5 }} onMouseDown={keep} onClick={() => block(t)}>{l}</button>)}
           </Group>
           <Group name="Editing">
             <Big icon="🔍" label="Find / Replace" onClick={() => setFind(f => f || { q: '', r: '' })} />
+            <Big icon={dictating ? '⏹' : '🎤'} label={dictating ? 'Stop' : 'Dictate'} onClick={dictate} tip="Speak to type" />
+            <select className="wd-sel" style={{ width: 70 }} value={lang} onChange={e => setLang(e.target.value)} aria-label="Dictation language"><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="en-US">US Eng</option></select>
           </Group>
         </>}
 
@@ -276,6 +468,12 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
           <Group name="Pages"><Big icon="⤓" label="Page break" onClick={addPage} /></Group>
           <Group name="Tables"><Big icon="▦" label="Table" onClick={addTable} /></Group>
           <Group name="Illustrations"><Big icon="🖼" label="Picture" onClick={() => fileRef.current?.click()} /><input ref={fileRef} type="file" accept="image/*" hidden onChange={e => { addImage(e.target.files[0]); e.target.value = '' }} /></Group>
+          <Group name="Equation">
+            <select className="wd-sel" style={{ width: 120, height: 34 }} defaultValue="" aria-label="Insert equation" onChange={e => { addEq(e.target.value); e.target.value = '' }}><option value="">π Equation…</option><option value="frac">Fraction a/b</option><option value="mixed">Mixed fraction</option><option value="sqrt">Square root</option><option value="pow">Power x²</option><option value="sub">Subscript xₙ</option><option value="ratio">Ratio a : b</option><option value="abs">Modulus |x|</option><option value="deg">Degrees 90°</option></select>
+          </Group>
+          <Group name="Exam aids">
+            <select className="wd-sel" style={{ width: 150, height: 34 }} defaultValue="" aria-label="Insert exam aid" onChange={e => { addAid(e.target.value); e.target.value = '' }}><option value="">✎ Exam aid…</option><option value="blank">Fill-in blank ____</option><option value="lines">Answer lines</option><option value="marks">Marks box [ 1 mark ]</option><option value="rough">Rough-work box</option><option value="cand">Name / Roll / Date line</option><option value="omr">Tick-box answer</option></select>
+          </Group>
           <Group name="Symbols">
             <select className="wd-sel" style={{ width: 120, height: 34 }} defaultValue="" aria-label="Insert symbol" onChange={e => { addSymbol(e.target.value); e.target.value = '' }}><option value="">Ω Symbol…</option>{SYMBOLS.map(c => <option key={c} value={c}>{c}</option>)}</select>
             <Btn wide tip="Horizontal line" onClick={() => fmt('insertHorizontalRule')}>― Line</Btn>
@@ -299,8 +497,38 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
           <Group name="Options">
             <label style={lab}>Option layout<select className="wd-sel" value={o.opts} onChange={e => set({ opts: e.target.value })}><option value="auto">As printed</option><option value="two">2 × 2</option><option value="four">4 in a row</option><option value="one">One per line</option></select></label>
           </Group>
+          <Group name="Header & footer">
+            <input className="wd-sel" style={{ width: 170 }} placeholder="Header text (every page)" value={o.head} onChange={e => set({ head: e.target.value })} />
+            <input className="wd-sel" style={{ width: 170 }} placeholder="Footer text (every page)" value={o.foot} onChange={e => set({ foot: e.target.value })} />
+            <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600 }}><input type="checkbox" checked={o.pgno} onChange={e => set({ pgno: e.target.checked })} />Page numbers</label>
+            <input className="wd-sel" style={{ width: 170 }} placeholder="Watermark (e.g. DRAFT)" value={o.wmText} onChange={e => set({ wmText: e.target.value })} />
+          </Group>
           <Group name="Show">
             {[['banner', 'Title banner'], ['note', 'Directions'], ['wm', 'Watermark'], ['rule', 'Column line']].map(([key, l]) => <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600, width: 118 }}><input type="checkbox" checked={o[key]} onChange={e => set({ [key]: e.target.checked })} />{l}</label>)}
+          </Group>
+        </>}
+
+        {tab === 'review' && <>
+          <Group name="Proofing">
+            <Big icon="ABC✓" label={spell ? 'Spelling: on' : 'Spelling: off'} onClick={() => setSpell(v => !v)} tip="Red wavy underlines for misspelt words" />
+            <Big icon="123" label="Word count" onClick={() => setDlg('stats')} />
+          </Group>
+          <Group name="Comments">
+            <Big icon="💬" label="New comment" onClick={addComment} tip="Select text first. Comments are never printed or exported." />
+            <Big icon="🧹" label="Delete all" onClick={clearComments} />
+            <Big icon="📑" label="Show pane" onClick={() => setNav(true)} />
+          </Group>
+          <Group name="Speech"><Big icon={dictating ? '⏹' : '🎤'} label={dictating ? 'Stop' : 'Dictate'} onClick={dictate} /></Group>
+        </>}
+
+        {tab === 'table' && <>
+          <Group name="Rows & columns">
+            <Big icon="⤒" label="Row above" onClick={() => addRow(false)} /><Big icon="⤓" label="Row below" onClick={() => addRow(true)} /><Big icon="⇤" label="Column left" onClick={() => addCol(false)} /><Big icon="⇥" label="Column right" onClick={() => addCol(true)} />
+          </Group>
+          <Group name="Delete"><Big icon="➖" label="Delete row" onClick={delRow} /><Big icon="⏸" label="Delete column" onClick={delCol} /><Big icon="🗑" label="Delete table" onClick={delTable} /></Group>
+          <Group name="Style">
+            <label className="wd-big" style={{ position: 'relative' }}><span>🎨</span>Cell shading<input type="color" defaultValue="#e8f0fe" onChange={e => shadeCell(e.target.value)} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }} /></label>
+            <Big icon="▦" label="All borders" onClick={() => tableBorders('all')} /><Big icon="▢" label="No borders" onClick={() => tableBorders('none')} />
           </Group>
         </>}
 
@@ -320,6 +548,8 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
             <Btn wide onClick={() => setZoom(Math.max(.4, +(k - .1).toFixed(2)))}>− Zoom out</Btn><Btn wide onClick={() => setZoom(Math.min(2, +(k + .1).toFixed(2)))}>+ Zoom in</Btn>
           </Group>
           <Group name="Show"><label style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}><input type="checkbox" checked={ruler} onChange={e => setRuler(e.target.checked)} /> Ruler</label></Group>
+          <Group name="Panes"><label style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}><input type="checkbox" checked={nav} onChange={e => setNav(e.target.checked)} /> Navigation pane</label></Group>
+          <Group name="Help"><Big icon="⌨" label="Shortcuts (F1)" onClick={() => setHelp(true)} /></Group>
         </>}
       </div>
 
@@ -331,11 +561,21 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
               {ticks.map(i => <span key={'h' + i} style={{ position: 'absolute', left: (i * 37.8 + 18.9) * k, top: 11, height: 6, borderLeft: '1px solid #b8c0cc' }} />)}
             </div>
           </div>)}
-        <div className="wd-canvas" ref={boxRef}>
+        <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+        {nav && (
+          <aside style={{ width: 250, flex: 'none', background: '#fff', borderRight: '1px solid #d0d0d0', overflowY: 'auto', fontSize: 12.5 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', fontWeight: 700, borderBottom: '1px solid #e5e7eb', position: 'sticky', top: 0, background: '#fff' }}>Navigation<button style={{ border: 0, background: 'none', cursor: 'pointer' }} onClick={() => setNav(false)}>✕</button></div>
+            {navItems.cmts.length > 0 && <div style={{ padding: '6px 12px', color: '#a16207', fontWeight: 700 }}>Comments ({navItems.cmts.length})</div>}
+            {navItems.cmts.map((c, i) => <button key={'c' + i} onClick={() => jump(c.el)} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '6px 12px', border: 0, background: '#fffbe0', borderBottom: '1px solid #f3e9a8', cursor: 'pointer' }}><b>{c.text}</b><div style={{ color: '#777', fontSize: 11 }}>“{c.ref}”</div></button>)}
+            <div style={{ padding: '6px 12px', color: '#2b579a', fontWeight: 700 }}>Sections & questions</div>
+            {navItems.heads.map((h, i) => <button key={i} onClick={() => jump(h.el)} style={{ display: 'block', width: '100%', textAlign: 'left', padding: h.t === 'h' ? '6px 12px' : '3px 12px 3px 26px', border: 0, background: 'none', cursor: 'pointer', fontWeight: h.t === 'h' ? 700 : 400, color: h.t === 'h' ? '#0b1e3d' : '#444', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{h.text || '(empty)'}</button>)}
+          </aside>)}
+        <div className="wd-canvas" ref={boxRef} style={{ flex: 1, minWidth: 0 }}>
           <div className="wd-page" style={{ width: PAPER_W * k, height: docH * k }}>
             <iframe key={gen} ref={ref} title="Paper" srcDoc={html} onLoad={onLoad} scrolling="no" sandbox="allow-same-origin allow-modals"
               style={{ border: 0, background: '#fff', width: PAPER_W, height: docH, transform: `scale(${k})`, transformOrigin: 'top left', position: 'absolute', left: 0, top: 0 }} />
           </div>
+        </div>
         </div>
         {fileMenu && (
           <div className="wd-file">
@@ -343,6 +583,25 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
             <button onClick={doPrint}>🖨 Print / Save as PDF</button><button onClick={doWord}>📝 Download Word (.doc)</button><button onClick={doHtml}>🌐 Download HTML</button><button onClick={doCopy}>📋 Copy all text</button>
             <h5 style={{ marginTop: 14 }}>Document</h5>
             <button onClick={reset}>↺ Undo all changes</button><button onClick={onClose}>✕ Close editor</button>
+          </div>)}
+        {help && (
+          <div className="wd-find" style={{ right: 'auto', left: '50%', top: 20, transform: 'translateX(-50%)', width: 'min(680px,94vw)', maxHeight: '80%', overflow: 'auto' }} onMouseDown={e => e.stopPropagation()}>
+            <b style={{ display: 'flex', justifyContent: 'space-between' }}>Keyboard & mouse shortcuts<button style={{ border: 0, background: 'none', cursor: 'pointer', fontSize: 16 }} onClick={() => setHelp(false)}>✕</button></b>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: '2px 22px', fontSize: 12.5 }}>
+              {[['Ctrl+B / I / U', 'Bold / italic / underline'], ['Ctrl+= / Ctrl+Shift+=', 'Subscript / superscript'], ['Ctrl+Shift+> / <', 'Bigger / smaller text'], ['Ctrl+] / [', 'Bigger / smaller text'], ['Ctrl+Space', 'Clear formatting'], ['Ctrl+L / E / R / J', 'Align left / centre / right / justify'], ['Ctrl+M / Ctrl+Shift+M', 'Indent / outdent'], ['Ctrl+Shift+L', 'Bullet list'], ['Ctrl+1 / 5 / 2', 'Line spacing 1 / 1.5 / 2'], ['Ctrl+Alt+1 / 2 / 3', 'Heading 1 / 2 / 3'], ['Ctrl+Shift+N', 'Normal style'], ['Ctrl+K', 'Insert link'], ['Ctrl+Enter', 'Page break'], ['Tab / Shift+Tab', 'Indent / outdent, next / previous table cell'],
+                ['Ctrl+Z / Ctrl+Y', 'Undo / redo (Ctrl+Shift+Z also redoes)'], ['Ctrl+X / C / V', 'Cut / copy / paste'], ['Ctrl+A', 'Select all'], ['Ctrl+F / H / F3', 'Find / replace / find next'], ['Ctrl+S', 'Save as Word file'], ['Ctrl+P', 'Print / save as PDF'], ['Alt+Shift+↑ / ↓', 'Move the question or block up / down'], ['Ctrl+← → / Home / End', 'Move by word / line (Ctrl+Home / End: start / end)'], ['Shift + arrows', 'Select text'], ['PageUp / PageDown', 'Scroll one screen'], ['Ctrl+0', 'Fit page to width'], ['Esc', 'Close dialog, then the editor'],
+                ['Double-click', 'Select a word'], ['Triple-click', 'Select a paragraph'], ['Ctrl + mouse wheel', 'Zoom in / out'], ['Drag selected text', 'Move it'], ['Right-click', 'Spelling, cut, copy, paste']].map(([a, b]) => <div key={a + b} style={{ display: 'flex', gap: 10, padding: '3px 0', borderBottom: '1px solid #eef1f5' }}><kbd style={{ flex: 'none', minWidth: 140, fontFamily: 'inherit', fontWeight: 700, color: '#2b579a' }}>{a}</kbd><span>{b}</span></div>)}
+            </div>
+          </div>)}
+        {dlg === 'stats' && (
+          <div className="wd-find" style={{ right: 'auto', left: '50%', top: 40, transform: 'translateX(-50%)', width: 320 }} onMouseDown={e => e.stopPropagation()}>
+            <b style={{ display: 'flex', justifyContent: 'space-between' }}>Document statistics<button style={{ border: 0, background: 'none', cursor: 'pointer', fontSize: 16 }} onClick={() => setDlg(null)}>✕</button></b>
+            {docStats().map(([a, b]) => <div key={a} style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #eef1f5', padding: '3px 0' }}><span>{a}</span><b>{b}</b></div>)}
+          </div>)}
+        {draft && (
+          <div style={{ position: 'absolute', left: '50%', top: 10, transform: 'translateX(-50%)', zIndex: 7, background: '#fff8d6', border: '1px solid #e6c84a', borderRadius: 8, padding: '8px 14px', boxShadow: '0 8px 24px rgba(0,0,0,.2)', display: 'flex', gap: 10, alignItems: 'center', fontSize: 13 }}>
+            A saved draft of this paper was found{draft.at ? ' (' + new Date(draft.at).toLocaleString('en-GB') + ')' : ''}.
+            <button className="wd-b wide" style={{ border: '1px solid #c5a600', background: '#ffe680' }} onClick={restoreDraft}>Restore</button><button className="wd-b wide" style={{ border: '1px solid #c5cbd6', background: '#fff' }} onClick={dropDraft}>Discard</button>
           </div>)}
         {find && (
           <div className="wd-find" onMouseDown={e => e.stopPropagation()}>
@@ -354,7 +613,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
       </div>
 
       <div className="wd-status">
-        <span>Page 1 of ≈{pages}</span><span>{stats.words} words</span>{note && <span className="wd-note">{note}</span>}
+        <span>Page 1 of ≈{pages}</span><span style={{ cursor: 'pointer' }} title="Word count" onClick={() => setDlg('stats')}>{stats.words} words</span>{note && <span className="wd-note">{note}</span>}
         <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
           <button className="wd-qa" style={{ height: 20, minWidth: 20, fontSize: 14 }} onClick={() => setZoom(Math.max(.4, +(k - .1).toFixed(2)))}>−</button>
           <input type="range" min="40" max="200" value={Math.round(k * 100)} onChange={e => setZoom(Number(e.target.value) / 100)} aria-label="Zoom" />
