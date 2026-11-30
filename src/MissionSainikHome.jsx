@@ -69,7 +69,7 @@ const CSS = `
 .mh-badges span{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:4px;font-size:12.5px;font-weight:700;background:#f0f2f7;color:#8b97ad;border:1px solid transparent}
 .mh-badges span.on{background:#fff6dc;color:#7a5a10;border-color:#e9d9b0}
 @media (max-width:1100px){.mh-cols{grid-template-columns:1fr}.mh-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:700px){
+@media (max-width:899px){
   .mh{gap:14px}.mh-hero{grid-template-columns:1fr}.mh-hero .l,.mh-hero .r{padding:18px}.mh-hero .r{border-left:0;border-top:1px solid rgba(255,255,255,.12)}.mh-hero h2{font-size:25px}.mh-hero .pct b{font-size:38px}
   .mh-kpis{gap:10px}.mh-kpi{padding:12px;gap:10px}.mh-kpi .ic{width:36px;height:36px}.mh-kpi b{font-size:21px}.mh-kpi span.l{font-size:11px}
   .mh-notice{padding:12px;gap:10px}
@@ -122,7 +122,7 @@ const CSS = `
 .mh-lvl b{font-family:var(--serif);font-size:18px;color:#0e2a55}
 .mh-lvl .t{height:8px;border-radius:99px}.mh-lvl .t i{border-radius:99px}
 .mh-week i{border-radius:8px}.mh-badges span{border-radius:99px}
-@media (max-width:700px){.mh{gap:16px}.mh-hero{border-radius:16px}.mh-hero .l{padding:22px 20px}.mh-hero h2{font-size:32px}.mh-hero .pct b{font-size:48px}.mh-hero .r{padding:20px}.mh-kpi{padding:14px}.mh-kpi b{font-size:24px}.mh-kpi .ic{width:40px;height:40px}.mh-panel{border-radius:14px}.mh-panel>header h3{font-size:17px}.mh-body{padding:16px}}
+@media (max-width:899px){.mh{gap:16px}.mh-hero{border-radius:16px}.mh-hero .l{padding:22px 20px}.mh-hero h2{font-size:32px}.mh-hero .pct b{font-size:48px}.mh-hero .r{padding:20px}.mh-kpi{padding:14px}.mh-kpi b{font-size:24px}.mh-kpi .ic{width:40px;height:40px}.mh-panel{border-radius:14px}.mh-panel>header h3{font-size:17px}.mh-body{padding:16px}}
 `
 
 const SERVICES = [
