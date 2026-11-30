@@ -30,7 +30,8 @@ export function parseBatch(text, n) {
   }).filter(Boolean)
 }
 
-// sections: [{ label, q }] (the sheet's own columns). marks: { right, wrong } per question (wrong is usually 0 or negative).
+// sections: [{ label, q }] (the sheet's own columns). marks: { right, wrong } per question (wrong is usually 0 or negative);
+// marks.by = { 'Maths': { right, wrong } } overrides it for a section (Mega Mock sections carry different marks per question).
 export function scoreSheet(resp, key, sections, marks = { right: 1, wrong: 0 }) {
   const cols = omrColumns(sections), by = new Map()
   const per = []; let right = 0, wrong = 0, blank = 0, score = 0
@@ -45,7 +46,8 @@ export function scoreSheet(resp, key, sections, marks = { right: 1, wrong: 0 }) 
     for (let n = c.from; n < c.from + c.count; n++) {
       const st = status[n - 1]; if (st === 'nokey') continue
       e.q++
-      if (st === 'right') { e.right++; e.marks += marks.right } else if (st === 'wrong') { e.wrong++; e.marks += marks.wrong } else e.blank++
+      const m = marks.by?.[base] || marks
+      if (st === 'right') { e.right++; e.marks += m.right } else if (st === 'wrong') { e.wrong++; e.marks += m.wrong } else e.blank++
     }
     by.set(base, e)
   }

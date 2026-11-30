@@ -3,6 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { DESK_SERIES } from './lib/missionSainikDesk'
+import { supabase } from './supabase'
+import { useSainikRoster } from './useSainikRoster'
+import { EXAM_KINDS } from './lib/missionSainikExam'
+import { loadAll, saveRows } from './lib/mockTestStore'
+import { answerKeyFromBank, keyToText } from './lib/omrKey'
+import { planMockSave } from './lib/omrMarks'
+import { MOCK_SECTIONS } from './missionSainikData'
 import { omrSheetsHtml } from './lib/omrSheet'
 import { OmrStudentsPanel } from './MissionSainikOmrStudents'
 import MissionSainikOmrScan from './MissionSainikOmrScan'
@@ -18,7 +25,8 @@ const KINDS = {
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '')
 const PAGE_W = 794, PAGE_H = 1123      // A4 at 96 dpi
 
-export default function MissionSainikOmr({ institute, isMobile, setMsg, today = '', audit = () => {}, settings = {} }) {
+export default function MissionSainikOmr({ institute, isMobile, setMsg, today = '', audit = () => {}, settings = {}, isAdmin = false, who = '' }) {
+  const roster = useSainikRoster({ photos: false })
   const [kind, setKind] = useState('pre')
   const tests = useMemo(() => DESK_SERIES[kind].tests(), [kind])
   const [testNo, setTestNo] = useState(() => (DESK_SERIES.pre.tests().find(t => t.date >= today) || DESK_SERIES.pre.tests()[0]).no)
@@ -26,7 +34,7 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
   const test = tests.find(t => t.no === Number(testNo)) || tests[0]
   const sections = useMemo(() => DESK_SERIES[kind].sections(), [kind])
   const [prefill, setPrefill] = useState(true), [bookletSets, setBookletSets] = useState(false), [barcode, setBarcode] = useState(true), [spares, setSpares] = useState(1)
-  const [keyText, setKeyText] = useState(''), [respText, setRespText] = useState(''), [mRight, setMRight] = useState(1), [mWrong, setMWrong] = useState(0), [openRow, setOpenRow] = useState(null)
+  const [keyText, setKeyText] = useState(''), [respText, setRespText] = useState(''), [mRight, setMRight] = useState(2), [mWrong, setMWrong] = useState(0), [kSet, setKSet] = useState('A'), [kShufQ, setKShufQ] = useState(false), [kShufO, setKShufO] = useState(false), [kBusy, setKBusy] = useState(false), [saving, setSaving] = useState(false), [openRow, setOpenRow] = useState(null)
   const total = sections.reduce((n, s) => n + s.q, 0)
 
   const opts = useMemo(() => ({
@@ -49,7 +57,47 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
   const placeOf = useMemo(() => (hasPlan ? id => roomOfStudent(plan, id) : null), [hasPlan, plan])
   const key = useMemo(() => parseKey(keyText, total), [keyText, total])
   const keyCount = key.filter(Boolean).length
-  const checked = useMemo(() => parseBatch(respText, total).map(r => ({ who: r.who, result: scoreSheet(r.resp, key, sections, { right: Number(mRight) || 0, wrong: Number(mWrong) || 0 }) })), [respText, key, total, sections, mRight, mWrong])
+  // marks per question: Pre Mock is one value for every section; Mega Mock and Daily tests carry their own marks per question in each section
+  const marksCfg = useMemo(() => {
+    const w = Number(mWrong) || 0, r = Number(mRight) || 0
+    if (kind === 'mega') return { right: r, wrong: w, by: Object.fromEntries(MOCK_SECTIONS.map(s => [s.label, { right: s.marks / s.q, wrong: w }])) }
+    if (kind === 'daily') return { right: r, wrong: w, by: { Mathematics: { right: 3, wrong: w }, Reasoning: { right: 2, wrong: w }, 'English Grammar': { right: 2, wrong: w }, 'General Knowledge': { right: 2, wrong: w } } }
+    return { right: r, wrong: w }
+  }, [kind, mRight, mWrong])
+  const checked = useMemo(() => parseBatch(respText, total).map(r => ({ who: r.who, result: scoreSheet(r.resp, key, sections, marksCfg) })), [respText, key, total, sections, marksCfg])
+  // the key is secret until the test day: only an admin may load it from the question bank before then
+  const canKey = isAdmin || (test.date && today >= test.date)
+  const loadKey = async () => {
+    if (!canKey) return setMsg?.('🔒 The answer key is locked until the test date.')
+    setKBusy(true)
+    try {
+      const sel = () => supabase.from('mission_sainik_questions').select('*').eq('series', kind).eq('test_no', test.no).order('id')
+      let { data, error } = await sel().is('deleted_at', null)
+      if (error && /deleted_at/.test(error.message || '')) ({ data, error } = await sel())
+      if (error) throw error
+      const { key: k, short } = answerKeyFromBank(sections, data || [], { series: kind, testNo: test.no, set: kSet, shuffleQ: kShufQ, shuffleOpts: kShufO })
+      if (!k.some(Boolean)) setMsg?.('❌ No questions with answers are saved for this test yet.')
+      else { setKeyText(keyToText(k)); setMsg?.(short.length ? `✅ Key loaded — still missing: ${short.map(x => `${x.label} (${x.have}/${x.need})`).join(', ')}` : `✅ Key loaded from the question bank (${total} answers, Set ${kSet})`) }
+    } catch (e) { setMsg?.('❌ Could not load the questions: ' + (e.message || e)) }
+    setKBusy(false)
+  }
+  // checked scores → Mock marks (only the scanned students change; everyone else's saved marks stay)
+  const canSaveMarks = isAdmin && kind !== 'daily'
+  const saveMarks = async () => {
+    if (!keyCount) return setMsg?.('Type or load the answer key first.')
+    setSaving(true)
+    try {
+      const stored = await loadAll(), ex = EXAM_KINDS[kind]
+      const plan = planMockSave({ kind, series: ex.series, test, roster: roster || [], existing: stored.rows, results: checked, who })
+      if (!plan.matchedCount) { setMsg?.(`❌ None of the ${checked.length} sheets matched a student${plan.unmatched.length ? ' (' + plan.unmatched.slice(0, 3).join(', ') + '…)' : ''}.`); setSaving(false); return }
+      const lines = plan.batches.map(b => `• ${b.batch}: ${b.scanned} scanned${b.replaced ? ` (${b.replaced} already had marks — replaced)` : ''}, ${b.kept} other saved marks kept`).join('\n')
+      if (!window.confirm(`Save to Mock marks · ${test.id}?\n\n${lines}${plan.unmatched.length ? `\n\n${plan.unmatched.length} sheet(s) could not be matched and are skipped.` : ''}`)) { setSaving(false); return }
+      await saveRows(plan.batches.flatMap(b => b.rows), stored.mode, who)
+      audit('omr_save_marks', `${kind}:${test.no}`, { students: plan.matchedCount })
+      setMsg?.(`✅ ${plan.matchedCount} student${plan.matchedCount === 1 ? '' : 's'} saved to Mock marks for ${test.id}${plan.unmatched.length ? ` · ${plan.unmatched.length} skipped (not matched)` : ''}`)
+    } catch (e) { setMsg?.('❌ ' + (e.message || e)) }
+    setSaving(false)
+  }
   const printKey = () => {
     if (!keyCount) return setMsg?.('Type the answer key first.')
     const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
@@ -101,12 +149,13 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
       </PremiumCard>
 
       <PremiumCard title="OMR sheet for each student" subtitle={`${test.id} · roll number from the GCC number and the name already written and darkened`}>
-        <OmrStudentsPanel onPrint={print} isMobile={isMobile} placeOf={placeOf} />
+        <OmrStudentsPanel onPrint={print} isMobile={isMobile} placeOf={placeOf} roster={roster} />
         {!hasPlan && kind !== 'daily' && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: save a seating plan for this test in <b>Exam arrangement</b> and the room and seat can be printed on each sheet, and the sheets sorted in seating order.</div>}
       </PremiumCard>
 
       <PremiumCard title="Scan answer sheets" subtitle="Read candidates’ filled sheets from photos, scans or a PDF — roll number, name and every answer">
-        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={{ right: Number(mRight) || 0, wrong: Number(mWrong) || 0 }} testNo={test.no} isMobile={isMobile}
+        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg}
+          onPrintStudents={list => print(list.map(s => { const p = placeOf ? placeOf(s.id) : null; return { name: s.name, gcc: s.gcc, ...(p ? { room: p.room, seat: p.seat } : {}) } }))}
           onUse={lines => { setRespText(t => (t.trim() ? t.trim() + '\n' : '') + lines); setMsg?.('✅ Sent to the checker below'); setTimeout(() => document.getElementById('omr-checker')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />
         {keyCount === 0 && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: type the answer key in the card below first and each sheet is scored as soon as it is read.</div>}
       </PremiumCard>
@@ -120,8 +169,16 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
           <span style={{ color: keyCount === total ? '#0f7a4c' : PX.sub, fontWeight: 700 }}>{keyCount} of {total} answers read</span>
           <button type="button" className="px-btn ghost" disabled={!keyCount} onClick={printKey}>🖨 Print master key sheet</button>
         </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '-6px 0 14px', fontSize: 12.5, fontWeight: 700, color: PX.sub }}>
+          <button type="button" className="px-btn gold" disabled={kBusy || !canKey} onClick={loadKey} title={canKey ? 'Fill the key from the answers saved with the questions' : 'The key is locked until the test date'}>{kBusy ? 'Loading…' : '⬇ Load key from the question bank'}</button>
+          <label>Booklet set <select className="px-input" style={{ width: 70 }} value={kSet} onChange={e => setKSet(e.target.value)}>{['A', 'B', 'C', 'D'].map(x => <option key={x}>{x}</option>)}</select></label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={kShufQ} onChange={e => setKShufQ(e.target.checked)} /> questions shuffled</label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={kShufO} onChange={e => setKShufO(e.target.checked)} /> options shuffled</label>
+          {!canKey && <span style={{ color: '#8a5a00', fontWeight: 600 }}>🔒 locked until {fmtDay(test.date)}</span>}
+          <span style={{ fontWeight: 500 }}>Tick the shuffles only if the printed paper used them — the letters then match that set’s booklet.</span>
+        </div>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', fontSize: 13, fontWeight: 700, color: PX.sub, marginBottom: 6 }}>
-          Marks for a right answer <input className="px-input" type="number" step="0.25" style={{ width: 80 }} value={mRight} onChange={e => setMRight(e.target.value)} />
+          Marks for a right answer{kind !== 'pre' ? ' (Pre Mock only — this test uses each section’s own marks)' : ''} <input className="px-input" type="number" step="0.25" style={{ width: 80 }} value={mRight} onChange={e => setMRight(e.target.value)} />
           for a wrong answer <input className="px-input" type="number" step="0.25" style={{ width: 80 }} value={mWrong} onChange={e => setMWrong(e.target.value)} />
           <span style={{ fontWeight: 500 }}>(blank = 0; a double mark counts as wrong)</span>
         </div>
@@ -140,7 +197,11 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
           {openRow != null && checked[openRow] && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
             {checked[openRow].result.status.map((st, i) => <span key={i} title={`Q${i + 1}: key ${key[i] || '—'}`} style={{ width: 28, textAlign: 'center', borderRadius: 6, padding: '2px 0', fontSize: 11, fontWeight: 700, background: st === 'right' ? '#dcfce7' : st === 'wrong' ? '#fde8e8' : '#f1f5f9', color: st === 'right' ? '#166534' : st === 'wrong' ? '#b42318' : '#64748b' }}>{i + 1}</span>)}
           </div>}
-          <div style={{ marginTop: 10 }}><button type="button" className="px-btn ghost" onClick={() => downloadCsv(`OMR_results_${test.id}.csv`.replace(/\s+/g, '_'), resultsMatrix(checked, sections))}>⬇ Download results (CSV)</button></div>
+          <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            {canSaveMarks && <button type="button" className="px-btn gold" disabled={saving || !keyCount} onClick={saveMarks} title="Writes each matched student's marks per subject into Mock marks">{saving ? 'Saving…' : '💾 Save to Mock marks'}</button>}
+            <button type="button" className="px-btn ghost" onClick={() => downloadCsv(`OMR_results_${test.id}.csv`.replace(/\s+/g, '_'), resultsMatrix(checked, sections))}>⬇ Download results (CSV)</button>
+            {canSaveMarks && <span style={{ fontSize: 12, color: PX.sub }}>Matches students by roll number (GCC) or name. Only these students change; everyone else’s saved marks stay.</span>}
+          </div>
         </>}
       </PremiumCard>
     </>

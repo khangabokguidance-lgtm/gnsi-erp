@@ -3,12 +3,11 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { PX } from './premiumUI'
-import { useSainikRoster } from './useSainikRoster'
-import { rollFromGcc } from './lib/omrSheet'
 import { measureOmrLayout } from './lib/omrLayout'
 import { scanPage, apply, scaleOf } from './lib/omrScan'
 import { scoreSheet, parseResponses } from './lib/omrCheck'
 import { downloadCsv } from './lib/missionSainikExport'
+import { studentIndex, studentsWithoutSheet } from './lib/omrMarks'
 
 const MAX_W = 2200                                             // pixels across: about 10 per mm, plenty for 3 mm bubbles
 const THUMB_W = 760
@@ -40,11 +39,10 @@ async function fileToCanvases(file, onProgress) {
 
 const ansString = a => a.map(x => x || '-').join('')
 
-export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile }) {
-  const roster = useSainikRoster({ photos: false })
+export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg }) {
   const input = useRef(null)
   const [rows, setRows] = useState([]), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [open, setOpen] = useState(null)
-  const byRoll = useMemo(() => { const m = new Map(); (roster || []).forEach(s => { const r = rollFromGcc(s.gcc); if (r.ok && !m.has(r.roll)) m.set(r.roll, s) }); return m }, [roster])
+  const find = useMemo(() => studentIndex(roster || []), [roster])
 
   const run = async files => {
     setErr(''); const add = []
@@ -70,11 +68,15 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
 
   const patch = (id, p) => setRows(rs => rs.map(r => (r.id === id ? { ...r, ...p } : r)))
   const setAnswers = (id, text) => patch(id, { answers: parseResponses(text, total) })
-  const student = r => byRoll.get(String(r.roll || ''))
+  const student = r => (r.roll && /^\d{4}$/.test(r.roll) ? find(r.roll) : null)
   const scored = r => (r.ok && keyArr.some(Boolean) ? scoreSheet(r.answers, keyArr, sections, marks) : null)
   const counts = r => ({ multi: r.answers.filter(a => a === '*').length, blank: r.answers.filter(a => !a).length })
   const good = rows.filter(r => r.ok)
-  const useAll = () => onUse(good.map(r => { const st = student(r); return `${st ? st.name.replace(/[,:;]/g, ' ') : r.roll || r.label}: ${ansString(r.answers)}` }).join('\n'))
+  // students of the scanned batches who have no sheet in this scan (absent, or a sheet that could not be matched)
+  const seenIds = useMemo(() => [...new Set(good.map(r => student(r)).filter(Boolean).map(s => s.id))], [rows, find]) // eslint-disable-line react-hooks/exhaustive-deps
+  const missing = useMemo(() => studentsWithoutSheet(roster || [], seenIds), [roster, seenIds])
+  const unmatched = good.filter(r => !student(r)).length
+  const useAll = () => onUse(good.map(r => { const st = student(r); return `${st ? `${st.name.replace(/[,:;\[\]]/g, ' ')} [${r.roll}]` : r.roll || r.label}: ${ansString(r.answers)}` }).join('\n'))
   const csv = () => downloadCsv(`OMR_scanned_${opts.title || 'sheets'}.csv`.replace(/[^\w.\-]+/g, '_'), [
     ['Source', 'Roll', 'Name on sheet', 'Matched student', 'GCC', 'Test no.', 'Section', ...Array.from({ length: total }, (_, i) => 'Q' + (i + 1))],
     ...good.map(r => { const st = student(r); return [r.label, r.roll, r.name, st?.name || '', st?.gcc || '', r.test, r.section, ...r.answers] }),
@@ -146,6 +148,16 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
             })}</tbody>
           </table>
         </div>
+        {(missing.length > 0 || unmatched > 0) && <div style={{ marginTop: 10, border: `1px solid #f1d98a`, background: '#fffbe6', borderRadius: 10, padding: '8px 12px', fontSize: 12.5 }}>
+          <div style={{ fontWeight: 800, color: '#8a5a00' }}>⚠ {missing.length > 0 && <>{missing.length} student{missing.length > 1 ? 's' : ''} of the scanned batch{new Set(missing.map(s => s.batchKey)).size > 1 ? 'es' : ''} {missing.length > 1 ? 'have' : 'has'} no sheet in this scan</>}{missing.length > 0 && unmatched > 0 ? ' · ' : ''}{unmatched > 0 && <>{unmatched} sheet{unmatched > 1 ? 's' : ''} could not be matched to a student (check the roll number)</>}</div>
+          {missing.length > 0 && <>
+            <div style={{ color: '#5c4400', margin: '4px 0 6px', lineHeight: 1.5, maxHeight: 96, overflow: 'auto' }}>{missing.map(s => `${s.name} (${s.gcc || 'no GCC'})`).join(' · ')}</div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="px-hbtn" onClick={async () => { try { await navigator.clipboard.writeText(missing.map(s => `${s.name}\t${s.gcc || ''}\t${s.batch}`).join('\n')); setMsg?.('✅ List copied') } catch { setMsg?.('❌ The browser blocked copying') } }}>📋 Copy the list</button>
+              <button type="button" className="px-hbtn" onClick={() => downloadCsv(`OMR_no_sheet_${opts.title || ''}.csv`.replace(/[^\w.\-]+/g, '_'), [['Name', 'GCC', 'Batch'], ...missing.map(s => [s.name, s.gcc || '', s.batch])])}>⬇ CSV</button>
+              {onPrintStudents && <button type="button" className="px-btn ghost" onClick={() => onPrintStudents(missing)}>🖨 Print fresh sheets for these {missing.length}</button>}
+            </div></>}
+        </div>}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
           <button type="button" className="px-btn gold" disabled={!good.length} onClick={useAll}>➜ Send {good.length} sheet{good.length === 1 ? '' : 's'} to the checker below</button>
           <button type="button" className="px-btn ghost" disabled={!good.length} onClick={csv}>⬇ Download what was read (CSV)</button>

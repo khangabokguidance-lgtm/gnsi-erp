@@ -9,11 +9,12 @@ import { rollFromGcc, nameForBoxes } from './lib/omrSheet'
 export default function MissionSainikOmrStudents({ onPrint, isMobile }) {
   const [open, setOpen] = useState(false)
   if (!open) return <button type="button" className="px-hbtn" onClick={() => setOpen(true)} title="One OMR sheet per student with the roll number (from the GCC number) and name already filled in">🪪 OMR per student</button>
-  return <OmrStudentsPanel onPrint={onPrint} onClose={() => setOpen(false)} isMobile={isMobile} />
+  return <Loaded onPrint={onPrint} onClose={() => setOpen(false)} isMobile={isMobile} />
 }
 
-export function OmrStudentsPanel({ onPrint, onClose, isMobile, placeOf = null }) {
-  const roster = useSainikRoster({ photos: false })
+function Loaded(props) { const roster = useSainikRoster({ photos: false }); return <OmrStudentsPanel {...props} roster={roster} /> }
+
+export function OmrStudentsPanel({ onPrint, onClose, isMobile, placeOf = null, roster }) {
   const [view, setView] = useState('sainik'), [batchKey, setBatchKey] = useState(''), [q, setQ] = useState('')
   const [skip, setSkip] = useState(() => new Set())              // students taken off the list
   const [section, setSection] = useState(''), [noGcc, setNoGcc] = useState(true), [sort, setSort] = useState('name'), [withSeat, setWithSeat] = useState(true)
