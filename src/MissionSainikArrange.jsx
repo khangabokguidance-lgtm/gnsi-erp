@@ -1,7 +1,7 @@
 // MissionSainikArrange.jsx — Exam arrangement for the Mission Sainik mock tests: rooms, automatic seat allocation (by roll, name, mixed batches or
 // random), manual seat moves, invigilator duty, a checklist of problems, and printouts (seating plan, door list, attendance sheets, duty chart, CSV).
 // The plan of each test is saved as one setting ("arrange:<kind>:<test>"), so it is shared with everyone who opens this screen.
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { useSainikRoster } from './useSainikRoster'
 import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
@@ -13,13 +13,37 @@ const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-
 const short = n => String(n || '').split(/\s+/).map((w, i, a) => (i === 0 || i === a.length - 1 ? w : w[0] + '.')).join(' ')
 const LEVEL = { ok: ['#e6f5ec', '#0f7a4c', '✅'], info: ['#eef4ff', '#1d4ed8', 'ℹ️'], warn: ['#fff6dc', '#8a5a00', '⚠️'], bad: ['#fdeaea', '#b42318', '⛔'] }
 
-function printHtml(title, body) {
+// Header / footer / signature settings for every printout (saved with the plan)
+const PRINT_DEFAULTS = { title: '', subtitle: '', headerNote: '', footerText: '', accent: '#132a4f', logo: '', pageNo: true, stamp: true, sigOn: true, sigs: 'Invigilator, Centre Superintendent', watermark: '', instructions: '', showGcc: true, showBatch: true, big: true, orient: 'portrait', paper: 'A4' }
+const BATCH_PAL = [['#e8f1ff', '#a9c6f5'], ['#fff1e0', '#f3c58f'], ['#e8f7ec', '#a5d9b5'], ['#fdeaf3', '#efb3d1'], ['#f1ecff', '#c6b5f2'], ['#e6f8f8', '#9bd8d8'], ['#fff8d6', '#e6d27a'], ['#eeeeee', '#c4c4c4']]
+const headerCss = pr => `.hd{display:flex;align-items:center;gap:14px;border-top:5px solid ${pr.accent};border-bottom:1.5px solid ${pr.accent};padding:8px 4px 8px;margin-bottom:8px}.hd .logo{height:52px;max-width:90px;object-fit:contain}.hd .ti{flex:1;min-width:0}.hd .in{font-size:19px;font-weight:800;color:${pr.accent};line-height:1.15}.hd .ex{font-size:13px;font-weight:700;color:#222;margin-top:2px}.hd .dt{font-size:11.5px;color:#555;margin-top:1px}.hd .rb{background:${pr.accent};color:#fff;border-radius:10px;padding:7px 14px;text-align:center;font-weight:800;font-size:16px;line-height:1.1}.hd .rb small{display:block;font-size:9.5px;font-weight:600;letter-spacing:.1em;opacity:.85}.hn{font-size:11.5px;color:#444;background:#f5f7fb;border-left:3px solid ${pr.accent};padding:5px 9px;margin:0 0 8px}`
+function printHtml(title, body, pr = PRINT_DEFAULTS, stampText = '') {
   const w = window.open('', '_blank'); if (!w) return false
+  const cs = v => String(v ?? '').replace(/[\\"]/g, m => '\\' + m).replace(/[\r\n]+/g, ' ')
+  const foot = [pr.footerText && `content:"${cs(pr.footerText)}"`].filter(Boolean)[0] || 'content:""'
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
-    body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:18px}h1{font-size:18px;margin:0 0 2px}h2{font-size:15px;margin:0 0 6px}.sub{color:#555;font-size:12px;margin-bottom:10px}
-    table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #444;padding:4px 6px;text-align:left}th{background:#eee}.pg{page-break-after:always}.pg:last-child{page-break-after:auto}
-    .grid td{text-align:center;height:34px;font-size:11px}.grid td b{display:block;font-size:10px;color:#555}.sig{height:26px}.front{background:#222;color:#fff;text-align:center;padding:4px;margin:8px 0;font-size:11px;letter-spacing:3px}
-    @media print{body{margin:8mm}}</style></head><body>${body}<script>window.onload=function(){setTimeout(function(){window.print()},300)}</script></body></html>`)
+    @page{size:${pr.paper || 'A4'} ${pr.orient || 'portrait'};margin:12mm 11mm 15mm;
+      @bottom-left{${foot};font:600 8pt Arial;color:#555}
+      @bottom-center{content:"${pr.stamp ? cs(stampText) : ''}";font:8pt Arial;color:#777}
+      @bottom-right{content:"${pr.pageNo ? 'Page " counter(page) " of " counter(pages) "' : ''}";font:700 8pt Arial;color:${pr.accent}}}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}h2{font-size:15px;margin:2px 0 6px;color:${pr.accent}}.sub{color:#555;font-size:12px;margin-bottom:8px}
+    table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #444;padding:4px 6px;text-align:left}th{background:#eef1f6;color:${pr.accent}}thead{display:table-header-group}tr{break-inside:avoid}
+    .pg{page-break-after:always;position:relative}.pg:last-child{page-break-after:auto}
+    .grid td{text-align:center;height:36px;font-size:11px;border-color:#777}.grid td b{display:block;font-size:9.5px;color:#666}.grid th{font-size:10px;letter-spacing:.14em}.sig{height:26px}
+    .board{background:${pr.accent};color:#fff;text-align:center;padding:5px;margin:8px 0 6px;font-size:11px;letter-spacing:4px;border-radius:4px}
+    .doorrow{display:flex;justify-content:space-between;font-size:10px;color:#666;margin:0 0 4px}
+    .stats{display:flex;gap:8px;margin:0 0 8px;flex-wrap:wrap}.stats span{border:1px solid #cfd6e3;border-radius:6px;padding:3px 9px;font-size:11px;background:#f8fafc}.stats b{color:${pr.accent}}
+    .legend{display:flex;gap:10px;flex-wrap:wrap;font-size:10.5px;margin:6px 0}.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;border:1px solid #888;vertical-align:-1px;margin-right:4px}
+    .ins{font-size:10.5px;color:#333;border:1px dashed #999;padding:5px 9px;margin:8px 0;white-space:pre-line}
+    .grid.big td{height:60px;font-size:13px;padding:3px 5px}.grid.big td b{font-size:13px;color:#111;text-align:left}.grid.big th{font-size:12px}
+    .sign{text-align:center;padding:6mm 0 0}.sign .big{font-size:150px;font-weight:900;line-height:1;color:${pr.accent};letter-spacing:2px}.sign .lbl{font-size:26px;letter-spacing:.3em;color:#444;font-weight:700}.sign .cnt{font-size:22px;margin:6px 0 14px;color:#333}
+    .sign table{font-size:16px;text-align:left}.sign td,.sign th{padding:6px 10px}.sign td.sn{font-size:20px;font-weight:900;text-align:center;width:70px}
+    .dl{display:inline-block;width:48%;margin:.8%;border:2px solid ${pr.accent};border-radius:10px;vertical-align:top;page-break-inside:avoid;text-align:center;padding:6px 8px;box-sizing:border-box}.dl .sno{font-size:64px;font-weight:900;line-height:1;color:${pr.accent}}.dl .nm{font-size:20px;font-weight:800;margin-top:2px}.dl .mt{font-size:13px;color:#444}.dl .rm{font-size:12px;letter-spacing:.2em;color:#fff;background:${pr.accent};border-radius:4px;padding:2px 8px;display:inline-block;margin-bottom:3px}
+    .sigs{display:flex;gap:26px;margin-top:22px}.sigs div{flex:1;border-top:1.3px solid #222;padding-top:3px;font-size:10.5px;text-align:center;color:#333}
+    .wm{position:fixed;left:0;right:0;top:42%;text-align:center;font:800 90px Arial;color:rgba(120,120,120,.09);transform:rotate(-28deg);pointer-events:none;z-index:0}
+    ${headerCss(pr)}
+    @media print{body{margin:0}}</style></head><body>${pr.watermark ? `<div class="wm">${esc(pr.watermark)}</div>` : ''}${body}<script>window.onload=function(){setTimeout(function(){window.print()},350)}</script></body></html>`)
   w.document.close(); return true
 }
 
@@ -96,23 +120,48 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
 
   const save = async () => { const ok = await putSetting?.(key, JSON.stringify(plan)); if (ok) { setDirty(false); setMsg?.('✅ Exam arrangement saved') } }
 
-  // ── printouts ──
-  const head = `<h1>${esc(institute || 'Mission Sainik 2027')} · ${esc(test.id)}</h1><div class="sub">${esc(fmtDay(test.date))}${plan.time ? ' · ' + esc(plan.time) : ''}</div>`
+  // ── printouts (every one carries the same header, footer and signature block) ──
+  const pr = { ...PRINT_DEFAULTS, ...(plan.print || {}) }
+  const setPrint = patch => edit({ print: { ...(plan.print || {}), ...patch } })
+  const [printSel, setPrintSel] = useState(() => new Set())          // rooms chosen for printing (none chosen = all)
+  const onlyRoom = useRef(null)                                      // one-off room choice for the "Print this room" button
+  const [hiBatch, setHiBatch] = useState('')                          // batch highlighted on the seat map
+  const [dense, setDense] = useState(false)
+  const seatedAll = everyone.filter(s => plan.assign[s.id])
+  const batchColor = useMemo(() => { const m = new Map(); [...new Set(seatedAll.map(s => s.batch).filter(Boolean))].sort().forEach((b, i) => m.set(b, BATCH_PAL[i % BATCH_PAL.length])); return m }, [seatedAll.length, everyone]) // eslint-disable-line react-hooks/exhaustive-deps
+  const kindName = EXAM_KINDS[kind]?.label || EXAM_KINDS[kind]?.name || ''
+  const stampText = () => `Printed ${new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`
+  const hdr = (right = '') => `<div class="hd">${pr.logo ? `<img class="logo" src="${esc(pr.logo)}" alt="">` : ''}<div class="ti"><div class="in">${esc(institute || 'Mission Sainik 2027')}</div><div class="ex">${esc(pr.title || `${kindName ? kindName + ' · ' : ''}${test.id}`)}${pr.subtitle ? ' — ' + esc(pr.subtitle) : ''}</div><div class="dt">${esc(fmtDay(test.date))}${plan.time ? ' · ' + esc(plan.time) : ''}</div></div>${right ? `<div class="rb">${right}</div>` : ''}</div>${pr.headerNote ? `<div class="hn">${esc(pr.headerNote)}</div>` : ''}`
+  const sigsHtml = () => (pr.sigOn ? `<div class="sigs">${String(pr.sigs || '').split(',').map(x => x.trim()).filter(Boolean).map(x => `<div>${esc(x)}</div>`).join('')}</div>` : '')
   const seated = r => everyone.filter(s => plan.assign[s.id]?.room === r.id).sort((a, b) => { const x = parseSeat(plan.assign[a.id].seat), y = parseSeat(plan.assign[b.id].seat); return (x.row - y.row) || (x.col - y.col) })
   const dutyOf = r => (plan.duty[r.id] || []).filter(Boolean).join(', ') || '—'
+  const roomsOut = () => { const sel = onlyRoom.current || printSel; return plan.rooms.filter(r => seated(r).length && (!sel.size || sel.has(r.id))) }
+  const go = (title, body) => { if (!printHtml(title, body, pr, stampText())) setMsg?.('❌ Allow pop-ups to print') }
+  const legendHtml = list => { const bs = [...new Set(list.map(s => s.batch).filter(Boolean))].sort(); return bs.length > 1 ? `<div class="legend">${bs.map(b => `<span><i style="background:${(batchColor.get(b) || BATCH_PAL[0])[0]}"></i>${esc(b)}</span>`).join('')}</div>` : '' }
   const out = {
-    plan: () => printHtml('Seating plan', plan.rooms.filter(r => seated(r).length).map(r => {
-      const at = new Map(seated(r).map(s => [plan.assign[s.id].seat, s]))
+    plan: () => go('Seating plan', roomsOut().map(r => {
+      const list = seated(r), at = new Map(list.map(s => [plan.assign[s.id].seat, s]))
       const { D, groups } = benchesOf(r), aisle = '<td style="width:12mm;border:0;background:none"></td>', blank = '<th style="border:0;background:none"></th>'
       const bench = r.cols > 1 ? `<tr>${groups.map((n, i) => (i ? blank : '') + `<th colspan="${n}">${benchName(i, groups.length).replace('◀ ', '').replace(' ▶', '').toUpperCase()}</th>`).join('')}</tr>` : ''
-      const rows = bench + Array.from({ length: r.rows }, (_, i) => `<tr>${Array.from({ length: r.cols }, (_, j) => { const s = at.get(seatLabel(i, j)); return (j > 0 && j % D === 0 ? aisle : '') + `<td><b>${seatLabel(i, j)}</b>${s ? esc(short(s.name)) + '<br>' + esc(s.gcc) : ''}</td>` }).join('')}</tr>`).join('')
-      return `<div class="pg">${head}<h2>${esc(r.name)} · ${seated(r).length} students</h2><div class="sub">Invigilators: ${esc(dutyOf(r))}</div><div class="front">FRONT / BOARD</div><table class="grid">${rows}</table></div>`
+      const cell = (i, j) => { const seat = seatLabel(i, j), s = at.get(seat), bl = (plan.blocked || []).includes(blockKey(r.id, seat)), c = s && batchColor.get(s.batch)
+        return (j > 0 && j % D === 0 ? aisle : '') + `<td style="${bl ? 'background:repeating-linear-gradient(45deg,#eee,#eee 4px,#ddd 4px,#ddd 8px)' : c ? `background:${c[0]}` : ''}"><b>${seat}${bl ? ' ✕' : ''}</b>${s ? `<span style="font-weight:700">${esc(pr.big ? s.name : short(s.name))}</span>${pr.showGcc ? '<br>' + esc(s.gcc) : ''}${pr.showBatch && s.batch ? '<br><span style="color:#555;font-size:9px">' + esc(s.batch) + '</span>' : ''}` : ''}</td>` }
+      const rows = bench + Array.from({ length: r.rows }, (_, i) => `<tr>${Array.from({ length: r.cols }, (_, j) => cell(i, j)).join('')}</tr>`).join('')
+      const blocked = (plan.blocked || []).filter(k => k.startsWith(r.id + '|')).length
+      return `<div class="pg">${hdr(`<small>ROOM</small>${esc(r.name)}`)}<div class="stats"><span><b>${list.length}</b> students</span><span><b>${capacityOf(r)}</b> seats</span>${blocked ? `<span><b>${blocked}</b> blocked</span>` : ''}<span>Invigilators: <b>${esc(dutyOf(r))}</b></span></div><div class="doorrow"><span>🚪 Door</span><span>Teacher's desk</span></div><div class="board">FRONT / BOARD</div><table class="grid${pr.big ? ' big' : ''}">${rows}</table>${legendHtml(list)}${pr.instructions.trim() ? `<div class="ins">${esc(pr.instructions)}</div>` : ''}${sigsHtml()}</div>`
     }).join('') || '<p>No seats allotted yet.</p>'),
-    door: () => printHtml('Door list', `<div>${head}<h2>Where to sit — all students (A–Z)</h2><table><tr><th>#</th><th>Name</th><th>GCC</th><th>Batch</th><th>Room</th><th>Seat</th></tr>${[...everyone].filter(s => plan.assign[s.id]).sort((a, b) => a.name.localeCompare(b.name)).map((s, i) => { const p = roomOfStudent(plan, s.id); return `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.gcc)}</td><td>${esc(s.batch)}</td><td>${esc(p?.room)}</td><td>${esc(p?.seat)}</td></tr>` }).join('')}</table></div>`),
-    attend: () => printHtml('Attendance sheets', plan.rooms.filter(r => seated(r).length).map(r => `<div class="pg">${head}<h2>${esc(r.name)} · attendance</h2><div class="sub">Invigilators: ${esc(dutyOf(r))}</div><table><tr><th>Seat</th><th>Name</th><th>GCC</th><th>Batch</th><th>Present</th><th>Signature</th></tr>${seated(r).map(s => `<tr class="sig"><td>${esc(plan.assign[s.id].seat)}</td><td>${esc(s.name)}</td><td>${esc(s.gcc)}</td><td>${esc(s.batch)}</td><td></td><td></td></tr>`).join('')}</table><p class="sub">Present ____ · Absent ____ · Malpractice cases ____ &nbsp;&nbsp; Invigilator signature: ______________________</p></div>`).join('') || '<p>No seats allotted yet.</p>'),
-    slips: () => printHtml('Seat slips', `<div>${[...everyone].filter(s => plan.assign[s.id]).sort((a, b) => a.name.localeCompare(b.name)).map(s => { const p = roomOfStudent(plan, s.id); return `<div style="display:inline-block;width:46%;margin:1.5%;padding:8px 10px;border:1px dashed #444;vertical-align:top;font-size:12px;page-break-inside:avoid"><b>${esc(institute || 'Mission Sainik 2027')} · ${esc(test.id)}</b><br>${esc(fmtDay(test.date))}${plan.time ? ' · ' + esc(plan.time) : ''}<div style="font-size:15px;margin:6px 0"><b>${esc(s.name)}</b></div>GCC ${esc(s.gcc)} · ${esc(s.batch)}<div style="font-size:17px;margin-top:6px"><b>${esc(p?.room)} · Seat ${esc(p?.seat)}</b></div></div>` }).join('')}</div>`),
-    duty: () => printHtml('Invigilator duty', `<div>${head}<h2>Invigilator duty chart</h2><table><tr><th>Room</th><th>Students</th><th>Invigilators</th><th>Signature</th></tr>${plan.rooms.map(r => `<tr class="sig"><td>${esc(r.name)}</td><td>${seated(r).length}</td><td>${esc(dutyOf(r))}</td><td></td></tr>`).join('')}</table></div>`),
+    sign: () => go('Room door signs', roomsOut().map(r => `<div class="pg"><div class="sign"><div class="lbl">${esc(institute || 'Mission Sainik 2027')} · ${esc(pr.title || test.id)}</div><div class="lbl" style="font-size:18px;margin-top:4px">${esc(fmtDay(test.date))}${plan.time ? ' · ' + esc(plan.time) : ''}</div><div class="big">${esc(r.name.replace(/^room\s*/i, '') || r.name)}</div><div class="lbl">${/^room/i.test(r.name) ? 'ROOM' : ''}</div><div class="cnt">${seated(r).length} students · Invigilators: <b>${esc(dutyOf(r))}</b></div><table><thead><tr><th>Seat</th><th>Name</th><th>GCC</th><th>Batch</th></tr></thead><tbody>${seated(r).map(s => `<tr><td class="sn">${esc(plan.assign[s.id].seat)}</td><td><b>${esc(s.name)}</b></td><td>${esc(s.gcc)}</td><td>${esc(s.batch)}</td></tr>`).join('')}</tbody></table></div></div>`).join('') || '<p>No seats allotted yet.</p>'),
+    desk: () => go('Desk labels', `<div>${roomsOut().flatMap(r => seated(r).map(s => `<div class="dl"><div class="rm">${esc(r.name)}</div><div class="sno">${esc(plan.assign[s.id].seat)}</div><div class="nm">${esc(s.name)}</div><div class="mt">GCC ${esc(s.gcc)}${s.batch ? ' · ' + esc(s.batch) : ''}</div></div>`)).join('') || '<p>No seats allotted yet.</p>'}</div>`),
+    door: () => go('Door list', `<div>${hdr('<small>NOTICE</small>Where to sit')}<h2>All students (A–Z)</h2><table><thead><tr><th>#</th><th>Name</th><th>GCC</th><th>Batch</th><th>Room</th><th>Seat</th></tr></thead><tbody>${[...seatedAll].sort((a, b) => a.name.localeCompare(b.name)).map((s, i) => { const q = roomOfStudent(plan, s.id); return `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.gcc)}</td><td>${esc(s.batch)}</td><td><b>${esc(q?.room)}</b></td><td><b>${esc(q?.seat)}</b></td></tr>` }).join('')}</tbody></table>${pr.instructions.trim() ? `<div class="ins">${esc(pr.instructions)}</div>` : ''}${sigsHtml()}</div>`),
+    attend: () => go('Attendance sheets', roomsOut().map(r => `<div class="pg">${hdr(`<small>ATTENDANCE</small>${esc(r.name)}`)}<div class="sub">Invigilators: <b>${esc(dutyOf(r))}</b></div><table><thead><tr><th>Seat</th><th>Name</th><th>GCC</th><th>Batch</th><th>Present</th><th>Signature</th></tr></thead><tbody>${seated(r).map(s => `<tr class="sig"><td>${esc(plan.assign[s.id].seat)}</td><td>${esc(s.name)}</td><td>${esc(s.gcc)}</td><td>${esc(s.batch)}</td><td></td><td></td></tr>`).join('')}</tbody></table><p class="sub" style="margin-top:10px">Present ____ · Absent ____ · Malpractice cases ____ · Answer sheets collected ____</p>${sigsHtml()}</div>`).join('') || '<p>No seats allotted yet.</p>'),
+    slips: () => go('Seat slips', `<div>${[...seatedAll].sort((a, b) => a.name.localeCompare(b.name)).map(s => { const q = roomOfStudent(plan, s.id), c = batchColor.get(s.batch)
+      return `<div style="display:inline-block;width:47%;margin:1%;border:1.2px dashed #444;border-radius:8px;vertical-align:top;font-size:12px;page-break-inside:avoid;overflow:hidden"><div style="background:${pr.accent};color:#fff;padding:6px 10px;display:flex;align-items:center;gap:8px">${pr.logo ? `<img src="${esc(pr.logo)}" style="height:26px;max-width:46px;object-fit:contain;background:#fff;border-radius:4px;padding:2px" alt="">` : ''}<div style="flex:1"><b>${esc(institute || 'Mission Sainik 2027')}</b><div style="font-size:10px;opacity:.9">${esc(pr.title || test.id)} · ${esc(fmtDay(test.date))}${plan.time ? ' · ' + esc(plan.time) : ''}</div></div></div><div style="padding:8px 10px"><div style="font-size:15px"><b>${esc(s.name)}</b></div><div style="color:#444">GCC ${esc(s.gcc)}${s.batch ? ' · ' + esc(s.batch) : ''}</div><div style="margin-top:6px;padding:5px 8px;border-radius:6px;font-size:17px;background:${c ? c[0] : '#f1f5f9'}"><b>${esc(q?.room)} · Seat ${esc(q?.seat)}</b></div>${pr.footerText ? `<div style="font-size:9.5px;color:#666;margin-top:5px">${esc(pr.footerText)}</div>` : ''}</div></div>` }).join('')}</div>`),
+    duty: () => go('Invigilator duty', `<div>${hdr('<small>DUTY</small>Invigilators')}<h2>Invigilator duty chart</h2><table><thead><tr><th>Room</th><th>Students</th><th>Invigilators</th><th>Signature</th></tr></thead><tbody>${plan.rooms.map(r => `<tr class="sig"><td>${esc(r.name)}</td><td>${seated(r).length}</td><td>${esc(dutyOf(r))}</td><td></td></tr>`).join('')}</tbody></table>${sigsHtml()}</div>`),
     csv: () => { const url = URL.createObjectURL(new Blob([planToCsv(plan, everyone)], { type: 'text/csv' })); const a = document.createElement('a'); a.href = url; a.download = `Seating_${test.id}.csv`.replace(/\s+/g, '_'); a.click(); URL.revokeObjectURL(url) },
+  }
+  const pickLogo = file => {
+    if (!file) return; const fr = new FileReader()
+    fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 220 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); setPrint({ logo: c.toDataURL('image/png') }) }; im.src = fr.result }
+    fr.readAsDataURL(file)
   }
 
   const chip = on => ({ padding: '6px 13px', borderRadius: 99, border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? PX.navy : '#fff', color: on ? '#fff' : PX.navy, fontWeight: 800, fontSize: 13, cursor: 'pointer' })
@@ -203,20 +252,37 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
         {find.trim().length > 1 && <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>{everyone.filter(s => (s.name + ' ' + s.gcc).toLowerCase().includes(find.trim().toLowerCase())).slice(0, 8).map(s => { const p = roomOfStudent(plan, s.id); return <div key={s.id} style={{ padding: '8px 12px', borderRadius: 12, background: PX.tint, fontSize: 13 }}><b>{s.name}</b> · GCC {s.gcc} · {s.batch} — {p ? <b style={{ color: PX.navy }}>{p.room}, seat {p.seat}</b> : <span style={{ color: PX.bad }}>not seated</span>}{(plan.pinned || []).map(String).includes(String(s.id)) ? ' 📌' : ''}</div> })}</div>}
       </PremiumCard>
 
+      <PremiumCard title="Overview" subtitle="Seating at a glance — tap a batch to highlight it on the seat map">
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(5, 1fr)', gap: 8, marginBottom: 10 }}>
+          {[['Seated', seatedAll.length + ' / ' + everyone.length, '#0f7a4c'], ['Unseated', Math.max(0, everyone.length - seatedAll.length), everyone.length - seatedAll.length ? '#b42318' : '#0f7a4c'], ['Capacity', cap, PX.navy], ['Free seats', Math.max(0, cap - (plan.blocked || []).length - seatedAll.length), PX.navy], ['Blocked', (plan.blocked || []).length, '#8a5a00']].map(([l, v, c]) => <div key={l} style={{ padding: '10px 12px', borderRadius: 12, background: '#f7f9fc', border: `1px solid ${PX.line}` }}><div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: PX.sub }}>{l}</div><div style={{ fontSize: 22, fontWeight: 900, color: c }}>{v}</div></div>)}
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          {[...batchColor.entries()].map(([b, c]) => <button key={b} type="button" onClick={() => setHiBatch(h => (h === b ? '' : b))} style={{ padding: '4px 11px', borderRadius: 99, border: `1.5px solid ${hiBatch === b ? PX.navy : c[1]}`, background: c[0], fontWeight: 700, fontSize: 12.5, cursor: 'pointer', color: '#222' }}>{b} · {seatedAll.filter(s => s.batch === b).length}</button>)}
+          {hiBatch && <button type="button" className="px-hbtn" onClick={() => setHiBatch('')}>Clear highlight</button>}
+          <label style={{ marginLeft: 'auto', fontSize: 12.5, fontWeight: 700, color: PX.sub, display: 'flex', alignItems: 'center', gap: 6 }}><input type="checkbox" checked={dense} onChange={e => setDense(e.target.checked)} /> Compact seats</label>
+        </div>
+      </PremiumCard>
+
       <PremiumCard title="Seat map" right={editable ? <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button type="button" style={chip(seatMode === 'move')} onClick={() => { setSeatMode('move'); setPick(null) }}>↔ Move / swap</button><button type="button" style={chip(seatMode === 'block')} onClick={() => { setSeatMode('block'); setPick(null) }}>🚫 Block seats</button><button type="button" className="px-hbtn" disabled={!history.length} onClick={undo}>↩ Undo</button></span> : null}
         subtitle={editable ? (seatMode === 'block' ? 'Click an empty seat to block it (broken desk, reserved) or to unblock it' : pick ? `Now click the seat to move ${short(byId.get(String(Object.entries(plan.assign).find(([, a]) => a.room === pick.room && a.seat === pick.seat)?.[0]))?.name)} to (an occupied seat swaps)` : 'Click a student’s seat, then another seat to move or swap') : 'Where everyone sits'}>
         {plan.rooms.map(r => {
           const at = new Map(everyone.filter(s => plan.assign[s.id]?.room === r.id).map(s => [plan.assign[s.id].seat, s]))
           return (
             <div key={r.id} style={{ marginBottom: 16 }}>
-              <div style={{ fontWeight: 800, color: PX.navy, marginBottom: 6 }}>{r.name} · {at.size}/{capacityOf(r)}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
+                <div style={{ fontWeight: 800, color: PX.navy }}>{r.name} · {at.size}/{capacityOf(r)}</div>
+                <div style={{ flex: '1 1 120px', maxWidth: 220, height: 8, borderRadius: 99, background: '#e8edf5', overflow: 'hidden' }}><div style={{ width: `${Math.min(100, Math.round(at.size / Math.max(1, capacityOf(r)) * 100))}%`, height: '100%', background: at.size > capacityOf(r) ? '#b42318' : at.size === capacityOf(r) ? '#0f7a4c' : PX.gold || '#c8962a' }} /></div>
+                <span style={{ fontSize: 11.5, color: PX.sub }}>{Math.round(at.size / Math.max(1, capacityOf(r)) * 100)}% full</span>
+                {at.size > 0 && <button type="button" className="px-hbtn" onClick={() => { onlyRoom.current = new Set([r.id]); out.plan(); onlyRoom.current = null }}>🖨 Print this room</button>}
+              </div>
               <div style={{ overflowX: 'auto' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: PX.sub, marginBottom: 4, minWidth: 320 }}><span>🚪 Door</span><span style={{ background: PX.navy, color: '#fff', borderRadius: 6, padding: '3px 40px', letterSpacing: '.3em', fontWeight: 800, fontSize: 10.5 }}>FRONT · BOARD</span><span>🧑‍🏫 Teacher</span></div>
                 {(() => { const { groups } = benchesOf(r), tpl = groups.map(n => `repeat(${n}, minmax(78px, 1fr))`).join(' 34px '), bench = { padding: '4px 8px', borderRadius: 8, background: '#eaf0fb', color: PX.navy, fontWeight: 800, fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', textAlign: 'center' }, minW = Math.min(r.cols, 12) * 82 + (groups.length - 1) * 34
                   return <>
                     {r.cols > 1 && <div style={{ display: 'grid', gridTemplateColumns: tpl, gap: 4, marginBottom: 4, minWidth: minW }}>{groups.map((n, i) => <Fragment key={i}>{i > 0 && <div />}<div style={{ ...bench, gridColumn: `span ${n}` }}>{benchName(i, groups.length)}</div></Fragment>)}</div>}
                     <div style={{ display: 'grid', gridTemplateColumns: tpl, gap: 4, minWidth: minW }}>
                   {seatsOf(r).map((seat, idx) => { const s = at.get(seat), on = pick && pick.room === r.id && pick.seat === seat, bl = (plan.blocked || []).includes(blockKey(r.id, seat)), pin = s && (plan.pinned || []).map(String).includes(String(s.id)), hit = s && find.trim().length > 1 && (s.name + ' ' + s.gcc).toLowerCase().includes(find.trim().toLowerCase())
-                    return <Fragment key={seat}>{r.cols > 1 && idx % r.cols > 0 && (idx % r.cols) % benchesOf(r).D === 0 && <div aria-hidden="true" style={{ borderLeft: '2px dashed #cdd6e6', margin: '0 15px' }} />}<button type="button" disabled={!editable} onClick={() => seatClick(r.id, seat)} title={bl ? 'Blocked' : s ? `${s.name} · ${s.batch}` : 'Empty'} style={{ textAlign: 'left', padding: '4px 6px', minHeight: 44, borderRadius: 8, border: `1.5px solid ${hit ? '#d97706' : on ? PX.gold || '#c8962a' : s ? '#bfe3cc' : PX.line}`, background: bl ? 'repeating-linear-gradient(45deg,#eee,#eee 4px,#ddd 4px,#ddd 8px)' : hit ? '#fff1d6' : on ? '#fff6dc' : s ? '#f3fbf6' : '#fafafa', cursor: editable ? 'pointer' : 'default', fontSize: 11 }}><small style={{ color: PX.sub }}>{seat}{pin ? ' 📌' : ''}{bl ? ' 🚫' : ''}</small><span style={{ display: 'block', fontWeight: 700, color: PX.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s ? short(s.name) : ''}</span></button></Fragment> })}
+                    return <Fragment key={seat}>{r.cols > 1 && idx % r.cols > 0 && (idx % r.cols) % benchesOf(r).D === 0 && <div aria-hidden="true" style={{ borderLeft: '2px dashed #cdd6e6', margin: '0 15px' }} />}<button type="button" disabled={!editable} onClick={() => seatClick(r.id, seat)} title={bl ? 'Blocked' : s ? `${s.name} · ${s.batch}` : 'Empty'} style={{ textAlign: 'left', padding: '4px 6px', minHeight: dense ? 34 : 46, borderRadius: 8, border: `1.5px solid ${hit ? '#d97706' : on ? PX.gold || '#c8962a' : s ? (batchColor.get(s.batch)?.[1] || '#bfe3cc') : PX.line}`, background: bl ? 'repeating-linear-gradient(45deg,#eee,#eee 4px,#ddd 4px,#ddd 8px)' : hit ? '#fff1d6' : on ? '#fff6dc' : s ? (batchColor.get(s.batch)?.[0] || '#f3fbf6') : '#fafafa', cursor: editable ? 'pointer' : 'default', fontSize: 11, opacity: hiBatch && (!s || s.batch !== hiBatch) ? 0.28 : 1 }}><small style={{ color: PX.sub }}>{seat}{pin ? ' 📌' : ''}{bl ? ' 🚫' : ''}</small><span style={{ display: 'block', fontWeight: 700, color: PX.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s ? short(s.name) : ''}</span></button></Fragment> })}
                     </div>
                   </> })()}
               </div>
@@ -232,9 +298,40 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
             <div style={{ display: 'grid', gap: 4, marginTop: 6, gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill,minmax(240px,1fr))' }}>{list.map(s => { const off = (plan.absent || []).map(String).includes(String(s.id)); return <label key={s.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 10px', borderRadius: 10, border: `1px solid ${off ? '#f1c9c4' : '#bfe3cc'}`, background: off ? '#fdeaea' : '#f3fbf6', fontSize: 13 }}><input type="checkbox" disabled={!canEdit} checked={!off} onChange={e => setAbsent(s.id, !e.target.checked)} /><small style={{ color: PX.sub, minWidth: 28 }}>{plan.assign[s.id].seat}</small>{s.name}</label> })}</div></details> })}
       </PremiumCard>
 
+      <PremiumCard title="Print header & footer" subtitle="Appears on every printout — seating plan, door list, attendance, duty chart and seat slips. Saved with the plan.">
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr 1fr', gap: 10 }}>
+          <label style={lab}>Exam title (header)<input className="px-input" disabled={!editable} placeholder={test.id} value={pr.title} onChange={e => setPrint({ title: e.target.value })} /></label>
+          <label style={lab}>Sub-title<input className="px-input" disabled={!editable} placeholder="e.g. Seating arrangement" value={pr.subtitle} onChange={e => setPrint({ subtitle: e.target.value })} /></label>
+          <label style={lab}>Footer text (every page)<input className="px-input" disabled={!editable} placeholder="e.g. Guidance Navodaya & Sainik Institute · Contact …" value={pr.footerText} onChange={e => setPrint({ footerText: e.target.value })} /></label>
+          <label style={{ ...lab, gridColumn: isMobile ? undefined : 'span 2' }}>Header note<input className="px-input" disabled={!editable} placeholder="e.g. Reach the centre 30 minutes early. Bring the admit card." value={pr.headerNote} onChange={e => setPrint({ headerNote: e.target.value })} /></label>
+          <label style={lab}>Watermark<input className="px-input" disabled={!editable} placeholder="e.g. CONFIDENTIAL" value={pr.watermark} onChange={e => setPrint({ watermark: e.target.value })} /></label>
+          <label style={{ ...lab, gridColumn: isMobile ? undefined : 'span 2' }}>Instructions to candidates (printed under the seating plan and door list)<textarea className="px-input" rows={2} disabled={!editable} placeholder="One instruction per line" value={pr.instructions} onChange={e => setPrint({ instructions: e.target.value })} /></label>
+          <label style={lab}>Signature lines (comma separated)<input className="px-input" disabled={!editable} value={pr.sigs} onChange={e => setPrint({ sigs: e.target.value })} /></label>
+        </div>
+        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', marginTop: 10, fontSize: 13, fontWeight: 700 }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>Colour <input type="color" disabled={!editable} value={pr.accent} onChange={e => setPrint({ accent: e.target.value })} /></label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>Logo <input type="file" accept="image/*" disabled={!editable} onChange={e => { pickLogo(e.target.files?.[0]); e.target.value = '' }} /></label>
+          {pr.logo && <><img src={pr.logo} alt="Logo" style={{ height: 30 }} /><button type="button" className="px-hbtn" disabled={!editable} onClick={() => setPrint({ logo: '' })}>Remove logo</button></>}
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>Paper <select className="px-input" style={{ width: 90 }} disabled={!editable} value={pr.paper} onChange={e => setPrint({ paper: e.target.value })}><option>A4</option><option>A3</option><option>Letter</option><option>Legal</option></select></label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>Orientation <select className="px-input" style={{ width: 110 }} disabled={!editable} value={pr.orient} onChange={e => setPrint({ orient: e.target.value })}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
+          {[['pageNo', 'Page numbers'], ['stamp', 'Printed date & time'], ['sigOn', 'Signature lines'], ['big', 'Large, easy-to-read print'], ['showGcc', 'Show GCC'], ['showBatch', 'Show batch']].map(([k, l]) => <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" disabled={!editable} checked={!!pr[k]} onChange={e => setPrint({ [k]: e.target.checked })} />{l}</label>)}
+        </div>
+        <div style={{ marginTop: 12, border: `1px dashed ${PX.line}`, borderRadius: 12, padding: 10, background: '#fff' }}>
+          <style>{headerCss(pr)}</style>
+          <div style={{ fontSize: 11, fontWeight: 800, color: PX.sub, letterSpacing: '.08em', textTransform: 'uppercase', marginBottom: 4 }}>Header preview</div>
+          <div dangerouslySetInnerHTML={{ __html: hdr('<small>ROOM</small>Room 1') }} />
+          <div style={{ fontSize: 11, color: PX.sub, display: 'flex', justifyContent: 'space-between', borderTop: `1px solid ${PX.line}`, paddingTop: 4 }}><span>{pr.footerText || 'Footer text'}</span><span>{pr.stamp ? 'Printed …' : ''}</span><span style={{ color: pr.accent, fontWeight: 800 }}>{pr.pageNo ? 'Page 1 of 1' : ''}</span></div>
+        </div>
+      </PremiumCard>
+
       <PremiumCard title="Print & export" subtitle={dirty ? 'Printouts use what is on screen. Save the plan so everyone sees the same one.' : 'Printouts use the saved plan.'}>
+        {plan.rooms.length > 1 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, fontSize: 12.5, fontWeight: 700, color: PX.sub }}>Print only:
+          {plan.rooms.map(r => <label key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 4, color: PX.navy }}><input type="checkbox" checked={printSel.has(r.id)} onChange={e => setPrintSel(sel => { const n = new Set(sel); e.target.checked ? n.add(r.id) : n.delete(r.id); return n })} />{r.name}</label>)}
+          <span style={{ fontWeight: 600 }}>{printSel.size ? '' : '(none ticked = all rooms)'}</span></div>}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="px-btn gold" disabled={!seatedCount} onClick={out.plan}>🗺️ Seating plan (per room)</button>
+          <button type="button" className="px-btn gold" disabled={!seatedCount} onClick={out.sign}>🚪 Room door signs (big)</button>
+          <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.desk}>🏷️ Desk labels</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.door}>🚪 Door list (A–Z)</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.slips}>🎫 Seat slips</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.attend}>📋 Attendance sheets</button>
