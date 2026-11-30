@@ -25,6 +25,7 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg }) {
   const [withCombined, setWithCombined] = useState(false)
   const [size, setSize] = useState(30)
   const [keepTies, setKeepTies] = useState(true)
+  const [openG, setOpenG] = useState(null)                 // groups opened on a phone: null = only the first one
   useEffect(() => { loadAll().then(setStored).catch(e => { setStored({ rows: [], mode: 'cloud', note: '' }); setMsg?.('❌ Could not load the mock results: ' + (e.message || e)) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Exams module: every exam type that has a schedule for a Sainik class, newest first.
@@ -45,8 +46,9 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg }) {
   const examSchedules = useMemo(() => (exam?.schedules || []).filter(r => scheduledCourses([r]).some(k => sainikKeys.has(k))), [exam, sainikKeys])
   const examTypes = useMemo(() => {
     const has = new Set(examSchedules.map(r => String(r.exam_type_id)))
-    const latestDate = id => examSchedules.filter(r => String(r.exam_type_id) === String(id)).reduce((m, r) => (r.exam_date && r.exam_date > m ? r.exam_date : m), '')
-    return (exam?.types || []).filter(t => has.has(String(t.id))).sort((a, b) => latestDate(b.id).localeCompare(latestDate(a.id)) || String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    // "Latest" = the newest schedule date of the test; a test with no dates falls back to the day it was created.
+    const when = t => examSchedules.filter(r => String(r.exam_type_id) === String(t.id)).reduce((m, r) => (r.exam_date && r.exam_date > m ? r.exam_date : m), '') || String(t.created_at || '').slice(0, 10)
+    return (exam?.types || []).filter(t => has.has(String(t.id))).sort((a, b) => when(b).localeCompare(when(a)))
   }, [exam, examSchedules])
   const effType = examTypes.some(t => String(t.id) === String(typeId)) ? typeId : (examTypes[0]?.id ?? '')
   useEffect(() => {
@@ -91,13 +93,15 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg }) {
       ${split.noResult.length ? `<div style="font-size:11px;margin-top:6px"><b>No result in this test:</b> ${split.noResult.map(s => esc(s.name)).join(', ')}</div>` : ''}`,
     { title: 'Mission Sainik merit groups', institute, docLabel: 'Mission Sainik merit groups', official: true })
   }
-  const field = { padding: '9px 11px', borderRadius: 10, border: `1.5px solid ${PX.line}`, fontFamily: 'inherit', fontSize: 14, background: '#fff', minWidth: 0 }
+  const field = { padding: isMobile ? '12px 12px' : '9px 11px', borderRadius: 10, border: `1.5px solid ${PX.line}`, fontFamily: 'inherit', fontSize: isMobile ? 16 : 14, background: '#fff', minWidth: 0, width: '100%', boxSizing: 'border-box', textOverflow: 'ellipsis' }
+  const isOpen = gi => (!isMobile ? true : openG === null ? gi === 0 : openG.has(gi))
+  const toggleG = gi => setOpenG(cur => { const n = new Set(cur === null ? [0] : cur); n.has(gi) ? n.delete(gi) : n.add(gi); return n })
   const label = { display: 'grid', gap: 4, fontSize: 12, fontWeight: 700, color: PX.sub }
 
   return (
-    <PremiumCard title="Merit groups" subtitle="Rank the Sainik students by a mock test and split them into Sainik A–E in merit order."
+    <PremiumCard title="Merit groups" subtitle="Rank the Sainik students by a monthly or mock test and split them into Sainik A–E."
       right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="px-hbtn" onClick={print}>🖨 Print</button><button className="px-hbtn" onClick={csv}>⬇ CSV</button></span>}>
-      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(auto-fit,minmax(170px,1fr))', marginBottom: 12 }}>
+      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit,minmax(170px,1fr))', marginBottom: 12 }}>
         <label style={label}>Take marks from<select style={field} value={source} onChange={e => setSource(e.target.value)}><option value="exam">Exams module · monthly tests</option><option value="mock">Mock tests (saved results)</option></select></label>
         {source === 'exam'
           ? <label style={label}>Test<select style={field} value={effType} onChange={e => setTypeId(e.target.value)}>{examTypes.map(t => <option key={t.id} value={t.id}>{t.name}{t.id === examTypes[0]?.id ? ' (latest)' : ''}</option>)}</select></label>
@@ -120,21 +124,28 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg }) {
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
                 <Pill tone="info">{what}</Pill><Pill tone="ok">{total} ranked</Pill>{split.noResult.length > 0 && <Pill tone="warn">{split.noResult.length} with no result</Pill>}
               </div>
+              {isMobile && <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+                <button type="button" className="px-hbtn" onClick={() => setOpenG(new Set(split.groups.map((_, i) => i)))}>Open all groups</button>
+                <button type="button" className="px-hbtn" onClick={() => setOpenG(new Set())}>Close all</button>
+              </div>}
               <div style={{ display: 'grid', gap: 12, gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit,minmax(300px,1fr))' }}>
                 {split.groups.map((g, gi) => (
-                  <div key={g.name} style={{ border: `1px solid ${PX.line}`, borderRadius: 14, background: '#fff', overflow: 'hidden' }}>
-                    <div style={{ padding: '10px 14px', background: PX.navy, color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-                      <b style={{ fontSize: 15 }}>{GROUP_NAMES[gi] || g.name}</b><span style={{ fontSize: 12, opacity: 0.9 }}>{g.students.length} students{g.students.length ? ` · ${groupRange(g)}` : ''}</span>
-                    </div>
-                    <ol style={{ margin: 0, padding: '6px 0', listStyle: 'none', maxHeight: 380, overflow: 'auto' }}>
-                      {g.students.map(s => (
-                        <li key={s.id} style={{ display: 'grid', gridTemplateColumns: '34px 1fr auto', gap: 8, alignItems: 'center', padding: '5px 14px', fontSize: 13.5, borderBottom: `1px dashed ${PX.line}` }}>
-                          <span style={{ color: PX.sub, fontWeight: 700 }}>{s.rank}</span>
-                          <span style={{ minWidth: 0 }}><b>{s.name}</b><small style={{ display: 'block', color: PX.sub }}>{s.gcc || '—'} · {s.batch}</small></span>
-                          <b>{s.pct}%</b>
-                        </li>))}
-                      {!g.students.length && <li style={{ padding: '10px 14px', color: PX.sub, fontSize: 13 }}>No students in this group.</li>}
-                    </ol>
+                  <div key={g.name} style={{ border: `1px solid ${PX.line}`, borderRadius: 14, background: '#fff', overflow: 'hidden', alignSelf: 'start' }}>
+                    <button type="button" onClick={() => isMobile && toggleG(gi)} aria-expanded={isOpen(gi)} disabled={!isMobile}
+                      style={{ width: '100%', minHeight: 48, padding: '10px 14px', background: PX.navy, color: '#fff', border: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, textAlign: 'left', fontFamily: 'inherit', cursor: isMobile ? 'pointer' : 'default' }}>
+                      <b style={{ fontSize: 15 }}>{GROUP_NAMES[gi] || g.name}</b>
+                      <span style={{ fontSize: 12, opacity: 0.92, display: 'flex', alignItems: 'center', gap: 8 }}>{g.students.length} students{g.students.length ? ` · ${groupRange(g)}` : ''}{isMobile && <span aria-hidden="true" style={{ transform: isOpen(gi) ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }}>▾</span>}</span>
+                    </button>
+                    {isOpen(gi) && (
+                      <ol style={{ margin: 0, padding: '4px 0', listStyle: 'none' }}>
+                        {g.students.map(s => (
+                          <li key={s.id} style={{ display: 'grid', gridTemplateColumns: '34px minmax(0,1fr) auto', gap: 8, alignItems: 'center', padding: '7px 14px', fontSize: 13.5, borderBottom: `1px dashed ${PX.line}` }}>
+                            <span style={{ color: PX.sub, fontWeight: 700 }}>{s.rank}</span>
+                            <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{s.name}</b><small style={{ display: 'block', color: PX.sub }}>{s.gcc || '—'} · {s.batch}</small></span>
+                            <b>{s.pct}%</b>
+                          </li>))}
+                        {!g.students.length && <li style={{ padding: '10px 14px', color: PX.sub, fontSize: 13 }}>No students in this group.</li>}
+                      </ol>)}
                   </div>))}
               </div>
               {split.noResult.length > 0 && <p style={{ fontSize: 13, color: PX.sub, marginTop: 12 }}><b>No result in this test</b> (not placed in a group): {split.noResult.map(s => s.name).join(', ')}.</p>}
