@@ -40,13 +40,16 @@ function Block({ c, no, edit, showAns, optMode, onEdit, lastPassage, reg, spell,
     <div className="wp-q" data-id={c.id} onMouseDown={onPick ? () => onPick(c.id) : undefined}>
       {p && p !== lastPassage && <div style={{ margin: '0 0 4px' }}><i><b>Read the following passage and answer the questions:</b></i><div style={{ textAlign: 'justify' }}>{p}</div></div>}
       <div className="qt"><b className="qn">{no}.</b><span style={{ flex: 1 }}><Ed value={c.question} edit={edit} reg={reg} spell={spell} hit={hf('question')} cur={cf('question')} onChange={v => onEdit(c.id, { question: v })} placeholder="Type the question" /></span></div>
-      {c.image ? <div style={{ textAlign: 'center', margin: '4px 0' }}><img src={c.image} alt="Figure" /></div> : null}
+      {c.image && layout === 'pic' ? null : c.image ? <div style={{ textAlign: 'center', margin: '4px 0' }}><img src={c.image} alt="Figure" /></div> : null}
+      <div className={c.image && layout === 'pic' ? 'wp-fr' : undefined}>
+      {c.image && layout === 'pic' ? <div className="wp-fq"><img src={c.image} alt="Question figure" /></div> : null}
       <div className={'wp-o ' + layout}>
         {opts.map(o => { const right = showAns && String(c.ans || '').toUpperCase() === o.k.toUpperCase()
           return <span key={o.k} className={right ? 'wp-ok' : ''}>
             <span onClick={edit ? () => onEdit(c.id, { ans: right ? '' : o.k.toUpperCase() }) : undefined} title={edit ? 'Click to mark this as the correct answer' : undefined} style={{ cursor: edit ? 'pointer' : 'default' }}>({o.k}) </span>
             <Ed value={o.v} keep="pic" edit={edit} reg={reg} spell={spell} hit={hf(o.k)} cur={cf(o.k)} onChange={v => onEdit(c.id, { [o.k]: v })} placeholder={'Option ' + o.k.toUpperCase()} />
           </span> })}
+      </div>
       </div>
       {showAns && (c.exp || c.topic) ? <div style={{ margin: '3px 0 0 28px', fontSize: '.82em', fontFamily: 'system-ui,sans-serif', color: '#5d6b82' }}>{[c.topic, c.exp].filter(Boolean).join(' · ')}</div> : null}
       {!ok && <div className="wp-warn">⚠ Incomplete — won't upload until fixed</div>}
