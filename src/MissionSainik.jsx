@@ -30,6 +30,7 @@ import MissionSainikStudents from './MissionSainikStudents'
 import MissionSainikAdmit from './MissionSainikAdmit'
 import MissionSainikArrange from './MissionSainikArrange'
 import MissionSainikGroups from './MissionSainikGroups'
+import MissionSainikOmr from './MissionSainikOmr'
 import MissionSainikDesk from './MissionSainikDesk'
 import MissionSainikControl from './MissionSainikControl'
 import MissionSainikMockMarks from './MissionSainikMockMarks'
@@ -1744,6 +1745,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'students' && <MissionSainikStudents institute={institute} isMobile={isMobile} setMsg={setMsg} />}
             {tab === 'desk' && <MissionSainikDesk institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} tasks={rows} onOpen={goBuilder} canUse={isRealAdmin} settings={settings} putSetting={putSetting} audit={audit} />}
             {tab === 'arrange' && <MissionSainikArrange institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} putSetting={putSetting} staffNames={staffDir.map(x => x.name)} canEdit={isRealAdmin} />}
+            {tab === 'omr' && <MissionSainikOmr institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} audit={audit} />}
             {tab === 'admit' && <MissionSainikAdmit institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} />}
             {tab === 'groups' && <MissionSainikGroups institute={institute} isMobile={isMobile} setMsg={setMsg} />}
             {tab === 'mockmarks' && <MissionSainikMockMarks currentUser={currentUser} isMobile={isMobile} setMsg={setMsg} today={today} />}

@@ -9,10 +9,10 @@ import { rollFromGcc, nameForBoxes } from './lib/omrSheet'
 export default function MissionSainikOmrStudents({ onPrint, isMobile }) {
   const [open, setOpen] = useState(false)
   if (!open) return <button type="button" className="px-hbtn" onClick={() => setOpen(true)} title="One OMR sheet per student with the roll number (from the GCC number) and name already filled in">🪪 OMR per student</button>
-  return <Panel onPrint={onPrint} onClose={() => setOpen(false)} isMobile={isMobile} />
+  return <OmrStudentsPanel onPrint={onPrint} onClose={() => setOpen(false)} isMobile={isMobile} />
 }
 
-function Panel({ onPrint, onClose, isMobile }) {
+export function OmrStudentsPanel({ onPrint, onClose, isMobile }) {
   const roster = useSainikRoster({ photos: false })
   const [view, setView] = useState('sainik'), [batchKey, setBatchKey] = useState(''), [q, setQ] = useState('')
   const [skip, setSkip] = useState(() => new Set())              // students taken off the list
@@ -32,7 +32,7 @@ function Panel({ onPrint, onClose, isMobile }) {
     <div style={{ flexBasis: '100%', marginTop: 4, border: `1px solid ${PX.line}`, borderRadius: 14, padding: 14, background: '#fbfcfe' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
         <b style={{ color: PX.navy, fontSize: 14.5 }}>🪪 OMR sheets with each student’s roll number and name</b>
-        <button type="button" className="px-hbtn" style={{ marginLeft: 'auto' }} onClick={onClose}>Close</button>
+        {onClose && <button type="button" className="px-hbtn" style={{ marginLeft: 'auto' }} onClick={onClose}>Close</button>}
       </div>
       <div style={{ fontSize: 12.5, color: PX.sub, marginBottom: 10 }}>Roll number = the GCC number (4 digits, e.g. 809 → 0809). The name is written in the boxes and its bubbles are darkened, so students only mark their answers.</div>
       {roster === null ? <div style={{ padding: 12, color: PX.sub }}>Loading students…</div> : (<>
