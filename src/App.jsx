@@ -769,34 +769,6 @@ function AppInner() {
   const [permMap,          setPermMap]          = useState({})
   const [permLoading,      setPermLoading]      = useState(false)
   const isMobile = useIsMobile()
-  // Scroll from anywhere: wheel / touch-drag over the fixed header, sidebar or any
-  // non-scrollable area scrolls the page if the browser didn't already do it.
-  useEffect(() => {
-    const canScroll = (el, dy) => {
-      for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
-        const oy = getComputedStyle(el).overflowY
-        if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 1) {
-          if (dy < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true
-        }
-      }
-      return false
-    }
-    const root = () => document.scrollingElement || document.documentElement
-    const nudge = (target, dy) => {
-      if (!dy || document.body.style.overflow === 'hidden' || target?.closest?.('[role="dialog"],.msx-overlay,.msx-dialog,textarea,select,input[type=range]')) return
-      if (canScroll(target, dy)) return
-      const before = root().scrollTop
-      requestAnimationFrame(() => { if (root().scrollTop === before && !canScroll(target, dy)) window.scrollBy(0, dy) })
-    }
-    const onWheel = e => { if (!e.ctrlKey && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) nudge(e.target, e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY) }
-    let y0 = null
-    const onStart = e => { y0 = e.touches[0]?.clientY ?? null }
-    const onMove = e => { if (y0 == null) return; const y = e.touches[0].clientY; const dy = y0 - y; y0 = y; nudge(e.target, dy) }
-    document.addEventListener('wheel', onWheel, { passive: true })
-    document.addEventListener('touchstart', onStart, { passive: true })
-    document.addEventListener('touchmove', onMove, { passive: true })
-    return () => { document.removeEventListener('wheel', onWheel); document.removeEventListener('touchstart', onStart); document.removeEventListener('touchmove', onMove) }
-  }, [])
   // System Settings drive branding, security and defaults across the
   // portal; re-render when an admin saves them, and refresh on each login.
   const sysSettings = useSystemSettings()
