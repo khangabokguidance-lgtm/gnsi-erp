@@ -61,7 +61,7 @@ export const filterItems = (items, getFacts, f, o) => (isActive(f, o) ? items.fi
 const rollNum = r => (/^\d+$/.test(String(r || '')) ? Number(r) : null)
 
 // a scanned sheet row (MissionSainikOmrScan) → facts. student: the matched student or null. sc: scoreSheet result or null.
-export function scanFacts(r, student, sc, { total = 0, maxBy = {} } = {}) {
+export function scanFacts(r, student, sc, { total = 0, maxBy = {}, flags = {} } = {}) {
   const multi = r.answers.filter(a => a === '*').length, blank = r.answers.filter(a => !a).length
   const subjectPct = {}; if (sc) for (const s of sc.sections) if (maxBy[s.label]) subjectPct[s.label] = Math.round((Math.max(0, s.marks) / maxBy[s.label]) * 1000) / 10
   const max = Object.values(maxBy).reduce((a, b) => a + b, 0)
@@ -69,7 +69,7 @@ export function scanFacts(r, student, sc, { total = 0, maxBy = {} } = {}) {
     text: [r.name, r.roll, r.label, student?.name, student?.gcc, student?.batch].filter(Boolean).join(' ').toLowerCase(),
     roll: rollNum(r.roll), section: r.section || '', test: r.test ? Number(r.test) : null, batch: student?.batch || '', matched: !!student,
     score: sc ? sc.score : null, pct: sc && max ? Math.round((Math.max(0, sc.score) / max) * 1000) / 10 : null, multi, blank, flipped: !!r.flipped,
-    review: !student || multi > 0 || (r.faint || []).length > 0, subjectPct,
+    review: !student || multi > 0 || (r.faint || []).length > 0 || !!flags.nameDiff || !!flags.dup, subjectPct,
   }
 }
 

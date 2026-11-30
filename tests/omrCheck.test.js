@@ -67,3 +67,18 @@ test('booklet-set bubbles, barcode and room / seat appear only when asked for', 
   assert.doesNotMatch(off, /BOOKLET SET/); assert.doesNotMatch(off, /<svg/)
   assert.doesNotMatch(omrSheetsHtml({ sections: SECS, autoPrint: false }), /<svg/)        // a blank sheet has no barcode
 })
+
+test('key adjustments: either of two answers, and bonus questions', () => {
+  assert.deepEqual(parseKey('1B 2AB 3* 4D', 5), ['B', 'AB', '*', 'D', ''])
+  assert.deepEqual(parseKey('1ba 2*', 2), ['AB', '*'])
+  const r = scoreSheet(['B', 'A', '', 'C', ''], ['B', 'AB', '*', 'D', 'C'], [{ label: 'M', q: 5 }], { right: 1, wrong: 0 })
+  assert.deepEqual(r.status, ['right', 'right', 'right', 'wrong', 'blank'])        // Q2 accepts A, Q3 is a bonus even though left blank
+  assert.equal(r.score, 3)
+  const two = scoreSheet(['*'], ['AB'], [{ label: 'M', q: 1 }], { right: 1, wrong: 0 })
+  assert.equal(two.status[0], 'wrong')                                               // two bubbles never earn a normal question
+})
+
+test('a key sheet darkens every accepted answer and leaves bonus questions empty', () => {
+  const html = omrSheetsHtml({ sections: [{ label: 'M', q: 3 }], key: ['B', 'AB', '*'], keyLabel: 'MASTER KEY', autoPrint: false })
+  assert.equal((html.match(/class="b f"/g) || []).length, 3)
+})

@@ -7,13 +7,16 @@ import { omrColumns } from './omrSheet.js'
 const LETTER = /[A-E]/
 const norm = c => { const u = String(c).toUpperCase(); return LETTER.test(u) && u.length === 1 ? u : (u === '*' ? '*' : '') }
 
-// Answer key → array of n letters ('' = no answer given for that question).
+// Answer key → array of n entries: 'B' (one right answer) · 'AB' (either A or B is right) · '*' (bonus: a cancelled question, everyone gets the marks)
+// · '' (no answer given for that question). Written as "1B 2C 12* 15AB", or just a run of letters "BCAD…".
 export function parseKey(text, n) {
-  const up = String(text || '').toUpperCase(), pairs = [...up.matchAll(/(\d+)\s*[-:.)=]?\s*([A-E])/g)]
-  if (pairs.length) { const m = new Map(pairs.map(p => [Number(p[1]), p[2]])); return Array.from({ length: n }, (_, i) => m.get(i + 1) || '') }
+  const up = String(text || '').toUpperCase(), pairs = [...up.matchAll(/(\d+)\s*[-:.)=]?\s*([A-E]+|\*)(?![A-Z0-9])/g)]
+  if (pairs.length) { const m = new Map(pairs.map(p => [Number(p[1]), p[2] === '*' ? '*' : [...new Set(p[2].split(''))].sort().join('')])); return Array.from({ length: n }, (_, i) => m.get(i + 1) || '') }
   const letters = up.replace(/[^A-E]/g, '').split('')
   return Array.from({ length: n }, (_, i) => letters[i] || '')
 }
+// does this marked bubble earn the question? (the bonus '*' earns it even when left blank)
+export const keyAccepts = (k, r) => k === '*' || (!!k && !!r && r !== '*' && k.includes(r))
 
 // One student's marked bubbles → array of n entries ('A'…'E', '' blank, '*' multiple).
 export function parseResponses(text, n) {
@@ -37,8 +40,9 @@ export function scoreSheet(resp, key, sections, marks = { right: 1, wrong: 0 }) 
   const per = []; let right = 0, wrong = 0, blank = 0, score = 0
   const status = resp.map((r, i) => {
     if (!key[i]) return 'nokey'
+    if (key[i] === '*') return 'right'                                   // bonus
     if (!r) return 'blank'
-    return r === key[i] ? 'right' : 'wrong'
+    return keyAccepts(key[i], r) ? 'right' : 'wrong'
   })
   for (const c of cols) {
     const base = c.label.replace(/ \(contd\.\)$/, '')

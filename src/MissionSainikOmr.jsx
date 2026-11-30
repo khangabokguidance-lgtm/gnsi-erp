@@ -16,6 +16,7 @@ import MissionSainikOmrScan from './MissionSainikOmrScan'
 import MissionSainikOmrFilter from './MissionSainikOmrFilter'
 import { emptyFilter, isActive, filterItems, checkedFacts } from './lib/omrFilter'
 import { buildReports, reportCardsHtml, classSummaryHtml, sectionMax } from './lib/omrReport'
+import { analyseItems, analysisMatrix, analysisHtml, messagesOf, FLAG_TEXT } from './lib/omrAnalysis'
 import { studentIndex } from './lib/omrMarks'
 import { rollFromGcc } from './lib/omrSheet'
 import { readPlan, roomOfStudent } from './lib/missionSainikSeating'
@@ -71,7 +72,7 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
     if (kind === 'daily') return { right: r, wrong: w, by: { Mathematics: { right: 3, wrong: w }, Reasoning: { right: 2, wrong: w }, 'English Grammar': { right: 2, wrong: w }, 'General Knowledge': { right: 2, wrong: w } } }
     return { right: r, wrong: w }
   }, [kind, mRight, mWrong])
-  const checkedAll = useMemo(() => parseBatch(respText, total).map(r => ({ who: r.who, result: scoreSheet(r.resp, key, sections, marksCfg) })), [respText, key, total, sections, marksCfg])
+  const checkedAll = useMemo(() => parseBatch(respText, total).map(r => ({ who: r.who, resp: r.resp, result: scoreSheet(r.resp, key, sections, marksCfg) })), [respText, key, total, sections, marksCfg])
   // the advanced filter: details on the sheet (from the scan), the student record, and the score. What is shown is what is printed, saved and downloaded.
   const maxBy = useMemo(() => Object.fromEntries(sectionMax(sections, marksCfg)), [sections, marksCfg])
   const find = useMemo(() => studentIndex(roster || []), [roster])
@@ -80,6 +81,28 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
   const checked = useMemo(() => (filterOn ? filterItems(checkedAll, factsOfChecked, flt, { testNo: test.no }) : checkedAll), [checkedAll, flt, filterOn, scanMeta, find, maxBy, test.no]) // eslint-disable-line react-hooks/exhaustive-deps
   const batchNames = useMemo(() => [...new Set((roster || []).map(s => s.batch).filter(Boolean))].sort(), [roster])
   const reports = useMemo(() => buildReports({ rows: checked, roster: roster || [], sections, marks: marksCfg }), [checked, roster, sections, marksCfg])
+  // question analysis of what is shown, and result messages for parents
+  const analysis = useMemo(() => (keyCount && checked.length ? analyseItems(checked, key, sections) : null), [checked, key, sections, keyCount])
+  const [anOpen, setAnOpen] = useState(false)
+  const reportOpts = () => ({ institute: institute?.name || '', title: opts.title ? `${opts.title} · result` : 'Test result' })
+  const copyMessages = async () => {
+    const list = messagesOf(reports.cards, reportOpts()); if (!list.length) return setMsg?.('There are no checked sheets.')
+    try { await navigator.clipboard.writeText(list.map(m => m.text).join('\n\n──────────\n\n')); setMsg?.(`✅ ${list.length} message${list.length === 1 ? '' : 's'} copied — paste them into WhatsApp`) } catch { setMsg?.('❌ The browser blocked copying') }
+  }
+  const messagesCsv = () => downloadCsv(`Result_messages_${test.id}.csv`.replace(/\s+/g, '_'), [['Name', 'GCC', 'Phone', 'Message'], ...messagesOf(reports.cards, reportOpts()).map(m => [m.name, m.gcc, m.phone, m.text])])
+  const printAnalysis = () => {
+    const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
+    w.document.write(analysisHtml(analysis, { title: `${opts.title || ''} · question analysis`, institute: institute?.name || '' })); w.document.close()
+  }
+  // keep your work: the key and the marked answers are saved in this browser, so a refresh or a closed tab does not lose them
+  const draftKey = `gnsi_omr_draft:${kind}:${test.no}`
+  const [draft, setDraft] = useState(null)
+  useEffect(() => { try { const d = JSON.parse(localStorage.getItem(draftKey) || 'null'); setDraft(d && (d.keyText || d.respText) ? d : null) } catch { setDraft(null) } }, [draftKey])
+  useEffect(() => {
+    if (!keyText && !respText) return undefined
+    const t = setTimeout(() => { try { localStorage.setItem(draftKey, JSON.stringify({ keyText, respText, mRight, mWrong, at: Date.now() })) } catch { /* storage full or blocked */ } }, 800)
+    return () => clearTimeout(t)
+  }, [keyText, respText, mRight, mWrong, draftKey])
   const printReports = (kind2) => {
     if (!keyCount) return setMsg?.('Type or load the answer key first.')
     if (!checked.length) return setMsg?.('There are no checked sheets to print.')
@@ -189,10 +212,15 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
         {keyCount === 0 && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: type the answer key in the card below first and each sheet is scored as soon as it is read.</div>}
       </PremiumCard>
 
+      {draft && <div role="status" style={{ marginBottom: 12, padding: '10px 14px', borderRadius: 12, background: '#fff8d6', border: '1px solid #e6c84a', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
+        💾 Saved work found for {test.id} ({new Date(draft.at).toLocaleString('en-GB')}): {draft.keyText ? 'answer key' : ''}{draft.keyText && draft.respText ? ' and ' : ''}{draft.respText ? `${parseBatch(draft.respText, total).length} student sheet(s)` : ''}.
+        <button type="button" className="px-btn gold" onClick={() => { setKeyText(draft.keyText || ''); setRespText(draft.respText || ''); if (draft.mRight != null) setMRight(draft.mRight); if (draft.mWrong != null) setMWrong(draft.mWrong); setDraft(null) }}>Restore</button>
+        <button type="button" className="px-hbtn" onClick={() => { try { localStorage.removeItem(draftKey) } catch { /* ignore */ } setDraft(null) }}>Discard</button>
+      </div>}
       <div id="omr-checker" style={{ scrollMarginTop: 80 }} />
       <PremiumCard title="Answer key & checker" subtitle="Print a master key sheet, and check marked answers against the key (scores per subject, wrong and blank counts)">
         <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Answer key — {total} questions
-          <textarea className="px-input" rows={2} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder="1B 2C 3A 4D …   or just   BCAD…" value={keyText} onChange={e => setKeyText(e.target.value)} />
+          <textarea className="px-input" rows={2} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder="1B 2C 3A 4D …   or just   BCAD…   ·   12*  = bonus (everyone gets it)   ·   15AB = either A or B is right" value={keyText} onChange={e => setKeyText(e.target.value)} />
         </label>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0 14px', fontSize: 13 }}>
           <span style={{ color: keyCount === total ? '#0f7a4c' : PX.sub, fontWeight: 700 }}>{keyCount} of {total} answers read</span>
@@ -229,12 +257,32 @@ export default function MissionSainikOmr({ institute, isMobile, setMsg, today = 
           <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <button type="button" className="px-btn gold" disabled={!keyCount || !checked.length} onClick={() => printReports('cards')} title="One page per student: marks, right / wrong / blank, percentage, rank, class average and the question grid, subject by subject">🧾 Report cards ({checked.length})</button>
             <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports('summary')}>📄 Class summary</button>
+            <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={copyMessages} title="A short result message for each student, ready to paste into WhatsApp">📱 Copy result messages</button>
+            <button type="button" className="px-hbtn" disabled={!keyCount || !checked.length} onClick={messagesCsv} title="Name, GCC, phone and message — for a bulk-message tool">⬇ Messages CSV</button>
             {canSaveMarks && <button type="button" className="px-btn gold" disabled={saving || !keyCount} onClick={saveMarks} title="Writes each matched student's marks per subject into Mock marks">{saving ? 'Saving…' : '💾 Save to Mock marks'}</button>}
             <button type="button" className="px-btn ghost" onClick={() => downloadCsv(`OMR_results_${test.id}.csv`.replace(/\s+/g, '_'), resultsMatrix(checked, sections))}>⬇ Download results (CSV)</button>
             <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={repGrid} onChange={e => setRepGrid(e.target.checked)} /> question grid</label>
             <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={repAvg} onChange={e => setRepAvg(e.target.checked)} /> class average</label>
             {canSaveMarks && <span style={{ fontSize: 12, color: PX.sub }}>Matches students by roll number (GCC) or name. Only these students change; everyone else’s saved marks stay.</span>}
           </div>
+        </>}
+      </PremiumCard>
+
+      <PremiumCard title="Question analysis" subtitle="Which questions were hard, skipped or look wrong — from the checked sheets shown above"
+        right={analysis ? <span style={{ display: 'flex', gap: 6 }}><button type="button" className="px-hbtn" onClick={printAnalysis}>🖨 Print</button><button type="button" className="px-hbtn" onClick={() => downloadCsv(`Question_analysis_${test.id}.csv`.replace(/\s+/g, '_'), analysisMatrix(analysis))}>⬇ CSV</button></span> : null}>
+        {!analysis ? <div style={{ color: PX.sub, fontSize: 13 }}>Check some sheets first (type or load the answer key, then scan or paste the marked answers). At least 10 sheets give a reliable picture.</div> : <>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+            {analysis.sections.map(s => <div key={s.label} style={{ padding: '8px 12px', borderRadius: 10, background: '#f7f9fc', border: `1px solid ${PX.line}` }}><div style={{ fontSize: 11, fontWeight: 800, color: PX.sub, textTransform: 'uppercase', letterSpacing: '.06em' }}>{s.label}</div><div style={{ fontSize: 18, fontWeight: 900, color: s.avgRight < 40 ? '#b42318' : s.avgRight >= 70 ? '#0f7a4c' : PX.navy }}>{s.avgRight}%</div><div style={{ fontSize: 11, color: PX.sub }}>avg right</div></div>)}
+          </div>
+          {(() => { const look = analysis.items.filter(q => q.flags.some(f => f === 'check key' || f === 'weak' || f === 'hard' || f === 'skipped')); return look.length ? <div style={{ border: '1px solid #f1d98a', background: '#fffbe6', borderRadius: 10, padding: '8px 12px', fontSize: 12.5, marginBottom: 10 }}><b style={{ color: '#8a5a00' }}>Look at these {look.length} question{look.length > 1 ? 's' : ''}:</b><div style={{ marginTop: 4, lineHeight: 1.7 }}>{look.map(q => <span key={q.no} title={q.flags.map(f => FLAG_TEXT[f]).join(' · ')} style={{ display: 'inline-block', margin: '0 6px 2px 0', padding: '1px 8px', borderRadius: 99, background: q.flags.includes('check key') || q.flags.includes('weak') ? '#fde8e8' : '#fff', border: '1px solid #e6c97a', fontWeight: 700 }}>Q{q.no}{q.flags.includes('check key') ? ' · check key' : q.flags.includes('weak') ? ' · weak' : q.flags.includes('skipped') ? ' · skipped' : ' · hard'}</span>)}</div></div> : <div style={{ fontSize: 12.5, color: '#0f7a4c', marginBottom: 10 }}>✓ No question stands out.</div> })()}
+          <button type="button" className="px-hbtn" onClick={() => setAnOpen(o => !o)}>{anOpen ? '▾ Hide' : '▸ Show'} every question</button>
+          {anOpen && <div style={{ overflowX: 'auto', marginTop: 8, border: `1px solid ${PX.line}`, borderRadius: 10, maxHeight: 420, overflowY: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead><tr style={{ position: 'sticky', top: 0, background: '#f2f5fa', textAlign: 'center' }}><th style={{ padding: '5px 6px' }}>Q</th><th style={{ padding: '5px 6px', textAlign: 'left' }}>Section</th><th>Key</th><th>Right</th><th>Blank</th><th>A</th><th>B</th><th>C</th><th>D</th><th style={{ textAlign: 'left', padding: '5px 6px' }}>Note</th></tr></thead>
+              <tbody>{analysis.items.map(q => <tr key={q.no} style={{ borderTop: `1px solid ${PX.line}`, textAlign: 'center', background: q.flags.length ? '#fffdf5' : undefined }}><td style={{ padding: '3px 6px', fontWeight: 700 }}>{q.no}</td><td style={{ textAlign: 'left', padding: '3px 6px', color: PX.sub }}>{q.section}</td><td style={{ fontWeight: 800 }}>{q.key || '—'}</td><td style={{ fontWeight: 700, color: (q.pctRight ?? 100) < 25 ? '#b42318' : (q.pctRight ?? 0) >= 75 ? '#0f7a4c' : '#8a5a00' }}>{q.pctRight ?? '—'}{q.pctRight != null ? '%' : ''}</td><td>{q.pctBlank ?? '—'}{q.pctBlank != null ? '%' : ''}</td>
+                {['A', 'B', 'C', 'D'].map(l => <td key={l} style={{ background: q.key && q.key !== '*' && q.key.includes(l) ? '#dcfce7' : undefined, fontWeight: q.key.includes(l) && q.key !== '*' ? 800 : 400 }}>{q.counts[l] ?? 0}</td>)}
+                <td style={{ textAlign: 'left', padding: '3px 6px', fontSize: 11, color: '#b45309' }}>{q.flags.map(f => FLAG_TEXT[f]).join(' · ')}</td></tr>)}</tbody>
+            </table></div>}
         </>}
       </PremiumCard>
     </>

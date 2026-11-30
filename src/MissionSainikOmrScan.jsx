@@ -7,7 +7,7 @@ import { measureOmrLayout } from './lib/omrLayout'
 import { scanPage, apply, scaleOf } from './lib/omrScan'
 import { scoreSheet, parseResponses } from './lib/omrCheck'
 import { downloadCsv } from './lib/missionSainikExport'
-import { studentIndex, studentsWithoutSheet } from './lib/omrMarks'
+import { studentIndex, studentsWithoutSheet, nameMatchesSheet, duplicateRolls } from './lib/omrMarks'
 import { filterItems, isActive, scanFacts } from './lib/omrFilter'
 
 const MAX_W = 2200                                             // pixels across: about 10 per mm, plenty for 3 mm bubbles
@@ -73,9 +73,11 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
   const scored = r => (r.ok && keyArr.some(Boolean) ? scoreSheet(r.answers, keyArr, sections, marks) : null)
   const counts = r => ({ multi: r.answers.filter(a => a === '*').length, blank: r.answers.filter(a => !a).length })
   const good = rows.filter(r => r.ok)
+  const dups = useMemo(() => duplicateRolls(good.map(r => r.roll)), [rows]) // eslint-disable-line react-hooks/exhaustive-deps
+  const nameDiff = r => { const st = student(r); return !!st && nameMatchesSheet(r.name, st.name) === false }
   // the advanced filter (details on the sheet, batch, how it was read, how it scored): the table and every action below it use what is shown
-  const factsOf = r => (r.ok ? scanFacts(r, student(r), scored(r), { total, maxBy }) : { text: String(r.label).toLowerCase(), roll: null, section: '', test: null, batch: '', matched: false, score: null, pct: null, multi: 0, blank: 0, review: true, flipped: false, subjectPct: {} })
-  const shown = useMemo(() => (filter && isActive(filter, { testNo }) ? filterItems(rows, factsOf, filter, { testNo }) : rows), [rows, filter, testNo, find, keyArr, marks]) // eslint-disable-line react-hooks/exhaustive-deps
+  const factsOf = r => (r.ok ? scanFacts(r, student(r), scored(r), { total, maxBy, flags: { nameDiff: nameDiff(r), dup: dups.has(r.roll) } }) : { text: String(r.label).toLowerCase(), roll: null, section: '', test: null, batch: '', matched: false, score: null, pct: null, multi: 0, blank: 0, review: true, flipped: false, subjectPct: {} })
+  const shown = useMemo(() => (filter && isActive(filter, { testNo }) ? filterItems(rows, factsOf, filter, { testNo }) : rows), [rows, filter, testNo, find, keyArr, marks, dups]) // eslint-disable-line react-hooks/exhaustive-deps
   const shownGood = shown.filter(r => r.ok)
   useEffect(() => { onReport?.({ shown: shown.length, total: rows.length }) }, [shown.length, rows.length]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { onMeta?.(new Map(good.filter(r => /^\d{4}$/.test(r.roll)).map(r => [r.roll, { section: r.section, test: r.test, name: r.name, flipped: r.flipped, faint: r.faint.length }]))) }, [rows]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -136,6 +138,8 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
                   {keyArr.some(Boolean) && <td style={{ padding: '4px 8px', fontWeight: 900, color: PX.navy }}>{sc ? sc.score : '—'}{sc && <small style={{ fontWeight: 500, color: PX.sub }}> ({sc.right}✓ {sc.wrong}✗)</small>}</td>}
                   <td style={{ padding: '4px 8px' }}>
                     {wrongTest && <span title={`The sheet has test ${r.test}`} style={{ color: '#b42318', fontWeight: 700 }}>⚠ test {r.test} </span>}
+                    {dups.has(r.roll) && <span title="Another sheet has the same roll number" style={{ color: '#b42318', fontWeight: 700 }}>⚠ duplicate roll </span>}
+                    {nameDiff(r) && <span title={`The name written on the sheet is ${r.name || '(blank)'}`} style={{ color: '#b42318', fontWeight: 700 }}>⚠ name differs </span>}
                     {r.faint.length > 0 && <span style={{ color: '#8a5a00' }}>{r.faint.length} to look at </span>}
                     <button type="button" className="px-hbtn" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Hide' : 'View / fix'}</button>
                   </td>

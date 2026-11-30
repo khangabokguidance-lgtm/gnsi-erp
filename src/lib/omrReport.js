@@ -50,7 +50,7 @@ export function buildReports({ rows, roster, sections, marks }) {
     const strongest = ranked.length > 1 ? sorted.filter(s => s.pct === sorted[0].pct).map(s => s.label) : []
     const weakest = ranked.length > 1 ? sorted.filter(s => s.pct === sorted[sorted.length - 1].pct).map(s => s.label) : []
     return {
-      name: st?.name || String(who || '').replace(/\s*\[\d+\]\s*$/, ''), gcc: st?.gcc || '', roll: st ? rollFromGcc(st.gcc).roll : (/^\d+$/.test(String(who)) ? String(who) : ''), batch: st?.batch || '', matched: !!st,
+      name: st?.name || String(who || '').replace(/\s*\[\d+\]\s*$/, ''), gcc: st?.gcc || '', roll: st ? rollFromGcc(st.gcc).roll : (/^\d+$/.test(String(who)) ? String(who) : ''), batch: st?.batch || '', phone: st?.phone || '', matched: !!st,
       subjects: subs, total, max: totalMax, pct, band: band(pct), right: result.right, wrong: result.wrong, blank: result.blank, attempted: result.attempted,
       status: result.status, strongest: strongest.length === ranked.length ? [] : strongest, weakest: weakest.length === ranked.length ? [] : weakest,
     }

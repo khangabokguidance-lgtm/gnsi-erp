@@ -45,6 +45,28 @@ export function planMockSave({ kind, series, test, roster, existing, results, wh
   return { batches, unmatched, matchedCount: matched.length }
 }
 
+// Is the name written on the sheet the name of the student this roll number belongs to? true / false, or null when the sheet has no name.
+// Forgiving: a shortened or one-letter-off name still counts, and so does sharing one whole word (3+ letters) with the record.
+export function nameMatchesSheet(sheetName, recordName) {
+  const a = String(sheetName || '').toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!a) return null
+  const b = String(recordName || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!b) return null
+  if (a === b) return true
+  const wa = a.split(' ').filter(w => w.length >= 3), wb = new Set(b.split(' ').filter(w => w.length >= 3))
+  if (wa.some(w => wb.has(w))) return true
+  const A = a.replace(/ /g, ''), B = b.replace(/ /g, ''), d = []
+  for (let i = 0; i <= A.length; i++) { d[i] = [i]; for (let j = 1; j <= B.length; j++) d[i][j] = i ? 0 : j }
+  for (let i = 1; i <= A.length; i++) for (let j = 1; j <= B.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (A[i - 1] === B[j - 1] ? 0 : 1))
+  return d[A.length][B.length] <= Math.max(3, Math.round(0.3 * Math.max(A.length, B.length)))
+}
+
+// roll numbers that appear on more than one sheet
+export function duplicateRolls(rolls) {
+  const n = new Map(); for (const r of rolls) if (/^\d{4}$/.test(r)) n.set(r, (n.get(r) || 0) + 1)
+  return new Set([...n].filter(([, c]) => c > 1).map(([r]) => r))
+}
+
 // Students of the batches that were scanned who have no sheet in this scan.
 export function studentsWithoutSheet(roster, matchedIds) {
   const ids = new Set(matchedIds.map(String)), batches = new Set((roster || []).filter(s => ids.has(String(s.id))).map(s => s.batchKey))

@@ -107,7 +107,7 @@ function sheetMarkup(o, student, key) {
   const colHtml = c => {
     const boxes = []
     for (let off = 0; off < c.count; off += PER_BOX) {
-      const rows = Array.from({ length: Math.min(PER_BOX, c.count - off) }, (_, i) => { const n = c.from + off + i; return `<div class="q"><b>${n}</b>${letters.map(l => bub(l, !!key && key[n - 1] === l, ` data-k="a" data-q="${n}" data-v="${l}"`)).join('')}</div>` }).join('')
+      const rows = Array.from({ length: Math.min(PER_BOX, c.count - off) }, (_, i) => { const n = c.from + off + i; return `<div class="q"><b>${n}</b>${letters.map(l => bub(l, !!key && !!key[n - 1] && key[n - 1] !== '*' && key[n - 1].includes(l), ` data-k="a" data-q="${n}" data-v="${l}"`)).join('')}</div>` }).join('')
       boxes.push(`<div class="qb">${rows}</div>`)
     }
     return `<div class="ac"><div class="sj">${esc(c.label)}</div>${boxes.join('')}</div>`
