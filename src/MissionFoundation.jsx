@@ -312,7 +312,7 @@ export default function MissionFoundation({ currentUser }) {
               {tab === 'mine' && <MineTab {...{ photoOf, papers, testById, me, isAdmin, allTeachers, savePaper, today, goMaker: id => { openWork(id); setTab('maker') } }} />}
               {tab === 'teachers' && <TeachersTab {...{ panel, panelFromDb, staffDir, tests, papersByTest, savePaper, isAdmin, me, load, flash }} />}
               {tab === 'marks' && <MarksTab {...{ allPapersByTest, tests, papersByTest, me, flash, students, isAdmin, audit, initialTest: activeTest, onSaved: loadMarks }} />}
-              {tab === 'omr' && <MissionFoundationOmr {...{ tests, papersByTest, allMarks, isMobile, today, isAdmin }} students={omrStudents} institute={getInstitute()} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} audit={audit} who={me || ''} onSaved={loadMarks} />}
+              {tab === 'omr' && <MissionFoundationOmr {...{ tests, papersByTest, allPapersByTest, allMarks, isMobile, today, isAdmin }} students={omrStudents} institute={getInstitute()} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} audit={audit} who={me || ''} onSaved={loadMarks} />}
               {tab === 'results' && <ResultsTab {...{ allPapersByTest, tests, papersByTest, flash, today }} />}
               {tab === 'analyser' && <AnalyserTab {...{ tests, papersByTest, allMarks, today }} />}
               {tab === 'material' && <MaterialTab {...{ tests, me, isAdmin, flash }} />}

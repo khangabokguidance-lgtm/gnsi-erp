@@ -51,3 +51,11 @@ test('history sums every subject of earlier tests as a percentage', () => {
   const h = K.history(K.tests()[1], roster)
   assert.equal(h.get('s1')[0].pct, 81.8)      // 9 of (4×2 + 3×1 = 11)
 })
+
+test('a class with its own paper is capped at that paper’s maximum', () => {
+  const all = { t1: [...papers.t1.map(p => ({ ...p, class_name: '' })), { subject: 'Maths', questions: 4, marks_each: 5, class_name: 'Udaan' }] }
+  const K = foundationKit({ tests, papersByTest: papers, allPapersByTest: all }), t = K.tests()[0]
+  const plan = K.plan({ test: t, roster, who: 'A', checked: [{ who: '0809', result: { sections: [{ label: 'Maths', marks: 99 }] } }, { who: '1114', result: { sections: [{ label: 'Maths', marks: 99 }] } }] })
+  assert.equal(plan.rows.find(r => r.student_id === 's1').marks, 20)   // Udaan: 4 × 5
+  assert.equal(plan.rows.find(r => r.student_id === 's2').marks, 8)    // Pragati: shared paper, 4 × 2
+})

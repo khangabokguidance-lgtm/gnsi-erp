@@ -3,9 +3,10 @@
 import { paperModel } from './missionFoundationPaper.js'
 import { studentIndex } from './omrMarks.js'
 import { historyFor } from './omrReport.js'
-import { SUBJECTS as F_SUBJECTS, maxMarks } from '../missionFoundationData.js'
+import { SUBJECTS as F_SUBJECTS, maxMarks, papersForClass } from '../missionFoundationData.js'
 
-export function foundationKit({ tests = [], papersByTest = {}, allMarks = [] } = {}) {
+// allPapersByTest: every paper row of a test including the separate class papers (a class may sit its own marks per question)
+export function foundationKit({ tests = [], papersByTest = {}, allMarks = [], allPapersByTest = null } = {}) {
   const sorted = [...tests].sort((a, b) => a.test_no - b.test_no)
   const papersOf = test => ((papersByTest[test?.tid] || []).length ? papersByTest[test.tid] : F_SUBJECTS.map(s => ({ subject: s.label, questions: s.questions, marks_each: s.marks_each })))
   return {
@@ -38,6 +39,8 @@ export function foundationKit({ tests = [], papersByTest = {}, allMarks = [] } =
     },
     plan({ test, roster, checked, who }) {
       const find = studentIndex(roster || []), papers = papersOf(test), maxOf = Object.fromEntries(papers.map(p => [p.subject, maxMarks(p)]))
+      // the maximum of a subject is the one of the student's own class paper when the class has one
+      const maxFor = (s, subject) => { const own = allPapersByTest?.[test.tid] ? papersForClass(allPapersByTest[test.tid], s.batch).find(p => p.subject === subject) : null; return own ? maxMarks(own) : maxOf[subject] }
       const have = new Set(allMarks.filter(m => m.test_id === test.tid).map(m => `${m.student_id}|${m.subject}`))
       const rows = [], unmatched = [], seen = new Set(); let replaced = 0
       for (const r of checked) {
@@ -48,7 +51,7 @@ export function foundationKit({ tests = [], papersByTest = {}, allMarks = [] } =
         for (const sec of r.result.sections) {
           if (!(sec.label in maxOf)) continue
           if (have.has(`${s.id}|${sec.label}`)) replaced++
-          rows.push({ test_id: test.tid, student_id: String(s.id), gcc_no: s.gcc ? String(s.gcc) : null, student_name: s.name, batch: s.batch, subject: sec.label, marks: Math.min(maxOf[sec.label], Math.max(0, sec.marks)), absent: false, entered_by: who, updated_at: new Date().toISOString() })
+          rows.push({ test_id: test.tid, student_id: String(s.id), gcc_no: s.gcc ? String(s.gcc) : null, student_name: s.name, batch: s.batch, subject: sec.label, marks: Math.min(maxFor(s, sec.label), Math.max(0, sec.marks)), absent: false, entered_by: who, updated_at: new Date().toISOString() })
         }
       }
       const summary = `• ${seen.size} student${seen.size === 1 ? '' : 's'} × ${papers.length} subjects\n${replaced ? `• ${replaced} subject mark${replaced === 1 ? '' : 's'} already saved — replaced\n` : ''}• everyone else’s marks stay`
