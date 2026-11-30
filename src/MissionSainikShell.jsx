@@ -204,7 +204,8 @@ html{scroll-behavior:smooth}
 @media (max-width:700px){
   .msx-top{min-height:56px;padding:5px 10px;gap:8px;border-bottom-width:3px}.msx-brand{gap:9px;min-width:0;flex:1}.msx-brand h1{font-size:18px}.msx-brand small{font-size:10.5px;letter-spacing:.04em}.msx-brand svg{width:34px;height:34px}.msx-acts{flex:none}
   .msx-crumbs{padding:0 12px;min-height:36px;font-size:12.5px}.msx-crumbs.on-home{display:none}
-  .msx-util{padding:2px 8px;gap:6px;min-height:32px}.msx-util .hide-sm{display:none}.msx-util button{height:26px}
+  .msx-util{display:none}   /* text-size/theme bar is desktop-only: it ate a whole row of a phone screen */
+  .msx-brand small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}.msx-brand small .lng{display:none}
   .msx-fab{height:44px;padding:0 16px;gap:6px;font-size:13px;border-radius:14px}
   .msx-main{padding:14px 12px 96px;font-size:15px}.msx-main .px-card-h{padding:13px 15px}
   .msx-ph{margin-bottom:14px}.msx-ph h2{font-size:22px}.msx-ph p{font-size:13.5px}
@@ -460,7 +461,7 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
         <div className="msx-brand">
           {onBack && <button className="msx-tap msx-act ic" style={{ border: 0 }} aria-label="Back to Home" title="Back to Home" onClick={onBack}><Icon name="back" size={22} /></button>}
           <Emblem size={46} />
-          <div className="t"><h1>Mission Sainik</h1><small>Sainik School Entrance Preparation Programme · AISSEE 2027</small></div>
+          <div className="t"><h1>Mission Sainik</h1><small>Sainik School Entrance Preparation<span className="lng"> Programme</span> · AISSEE 2027</small></div>
         </div>
         <div className="msx-acts">
           <button className="msx-tap msx-act ic msx-find-mobile" aria-label="Find a section" title="Find a section" onClick={openFinder}><Icon name="search" size={19} /></button>
