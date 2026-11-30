@@ -4,7 +4,7 @@
 // text by the paper, so they line up and the options can be shuffled.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PX } from './premiumUI'
-import { planSplit, planPage } from './lib/stripSplit'
+import { planSplit, planPage, planSeriesPage } from './lib/stripSplit'
 import { WORD_PICTURE, WORD_PICTURE_HELP } from './lib/figImage'
 
 const MAX_W = 2400
@@ -69,6 +69,23 @@ export async function splitPageAuto(file) {
     const px = g.getImageData(0, 0, w, h).data, lum = new Uint8Array(w * h)
     for (let i = 0; i < w * h; i++) lum[i] = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000
     return planPage(lum, w, h).rows.map(r => ({ options: r.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)), checked: r.exact }))
+  } finally { URL.revokeObjectURL(url) }
+}
+
+// A whole SERIES PAGE (question figures on the left, answer figures A-D on the right, one row per question) → one entry per row:
+// { image, options: [4 pictures], checked }.
+export async function splitSeriesPageAuto(file) {
+  const { img, url } = await loadImage(file)
+  try {
+    const scale = Math.min(1, MAX_W / img.naturalWidth)
+    const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale)
+    const c = document.createElement('canvas'); c.width = w; c.height = h
+    const g = c.getContext('2d', { willReadFrequently: true })
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h)
+    const px = g.getImageData(0, 0, w, h).data, lum = new Uint8Array(w * h)
+    for (let i = 0; i < w * h; i++) lum[i] = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000
+    const plan = planSeriesPage(lum, w, h)
+    return plan.rows.map(r => ({ image: r.question ? crop(img, toOriginal(r.question, scale), 640, 0.82) : '', options: r.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)), checked: r.exact && plan.divider != null }))
   } finally { URL.revokeObjectURL(url) }
 }
 

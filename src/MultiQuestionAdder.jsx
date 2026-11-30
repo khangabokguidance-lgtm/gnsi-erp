@@ -9,7 +9,7 @@ import { detectQuestions } from './lib/detectQuestions'
 import { figFromFile, svgToJpeg } from './lib/figImage'
 import { vennSvg, vennPresetSvg, VENN_PRESETS } from './lib/vennSvg'
 import ScanFigure from './ScanFigure'
-import StripSplit, { splitFileAuto, splitPageAuto } from './StripSplit'
+import StripSplit, { splitFileAuto, splitPageAuto, splitSeriesPageAuto } from './StripSplit'
 import EquationEditor from './EquationEditor'
 import WordPreview from './WordPreview'
 import ChartMaker from './ChartMaker'
@@ -288,6 +288,33 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
     setCards(cs => [...cs.filter(c => !isEmptyCard(c)), ...made])
     setBulkMsg(`${made.length} figure question${made.length === 1 ? '' : 's'} found on ${list.length} page${list.length === 1 ? '' : 's'}. Tap each correct letter${guessed ? ` · ${guessed} row${guessed === 1 ? '' : 's'} could not be split exactly — check those options` : ''}.`)
   }
+  // A SERIES PAGE (Navodaya style): question figures on the left, answer figures A-D on the right → one question per row, then the answer key in one go.
+  const [keyIds, setKeyIds] = useState([]), [keyText, setKeyText] = useState('')
+  const addSeriesPages = async files => {
+    const list = [...files].sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }))
+    const stem = window.prompt('Question text for these series questions (you can change each one later):', 'Choose the figure that completes the series.')
+    if (stem === null) return
+    setBulkMsg(`Reading ${list.length} page${list.length === 1 ? '' : 's'}…`)
+    const made = []; let guessed = 0
+    for (const f of list) {
+      try { const rows = await splitSeriesPageAuto(f); rows.forEach(r => { if (!r.checked) guessed++; made.push({ ...blankCard(), type: 'nonverbal', question: stem, topic: chapters.length === 1 ? chapters[0] : '', image: r.image, a: withPicture('', r.options[0]), b: withPicture('', r.options[1]), c: withPicture('', r.options[2]), d: withPicture('', r.options[3]) }) }) }
+      catch (er) { setImgErr(f.name + ': ' + er.message) }
+    }
+    if (!made.length) return setBulkMsg('No rows were found. Use a straight, well-lit picture of ONE page: question figures on the left, answer figures on the right.')
+    setCards(cs => [...cs.filter(c => !isEmptyCard(c)), ...made]); setKeyIds(made.map(c => c.id)); setKeyText('')
+    setBulkMsg(`${made.length} series question${made.length === 1 ? '' : 's'} found on ${list.length} page${list.length === 1 ? '' : 's'}. Type the answer key below (or tap each correct letter)${guessed ? ` · ${guessed} row${guessed === 1 ? '' : 's'} could not be cut exactly — check those pictures` : ''}.`)
+  }
+  const parseKey = (t, n) => {
+    const up = String(t).toUpperCase(), pairs = [...up.matchAll(/(\d+)\s*[-:.)=]?\s*([A-D])/g)]
+    if (pairs.length) { const m = new Map(pairs.map(p => [Number(p[1]), p[2]])); return Array.from({ length: n }, (_, i) => m.get(i + 1) || '') }
+    const letters = up.replace(/[^A-D]/g, '').split(''); return Array.from({ length: n }, (_, i) => letters[i] || '')
+  }
+  const applyKey = () => {
+    const keys = parseKey(keyText, keyIds.length), got = keys.filter(Boolean).length
+    if (!got) return setBulkMsg('Type the answers like  1B 2C 3A 4D …  or just  BCAD…')
+    setCards(cs => cs.map(c => { const i = keyIds.indexOf(c.id); return i >= 0 && keys[i] ? { ...c, ans: keys[i] } : c }))
+    setBulkMsg(`✅ ${got} of ${keyIds.length} answers set${got < keyIds.length ? ' — the rest still need a letter' : ''}.`); if (got === keyIds.length) setKeyIds([])
+  }
   const [chartFor, setChartFor] = useState(null)   // { id, spec } — drawing a bar / line / pie chart for a Maths figure question
   const onCharted = r => {
     const t = chartFor; setChartFor(null); if (!t) return
@@ -545,7 +572,13 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
               <button type="button" className="px-btn ghost" style={{ borderStyle: 'dashed' }} onClick={() => addAfter(null, 5, cards[cards.length - 1])}>＋ Add 5</button>
               <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="Pick many strip pictures (question figure + four options in one picture); each becomes a question">✂ Add figure strips<input type="file" multiple accept="image/*" aria-label="Add many strip pictures" style={{ display: 'none' }} onChange={e => { const fs = e.target.files; if (fs?.length) addStrips(fs); e.target.value = '' }} /></label>
               <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="One picture of a whole page: rows of four option figures with (A)–(D) captions. Every row becomes a question.">🗂 Add a page of figure questions<input type="file" multiple accept="image/*" aria-label="Add a page of figure questions" style={{ display: 'none' }} onChange={e => { const fs = e.target.files; if (fs?.length) addPages(fs); e.target.value = '' }} /></label>
+              <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="One picture of a whole Navodaya-style page: question figures on the left, answer figures A–D on the right. Every row becomes a question with the question figure and four options in place.">📄 Add a series page (question + answer figures)<input type="file" multiple accept="image/*" aria-label="Add a series page" style={{ display: 'none' }} onChange={e => { const fs = e.target.files; if (fs?.length) addSeriesPages(fs); e.target.value = '' }} /></label>
+              <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="Take a photo of the page with the camera">📷 Photo of a page<input type="file" accept="image/*" capture="environment" aria-label="Take a photo of a series page" style={{ display: 'none' }} onChange={e => { const fs = e.target.files; if (fs?.length) addSeriesPages(fs); e.target.value = '' }} /></label>
             </div>
+            {keyIds.length > 0 && <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <input className="px-input" style={{ flex: '1 1 260px' }} aria-label="Answer key" placeholder={`Answer key for the ${keyIds.length} new questions, e.g.  1B 2C 3A 4D …  or  BCAD…`} value={keyText} onChange={e => setKeyText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') applyKey() }} />
+              <button type="button" className="px-btn gold" onClick={applyKey}>Apply answers</button><button type="button" className="px-hbtn" onClick={() => setKeyIds([])}>Skip</button>
+            </div>}
             {bulkMsg && <div role="status" style={{ marginTop: 8, padding: '8px 12px', borderRadius: 10, background: PX.goldBg, fontSize: 12.5, fontWeight: 700 }}>{bulkMsg}</div>}
             <div style={{ fontSize: 11.5, color: PX.faint, marginTop: 6 }}>Tips: tap a letter (or Alt+A–D) to mark the answer · Enter in option D or Ctrl+Enter starts the next question · paste a whole question into the box and it splits itself · paste or drop a picture onto a card for figures · ▲▼ reorder.</div>
           </div>
