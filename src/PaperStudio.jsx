@@ -135,33 +135,37 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const apply = () => {
     const d = doc(); if (!d?.head) return
     let st = d.getElementById('pe-style'); if (!st) { st = d.createElement('style'); st.id = 'pe-style'; d.head.appendChild(st) }
-    st.textContent = editorCss(o) + '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}.pe-cmt{background:#fff3a3;border-bottom:2px solid #f5b400;cursor:help}.pe-fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 2px}.pe-fr>span{display:block;padding:0 3px;line-height:1.25}.pe-fr>span:first-child{border-bottom:.8pt solid currentColor}.pe-rt{border-top:.8pt solid currentColor;padding:0 2px}.q:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);column-gap:0;padding-left:0!important;text-indent:0!important}.q:has(>b:first-child)>b{grid-column:1;width:auto!important;display:block!important;text-indent:0}.q:has(>b:first-child)>*:not(b){grid-column:2;min-width:0}.q:has(>b:first-child) .o,.q:has(>b:first-child) .op{padding-left:var(--oind,0em)!important;margin-left:0!important}.o span,.op span{display:flex!important;gap:.4em;padding-left:0!important;text-indent:0!important;min-width:0;overflow-wrap:anywhere}.o span>i,.op span>i{flex:none;min-width:1.9em}.pe-lock{outline:1px dotted #888}@media print{.pe-lock{outline:none!important}}.pe-tb{border:1pt solid #444;padding:3mm;margin:2mm 0;resize:both;overflow:auto;min-height:14mm}.pe-lines{margin:1.5mm 0}.pe-lines i{display:block;border-bottom:.7pt dotted #666;height:6.5mm}'
-    d.designMode = 'on'
-    d.body.spellcheck = spell
+    const css = editorCss(o) + '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}.pe-cmt{background:#fff3a3;border-bottom:2px solid #f5b400;cursor:help}.pe-fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 2px}.pe-fr>span{display:block;padding:0 3px;line-height:1.25}.pe-fr>span:first-child{border-bottom:.8pt solid currentColor}.pe-rt{border-top:.8pt solid currentColor;padding:0 2px}.q:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);column-gap:0;padding-left:0!important;text-indent:0!important}.q:has(>b:first-child)>b{grid-column:1;width:auto!important;display:block!important;text-indent:0}.q:has(>b:first-child)>*:not(b){grid-column:2;min-width:0}.q:has(>b:first-child) .o,.q:has(>b:first-child) .op{padding-left:var(--oind,0em)!important;margin-left:0!important}.o span,.op span{display:flex!important;gap:.4em;padding-left:0!important;text-indent:0!important;min-width:0;overflow-wrap:break-word}.o span>i,.op span>i{flex:none;min-width:1.9em}.pe-lock{outline:1px dotted #888}@media print{.pe-lock{outline:none!important}}.pe-tb{border:1pt solid #444;padding:3mm;margin:2mm 0;resize:both;overflow:auto;min-height:14mm}.pe-lines{margin:1.5mm 0}.pe-lines i{display:block;border-bottom:.7pt dotted #666;height:6.5mm}'
+    if (st.textContent !== css) st.textContent = css
+    if (d.designMode !== 'on') d.designMode = 'on'
+    if (d.body && d.body.spellcheck !== spell) d.body.spellcheck = spell
   }
   useEffect(apply)   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setTimeout(() => { doc()?.querySelectorAll('.q .o,.q .op').forEach(e => { delete e.dataset.n }); measure() }, 60); return () => clearTimeout(t) }, [o])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Smart option layout: measures the real text width of every option at the current font size and picks 4-in-a-row, 2 x 2 or 1-per-line to fit the column.
-  const cvs = useRef(null)
+  // Real-width measuring (works whatever font size the text carries): read widths -> put options in max-content mode -> read item widths -> write the final layout.
   const smartFit = () => {
     const d = doc(), w = win(); if (!d?.body || !oRef.current.smart) return
-    const ctx = (cvs.current ||= document.createElement('canvas')).getContext('2d')
-    d.querySelectorAll('.q .o, .q .op').forEach(el => {
-      if (el.dataset.manual) return
-      const sp = [...el.children]; if (sp.length < 2) return
-      const cs = w.getComputedStyle(sp[0]); ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
-      const em = parseFloat(cs.fontSize) || 14
-      const need = Math.max(...sp.map(x => ctx.measureText(x.textContent.replace(/\s+/g, ' ').trim()).width)) + em * 1.1
-      const W = el.getBoundingClientRect().width, gap = em * .9
-      const n = 4 * need + 3 * gap <= W ? 4 : 2 * need + gap <= W ? 2 : 1
-      if (el.dataset.n !== String(n)) { el.dataset.n = n; el.style.display = 'grid'; el.style.gridTemplateColumns = `repeat(${n},minmax(0,1fr))`; el.style.columnGap = gap + 'px' }
+    const els = [...d.querySelectorAll('.q .o, .q .op')].filter(el => !el.dataset.manual && el.children.length > 1)
+    if (!els.length) return
+    const info = els.map(el => { const cs = w.getComputedStyle(el); return { el, W: el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0), em: parseFloat(cs.fontSize) || 14 } })
+    info.forEach(({ el }) => { el.style.display = 'grid'; el.style.gridTemplateColumns = 'none'; el.style.gridAutoFlow = 'column'; el.style.gridAutoColumns = 'max-content'; el.style.width = 'max-content'; el.style.maxWidth = 'none' })
+    info.forEach(x => { x.need = Math.max(...[...x.el.children].map(c => c.offsetWidth)) * 1.05 + 3 })
+    info.forEach(({ el, W, em, need }) => {
+      const gap = em * .9, n = 4 * need + 3 * gap <= W ? 4 : 2 * need + gap <= W ? 2 : 1
+      el.style.gridAutoFlow = ''; el.style.gridAutoColumns = ''; el.style.width = ''; el.style.maxWidth = ''
+      el.dataset.n = n; el.style.gridTemplateColumns = `repeat(${n},minmax(0,1fr))`; el.style.columnGap = gap + 'px'
     })
   }
-  const measure = () => { const d = doc(); if (!d?.documentElement) return; smartFit(); setDocH(Math.max(phRef.current, d.documentElement.offsetHeight + 40)); setStats({ words: (d.body.innerText.match(/\S+/g) || []).length })
-    const label = el => (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 52)
-    setNavItems({ heads: [...d.querySelectorAll('.sec,h1,h2,h3,.q')].slice(0, 500).map(el => ({ el, t: el.classList.contains('q') ? 'q' : 'h', text: label(el) })), cmts: [...d.querySelectorAll('.pe-cmt')].map(el => ({ el, text: el.title, ref: label(el) })) })
+  const mt = useRef(0), navOpen = useRef(false)
+  navOpen.current = nav
+  const measure = () => { clearTimeout(mt.current); mt.current = setTimeout(measureNow, 150) }
+  const measureNow = () => { const d = doc(); if (!d?.documentElement) return; smartFit(); setDocH(Math.max(phRef.current, d.documentElement.offsetHeight + 40)); setStats({ words: (d.body.textContent.match(/\S+/g) || []).length })
+    const label = el => (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 52)
+    if (navOpen.current) setNavItems({ heads: [...d.querySelectorAll('.sec,h1,h2,h3,.q')].slice(0, 500).map(el => ({ el, t: el.classList.contains('q') ? 'q' : 'h', text: label(el) })), cmts: [...d.querySelectorAll('.pe-cmt')].map(el => ({ el, text: el.title, ref: label(el) })) })
     try { const st = d.getSelection(); const n = st?.anchorNode; setInTable(!!(n?.nodeType === 1 ? n : n?.parentElement)?.closest('td,th')) } catch { /* ignore */ } }
+  useEffect(() => { if (nav) measure() }, [nav])   // eslint-disable-line react-hooks/exhaustive-deps
   const sync = () => setHist(n => n + 1)
   const snap = () => { const d = doc(); if (!d?.body) return; undo.current.push(d.body.innerHTML); if (undo.current.length > 60) undo.current.shift(); redo.current = []; sync() }
   const restore = h => { const d = doc(); d.body.innerHTML = h; setSel(null); measure() }
@@ -172,7 +176,8 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     const d = doc(); if (!d) return
     const q = c => { try { return d.queryCommandState(c) } catch { return false } }
     try { const n = d.getSelection()?.anchorNode; setInTable(!!(n?.nodeType === 1 ? n : n?.parentElement)?.closest('td,th')) } catch { /* ignore */ }
-    setFmtState({ bold: q('bold'), italic: q('italic'), underline: q('underline'), strikeThrough: q('strikeThrough'), superscript: q('superscript'), subscript: q('subscript'), ul: q('insertUnorderedList'), ol: q('insertOrderedList'), l: q('justifyLeft'), c: q('justifyCenter'), r: q('justifyRight'), j: q('justifyFull') })
+    const nf = { bold: q('bold'), italic: q('italic'), underline: q('underline'), strikeThrough: q('strikeThrough'), superscript: q('superscript'), subscript: q('subscript'), ul: q('insertUnorderedList'), ol: q('insertOrderedList'), l: q('justifyLeft'), c: q('justifyCenter'), r: q('justifyRight'), j: q('justifyFull') }
+    setFmtState(prev => (JSON.stringify(prev) === JSON.stringify(nf) ? prev : nf))
   }
   const onLoad = () => {
     const d = doc(); if (!d) return
@@ -187,7 +192,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     d.addEventListener('selectionchange', () => { const s = d.getSelection(); if (s?.rangeCount) { savedRange.current = s.getRangeAt(0).cloneRange(); caretIntoView(s.getRangeAt(0)) }
       try {
         const r = s.rangeCount ? s.getRangeAt(0) : null
-        if (r && !r.collapsed && s.toString().trim()) { const b = r.getBoundingClientRect(), fb = ref.current.getBoundingClientRect(), kk = kRef.current; setMini({ x: fb.left + (b.left + b.width / 2) * kk, y: fb.top + b.top * kk - 46 }) } else setMini(null)
+        if (r && !r.collapsed && s.toString().trim()) { const b = r.getBoundingClientRect(), fb = ref.current.getBoundingClientRect(), kk = kRef.current; const nx = Math.round(fb.left + (b.left + b.width / 2) * kk), ny = Math.round(fb.top + b.top * kk - 46); setMini(pm => (pm && pm.x === nx && pm.y === ny ? pm : { x: nx, y: ny })) } else setMini(null)
       } catch { /* ignore */ }
       readFmt() })
     d.addEventListener('click', e => {
