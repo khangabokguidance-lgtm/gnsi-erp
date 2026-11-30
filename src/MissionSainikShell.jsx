@@ -204,6 +204,8 @@ html{scroll-behavior:smooth}
 @media (max-width:899px){
   .msx-top{min-height:56px;padding:5px 10px;gap:8px;border-bottom-width:3px}.msx-brand{gap:9px;min-width:0;flex:1}.msx-brand h1{font-size:18px}.msx-brand small{font-size:10.5px;letter-spacing:.04em}.msx-brand svg{width:34px;height:34px}.msx-acts{flex:none}
   .msx-crumbs{padding:0 12px;min-height:36px;font-size:12.5px}.msx-crumbs.on-home{display:none}
+  .msx[data-size] .msx-main,.msx[data-size] .msx-rail{zoom:1!important}   /* CSS zoom makes blocks wider than the screen on phones */
+  .msx,.msx-body,.msx-main{max-width:100vw}.msx{overflow-x:clip}
   .msx-util{display:none}   /* text-size/theme bar is desktop-only: it ate a whole row of a phone screen */
   .msx-brand small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}.msx-brand small .lng{display:none}
   .msx-fab{height:44px;padding:0 16px;gap:6px;font-size:13px;border-radius:14px}
