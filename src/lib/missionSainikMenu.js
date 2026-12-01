@@ -16,7 +16,7 @@ export const visibleTabIds = groups => new Set(groups.flatMap(g => g.items.map(i
 // Ready-made menus for the admin: the screens a person with that job needs. Everything not listed is hidden for staff.
 export const MENU_PRESETS = [
   { key: 'all', label: 'Everything', show: null },
-  { key: 'setters', label: 'Question setters', show: ['overview', 'syllabus', 'mine', 'practice', 'material', 'prebuilder', 'megabuilder', 'dailybuilder', 'practicebuilder', 'guide'] },
+  { key: 'setters', label: 'Question setters', show: ['overview', 'syllabus', 'pyq', 'mine', 'practice', 'material', 'prebuilder', 'megabuilder', 'dailybuilder', 'practicebuilder', 'guide'] },
   { key: 'exam', label: 'Exam team', show: ['overview', 'schedule', 'mock', 'students', 'rollcall', 'admit', 'arrange', 'omr', 'desk', 'marks', 'mockmarks', 'studentres', 'groups', 'prizes', 'premock', 'megamock', 'certs', 'insights', 'guide'] },
 ]
 
