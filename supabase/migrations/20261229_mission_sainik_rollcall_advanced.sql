@@ -1,10 +1,30 @@
 -- Mission Sainik roll call, part 2: Late / Half-day statuses, holidays, a teacher per group, same-day lock and an edit log.
--- Run AFTER 20261228_mission_sainik_rollcall.sql. Safe to re-run.
+-- Self-contained: it creates the roll-call table first if 20261228 has not been run, so run this one file on its own (or after 20261228). Safe to re-run.
 --   • status: P present · A absent · D late · H half day · L leave (the note column holds the reason)
 --   • non-admin staff can change only TODAY's roll (India time); an admin can correct any day
 --   • if a group has teachers listed, only they (or an admin) can take that group's roll; no teachers listed = any staff member
 --   • every change to the roll is written to mission_sainik_roll_log by the database itself (nobody can edit the log)
 
+-- ── Part 1: the roll-call table (same as 20261228; skipped when it already exists) ──
+create table if not exists public.mission_sainik_rollcall (
+  roll_date   date not null,
+  student_id  text not null,
+  group_name  text not null default '',
+  status      text not null check (status in ('P', 'A', 'L', 'D', 'H')),
+  note        text,
+  marked_by   text,
+  marked_at   timestamptz not null default now(),
+  primary key (roll_date, student_id)
+);
+create index if not exists mission_sainik_rollcall_student_idx on public.mission_sainik_rollcall (student_id, roll_date);
+
+alter table public.mission_sainik_rollcall enable row level security;
+drop policy if exists mission_sainik_rollcall_read on public.mission_sainik_rollcall;
+create policy mission_sainik_rollcall_read on public.mission_sainik_rollcall for select to authenticated using (public.qbank_is_staff());
+drop policy if exists mission_sainik_rollcall_write on public.mission_sainik_rollcall;
+create policy mission_sainik_rollcall_write on public.mission_sainik_rollcall for all to authenticated using (public.qbank_is_staff()) with check (public.qbank_is_staff());
+
+-- ── Part 2: the advanced features ──
 alter table public.mission_sainik_rollcall drop constraint if exists mission_sainik_rollcall_status_check;
 alter table public.mission_sainik_rollcall add constraint mission_sainik_rollcall_status_check check (status in ('P', 'A', 'L', 'D', 'H'));
 
