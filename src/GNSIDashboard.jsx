@@ -692,7 +692,7 @@ function getModuleInsights(data) {
   if (data.feePending > 0) {
     push('overview', 'warning', `₹${fmt(data.feePending)} in fees is still pending collection.`)
     push('finance', 'warning', `Outstanding balance of ₹${fmt(data.feePending)} across the roster.`)
-  } else {
+  } else if (data.totalStudents > 0) {
     push('finance', 'good', `No outstanding fee balance is currently tracked.`)
   }
   if (data.netPL < 0) {
@@ -706,7 +706,7 @@ function getModuleInsights(data) {
   }
 
   // ── Students / Dropout ──
-  if (data.dropoutData) {
+  if (data.dropoutData && data.totalStudents > 0) {
     const dd = data.dropoutData
     if (dd.dropoutRate > 10) push('dropout', 'critical', `Dropout rate is ${dd.dropoutRate}% — above the 10% concern threshold.`)
     else if (dd.dropoutRate > 5) push('dropout', 'warning', `Dropout rate is ${dd.dropoutRate}% — worth monitoring.`)
@@ -1044,7 +1044,7 @@ safeFetch(()=>supabase.from("timetable_entries").select("id,class_name,subject_n
   const gradeDistribution=Object.entries(gradeMap).map(([grade,count],i)=>({grade,count,color:gradeCols[i]}))
   const avgScore_all=examMarksData.length>0?pct(examMarksData.reduce((s,e)=>s+(Number(e.score)||0),0),examMarksData.reduce((s,e)=>s+(Number(e.max_score)||0),0)):0
   const passCount=examMarksData.filter(e=>pct(Number(e.score),Number(e.max_score))>=40).length
-  const passRate=examMarksData.length>0?pct(passCount,examMarksData.length):0
+  const passRate=examMarksData.length>0?pct(passCount,examMarksData.length):null   // null = no marks yet (not 0% pass)
   const aPlusCount=gradeMap["A+"]
   const atRisk=gradeMap["D"]
 
@@ -3388,7 +3388,7 @@ export default function GNSIDashboard({ scrollToSection, onNavigate, currentUser
           {/* FIX — avg score sub now shows % clearly */}
           <div className="grid-kpi" style={{marginBottom:16}}>
             <KPI onClick={kpiClick('academic', "Avg Score")} icon="📊" label="Avg Score" value={data.avgScore} color={T.sky} sub={`Class average: ${data.avgScore}%`}/>
-            <KPI onClick={kpiClick('academic', "Pass Rate")} icon="✅" label="Pass Rate" value={data.passRate} color={T.emerald} sub={`${data.passRate}% passed`}/>
+            <KPI onClick={kpiClick('academic', "Pass Rate")} icon="✅" label="Pass Rate" value={data.passRate ?? '—'} color={T.emerald} sub={data.passRate == null ? 'no marks yet' : `${data.passRate}% passed`}/>
             <KPI onClick={kpiClick('academic', "A+ Students")} icon="🏆" label="A+ Students" value={data.aPlusCount} color={T.gold}/>
             <KPI onClick={kpiClick('academic', "At Risk")} icon="📉" label="At Risk" value={data.atRisk} color={T.rose} sub="Below 35%"/>
           </div>

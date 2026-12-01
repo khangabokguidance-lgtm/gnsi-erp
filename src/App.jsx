@@ -1207,23 +1207,24 @@ function AppInner() {
               <span style={{ color: '#A87A1F', display: 'flex' }}><NavIcon id="search" size={15} /></span>Go to…
               <kbd style={{ marginLeft: 'auto', font: '700 10.5px inherit', fontFamily: 'inherit', color: '#7A8398', border: '1px solid #E8E1D0', borderRadius: 6, padding: '2px 6px', background: '#fff' }}>Ctrl K</kbd>
             </button>
-            <button type="button" onClick={toggleFullscreen} title={isFs ? 'Exit full screen (F11 / Esc)' : 'Full screen (F11)'}
-              style={{ background: '#fff', border: '1px solid #E8E1D0', borderRadius: 999, padding: '7px 13px', cursor: 'pointer', color: '#0B1E3D', fontSize: 12.5, fontWeight: 700 }}>{isFs ? '🗗 Exit full screen' : '⛶ Full screen'}</button>
+            <button type="button" onClick={toggleFullscreen} title={isFs ? 'Exit full screen (F11 / Esc)' : 'Full screen (F11)'} aria-label={isFs ? 'Exit full screen' : 'Full screen'}
+              data-ti-skip className="tb-btn" style={{ background: '#fff', border: '1px solid #E8E1D0', borderRadius: 999, padding: '7px 13px', cursor: 'pointer', color: '#0B1E3D', fontSize: 12.5, fontWeight: 700 }}>{isFs ? <>🗗<span className="tbx"> Exit full screen</span></> : <>⛶<span className="tbx"> Full screen</span></>}</button>
             <button type="button" onClick={() => window.location.reload()} title="Refresh this page" aria-label="Refresh this page"
-              style={{ background: '#fff', border: '1px solid #E8E1D0', borderRadius: 999, padding: '7px 13px', cursor: 'pointer', color: '#0B1E3D', fontSize: 12.5, fontWeight: 700 }}>⟳ Refresh</button>
+              data-ti-skip className="tb-btn" style={{ background: '#fff', border: '1px solid #E8E1D0', borderRadius: 999, padding: '7px 13px', cursor: 'pointer', color: '#0B1E3D', fontSize: 12.5, fontWeight: 700 }}>⟳<span className="tbx"> Refresh</span></button>
             {active !== 'help' && (
-              <button type="button" title="Step-by-step guide for this page" onClick={() => { try { sessionStorage.setItem('gnsi_help_open', active) } catch { /* storage unavailable */ } setActive('help') }}
-                style={{ background: '#fff', border: '1px solid #E8E1D0', borderRadius: 999, padding: '7px 13px', cursor: 'pointer', color: '#0B1E3D', fontSize: 12.5, fontWeight: 700 }}>📖 Help for this page</button>
+              <button type="button" title="Step-by-step guide for this page" aria-label="Help for this page" onClick={() => { try { sessionStorage.setItem('gnsi_help_open', active) } catch { /* storage unavailable */ } setActive('help') }}
+                data-ti-skip className="tb-btn" style={{ background: '#fff', border: '1px solid #E8E1D0', borderRadius: 999, padding: '7px 13px', cursor: 'pointer', color: '#0B1E3D', fontSize: 12.5, fontWeight: 700 }}>📖<span className="tbx"> Help for this page</span></button>
             )}
-            <span style={{ fontSize: 12, color: '#7A8398', fontWeight: 600 }}>{new Date().toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' })}</span>
+            <style>{'.tb-btn{white-space:nowrap;flex:none}@media (max-width:1499px){.tbx,.tb-date{display:none}}'}</style>
+            <span className="tb-date" style={{ fontSize: 12, color: '#7A8398', fontWeight: 600, whiteSpace: 'nowrap' }}>{new Date().toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' })}</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '5px 12px 5px 5px', borderRadius: 999, background: '#F6F3EC', border: '1px solid #E8E1D0' }}>
               <span style={{ width: 30, height: 30, borderRadius: '50%', background: 'linear-gradient(150deg,#16335F,#0B1E3D)', color: '#E2C57E', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontFamily: SERIF_FONT }}>{(currentUser?.name || 'U').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}</span>
               <div style={{ lineHeight: 1.15 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0B1E3D' }}>{currentUser?.name}</div>
+                <div title={currentUser?.name} style={{ fontSize: 12.5, fontWeight: 700, color: '#0B1E3D', maxWidth: 150, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{currentUser?.name}</div>
                 <div style={{ fontSize: 10, fontWeight: 700, color: '#A87A1F', textTransform: 'uppercase', letterSpacing: '.08em' }}>{currentUser?.role}</div>
               </div>
             </div>
-            <button onClick={handleLogout} style={{ background: '#fff', border: '1px solid #E8E1D0', borderRadius: 999, padding: '8px 14px', cursor: 'pointer', color: '#b3273f', fontSize: 12.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }} onMouseEnter={e => { e.currentTarget.style.background = '#FDF2F3'; e.currentTarget.style.borderColor = '#F3C6CD' }} onMouseLeave={e => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.borderColor = '#E8E1D0' }}>🚪 Sign Out</button>
+            <button onClick={handleLogout} style={{ background: '#fff', border: '1px solid #E8E1D0', borderRadius: 999, padding: '8px 14px', cursor: 'pointer', color: '#b3273f', fontSize: 12.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', flex: 'none' }} onMouseEnter={e => { e.currentTarget.style.background = '#FDF2F3'; e.currentTarget.style.borderColor = '#F3C6CD' }} onMouseLeave={e => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.borderColor = '#E8E1D0' }}>🚪 Sign Out</button>
           </div>
         </div>
       )}
