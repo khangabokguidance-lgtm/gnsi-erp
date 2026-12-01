@@ -12,9 +12,16 @@ const norm = memo1(x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim(
 const ALIAS = { 'odd figure out': 'odd man out', 'figure series completion': 'series completion', 'embedded figures': 'embedded figure', 'figure matching': 'figure matching' }
 const canon = memo1(x => { const t = norm(x).replace(/\s*&\s*/g, ' and '); return ALIAS[t] || t })
 const partsOf = memo1(c => { const t = norm(c).replace(/\s*&\s*/g, ' and '); const p = (t.includes(',') ? t.split(',') : t.split(/\s+and\s+|\s*\/\s*/)).map(x => x.trim()).filter(Boolean); return p.length > 1 ? p.map(canon) : [] })
+// A topic inside a planned chapter also matches it: "Relative Pronoun" / "Personal Pronoun" are part of "Pronouns", "Present Perfect Tense"
+// of "Tenses". Every word of the chapter (singular/plural ignored) must appear in the topic.
+const STOP = new Set(['and', 'of', 'the', 'a', 'an', 'in', 'on', 'to', 'for', 'with'])
+const stem = w => w.replace(/(ies)$/, 'y').replace(/(ches|shes|sses|xes)$/, m => m.slice(0, -2)).replace(/([^s])s$/, '$1')
+const wordsOf = memo1(x => norm(x).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(w => w && !STOP.has(w)).map(stem))
+const within = (chapter, topic) => { const c = wordsOf(chapter), t = new Set(wordsOf(topic)); return c.length > 0 && c.every(w => t.has(w)) }
 export const matchChapter = (chapters, topic) => {
   const list = chapters || [], want = canon(topic); if (!want) return null
-  return list.find(c => norm(c) === norm(topic)) || list.find(c => canon(c) === want) || list.find(c => partsOf(c).includes(want)) || null
+  return list.find(c => norm(c) === norm(topic)) || list.find(c => canon(c) === want) || list.find(c => partsOf(c).includes(want))
+    || list.find(c => within(c, topic)) || list.find(c => partsOf(c).some(p => within(p, topic))) || null
 }
 
 // list: questions being uploaded · chapters: planned for this test+section · defTopic: chapter picked / the only planned chapter · room: places left in the paper.
