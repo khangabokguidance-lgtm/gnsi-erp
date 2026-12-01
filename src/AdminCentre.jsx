@@ -45,7 +45,7 @@ function Tile({ icon, label, value, sub, onClick, accent, wide, phone }) {
     <button type="button" onClick={onClick} style={{ ...card, gridColumn: wide ? (phone ? '1 / -1' : 'span 2') : undefined, ...(phone ? { padding: 14, minWidth: 0 } : null), textAlign: 'left', border: 0, cursor: onClick ? 'pointer' : 'default', fontFamily: 'inherit', color: INK,
       ...(accent ? { background: 'linear-gradient(150deg,#d9b566,#b8923a)', color: '#1a1406' } : null) }}>
       <span style={{ position: 'absolute', top: 14, right: 14, fontSize: 20 }}>{icon}</span>
-      <div style={{ ...lbl, color: accent ? 'rgba(26,20,6,.7)' : SUB }}>{label}</div>
+      <div style={{ ...lbl, color: accent ? 'rgba(26,20,6,.7)' : SUB, paddingRight: 28, lineHeight: 1.3 }} title={label}>{label}</div>
       <div style={{ fontFamily: serif, fontSize: phone ? 24 : 28, marginTop: 6, lineHeight: 1.1 }}>{value}</div>
       {sub && <div style={{ fontSize: 11.5, marginTop: 4, color: accent ? 'rgba(26,20,6,.75)' : SUB }}>{sub}</div>}
     </button>

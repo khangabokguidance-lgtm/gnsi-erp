@@ -12,6 +12,7 @@ import {
 import { supabase } from "./supabase"
 import AdminIntelligence from "./AdminIntelligencePage"
 import AdminCentre from './AdminCentre'
+import JarvisHUD from './JarvisHUD'
 import { computeDuesSnapshot } from './duesSnapshot'
 
 // ─── PROFESSIONAL INSTITUTE THEME TOKENS ────────────────────────────────────
@@ -81,26 +82,20 @@ const SEC_ICON = { centre:'dashboard', overview:'overview', security:'shield', i
 const SecIcon = ({ id, fallback, size = 20 }) => SEC_ICON[id] ? <NavIcon id={SEC_ICON[id]} size={size} /> : fallback
 
 const SECTION_TABS = [
-  { id: 'centre',     icon: '🧭', label: 'Command Centre' },
-  { id: 'overview',   icon: '📊', label: 'Classic Overview' },
+  { id: 'centre',     icon: '🧭', label: 'J.A.R.V.I.S.' },
   { id: 'intel',      icon: '🧠', label: 'Intelligence' },
   { id: 'finance',    icon: '💰', label: 'Finance' },
   { id: 'students',   icon: '🎓', label: 'Students' },
   { id: 'dropout',    icon: '📉', label: 'Dropout' },
-  { id: 'admissions', icon: '📋', label: 'Admissions' },
   { id: 'staff',      icon: '👨‍💼', label: 'Staff & HR' },
   { id: 'attendance', icon: '✅', label: 'Attendance' },
   { id: 'academic',   icon: '📚', label: 'Academic' },
   { id: 'tests',      icon: '📝', label: 'Tests' },
   { id: 'enquiry',    icon: '🔍', label: 'Enquiry' },
   { id: 'hostel',     icon: '🛏️', label: 'Hostel' },
-  { id: 'houses',     icon: '🏆', label: 'Houses' },
   { id: 'operations', icon: '⚙️', label: 'Operations' },
   { id: 'batches',    icon: '🗂️', label: 'Batches' },
   { id: 'doubts',     icon: '💬', label: 'Doubts' },
-  { id: 'parents',    icon: '👨‍👩‍👧', label: 'Parents' },
-  { id: 'material',   icon: '📦', label: 'Study Material' },
-  { id: 'results',    icon: '🏅', label: 'Results' },
   { id: 'teaching',   icon: '🖊️', label: 'Teaching' },
   { id: 'feesetup',   icon: '💳', label: 'Fee Setup' },
   { id: 'feeledger',  icon: '📒', label: 'Fee Ledger' },
@@ -692,7 +687,7 @@ function getModuleInsights(data) {
   if (data.feePending > 0) {
     push('overview', 'warning', `₹${fmt(data.feePending)} in fees is still pending collection.`)
     push('finance', 'warning', `Outstanding balance of ₹${fmt(data.feePending)} across the roster.`)
-  } else {
+  } else if (data.totalStudents > 0) {
     push('finance', 'good', `No outstanding fee balance is currently tracked.`)
   }
   if (data.netPL < 0) {
@@ -706,7 +701,7 @@ function getModuleInsights(data) {
   }
 
   // ── Students / Dropout ──
-  if (data.dropoutData) {
+  if (data.dropoutData && data.totalStudents > 0) {
     const dd = data.dropoutData
     if (dd.dropoutRate > 10) push('dropout', 'critical', `Dropout rate is ${dd.dropoutRate}% — above the 10% concern threshold.`)
     else if (dd.dropoutRate > 5) push('dropout', 'warning', `Dropout rate is ${dd.dropoutRate}% — worth monitoring.`)
@@ -824,8 +819,8 @@ async function loadAllData() {
 supabase.from("students").select("gender, state, date_of_birth, created_at, hostel_type, course, batch"),
 // FIX: added .order() — this query fed recentEnquiries via allAdm.slice(-6), which
     // relied on Postgres returning rows in insertion order with no ORDER BY (not guaranteed).
-    supabase.from("adm_applications").select("gcc_no,applicant_name,status,course,hostel_type,batch,created_at,referral_source,category,gender").order("created_at",{ascending:true}),
-supabase.from("adm_applications").select("gcc_no,applicant_name,batch,status,created_at").order("created_at",{ascending:false}).limit(6),
+    Promise.resolve({ data: [] }),   // adm_applications: no screen in the portal fills this table
+    Promise.resolve({ data: [] }),
     // FIX: this was a plain .select() with no .range() pagination — Supabase/PostgREST
     // silently caps that at 1000 rows. With 1534+ transactions (per Accounts.jsx's own
     // counter), this query was missing 500+ rows, which is the actual reason the
@@ -836,25 +831,25 @@ supabase.from("adm_applications").select("gcc_no,applicant_name,batch,status,cre
     }),
     supabase.from("adm_fee_collections").select("amount_paid,fee_type,adm_app_id,student_name,pay_date,pay_mode,description").eq("reverted",false).order("pay_date",{ascending:false}).limit(6),
     safeFetch(()=>supabase.from("staff_profiles").select("id,name,department,status,designation")),
-    safeFetch(()=>supabase.from("management_checklist").select("id,status,priority,section,task,assigned_to,created_at")),
+    Promise.resolve([]),   // management_checklist: no screen in the portal fills this table
     safeFetch(()=>supabase.from("staff_monthly_scores").select("staff_id,month,total_score,level").order("month",{ascending:false}).limit(50)),
     safeFetch(()=>supabase.from("attendance_logs").select("status,date").eq("date",today)),
 safeFetch(()=>supabase.from("attendance_logs").select("status,date").order("date",{ascending:false}).limit(1500)),
     supabase.from("houses").select("*"),
     safeFetch(()=>supabase.from("fee_invoices").select("gcc_no,student_name,course,amount_due,status,invoice_month").in("status",["Overdue","Pending","Partial"]).gt("amount_due",0).order("amount_due",{ascending:false}).limit(5)),
     safeFetch(()=>supabase.from("hostel_rooms").select("block,total_beds,occupied_beds")),
-    safeFetch(()=>supabase.from("hostel_incidents").select("incident_date,type,severity")),
-    safeFetch(()=>supabase.from("mess_consumption").select("meal_date,breakfast,lunch,dinner")),
-    safeFetch(()=>supabase.from("house_points").select("house_name,academic,sports,cultural,discipline")),
-    safeFetch(()=>supabase.from("clubs").select("name,member_count")),
+    Promise.resolve([]),   // hostel_incidents: no screen in the portal fills this table
+    Promise.resolve([]),   // mess_consumption: no screen in the portal fills this table
+    Promise.resolve([]),   // house_points: no screen in the portal fills this table
+    Promise.resolve([]),   // clubs: no screen in the portal fills this table
     // FIX: removed dead fetches for leave_requests and staff_recruitment — their
     // results (leavesData, recruitmentData) were never used anywhere; leaveBreakdown
     // and recruitmentFunnel are hardcoded to [] below regardless.
     safeFetch(()=>supabase.from("student_scores").select("student_id,student_name,subject_name,score,max_score,test_date").order("test_date",{ascending:false}).limit(500)),
-    safeFetch(()=>supabase.from("sports_participation").select("sport,student_count")),
-    safeFetch(()=>supabase.from("house_service_hours").select("house_name,hours")),
-    safeFetch(()=>supabase.from("achievements").select("title,house_name,achieved_date")),
-    safeFetch(()=>supabase.from("fee_waivers").select("category,total_amount,student_count")),
+    Promise.resolve([]),   // sports_participation: no screen in the portal fills this table
+    Promise.resolve([]),   // house_service_hours: no screen in the portal fills this table
+    Promise.resolve([]),   // achievements: no screen in the portal fills this table
+    Promise.resolve([]),   // fee_waivers: no screen in the portal fills this table
     // FIX: removed dead fetch for scholarships — result was never used (no
     // scholarshipData reference anywhere downstream).
     safeFetch(()=>supabase.from("course_batches").select("id,batch_name,course,subtype,class_name,hostel_type,session_year")),
@@ -863,9 +858,9 @@ safeFetch(()=>supabase.from("timetable_entries").select("id,class_name,subject_n
     // Management section actually derives everything (totalEnquiries, openEnquiries,
     // enqBySource, etc.) from admissionsRes/allAdm, so enquiriesData was never read.
     safeFetch(()=>supabase.from("doubt_sessions").select("id,student_name,batch_name,subject,topic,raised_date,resolved_date,staff_name,status")),
-    safeFetch(()=>supabase.from("sms_logs").select("id,recipient_type,message_type,sent_at,status,count")),
-    safeFetch(()=>supabase.from("study_material").select("id,title,subject,batch_name,material_type,distributed_date,total_copies,distributed_copies")),
-    safeFetch(()=>supabase.from("selections").select("id,student_name,exam_name,rank,year,batch_name,category,school_allotted")),
+    Promise.resolve([]),   // sms_logs: no screen in the portal fills this table
+    Promise.resolve([]),   // study_material: no screen in the portal fills this table
+    Promise.resolve([]),   // selections: no screen in the portal fills this table
     safeFetch(()=>supabase.from("monthly_syllabus").select("teacher_name,subject,batch_name,total_topics,covered_topics,month")),
     // FIX #4: single fetch with all needed columns (removed duplicate)
     safeFetch(()=>supabase.from("teaching_logs").select("teacher_name,teaching_date,late_submission,submitted_at,topic_taught,classwork,remarks")),
@@ -1044,7 +1039,7 @@ safeFetch(()=>supabase.from("timetable_entries").select("id,class_name,subject_n
   const gradeDistribution=Object.entries(gradeMap).map(([grade,count],i)=>({grade,count,color:gradeCols[i]}))
   const avgScore_all=examMarksData.length>0?pct(examMarksData.reduce((s,e)=>s+(Number(e.score)||0),0),examMarksData.reduce((s,e)=>s+(Number(e.max_score)||0),0)):0
   const passCount=examMarksData.filter(e=>pct(Number(e.score),Number(e.max_score))>=40).length
-  const passRate=examMarksData.length>0?pct(passCount,examMarksData.length):0
+  const passRate=examMarksData.length>0?pct(passCount,examMarksData.length):null   // null = no marks yet (not 0% pass)
   const aPlusCount=gradeMap["A+"]
   const atRisk=gradeMap["D"]
 
@@ -2555,6 +2550,7 @@ export default function GNSIDashboard({ scrollToSection, onNavigate, currentUser
   const sectionRefs = useRef({})
   const setSectionRef = (id) => (el) => { if (el) sectionRefs.current[id] = el }
   const [activeSection, setActiveSection] = useState('centre')
+  const [classicCentre, setClassicCentre] = useState(false)   // Command centre's checks & reports, opened from J.A.R.V.I.S.
 
   // Collapsible sections — every section except Overview (the landing
   // summary, always shown open) starts collapsed so the page loads
@@ -2739,7 +2735,9 @@ export default function GNSIDashboard({ scrollToSection, onNavigate, currentUser
 
         {/* ═══ OVERVIEW ════════════════════════════════════════ */}
         <div ref={setSectionRef('centre')} className="dash-section" style={{display: activeSection === 'centre' ? 'block' : 'none'}}>
-          {activeSection === 'centre' && <AdminCentre data={data} briefing={dailyBriefing} currentUser={currentUser} onNavigate={onNavigate} onOpenSection={goToSection}/>}
+          {activeSection === 'centre' && (classicCentre
+            ? <><button type="button" className="px-btn ghost" style={{marginBottom:12}} onClick={()=>setClassicCentre(false)}>◂ Back to J.A.R.V.I.S.</button><AdminCentre data={data} briefing={dailyBriefing} currentUser={currentUser} onNavigate={onNavigate} onOpenSection={goToSection}/></>
+            : <JarvisHUD data={data} briefing={dailyBriefing} currentUser={currentUser} onNavigate={onNavigate} onOpenSection={goToSection} onClassic={()=>setClassicCentre(true)}/>)}
         </div>
 
         <div ref={setSectionRef('overview')} className="dash-section" style={{display: activeSection === 'overview' ? 'block' : 'none'}}>
@@ -3388,7 +3386,7 @@ export default function GNSIDashboard({ scrollToSection, onNavigate, currentUser
           {/* FIX — avg score sub now shows % clearly */}
           <div className="grid-kpi" style={{marginBottom:16}}>
             <KPI onClick={kpiClick('academic', "Avg Score")} icon="📊" label="Avg Score" value={data.avgScore} color={T.sky} sub={`Class average: ${data.avgScore}%`}/>
-            <KPI onClick={kpiClick('academic', "Pass Rate")} icon="✅" label="Pass Rate" value={data.passRate} color={T.emerald} sub={`${data.passRate}% passed`}/>
+            <KPI onClick={kpiClick('academic', "Pass Rate")} icon="✅" label="Pass Rate" value={data.passRate ?? '—'} color={T.emerald} sub={data.passRate == null ? 'no marks yet' : `${data.passRate}% passed`}/>
             <KPI onClick={kpiClick('academic', "A+ Students")} icon="🏆" label="A+ Students" value={data.aPlusCount} color={T.gold}/>
             <KPI onClick={kpiClick('academic', "At Risk")} icon="📉" label="At Risk" value={data.atRisk} color={T.rose} sub="Below 35%"/>
           </div>
