@@ -11,6 +11,7 @@ import { mathToHtml, MATH_CSS } from './lib/mathText'
 import { splitStatementLines } from './lib/statementQuestions'
 import { studyBankPaperHtml } from './lib/studyBankPaper'
 import PaperPreview from './PaperPreview'
+import { withPrintAllowed } from './lib/printGuard'
 import { TESTS, SUBJECTS, fullName, matchesOne } from './missionSainikData'
 
 const TABLE = 'mission_sainik_questions'
@@ -22,6 +23,10 @@ const chap = r => String(r.topic || '').trim() || 'Chapter not set'
 const field = { height: 40, padding: '0 12px', borderRadius: 10, border: `1px solid ${PX.line2 || '#dfe4ee'}`, background: '#fff', fontSize: 14, fontFamily: 'inherit', color: PX.ink, minWidth: 0 }
 const Html = ({ html, style }) => <span style={style} dangerouslySetInnerHTML={{ __html: html }} />
 const PAGE = 30
+const REQ = 'mission_sainik_print_requests'
+const LOG_ACTIONS = ['study_open', 'print_request', 'print_approve', 'print_deny', 'study_preview', 'print_study_bank']
+const LOG_LABEL = { study_open: '👀 Opened study material', print_request: '📨 Asked to print', print_approve: '✅ Approved printing', print_deny: '✋ Denied printing', study_preview: '📄 Opened print preview', print_study_bank: '🖨 Printed' }
+const when = ts => { try { return new Date(ts).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) } catch { return '' } }
 
 async function fullRows(ids) {
   const got = {}
@@ -32,7 +37,7 @@ async function fullRows(ids) {
   return got
 }
 
-export default function MissionSainikStudyBank({ isAdmin, currentUser, staffNames = [], institute, onOpenPractice, isMobile, audit = () => {} }) {
+export default function MissionSainikStudyBank({ isAdmin, currentUser, staffNames = [], institute, onOpenPractice, isMobile, setMsg = () => {}, audit = () => {} }) {
   const [light, setLight] = useState(null)
   const [err, setErr] = useState('')
   const [subj, setSubj] = useState('')
@@ -46,6 +51,40 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
   const [full, setFull] = useState({})
   const [busy, setBusy] = useState(false)
   const isMe = n => matchesOne(currentUser?.matchName || currentUser?.name, n, staffNames)
+  const me = currentUser?.name || ''
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+  // Print requests: a teacher asks to print their own questions of one subject; an admin approves it for that day.
+  const [reqs, setReqs] = useState(null)   // null = loading; [] also when the table is not set up yet
+  const [reqSetup, setReqSetup] = useState(false)
+  const [log, setLog] = useState([])
+  const loadReqs = async () => {
+    const { data, error } = await supabase.from(REQ).select('*').order('created_at', { ascending: false }).limit(200)
+    setReqSetup(!!error); setReqs(error ? [] : data || [])
+  }
+  const loadLog = async () => {
+    const { data } = await supabase.from('mission_sainik_audit').select('*').in('action', LOG_ACTIONS).order('at', { ascending: false }).limit(60)
+    setLog(data || [])
+  }
+  useEffect(() => { const t = setTimeout(() => { loadReqs(); if (isAdmin) loadLog() }, 0); return () => clearTimeout(t) }, [isAdmin])
+  useEffect(() => { audit('study_open', isAdmin ? 'admin' : 'teacher') }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const myReq = subject => (reqs || []).find(r => r.subject === subject && r.requested_by === me && (r.status === 'pending' || (r.status === 'approved' && r.valid_until >= today)))
+  const pending = (reqs || []).filter(r => r.status === 'pending')
+  const requestPrint = async () => {
+    if (!subj) return setMsg('Choose your subject first.')
+    const note = window.prompt(`Ask the admin to let you print your ${subj} questions today.\nReason (optional):`, '')
+    if (note === null) return
+    const { error } = await supabase.from(REQ).insert({ requested_by: me, subject: subj, note: note.trim() })
+    if (error) return setMsg('❌ ' + error.message)
+    audit('print_request', subj, { note: note.trim() }); setMsg(`📨 Print request for ${subj} sent to the admin.`); loadReqs()
+  }
+  const decide = async (r, status) => {
+    if (!isAdmin) return
+    const patch = { status, decided_by: me, decided_at: new Date().toISOString(), valid_until: status === 'approved' ? today : null }
+    const { error } = await supabase.from(REQ).update(patch).eq('id', r.id)
+    if (error) return setMsg('❌ ' + error.message)
+    audit(status === 'approved' ? 'print_approve' : 'print_deny', r.subject, { teacher: r.requested_by, id: r.id })
+    setMsg(status === 'approved' ? `✅ ${r.requested_by} can print ${r.subject} today.` : `✋ Request from ${r.requested_by} denied.`); loadReqs(); loadLog()
+  }
 
   useEffect(() => {
     let live = true
@@ -96,8 +135,10 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
   }, [page.map(r => r.id).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [preview, setPreview] = useState(null)
+  const approved = !isAdmin && subj ? myReq(subj) : null
+  const canPrint = isAdmin || approved?.status === 'approved'
   const print = async () => {
-    if (!isAdmin) return
+    if (!canPrint) return
     const list = filtered.slice(0, 400)
     if (!list.length) return
     if (filtered.length > 400 && !window.confirm(`Only the first 400 of ${filtered.length} questions will be printed. Narrow the filters to print the rest. Continue?`)) return
@@ -110,8 +151,8 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
     const sub = [`${rows.length} questions`, test ? pb(test) : 'all sets', teacher ? fullName(teacher) : null].filter(Boolean).join(' · ')
     const html = studyBankPaperHtml({ rows, sections: SUBJECTS.map(x => ({ label: x.label, short: x.short, q: 25, marks: 0, key: x.key })), savedCfg: cfgRow?.data?.config || null,
       institute, title, sub, chapterOf: chap, fullName, showAns, byTeacher: !teacher })
-    setPreview({ html, title })
-    audit('print_study_bank', subj || 'all', { count: rows.length })
+    setPreview({ html, title, count: rows.length, req: isAdmin ? null : approved })
+    audit('study_preview', subj || 'all', { count: rows.length, approved_by: approved?.decided_by || null })
   }
 
   if (err) return <PremiumCard title="Study material"><div style={{ color: PX.bad }}>Could not load the question bank: {err}</div></PremiumCard>
@@ -136,10 +177,27 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
         </div>
       </section>
 
+      {isAdmin && (pending.length > 0 || reqSetup) && (
+        <PremiumCard title={`Print requests · ${pending.length} waiting`} subtitle="Teachers asking to print their own questions of one subject. An approval is good for today only.">
+          {reqSetup ? <div style={{ color: PX.warn, fontSize: 13 }}>Run the migration 20270101_mission_sainik_print_requests.sql in Supabase to turn on print requests.</div>
+            : pending.map(r => (
+              <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 0', borderTop: `1px solid ${PX.line}` }}>
+                <div style={{ flex: 1, minWidth: 200 }}>
+                  <b>{r.requested_by}</b> · {r.subject} <span style={{ color: PX.faint, fontSize: 12 }}>· {when(r.created_at)}</span>
+                  {r.note && <div style={{ fontSize: 13, color: PX.sub }}>“{r.note}”</div>}
+                  <div style={{ fontSize: 12, color: PX.faint }}>{mine.filter(x => x.section === r.subject && matchesOne(r.requested_by, x.uploaded_by, staffNames)).length} of their questions in {r.subject}</div>
+                </div>
+                <button type="button" className="px-btn gold" onClick={() => decide(r, 'approved')}>✓ Approve for today</button>
+                <button type="button" className="px-btn ghost" onClick={() => decide(r, 'denied')}>Deny</button>
+              </div>))}
+        </PremiumCard>)}
+
       <PremiumCard title="Find questions" subtitle={`${filtered.length} question${filtered.length === 1 ? '' : 's'} match`}
         right={<span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13.5, cursor: 'pointer' }}><input type="checkbox" checked={showAns} onChange={e => setShowAns(e.target.checked)} /> Show answers</label>
-          {isAdmin && <button type="button" className="px-btn ghost" disabled={busy || !filtered.length} onClick={print}>{busy ? 'Preparing…' : '🖨 Print paper'}</button>}
+          {canPrint ? <button type="button" className="px-btn ghost" disabled={busy || !filtered.length} onClick={print}>{busy ? 'Preparing…' : isAdmin ? '🖨 Print paper' : `🖨 Print my ${subj}`}</button>
+            : !isAdmin && (approved?.status === 'pending' ? <Pill tone="gold" dot={false}>⏳ Print request waiting for the admin</Pill>
+              : <button type="button" className="px-btn ghost" disabled={!subj || !filtered.length || reqSetup} title={subj ? '' : 'Choose your subject first'} onClick={requestPrint}>{subj ? `📨 Ask to print ${subj}` : '📨 Choose a subject to ask to print'}</button>)}
         </span>}>
         <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4, marginBottom: 10 }}>
           <button type="button" data-ti-skip style={chip(!subj)} onClick={() => { setSubj(''); setChapter('') }}>All · {Object.values(subjCount).reduce((a, b) => a + b, 0)}</button>
@@ -200,7 +258,24 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
           })}
           {filtered.length > lim && <button type="button" className="px-btn ghost" style={{ width: '100%', marginTop: 10 }} onClick={() => setMore({ key: fkey, n: lim + PAGE })}>Show more · {filtered.length - lim} left</button>}
         </PremiumCard>)}
-      {preview && <PaperPreview html={preview.html} title={preview.title} isAdmin={false} onClose={() => setPreview(null)} />}
+      {isAdmin && (
+        <PremiumCard title="Activity" subtitle="Who opened the study material, asked to print, was approved, and printed (latest 60)"
+          right={<button type="button" className="px-hbtn" onClick={() => { loadLog(); loadReqs() }}>↻ Refresh</button>}>
+          {!log.length ? <div style={{ color: PX.sub, fontSize: 13 }}>No activity yet.</div> : log.map(a => (
+            <div key={a.id} style={{ display: 'flex', gap: 10, alignItems: 'baseline', flexWrap: 'wrap', padding: '7px 0', borderTop: `1px solid ${PX.line}`, fontSize: 13.5 }}>
+              <span style={{ flex: 'none', width: 120, color: PX.faint, fontSize: 12 }}>{when(a.at)}</span>
+              <b style={{ minWidth: 120 }}>{a.actor || '—'}</b>
+              <span>{LOG_LABEL[a.action] || a.action}{a.ref && a.ref !== 'admin' && a.ref !== 'teacher' ? ` · ${a.ref}` : ''}{a.detail?.teacher ? ` for ${a.detail.teacher}` : ''}{a.detail?.count ? ` · ${a.detail.count} questions` : ''}</span>
+            </div>))}
+        </PremiumCard>)}
+      {preview && <PaperPreview html={preview.html} title={preview.title} isAdmin={false} onClose={() => setPreview(null)}
+        onPrint={out => {
+          const w = withPrintAllowed(() => window.open('', '_blank'))   // an approved print gets past the Mission Sainik print block
+          if (!w) return setMsg('❌ Allow pop-ups to print')
+          w.document.write(out.replace('</body>', '<script>window.onload=()=>window.print()</script></body>')); w.document.close()
+          if (preview.req) supabase.rpc('mission_sainik_print_used', { req: preview.req.id }).then(() => {}, () => {})
+          audit('print_study_bank', subj || 'all', { printed: true, count: preview.count, request: preview.req?.id || null })
+        }} />}
     </>
   )
 }
