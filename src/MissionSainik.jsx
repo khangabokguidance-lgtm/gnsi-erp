@@ -1278,8 +1278,12 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const roleLabel = role => (role === 'assistant' ? 'practice setter' : role === 'verifier' ? 'practice verifier' : 'setter')
   // Members of one subject on the Pre Mock or Practice panel (the notice's built-in panel until members are added).
   // Teacher League: everyone on either panel (Pre Mock and Practice) and anyone who sets or verifies a task.
+  // Not on the Teacher League: the admin, Moirangthem Himan Singh (he accepts the work, so he does not compete), and the generic "Admin".
+  // Matched on the word "himan" in any form of the name ("Himan", "Sir Himan", "Moirangthem Himan Singh"); "Himanshu" or a bare "Singh" stay.
+  const LEAGUE_EXCLUDED_WORDS = ['himan']
+  const isAdminName = n => /^(admin|administrator)$/i.test(String(n).trim()) || String(n || '').toLowerCase().split(/[^a-z]+/).some(w => LEAGUE_EXCLUDED_WORDS.includes(w))
   const leaguePeople = [...new Set([...(panelRows.length ? panelRows.map(r => r.name) : [...ALL_PEOPLE, ...Object.values(PRACTICE_PANEL).flatMap(p => [p.verifier, ...p.assistants])]), ...rows.flatMap(r => [...settersOfRow(r), r.verifier])].filter(Boolean))]
-    .filter((n, i, a) => a.findIndex(m => nameMatches(m, n) && nameMatches(n, m)) === i).sort()
+    .filter((n, i, a) => a.findIndex(m => nameMatches(m, n) && nameMatches(n, m)) === i).filter(n => !isAdminName(n)).sort()
   const panelMembers = (key, view) => panelRows.length ? panelRows.filter(r => r.subject_key === key && inView(r, view)) : (view === 'pre' ? PANEL[key].map(name => ({ name, role: 'setter', subject_key: key, builtin: true })) : [{ name: PRACTICE_PANEL[key].verifier, role: 'verifier', subject_key: key, builtin: true }, ...PRACTICE_PANEL[key].assistants.map(name => ({ name, role: 'assistant', subject_key: key, builtin: true }))])
   const Panel = () => (
     <>
