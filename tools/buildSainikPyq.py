@@ -15,7 +15,7 @@ def clean(s):
     s = re.sub(r'\s+', ' ', s).strip()
     return s
 
-SMALL = {'and', 'of', 'the', 'in', 'on', 'with', 'a', 'an', 'to', 'for', 'or'}
+SMALL = {'at', 'and', 'of', 'the', 'in', 'on', 'with', 'a', 'an', 'to', 'for', 'or'}
 def titled(s):
     out = []
     for i, x in enumerate(s.lower().split(' ')):
