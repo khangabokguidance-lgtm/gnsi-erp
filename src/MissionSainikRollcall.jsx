@@ -1,7 +1,7 @@
 // MissionSainikRollcall.jsx — "Roll call": the daily roll of the Sainik students, group by group (Sainik A–E).
 // Groups come from Merit groups (saved there with "Use for Roll call"); the roll is one row per student per day in mission_sainik_rollcall.
 // Pages: Take roll · Quick check-in · Absent today (parent messages) · Report (month, year heat-map, trend) · Setup (admin: teachers, holidays, late cut-off).
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSainikRoster } from './useSainikRoster'
 import { PremiumCard, PX } from './premiumUI'
 import { Pill } from './MissionSainikUI'
@@ -29,7 +29,9 @@ const upsertRows = async rows => { try { const { error } = await supabase.from(T
 
 export default function MissionSainikRollcall({ institute, isMobile, setMsg, today, settings, currentUser, onGo, canEdit, putSetting, staffNames = [] }) {
   const roster = useSainikRoster({ photos: false })
-  const saved = useMemo(() => parseGroups(settings?.[SETTING_KEY]), [settings])
+  // Keyed on the stored text, not the settings object: the settings refresh every minute and on window focus, and a new object must not reload the roll.
+  const savedText = settings?.[SETTING_KEY]
+  const saved = useMemo(() => parseGroups(savedText), [savedText])
   const sainik = useMemo(() => filterRoster(roster || [], { view: 'all' }), [roster])   // Sainik and Combined course students: one merit list, one set of groups
   const { groups, unplaced } = useMemo(() => groupsWithStudents(saved, sainik), [saved, sainik])
   const [find, setFind] = useState('')
@@ -59,6 +61,7 @@ export default function MissionSainikRollcall({ institute, isMobile, setMsg, tod
   }, [])
   useEffect(() => { loadMeta() }, [loadMeta]) // eslint-disable-line react-hooks/set-state-in-effect
 
+  const dbRef = useRef({ marks: {}, notes: {} }), shownDate = useRef('')   // what the database said last time, and for which day
   const load = useCallback(async () => {
     if (!saved) return
     setLoading(true)
@@ -69,7 +72,13 @@ export default function MissionSainikRollcall({ institute, isMobile, setMsg, tod
       out.push(...data); if (data.length < 1000) break
     }
     const day = out.filter(r => r.roll_date === date)
-    setMonth(out); setFromDb(marksFromRows(day)); setMarks(marksFromRows(day)); setNotesDb(notesFromRows(day)); setNotes(notesFromRows(day)); setLoading(false)
+    // A reload (refresh, groups changed) never throws away marks the teacher has tapped but not saved yet on the same day.
+    const dbMarks = marksFromRows(day), dbNotes = notesFromRows(day)
+    const same = shownDate.current === date, oldM = dbRef.current.marks, oldN = dbRef.current.notes
+    setMarks(prev => { const o = { ...dbMarks }; if (same) for (const k of Object.keys(prev)) if ((prev[k] || '') !== (oldM[k] || '')) o[k] = prev[k]; return o })
+    setNotes(prev => { const o = { ...dbNotes }; if (same) for (const k of Object.keys(prev)) if ((prev[k] || '') !== (oldN[k] || '')) o[k] = prev[k]; return o })
+    dbRef.current = { marks: dbMarks, notes: dbNotes }; shownDate.current = date
+    setMonth(out); setFromDb(dbMarks); setNotesDb(dbNotes); setLoading(false)
   }, [saved, date]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load() }, [load]) // eslint-disable-line react-hooks/set-state-in-effect -- loads the day's roll
 
