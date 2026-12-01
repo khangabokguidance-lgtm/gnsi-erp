@@ -9,6 +9,10 @@ import { Icon, hasIcon, Emblem } from './MissionSainikIcons'
 
 const BOTTOM = [['overview', 'Home'], ['mine', 'Tasks'], ['prebuilder', 'Build'], ['practicebuilder', 'Practice'], ['pyq', 'PYQs'], ['insights', 'Insights']]
 const ACTION_ICON = { 'Print notice': 'print', Refresh: 'refresh' }
+// Premium tile colours, one gradient per menu group (Plan, My work, …), so every section's icon has a jewel-like tile.
+const GROUP_TONE = { Plan: ['#2f6fe0', '#173c8a'], 'My work': ['#17b37b', '#0b6e4c'], 'Practice Maker': ['#8a5cf6', '#4c2aa8'], 'Build papers': ['#f08a24', '#b14d0b'],
+  Results: ['#e8477e', '#9b1648'], Help: ['#5b6b86', '#2c3a55'] }
+const toneStyle = t => (t ? { '--g1': t[0], '--g2': t[1] } : undefined)
 
 // What each section is for — shown in search results, page headings and used as search keywords.
 const HINTS = {
@@ -171,8 +175,13 @@ const CSS = `
 .msx-sheet h4{margin:16px 2px 8px;padding-bottom:5px;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--navy);border-bottom:2px solid var(--tint)}
 .msx-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .msx-tile{display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 2px;border-radius:8px;font-size:11.5px;font-weight:700;color:var(--ink);text-align:center}
-.msx-tile span.i{width:50px;height:50px;border-radius:8px;background:var(--tint);color:var(--navy);display:flex;align-items:center;justify-content:center}
-.msx-tile.on span.i{background:var(--navy);color:#fff}
+.msx-tile span.i{position:relative;width:52px;height:52px;border-radius:16px;color:#fff;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(145deg,var(--g1,#2f6fe0),var(--g2,#173c8a));box-shadow:0 8px 16px -8px var(--g2,#173c8a),0 2px 4px rgba(15,27,46,.12),inset 0 1px 0 rgba(255,255,255,.35),inset 0 -2px 6px rgba(0,0,0,.18);overflow:hidden}
+.msx-tile span.i::before{content:'';position:absolute;left:-20%;right:-20%;top:-55%;height:85%;border-radius:50%;background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,0));pointer-events:none}
+.msx-tile span.i svg{position:relative;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
+.msx-tile span.i > span{position:relative}
+.msx-tile.on span.i{box-shadow:0 0 0 3px #fff,0 0 0 5px #b8923a,0 10px 18px -8px var(--g2,#173c8a)}
+.msx-tile:active span.i{transform:scale(.94)}
 .msx-snack{position:fixed;left:12px;right:12px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:60;margin:0 auto;max-width:520px;padding:13px 16px;border-radius:6px;border-left:6px solid #7ea6e6;font-size:14.5px;line-height:1.4;font-weight:600;color:#fff;background:#1c2b46;box-shadow:0 8px 24px rgba(0,0,0,.3);animation:msx-up .25s both}
 .msx-snack.bad{background:#7f1d1d;border-left-color:#f08c82}.msx-snack.ok{background:#14532d;border-left-color:#6dd49d}
 .msx-confetti{position:fixed;inset:0;z-index:70;pointer-events:none;overflow:hidden}
@@ -299,12 +308,12 @@ html{scroll-behavior:smooth}
 .msx-all .grp h4{display:flex;align-items:center;gap:8px;margin:0 6px 8px;font-size:11.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#f1dca0}
 .msx-all .grp h4 i{flex:1;height:1px;background:linear-gradient(90deg,rgba(230,195,94,.5),transparent)}
 .msx-all .it{min-width:0;display:flex;align-items:center;gap:10px;width:100%;padding:8px 8px;border:0;border-radius:10px;background:none;color:#e8eef9;text-align:left;cursor:pointer;font-size:14px;font-weight:700}
-.msx-all .it .ic{width:32px;height:32px;flex:none;border-radius:9px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08);color:#f1dca0}
+.msx-all .it .ic{position:relative;overflow:hidden;width:32px;height:32px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(145deg,var(--g1,#2f6fe0),var(--g2,#173c8a));box-shadow:0 6px 12px -6px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.35)}.msx-all .it .ic::before{content:'';position:absolute;left:-20%;right:-20%;top:-60%;height:85%;border-radius:50%;background:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0))}.msx-all .it .ic svg{position:relative}
 .msx-all .it small{display:block;font-size:11.5px;font-weight:500;color:#9fb0cf;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .msx-all .it>span:last-child{min-width:0}
 .msx-all .it:hover,.msx-all .it:focus-visible{background:rgba(255,255,255,.08)}
 .msx-all .it.on{background:linear-gradient(90deg,rgba(230,195,94,.22),rgba(230,195,94,.06));box-shadow:inset 3px 0 0 #e6c35e}
-.msx-all .it.on .ic{background:#e6c35e;color:#0b1c36}
+.msx-all .it.on .ic{box-shadow:0 0 0 2px #0f2448,0 0 0 3.5px #e6c35e}
 .msx-all .it .bd{margin-left:auto;flex:none;min-width:20px;padding:1px 6px;border-radius:99px;background:#b42318;color:#fff;font-size:11px;font-weight:800;text-align:center}
 @media (max-width:899px){.msx-all{margin-top:18px}.msx-all .in{padding:22px 14px 20px}.msx-all .hd h3{font-size:21px}.msx-all .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.msx-all .it{padding:7px 6px;font-size:13px;gap:8px}.msx-all .it .ic{width:28px;height:28px}.msx-all .it small{display:none}}
 .msx-all{max-width:100%;overflow:hidden}
@@ -432,6 +441,7 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
     setRecent(r => { const n = [id, ...r.filter(x => x !== id)].slice(0, 5); store.set('msx-recent', n); return n })
   }
   const groups = (navGroups || NAV_GROUPS).map(g => ({ ...g, items: g.items.filter(i => i[0] !== 'admin' || isAdmin) }))
+  const toneOf = id => GROUP_TONE[groups.find(g => g.items.some(i => i[0] === id))?.title]
   const inBottom = BOTTOM.some(b => b[0] === active)
   const flat = useMemo(() => groups.flatMap(g => g.items.map(([id, ic, label]) => ({ id, ic, label, group: g.title, hint: HINTS[id] || '' }))), [isAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
   const byId = Object.fromEntries(flat.map(x => [x.id, x]))
@@ -561,7 +571,7 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
                 <h4>{g.title}<i aria-hidden="true" /></h4>
                 {g.items.map(([id, ic, label]) => (
                   <button key={id} type="button" className={'it' + (active === id ? ' on' : '')} aria-current={active === id ? 'page' : undefined} onClick={() => go(id)} data-ti-skip>
-                    <span className="ic"><Ico id={id} fallback={ic} size={17} /></span>
+                    <span className="ic" style={toneStyle(GROUP_TONE[g.title])}><Ico id={id} fallback={ic} size={17} /></span>
                     <span>{label}{HINTS[id] && <small>{HINTS[id]}</small>}</span>
                     {badges[id] ? <span className="bd">{badges[id]}</span> : null}
                   </button>))}
@@ -605,13 +615,13 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
               <>
                 {[['Pinned', pinned], ['Recent', recents]].filter(([, l]) => l.length).map(([t, list]) => (
                   <div key={t}><h4>{t}</h4>
-                    <div className="msx-grid">{list.map(x => <button key={x.id} className={'msx-tap msx-tile' + (active === x.id ? ' on' : '')} onClick={() => go(x.id)}><span className="i"><Ico id={x.id} fallback={x.ic} size={24} /></span>{x.label}</button>)}</div>
+                    <div className="msx-grid">{list.map(x => <button key={x.id} className={'msx-tap msx-tile' + (active === x.id ? ' on' : '')} onClick={() => go(x.id)}><span className="i" style={toneStyle(toneOf(x.id))}><Ico id={x.id} fallback={x.ic} size={24} /></span>{x.label}</button>)}</div>
                   </div>))}
                 {groups.map(g => (
                   <div key={g.title}><h4>{g.title}</h4>
                     <div className="msx-grid">
                       {g.items.map(([id, ic, label]) => (
-                        <button key={id} className={'msx-tap msx-tile' + (active === id ? ' on' : '')} onClick={() => go(id)}><span className="i"><Ico id={id} fallback={ic} size={24} /></span>{label}
+                        <button key={id} className={'msx-tap msx-tile' + (active === id ? ' on' : '')} onClick={() => go(id)}><span className="i" style={toneStyle(GROUP_TONE[g.title])}><Ico id={id} fallback={ic} size={24} /></span>{label}
                           {pinBtn(id, label)}
                         </button>))}
                     </div>
