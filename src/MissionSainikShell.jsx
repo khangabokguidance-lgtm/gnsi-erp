@@ -187,8 +187,12 @@ const CSS = `
 .msx-seg button.on{background:#fff;color:var(--navy);box-shadow:0 1px 3px rgba(15,27,46,.22)}
 .msx[data-size=lg] .msx-main,.msx[data-size=lg] .msx-rail{zoom:1.12}.msx[data-size=xl] .msx-main,.msx[data-size=xl] .msx-rail{zoom:1.26}
 .msx[data-comfort=roomy] .msx-main .px-card,.msx[data-comfort=roomy] .msx-main .px-table td{line-height:1.65}.msx[data-comfort=roomy] .msx-main button,.msx[data-comfort=roomy] .msx-main input,.msx[data-comfort=roomy] .msx-main select{min-height:44px}
+/* Warm / Dark tint the whole page with a CSS filter on <html>. On phones and tablets (Chrome on Android) a filter on the page root stops
+   touch scrolling — the page will not move while buttons still work — so the tint is used only on computers with a mouse. */
+@media (min-width:900px) and (pointer:fine){
 html.msx-warm{filter:sepia(.2) brightness(.97) saturate(.95)}
 html.msx-dark{filter:invert(.9) hue-rotate(180deg);background:#fff}html.msx-dark img,html.msx-dark video,html.msx-dark iframe,html.msx-dark canvas{filter:invert(1) hue-rotate(180deg)}
+}
 @media print{html.msx-warm,html.msx-dark{filter:none!important}.msx-util,.msx-top,.msx-crumbs,.msx-slot,.msx-bottom,.msx-foot,.msx-fab,.msx-ph{display:none!important}}
 
 @keyframes msx-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
