@@ -90,3 +90,15 @@ test('Exams module: score = marks over the student\'s own class subjects / that 
   assert.equal(r[1].total, 80); assert.equal(r[1].max, 100)
   assert.deepEqual(scheduledCourses(schedules).sort(), ['achiever', 'champion'])
 })
+
+test('exam ranking uses the class name when the batch is empty or "Not classified"', () => {
+  const schedules = [{ id: 1, course: 'ACHIEVER', total_marks: 100 }, { id: 2, course: 'LEADER', total_marks: 100 }]
+  const marks = [{ student_id: 1, exam_id: 1, marks_obtained: 90 }, { student_id: 2, exam_id: 1, marks_obtained: 80 }, { student_id: 3, exam_id: 2, marks_obtained: 70 }, { student_id: 4, exam_id: 9, marks_obtained: 60 }]
+  const students = [
+    { id: 1, name: 'A', batchKey: 'achiever', batch: 'Achiever', className: 'ACHIEVER' },
+    { id: 2, name: 'B', batchKey: 'unclassified', batch: 'Not classified', className: 'ACHIEVER' },   // batch column was "—"
+    { id: 3, name: 'C', batchKey: 'unclassified', batch: 'Not classified', className: 'LEADER' },
+    { id: 4, name: 'D', batchKey: 'unclassified', batch: 'Not classified', className: '' }]          // no class at all: still no result
+  const r = rankFromExams(students, schedules, marks)
+  assert.deepEqual(r.map(x => [x.name, x.pct, x.rank]), [['A', 90, 1], ['B', 80, 2], ['C', 70, 3], ['D', null, null]])
+})
