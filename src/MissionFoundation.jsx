@@ -20,7 +20,6 @@ import { HomeDashboard } from './MissionFoundationHome'
 import { QuestionMakerTab } from './MissionFoundationPaper'
 import { testReportBody, reportCardsBody, MFR_CSS } from './lib/missionFoundationReport'
 import { printPremium } from './lib/printPremium'
-import { FlowTracker, FlowNav } from './MissionSainikFlow'
 import TeacherPicker from './TeacherPicker'
 import { staffOptions, staffNameFor } from './lib/teacherPick'
 import { Faces, WithFace } from './MissionFoundationFaces'
@@ -29,7 +28,6 @@ import MissionFoundationAdmit from './MissionFoundationAdmit'
 import MissionFoundationGuide from './MissionFoundationGuide'
 import MissionSainikStudentResults from './MissionSainikStudentResults'
 import { marksAsResults } from './lib/omrFoundation'
-import { FOUNDATION_FLOW } from './lib/missionFoundationFlow'
 import { getInstitute } from './systemSettings'
 import { buildTableDocx, downloadDocx } from './lib/missionSainikDocx'
 import {
@@ -243,8 +241,6 @@ function MissionFoundationInner({ currentUser }) {
     return { done, late, next, mine }
   }, [papers, tests, testById, today, me])
 
-  // A teacher's flow, first to last: teach -> set & check papers -> enter marks -> see results. The admin's set-up steps stay with the admin.
-  const flow = useMemo(() => (isAdmin ? FOUNDATION_FLOW : FOUNDATION_FLOW.filter(st => ['teach', 'papers', 'marks', 'results'].includes(st.id))), [isAdmin])
   const omrStudents = useMemo(() => (students || []).filter(s => BATCHES.includes(s.batchName)).map(s => ({ id: s.id, name: s.name, gcc: s.gcc_no, phone: s.phone, batch: s.batchName })), [students])
   const studentResRoster = useMemo(() => omrStudents.map(s => ({ ...s, batchKey: String(s.batch || '').toLowerCase() })), [omrStudents])
   const studentResRows = useMemo(() => marksAsResults({ tests, allPapersByTest, allMarks }), [tests, allPapersByTest, allMarks])
@@ -279,14 +275,6 @@ function MissionFoundationInner({ currentUser }) {
     ] },
   ]
 
-  // Progress for the flow tracker (Home) and the Back / Next bar.
-  const flowProgress = {
-    schedule: { done: Math.min(tests.length, DEFAULT_PLAN.count), total: DEFAULT_PLAN.count },
-    teachers: { done: SUBJECTS.filter(sb => (panel[sb.label] || []).length).length, total: SUBJECTS.length },
-    students: { done: (students || []).length, total: (students || []).length + unplaced.length },
-    papers: { done: stats.done, total: papers.length },
-    marks: { done: tests.filter(t => (marksCount[t.id] || 0) > 0).length, total: tests.length },
-  }
   return (
     <div className="px-root">
       <PremiumStyles />
@@ -315,7 +303,6 @@ function MissionFoundationInner({ currentUser }) {
             </div>
             {loading ? <PremiumCard><div style={{ color: PX.sub }}>Loading…</div></PremiumCard> : <>
               {tab === 'home' && <>
-                <FlowTracker flow={flow} heading="MISSION FLOW · ONE STEP AT A TIME" progress={flowProgress} onGo={setTab} />
                 <HomeDashboard sections={groups.flatMap(g => g.tabs)} {...{ photoOf, tests, ctx: { papersByTest, students, teaching, prizes, marksCount, allMarks }, today, me, isAdmin, papers, testById, setTab, setOpenTest: openWork }} />
                 {isAdmin && <div style={{ marginTop: 16 }}><IconTabs groups={groups} active={tab} open={false} onOpen={setTab} ariaLabel="Mission Foundation sections" /></div>}
               </>}
@@ -337,7 +324,6 @@ function MissionFoundationInner({ currentUser }) {
               {tab === 'material' && <MaterialTab {...{ tests, me, isAdmin, flash }} />}
               {tab === 'chat' && <ChatTab {...{ me, isAdmin, flash }} />}
               {tab === 'audit' && isAdmin && <AuditTab {...{ flash }} />}
-              <FlowNav flow={flow} home="home" tab={tab} progress={flowProgress} onGo={t => { setTab(t); window.scrollTo?.({ top: 0, behavior: 'smooth' }) }} />
             </>}
           </>
         )}
