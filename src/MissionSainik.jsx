@@ -55,6 +55,10 @@ import { MATH_CSS } from './lib/mathText'
 import { officialSubjects, subjectFamily } from './officialSyllabus'
 import { downloadCsv, downloadFile, buildIcs, parseSyllabusText, parseMarksText } from './lib/missionSainikExport'
 import { PersonCell, Pill, MiniBar, ScorePill } from './MissionSainikUI'
+import MissionSainikPanelBanner from './MissionSainikPanelBanner'
+import MissionSainikApprovals from './MissionSainikApprovals'
+import MissionSainikPracticePreview from './MissionSainikPracticePreview'
+import MissionSainikLeague from './MissionSainikLeague'
 import { computeGame } from './lib/missionSainikGame'
 import { printPremium } from './lib/printPremium'
 import { buildPlanBody } from './lib/missionSainikPlanPrint'
@@ -1272,8 +1276,15 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const inView = (r, view) => (view === 'pre' ? r.role === 'setter' : PRACTICE_ROLES.includes(r.role))
   const roleOpts = role => (role === 'setter' ? [['setter', 'Question setter (Pre Mock)']] : [['assistant', 'Practice setter'], ['verifier', 'Practice verifier']])
   const roleLabel = role => (role === 'assistant' ? 'practice setter' : role === 'verifier' ? 'practice verifier' : 'setter')
+  // Members of one subject on the Pre Mock or Practice panel (the notice's built-in panel until members are added).
+  // Teacher League: everyone on either panel (Pre Mock and Practice) and anyone who sets or verifies a task.
+  const leaguePeople = [...new Set([...(panelRows.length ? panelRows.map(r => r.name) : [...ALL_PEOPLE, ...Object.values(PRACTICE_PANEL).flatMap(p => [p.verifier, ...p.assistants])]), ...rows.flatMap(r => [...settersOfRow(r), r.verifier])].filter(Boolean))]
+    .filter((n, i, a) => a.findIndex(m => nameMatches(m, n) && nameMatches(n, m)) === i).sort()
+  const panelMembers = (key, view) => panelRows.length ? panelRows.filter(r => r.subject_key === key && inView(r, view)) : (view === 'pre' ? PANEL[key].map(name => ({ name, role: 'setter', subject_key: key, builtin: true })) : [{ name: PRACTICE_PANEL[key].verifier, role: 'verifier', subject_key: key, builtin: true }, ...PRACTICE_PANEL[key].assistants.map(name => ({ name, role: 'assistant', subject_key: key, builtin: true }))])
   const Panel = () => (
     <>
+      <MissionSainikPanelBanner view={panelView} isMobile={isMobile}
+        groups={SUBJECTS.map(x => ({ key: x.key, label: x.label, members: panelMembers(x.key, panelView).map(m => ({ name: m.name, role: m.role, full: fullName(m.name), photoName: photoOf(m.name) })) }))} />
       <PremiumCard title={panelView === 'pre' ? 'Question Setting Panel · Pre Mock' : 'Practice Setting Panel'} subtitle={panelView === 'pre' ? 'Teachers who set the Pre Mock tests. Until you add members here, the panel from the notice is used.' : 'Teachers who set the Practice question bank, and who verify it. This panel is separate from the Pre Mock panel.'}
         right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {isRealAdmin && <button className="px-btn gold" onClick={() => setPanelDraft({ subject_key: SUBJECTS[0].key, name: '', role: panelView === 'pre' ? 'setter' : 'assistant' })}>{panelView === 'pre' ? '＋ Add setter' : '＋ Add practice member'}</button>}
@@ -1311,7 +1322,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
       </PremiumCard>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,320px),1fr))', gap: 14 }}>
         {SUBJECTS.map(sub => {
-          const members = panelRows.length ? panelRows.filter(r => r.subject_key === sub.key && inView(r, panelView)) : (panelView === 'pre' ? PANEL[sub.key].map(name => ({ name, role: 'setter', subject_key: sub.key, builtin: true })) : [{ name: PRACTICE_PANEL[sub.key].verifier, role: 'verifier', subject_key: sub.key, builtin: true }, ...PRACTICE_PANEL[sub.key].assistants.map(name => ({ name, role: 'assistant', subject_key: sub.key, builtin: true }))])
+          const members = panelMembers(sub.key, panelView)
           return (
             <PremiumCard key={sub.key} title={sub.label} subtitle={`${members.length} member${members.length === 1 ? '' : 's'}`}
               right={panelView === 'practice' ? (
@@ -1776,6 +1787,15 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'studentres' && <MissionSainikStudentResults institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'mockmarks' && <MissionSainikMockMarks onGo={setTab} currentUser={currentUser} isMobile={isMobile} setMsg={setMsg} today={today} />}
             {tab === 'certs' && <MissionSainikCertificates institute={institute} isMobile={isMobile} setMsg={setMsg} />}
+            {tab === 'league' && <MissionSainikLeague people={leaguePeople} tasks={rows.map(r => ({ ...r, due: dueFor(r) }))} today={today}
+              dateOf={(series, no) => (series === 'mega' ? MOCK_TESTS : TESTS).find(t => t.no === no)?.date || ''} photoOf={photoOf} isMe={isMe} isMobile={isMobile}
+              practiceQ={Object.fromEntries(SUBJECTS.map(x => [x.label, practiceQMap[x.key]]))} match={(raw, name) => nameMatches(raw, name)} settersOf={settersOfRow} />}
+            {tab === 'practicepreview' && <MissionSainikPracticePreview isAdmin={isRealAdmin} currentUser={currentUser} staffNames={staffDir.map(x => x.name)} practiceQ={practiceQMap} syllabus={syl} photoOf={photoOf} isMobile={isMobile}
+              teachers={SUBJECTS.flatMap(x => (panelRows.length ? panelRows.filter(r => r.subject_key === x.key && r.role === 'assistant').map(r => r.name) : PRACTICE_PANEL[x.key]?.assistants || []).map(name => ({ name, subjectKey: x.key, subjectLabel: x.label })))}
+              onOpenPractice={(t, label) => goBuilder('practicebuilder', t, label)} />}
+            {tab === 'approve' && isRealAdmin && <MissionSainikApprovals rows={rows} today={today} dueFor={dueFor} reload={load} setMsg={setMsg} audit={audit} currentUser={currentUser} isMobile={isMobile} subjects={SUBJECTS} practiceQ={practiceQMap} photoOf={photoOf}
+              practiceSetters={key => (panelRows.length ? panelRows.filter(r => r.subject_key === key && r.role === 'assistant').map(r => r.name) : PRACTICE_PANEL[key]?.assistants || [])}
+              onOpenPractice={(t, label) => goBuilder('practicebuilder', t, label)} onOpenTask={setSel} />}
             {tab === 'admin' && isRealAdmin && AdminPanel()}
             <FlowNav flow={flowSteps} tab={tab} onGo={t => { setTab(t); scrollToTop(true) }} progress={flowProgress} />
           </>
