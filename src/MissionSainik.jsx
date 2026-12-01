@@ -1293,24 +1293,60 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const printPanel = (view = panelView) => {
     const pre = view === 'pre'
     const ROLE = { setter: 'Setter', verifier: 'Verifier', assistant: 'Practice setter' }
-    const photo = n => { const u = findStaffPhoto(photoOf(n)); return u ? `<img src="${esc(u)}" alt="" style="width:34px;height:34px;border-radius:50%;object-fit:cover;object-position:top;border:1.5px solid #e2c57e;vertical-align:middle;margin-right:8px">` : `<span style="display:inline-block;width:34px;height:34px;border-radius:50%;background:#132a4f;color:#f1dca0;font-weight:800;text-align:center;line-height:34px;margin-right:8px;vertical-align:middle">${esc(String(n || '?').trim()[0] || '?')}</span>` }
+    const TONE = ['#3b6fd8', '#8a4fd6', '#1f9d63', '#c8871a', '#c23d7e', '#1a9bb0']
+    const ranges = nums => { const out = []; let st = null, pv = null; const pm = x => 'PMT-' + String(x).padStart(2, '0')
+      for (const x of nums) { if (st == null) { st = pv = x } else if (x === pv + 1) pv = x; else { out.push(st === pv ? pm(st) : `${pm(st)} to ${pm(pv)}`); st = pv = x } }
+      if (st != null) out.push(st === pv ? pm(st) : `${pm(st)} to ${pm(pv)}`); return out.join(', ') }
+    const photo = n => { const u = findStaffPhoto(photoOf(n)); return u ? `<img src="${esc(u)}" alt="">` : `<span class="ini">${esc(String(fullName(n) || n || '?').replace(/^(Sir|Madam|Miss|Mr\.?|Mrs\.?|Ms\.?)\s+/i, '').trim()[0] || '?')}</span>` }
     const work = (sub, m) => {
       if (pre) {
-        const mine = rows.filter(r => r.kind === 'test' && r.subject === sub.label && settersOfRow(r).some(x => nameMatches(x, m.name))).sort((a, b) => a.test_no - b.test_no)
-        return mine.length ? `${mine.length} test${mine.length === 1 ? '' : 's'}: ${mine.map(r => 'PMT-' + String(r.test_no).padStart(2, '0')).join(', ')}` : '—'
+        const nums = rows.filter(r => r.kind === 'test' && r.subject === sub.label && settersOfRow(r).some(x => nameMatches(x, m.name))).map(r => r.test_no).sort((a, b) => a - b)
+        return nums.length ? `<b>${nums.length} test${nums.length === 1 ? '' : 's'}</b><br>${ranges(nums)}` : 'No tests yet'
       }
-      return m.role === 'verifier' ? `Verifies all ${TESTS.length} practice sets` : `${practiceQOf(sub.key)} questions per set · all ${TESTS.length} sets${m.question_quota ? ` · target ${m.question_quota}` : ''}`
+      return m.role === 'verifier' ? `<b>Verifies</b> all ${TESTS.length} sets` : `<b>${practiceQOf(sub.key)} Qs</b> per set · ${TESTS.length} sets${m.question_quota ? `<br>Target ${m.question_quota}` : ''}`
     }
     let n = 0
-    const body = SUBJECTS.map(sub => {
-      const ms = panelMembers(sub.key, view)
-      if (!ms.length) return `<tr><td class="l"><b>${esc(sub.label)}</b></td><td class="l" colspan="3" style="color:#8a93a6">No one yet</td></tr>`
-      return ms.map((m, i) => { n++; return `<tr>${i === 0 ? `<td class="l" rowspan="${ms.length}" style="vertical-align:top"><b>${esc(sub.label)}</b></td>` : ''}<td class="l" style="white-space:nowrap">${photo(m.name)}<b>${esc(fullName(m.name))}</b></td><td>${ROLE[m.role] || esc(m.role)}</td><td class="l">${esc(work(sub, m))}</td></tr>` }).join('')
+    const blocks = SUBJECTS.map((sub, si) => {
+      const ms = panelMembers(sub.key, view); n += ms.length
+      const tone = TONE[si % TONE.length]
+      const cards = ms.length ? ms.map(m => `<div class="fc"><div class="ring" style="background:linear-gradient(135deg,#f1dca0,#8a6a1f)">${photo(m.name)}</div><div class="nm">${esc(fullName(m.name))}</div><div class="rl" style="color:${tone}">${ROLE[m.role] || esc(m.role)}</div><div class="wk">${work(sub, m)}</div></div>`).join('') : '<div class="none">No one yet</div>'
+      return `<section class="sb" style="--t:${tone}"><div class="sh"><span>${String(si + 1).padStart(2, '0')}</span>${esc(sub.label)}<em>${ms.length} ${ms.length === 1 ? 'teacher' : 'teachers'}</em></div><div class="cards${ms.length > 2 ? ' many' : ''}">${cards}</div></section>`
     }).join('')
-    const sign = '<div style="display:flex;justify-content:space-between;gap:40px;margin-top:46px;font-size:12px"><div style="flex:1;border-top:1px solid #333;padding-top:6px;text-align:center">Prepared by</div><div style="flex:1;border-top:1px solid #333;padding-top:6px;text-align:center">Head of the Institute</div></div>'
     const title = pre ? 'Question Setting Panel · Pre Mock Tests' : 'Practice Setting Panel'
-    printPremium(`<div class="title">${title}</div><div class="sub">Mission Sainik 2027 · AISSEE Class VI · ${n} member${n === 1 ? '' : 's'} across ${SUBJECTS.length} subjects</div>
-      <table class="t"><thead><tr><th class="l" style="width:17%">Subject</th><th class="l" style="width:33%">Teacher</th><th style="width:15%">Role</th><th class="l">${pre ? 'Tests to set' : 'Work'}</th></tr></thead><tbody>${body}</tbody></table>${sign}`,
+    const css = `<style>
+      .pb *{box-sizing:border-box}.pb{-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:Inter,Arial,sans-serif;color:#0b1d3d}
+      .pb .hero{position:relative;overflow:hidden;border-radius:14px;padding:16px 20px 18px;text-align:center;color:#fff;background:radial-gradient(420px 200px at 50% -30%,rgba(230,195,94,.35),transparent 65%),linear-gradient(160deg,#0b1d3d,#132a4f 55%,#1e3a6e);border-top:4px solid #e6c35e}
+      .pb .hero:after{content:"";position:absolute;inset:0;opacity:.07;background:repeating-linear-gradient(45deg,#fff 0 1px,transparent 1px 14px)}
+      .pb .rib{display:inline-block;padding:4px 16px;font-size:9.5px;font-weight:900;letter-spacing:.16em;text-transform:uppercase;color:#0b1d3d;background:linear-gradient(90deg,#b8902f,#f1dca0 50%,#b8902f);clip-path:polygon(8px 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,8px 100%,0 50%)}
+      .pb h1{margin:8px 0 2px;font-family:'Fraunces','Playfair Display',Georgia,serif;font-size:30px;font-weight:800;color:#fff;letter-spacing:.01em}.pb h1 i{font-style:normal;color:#e6c35e}
+      .pb .gl{width:70px;height:3px;padding:0;margin:4px auto 6px;border-radius:9px;background:linear-gradient(90deg,#8a6a1f,#e6c35e,#8a6a1f)}
+      .pb .st{font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.85)}
+      .pb .stats{display:flex;justify-content:center;gap:10px;margin-top:10px;position:relative;z-index:1}
+      .pb .stats div{min-width:90px;padding:5px 10px;border-radius:9px;background:rgba(255,255,255,.09);border:1px solid rgba(230,195,94,.45)}
+      .pb .stats b{display:block;font-size:17px;color:#f1dca0}.pb .stats small{font-size:8.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.75)}
+      .pb .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+      .pb .sb{border:1px solid #dfe4ee;border-radius:12px;overflow:hidden;break-inside:avoid;page-break-inside:avoid;background:#fff}
+      .pb .sh{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--t);color:#fff;font-weight:900;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase}
+      .pb .sh span{display:inline-block;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.22);font-size:10px}
+      .pb .sh em{margin-left:auto;font-style:normal;font-size:9.5px;font-weight:800;opacity:.9;letter-spacing:.04em;text-transform:none}
+      .pb .cards{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:8px}
+      .pb .fc{flex:1 1 0;min-width:0;max-width:50%;text-align:center;padding:4px 2px}
+      .pb .cards.many .fc{flex:0 0 calc(33.3% - 6px);max-width:none}
+      .pb .cards.many .ring img,.pb .cards.many .ring .ini{width:48px;height:48px;font-size:19px}
+      .pb .cards.many .nm{font-size:11.5px}
+      .pb .ring{display:inline-flex;padding:3px;border-radius:50%}
+      .pb .ring img,.pb .ring .ini{width:62px;height:62px;border-radius:50%;object-fit:cover;object-position:top;border:2px solid #fff;display:flex;align-items:center;justify-content:center;background:#132a4f;color:#f1dca0;font-weight:900;font-size:24px}
+      .pb .nm{margin-top:4px;font-family:'Fraunces',Georgia,serif;font-size:12.5px;font-weight:800}
+      .pb .rl{font-size:8.5px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;margin-top:1px}
+      .pb .wk{margin-top:3px;font-size:9px;line-height:1.35;color:#46526b}.pb .wk b{color:#0b1d3d}
+      .pb .none{padding:14px;color:#8a93a6;font-size:11px}
+      .pb .sign{display:flex;justify-content:space-between;gap:40px;margin-top:34px;font-size:11.5px}.pb .sign div{flex:1;border-top:1px solid #333;padding-top:5px;text-align:center}
+    </style>`
+    const people = new Set(SUBJECTS.flatMap(sub => panelMembers(sub.key, view).map(m => String(m.name).toLowerCase()))).size
+    const stats = pre ? [[people, 'Teachers'], [SUBJECTS.length, 'Subjects'], [TESTS.length, 'Pre Mock tests']] : [[people, 'Teachers'], [SUBJECTS.length, 'Subjects'], [TESTS.length, 'Practice sets']]
+    printPremium(`${css}<div class="pb"><div class="hero"><div class="rib">★ Mission Sainik 2027 · AISSEE Class VI ★</div><h1>Our <i>Expert</i> Faculty</h1><div class="gl"></div><div class="st">${title}</div>
+      <div class="stats">${stats.map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('')}</div></div>
+      <div class="grid">${blocks}</div><div class="sign"><div>Prepared by</div><div>Head of the Institute</div></div></div>`,
       { title, institute, docLabel: title, official: true })
     audit('print_panel', view, { members: n })
   }
