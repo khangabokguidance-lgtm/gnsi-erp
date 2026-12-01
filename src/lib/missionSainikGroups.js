@@ -3,6 +3,8 @@
 // Students are matched to results by GCC number first, then by name (spaces, case and punctuation ignored).
 
 export const GROUP_NAMES = ['Sainik A', 'Sainik B', 'Sainik C', 'Sainik D', 'Sainik E']
+// Names for as many groups as the list needs: Sainik A, Sainik B, … (the first five are GROUP_NAMES).
+export const groupNames = n => Array.from({ length: Math.min(26, Math.max(1, n)) }, (_, i) => 'Sainik ' + String.fromCharCode(65 + i))
 
 const gccKey = s => String(s || '').replace(/\s+/g, '').toUpperCase()
 const nameKey = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '')
@@ -19,10 +21,10 @@ export function testsWithResults(results, series, students) {
   return [...found.entries()].map(([no, name]) => ({ no, name })).sort((a, b) => a.no - b.no)
 }
 
-// Best first by percentage then marks, ties share a rank (1, 2, 2, 4); rows with no result (pct null) come last with rank null.
+// Best first by percentage then marks, students on the same percentage share a rank (1, 2, 2, 4) — also when they sat papers of different totals; rows with no result (pct null) come last with rank null.
 export function rankRows(rows) {
   const ranked = rows.filter(r => r.pct != null).sort((a, b) => b.pct - a.pct || b.total - a.total || a.name.localeCompare(b.name))
-  ranked.forEach((r, i) => { r.rank = i && ranked[i - 1].pct === r.pct && ranked[i - 1].total === r.total ? ranked[i - 1].rank : i + 1 })
+  ranked.forEach((r, i) => { r.rank = i && ranked[i - 1].pct === r.pct ? ranked[i - 1].rank : i + 1 })
   const none = rows.filter(r => r.pct == null).sort((a, b) => a.name.localeCompare(b.name)).map(r => ({ ...r, rank: null }))
   return [...ranked, ...none]
 }
@@ -53,7 +55,7 @@ export function splitGroups(ranked, { groups = GROUP_NAMES.length, size = 30, ke
   const out = []; let start = 0
   for (let g = 0; g < groups; g++) {
     let end = g === groups - 1 ? list.length : Math.min(start + size, list.length)
-    if (g < groups - 1 && keepTies) while (end > 0 && end < list.length && list[end].pct === list[end - 1].pct && list[end].total === list[end - 1].total) end++
+    if (g < groups - 1 && keepTies) while (end > 0 && end < list.length && list[end].pct === list[end - 1].pct) end++
     out.push({ name: names[g] || 'Group ' + (g + 1), students: list.slice(start, end) })
     start = end
   }
@@ -76,7 +78,13 @@ export function groupsToCsv(split) {
 // and one marks row per student and subject (exam_marks: student_id, exam_id = schedule id, marks_obtained). A student's score is the sum of
 // their marks over their own class's subjects, out of the sum of those subjects' total marks — the same as the Exams merit list — so classes
 // with different papers can be ranked together by percentage.
-const courseKey = v => String(v || '').toLowerCase().replace(/[^a-z]/g, '')
+// A class / course name → a key. The Combined course is written many ways in the Exams module ("Combined Navodaya Course (MM)", "COMBINED NAVODAYA MAN",
+// "COMBINED NAVODAY ENG") and as combined-mm / combined-eng on a student, so all of them are folded to combinedmm / combinedeng / combined.
+export const courseKey = v => {
+  const k = String(v || '').toLowerCase().replace(/[^a-z]/g, '')
+  if (!k.includes('combined')) return k
+  return /eng/.test(k) ? 'combinedeng' : /(mm|man)/.test(k) ? 'combinedmm' : 'combined'
+}
 
 // The Sainik classes that have a schedule in the given list of exam_schedule rows.
 export const scheduledCourses = schedules => [...new Set((schedules || []).map(r => courseKey(r.course)).filter(Boolean))]

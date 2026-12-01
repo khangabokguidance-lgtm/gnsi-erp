@@ -30,7 +30,7 @@ const upsertRows = async rows => { try { const { error } = await supabase.from(T
 export default function MissionSainikRollcall({ institute, isMobile, setMsg, today, settings, currentUser, onGo, canEdit, putSetting, staffNames = [] }) {
   const roster = useSainikRoster({ photos: false })
   const saved = useMemo(() => parseGroups(settings?.[SETTING_KEY]), [settings])
-  const sainik = useMemo(() => filterRoster(roster || [], { view: 'sainik' }), [roster])   // Combined-course students are not part of the A–E groups
+  const sainik = useMemo(() => filterRoster(roster || [], { view: 'all' }), [roster])   // Sainik and Combined course students: one merit list, one set of groups
   const { groups, unplaced } = useMemo(() => groupsWithStudents(saved, sainik), [saved, sainik])
   const [find, setFind] = useState('')
   const [view, setView] = useState('roll')          // roll | checkin | absent | report | setup
