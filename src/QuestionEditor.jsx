@@ -22,18 +22,18 @@ export const toCard = q => ({
   ans: q.answer || '', exp: q.explanation || '', topic: q.topic || '', level: q.difficulty || '', passage: q.passage || '', image: q.image_data || '',
   type: q.passage ? 'passage' : q.topic === 'Venn Diagram' ? 'venn' : q.image_data ? 'figure' : 'normal',
 })
-const problems = c => {
+const problems = (c, needAnswer = true) => {
   const m = []
   if (!c.question.trim()) m.push('question')
   ;['a', 'b', 'c', 'd'].forEach(k => { if (!c[k].trim()) m.push('option ' + k.toUpperCase()) })
-  if (!c.ans) m.push('correct answer')
+  if (!c.ans && needAnswer) m.push('correct answer')
   if ((c.type === 'figure' || c.type === 'venn') && !c.image) m.push('figure')
   if (c.type === 'passage' && !c.passage.trim() && !c.image) m.push('passage')
   return m
 }
 const same = (a, b) => JSON.stringify([a.question, a.a, a.b, a.c, a.d, a.ans, a.exp, a.topic, a.level, a.passage, a.image, a.type]) === JSON.stringify([b.question, b.a, b.b, b.c, b.d, b.ans, b.exp, b.topic, b.level, b.passage, b.image, b.type])
 
-export default function QuestionEditor({ chapters = [], list, startIndex = 0, startNo = 1, title = 'Questions', subtitle = '', canEdit, hasPictureCols, isMobile, onSave, onDelete, onClose, setMsg }) {
+export default function QuestionEditor({ chapters = [], list, startIndex = 0, startNo = 1, title = 'Questions', subtitle = '', canEdit, hasPictureCols, isMobile, onSave, onDelete, onClose, setMsg, needAnswer = true }) {
   const [idx, setIdx] = useState(Math.min(Math.max(startIndex, 0), Math.max(list.length - 1, 0)))
   const q = list[idx]
   const original = useMemo(() => (q ? toCard(q) : blankCard()), [q])
@@ -43,7 +43,7 @@ export default function QuestionEditor({ chapters = [], list, startIndex = 0, st
   const active = useRef(null)
   useEffect(() => { setCard(toCard(list[idx] || {})); setErr('') }, [idx, list[idx]?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = !same(card, original)
-  const probs = problems(card)
+  const probs = problems(card, needAnswer)
   const dup = useMemo(() => list.some((x, i) => i !== idx && norm(x.question) === norm(card.question) && card.question.trim()), [list, idx, card.question])
   const upd = patch => setCard(c => ({ ...c, ...patch }))
   const track = field => e => { active.current = { field, el: e.currentTarget } }
@@ -70,7 +70,7 @@ export default function QuestionEditor({ chapters = [], list, startIndex = 0, st
   }, [idx, list.length, dirty, canEdit, card]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const patchFor = c => {
-    const patch = { question: c.question.trim(), option_a: c.a.trim(), option_b: c.b.trim(), option_c: c.c.trim(), option_d: c.d.trim(), answer: c.ans, explanation: c.exp.trim() || null, topic: c.topic.trim() || null, difficulty: c.level || null }
+    const patch = { question: c.question.trim(), option_a: c.a.trim(), option_b: c.b.trim(), option_c: c.c.trim(), option_d: c.d.trim(), answer: c.ans || null, explanation: c.exp.trim() || null, topic: c.topic.trim() || null, difficulty: c.level || null }
     if (hasPictureCols) { patch.passage = c.type === 'passage' ? (c.passage.trim() || null) : null; patch.image_data = c.type === 'normal' ? null : (c.image || null) }
     return patch
   }
@@ -116,7 +116,7 @@ export default function QuestionEditor({ chapters = [], list, startIndex = 0, st
   const tbtn = { minWidth: 34, height: 34, padding: '0 9px', borderRadius: 9, border: '1px solid rgba(255,255,255,.7)', background: 'rgba(255,255,255,.88)', fontSize: 14, cursor: 'pointer', fontFamily: 'Georgia,serif', fontWeight: 700, color: PX.ink, flexShrink: 0 }
   const lab = { fontSize: 10.5, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase', color: PX.sub, margin: '14px 0 6px', display: 'block' }
   const figLike = card.type !== 'normal'
-  const statusOf = x => { const c = toCard(x), m = problems(c); return m.length ? 'warn' : 'ok' }
+  const statusOf = x => { const c = toCard(x), m = problems(c, needAnswer); return m.length ? 'warn' : 'ok' }
 
   if (!q) return null
   return (

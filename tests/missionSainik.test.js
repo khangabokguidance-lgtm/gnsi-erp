@@ -270,3 +270,12 @@ test('old run-together statements print on separate lines', () => {
   assert.equal(splitStatementLines('Read the statements: • Assertion (A): x. • Reason (R): y.'), 'Read the statements:\nAssertion (A): x.\nReason (R): y.')
   assert.equal(splitStatementLines('What is 2+2?'), 'What is 2+2?')
 })
+
+test('practice questions may be pasted without an answer; papers still need it', () => {
+  const t = 'Q1. Which planet is red?\nA) Mars\nB) Venus\nC) Earth\nD) Jupiter\nQ2. 2 + 2 = ?\nA) 3\nB) 4\nC) 5\nD) 6\nAns: B'
+  const paper = parseQuestions(t)
+  assert.equal(paper.questions.length, 1); assert.match(paper.errors[0], /missing Ans/)
+  const practice = parseQuestions(t, { needAnswer: false })
+  assert.deepEqual(practice.errors, []); assert.equal(practice.questions.length, 2)
+  assert.equal(practice.questions[0].answer, ''); assert.equal(practice.questions[1].answer, 'B')
+})

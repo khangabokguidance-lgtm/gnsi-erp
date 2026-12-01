@@ -80,7 +80,8 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   // Printed name of the paper: practice sets are "Practice Set PB-NN", never "… Test", so they can't be mistaken for a Pre Mock test.
   const paperName = cfg.paper || `${cfg.name} Test`
   const runHead = `${paperName.toUpperCase()}${cfg.paper ? '' : ' (MODEL SET)'}  ●●  MISSION SAINIK 2027`
-  const isPractice = series === 'practice'   // practice bank: every teacher sets their OWN set of questions for the same practice test; students get the different versions
+  const isPractice = series === 'practice'
+  const needAnswer = series !== 'practice'   // the Practice bank may be uploaded without the answer key; papers always need it   // practice bank: every teacher sets their OWN set of questions for the same practice test; students get the different versions
   // Several sets on the same syllabus: every teacher writes their OWN full set; students get Version A, B, C. Always on for the practice bank; an admin switch for the Pre Mock series.
   const byVersion = isPractice || (series === 'pre' && locks?.pre_versions === 'on')
   const isAdmin = isAdminRole(currentUser?.role) || !!currentUser?.msDelegate
@@ -259,15 +260,15 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   }
 
   const tid = n => (cfg.noun === 'Set' ? `Set ${n}` : `${cfg.prefix}-${String(n).padStart(2, '0')}`)
-  const parsedBase = useMemo(() => parseQuestions(addMode === 'cards' ? cardsToText(cards) : text), [text, cards, addMode])
+  const parsedBase = useMemo(() => parseQuestions(addMode === 'cards' ? cardsToText(cards) : text, { needAnswer }), [text, cards, addMode, needAnswer])
   // Question cards can carry a picture (figure / passage questions); parsed questions line up with the filled cards in order.
   const figs = useMemo(() => (addMode !== 'cards' && /⟦IMG\d+⟧/.test(text) ? attachFigures(parsedBase.questions, docxImgs) : null), [addMode, text, parsedBase, docxImgs])
   const parsed = useMemo(() => {
     if (addMode !== 'cards') return figs ? { ...parsedBase, questions: figs.questions } : parsedBase
     const filled = cards.filter(c => !isEmptyCard(c))
-    const problems = cardsProblems(cards)
-    return { ...parsedBase, errors: problems ? [`${problems} question card${problems === 1 ? ' is' : 's are'} incomplete — each needs the question, four options and the correct answer (tap its letter). See the red notes on the cards.`] : parsedBase.errors, questions: parsedBase.questions.map((q, i) => (filled[i]?.image && filled[i].type !== 'normal' ? { ...q, image_data: filled[i].image } : q)) }
-  }, [parsedBase, cards, addMode, figs])
+    const problems = cardsProblems(cards, { needAnswer })
+    return { ...parsedBase, errors: problems ? [`${problems} question card${problems === 1 ? ' is' : 's are'} incomplete — each needs the question and four options${needAnswer ? ' and the correct answer (tap its letter)' : ''}. See the red notes on the cards.`] : parsedBase.errors, questions: parsedBase.questions.map((q, i) => (filled[i]?.image && filled[i].type !== 'normal' ? { ...q, image_data: filled[i].image } : q)) }
+  }, [parsedBase, cards, addMode, figs, needAnswer])
   // Saves questions that are already parsed (from the paste box, the cards, or one question at a time): duplicates, count warning, insert, sign-off reset, auto-submit.
   const uploadDeniedMsg = (t, sc) => {
     if (setterOnly) {
@@ -323,8 +324,8 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       if (!strictPlan && have + list.length > sec.q && !window.confirm(`${section} needs ${sec.q} questions; this makes ${have + list.length}. Upload anyway?`)) return false
     } else if (have + list.length > sec.q && !window.confirm(`${section} needs ${sec.q} questions; this makes ${have + list.length}. Upload anyway?`)) return false
     setBusy(true)
-    const rows = paperList.map(q => ({ ...q, series, test_no: testNo, section, uploaded_by: upName }))
-    const xrows = extra.map(q => ({ ...q, series: 'practice', test_no: testNo, section, uploaded_by: upName }))
+    const rows = paperList.map(q => ({ ...q, answer: q.answer || null, series, test_no: testNo, section, uploaded_by: upName }))   // no answer yet → null (Practice only)
+    const xrows = extra.map(q => ({ ...q, answer: q.answer || null, series: 'practice', test_no: testNo, section, uploaded_by: upName }))
     const { data: inserted, error } = await supabase.from(TABLE).insert([...rows, ...xrows]).select()
     setBusy(false)
     if (error) { setMsg('❌ ' + error.message + (/passage|image_data/.test(error.message) ? ' (run migration 20261211 for passages and figures)' : '')); return false }
@@ -394,12 +395,12 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     const d = editQ
     if (!canModify(d)) return setMsg('❌ Only the teacher who set this question (or an admin) can edit it.')
     if (!d.question.trim() || !d.option_a.trim() || !d.option_b.trim() || !d.option_c.trim() || !d.option_d.trim()) return setMsg('❌ The question and all four options are required.')
-    if (!['A', 'B', 'C', 'D'].includes(d.answer)) return setMsg('❌ Choose the correct answer.')
+    if (needAnswer ? !['A', 'B', 'C', 'D'].includes(d.answer) : d.answer && !['A', 'B', 'C', 'D'].includes(d.answer)) return setMsg('❌ Choose the correct answer.')
     if (get(d.test_no, d.section).some(q => q.id !== d.id && (!byVersion || q.uploaded_by === d.uploaded_by) && dupKey(q) === dupKey(d)))   // several sets (Practice): only the same teacher's own set counts as a duplicate
      return setMsg(byVersion ? '❌ Another question in this set has the same text.' : '❌ Another question in this section has the same text.')
     const planned = chapterRule ? chaptersOf(d.test_no, d.section) : []
     if (planned.length && d.topic?.trim() && !matchChapter(planned, d.topic)) return setMsg(`❌ “${d.topic.trim()}” is not planned for this test. Use: ${planned.join(' / ')}`)
-    const patch = { question: d.question.trim(), option_a: d.option_a.trim(), option_b: d.option_b.trim(), option_c: d.option_c.trim(), option_d: d.option_d.trim(), answer: d.answer, explanation: d.explanation?.trim() || null, topic: (planned.length && matchChapter(planned, d.topic)) || d.topic?.trim() || null, difficulty: d.difficulty || null }
+    const patch = { question: d.question.trim(), option_a: d.option_a.trim(), option_b: d.option_b.trim(), option_c: d.option_c.trim(), option_d: d.option_d.trim(), answer: d.answer || null, explanation: d.explanation?.trim() || null, topic: (planned.length && matchChapter(planned, d.topic)) || d.topic?.trim() || null, difficulty: d.difficulty || null }
     if ('passage' in d) patch.passage = d.passage?.trim() || null
     if ('image_data' in d) patch.image_data = d.image_data || null
     const { error } = await supabase.from(TABLE).update(patch).eq('id', d.id)
@@ -474,7 +475,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       setDocxImgs(urls); setText(t)
       const det = detectQuestions(t.replace(IMG_MARK, ' '))
       if (!det.questions) { setBusy(false); return setMsg('⚠ ' + (det.kind === 'empty' ? 'The Word file has no text.' : det.text + ' Nothing to upload from this file. Questions need numbering (1.) and options (A) B) C) D)) and “Ans: B”.')) }
-      const rep = attachFigures(parseQuestions(t).questions, urls).report
+      const rep = attachFigures(parseQuestions(t, { needAnswer }).questions, urls).report
       setMsg('✅ Word file read: ' + figureSummary(rep) + (unusable ? ` — ${unusable} picture(s) were Word WMF/EMF or too large: save them as PNG and add them in the question card.` : ''))
     } catch (er) { setMsg('❌ ' + (er?.message || 'Could not read the Word file.')) }
     setBusy(false)
@@ -695,7 +696,7 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:3p
     let li = 0   // section letters count only the sections that are printed (an empty one is left out)
     const sections = secs.map(x => {
       const head = `<div class="sec">${x.items.length ? `Section–${letter(li++)}: ` : ''}${esc(x.title)}</div>${x.instruction && !key ? `<div class="ins">${esc(x.instruction)}</div>` : ''}`
-      if (key) return head + x.items.map(q => `<div class="sol"><b>${q.no}.</b><span><b>(${q.answer.toLowerCase()})</b> ${mathToHtml(q.explanation || '')}${q.topic || q.difficulty ? ` <span class="m">[${esc([q.topic, q.difficulty].filter(Boolean).join(' · '))}]</span>` : ''}</span></div>`).join('')
+      if (key) return head + x.items.map(q => `<div class="sol"><b>${q.no}.</b><span><b>(${q.answer ? q.answer.toLowerCase() : '—'})</b> ${mathToHtml(q.explanation || '')}${q.topic || q.difficulty ? ` <span class="m">[${esc([q.topic, q.difficulty].filter(Boolean).join(' · '))}]</span>` : ''}</span></div>`).join('')
       if (!x.items.length) return `<div class="emptysec">${head}<div class="empty">No questions uploaded yet for this section${mergeNow ? '' : ` (Q${x.from}–Q${lastNo(x)})`}. It is left out of the printed paper.</div>${missHtml(x)}</div>`
       return head + renderItems(x) + missHtml(x)
     }).join('')
@@ -712,7 +713,7 @@ ${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qTotal(t,
     const setTag = mergeNow ? ' · ALL TEACHERS' : nSets() > 1 ? ` · SET ${SET_LETTERS[setIdx]}` : ''
     const opts = q => (q.opts || ['A', 'B', 'C', 'D'].map(k => ({ k, text: q['option_' + k.toLowerCase()] }))).map(o => `<span>(${o.k}) ${mathToHtml(o.text)}</span>`).join('')
     const body = key
-      ? `<table><tr><th>Q</th><th>Ans</th><th>Topic</th><th>Level</th><th>Explanation</th></tr>${secs.flatMap(x => [`<tr><td colspan="5" class="sec">${esc(x.label)} · Q${x.from}–Q${lastNo(x)}</td></tr>`, ...x.items.map(q => `<tr><td>${q.no}</td><td><b>${q.answer}</b></td><td>${esc(q.topic || '')}</td><td>${esc(q.difficulty || '')}</td><td>${mathToHtml(q.explanation || '')}</td></tr>`)]).join('')}</table>`
+      ? `<table><tr><th>Q</th><th>Ans</th><th>Topic</th><th>Level</th><th>Explanation</th></tr>${secs.flatMap(x => [`<tr><td colspan="5" class="sec">${esc(x.label)} · Q${x.from}–Q${lastNo(x)}</td></tr>`, ...x.items.map(q => `<tr><td>${q.no}</td><td><b>${q.answer || '—'}</b></td><td>${esc(q.topic || '')}</td><td>${esc(q.difficulty || '')}</td><td>${mathToHtml(q.explanation || '')}</td></tr>`)]).join('')}</table>`
       : secs.map(x => (x.items.length ? s => s : s => `<div class="emptysec">${s}</div>`)(`<div class="sec">${esc(x.title)} · Q${x.from}–Q${lastNo(x)} — ${x.q} question(s)${cfg.noMarks ? '' : ' × ' + x.marks + ' mark(s)'}</div>${x.items.length || key ? '' : '<div class="empty">No questions uploaded yet for this section</div>'}${missHtml(x)}${x.items.map((q, i) => `${byHead(q)}${passageHtml(x.items, i).replace('class="pass"', 'class="pass" style="font-size:12px;margin:0 0 6px;text-align:justify"')}<div class="q"><b>${q.no}.</b> ${mathToHtml(q.question)}${figHtml(q)}<div class="o">${opts(q)}</div></div>`).join('')}`)).join('')
     return `<div class="lh">${logoImg}<h1>${esc(instName)}</h1>${brand.tagline ? `<div>${esc(brand.tagline)}</div>` : ''}<div>Mission Sainik 2027 · ${esc(paperName)}${esc(setTag)} ${key ? '· ANSWER KEY (CONFIDENTIAL)' : ''}</div></div>
 ${draftTop(secs)}<div class="meta"><span>${id}${date ? ' · ' + esc(fmtShort(date)) : ''}${esc(setTag)}</span>${cfg.noMarks ? '' : `<span>Marks: ${secs.reduce((a, x) => a + x.q * x.marks, 0)}</span><span>Time: ${esc(cfg.duration)}</span>`}</div>
@@ -816,7 +817,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
     let data
     try { data = JSON.parse(await file.text()) } catch { return setMsg('❌ That file is not valid JSON.') }
     if (data?.format !== 'gnsi-qbank' || !Array.isArray(data.questions)) return setMsg('❌ Not a question-bank file (expected format “gnsi-qbank”).')
-    const ok = x => x && String(x.question || '').trim() && ['option_a', 'option_b', 'option_c', 'option_d'].every(k => String(x[k] || '').trim()) && /^[A-D]$/i.test(String(x.answer || ''))
+    const ok = x => x && String(x.question || '').trim() && ['option_a', 'option_b', 'option_c', 'option_d'].every(k => String(x[k] || '').trim()) && (x.series === 'practice' && !x.answer || /^[A-D]$/i.test(String(x.answer || '')))
     const list = data.questions.filter(ok)
     if (!list.length) return setMsg('❌ No valid questions in the file.')
     if (list.length > 600) return setMsg('❌ Import at most 600 questions at a time.')
@@ -839,7 +840,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
       if (set.has(n)) { dupes++; continue }
       if (chapterRule) { if (!others.has(key)) { const o = await otherSeriesTexts(t, sc); others.set(key, o); poolAll.push(...o.rows) } if (others.get(key).texts.has(n)) { dupes++; continue } }
       set.add(n)
-      const row = { question: String(q.question).trim(), option_a: String(q.option_a).trim(), option_b: String(q.option_b).trim(), option_c: String(q.option_c).trim(), option_d: String(q.option_d).trim(), answer: String(q.answer).toUpperCase(), explanation: q.explanation || '', topic: planTopic || q.topic || '', difficulty: ['Easy', 'Medium', 'Hard'].includes(q.difficulty) ? q.difficulty : null, ...(q.passage ? { passage: String(q.passage) } : {}), series, test_no: t, section: sc, uploaded_by: currentUser?.name || '' }
+      const row = { question: String(q.question).trim(), option_a: String(q.option_a).trim(), option_b: String(q.option_b).trim(), option_c: String(q.option_c).trim(), option_d: String(q.option_d).trim(), answer: q.answer ? String(q.answer).toUpperCase() : null, explanation: q.explanation || '', topic: planTopic || q.topic || '', difficulty: ['Easy', 'Medium', 'Hard'].includes(q.difficulty) ? q.difficulty : null, ...(q.passage ? { passage: String(q.passage) } : {}), series, test_no: t, section: sc, uploaded_by: currentUser?.name || '' }
       const upBy = isComputer ? setterForImport(t, sc, q) : (currentUser?.name || '')
       if (isComputer) row.uploaded_by = upBy
       const capHere = cfg.sections.find(x => x.label === sc)?.q || 25
@@ -1330,10 +1331,10 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               {(addMode === 'cards' ? ['Fill one card per question', 'Mark the answer (Alt + A to D)', 'Upload all cards together'] : ['Paste text or load a file', 'Check the preview it builds', 'Upload when it looks right']).map((t, i) => <span key={t}><i>{i + 1}</i>{t}</span>)}
             </div>}
             {addMode === 'one' ? (
-              <MissionSainikQuickAdd key={`${testNo}:${section}`} chapters={chaptersOf(testNo, section)} strict={chapterRule && chaptersOf(testNo, section).length > 0} overflowLabel={strictPlan ? `${section} · practice for ${tid(testNo)}` : ''} count={myCount} need={sec.q} startNo={startOf(section) + myCount} busy={busy} isMobile={isMobile} onSave={q => insertQuestions([q])} />
+              <MissionSainikQuickAdd needAnswer={needAnswer} key={`${testNo}:${section}`} chapters={chaptersOf(testNo, section)} strict={chapterRule && chaptersOf(testNo, section).length > 0} overflowLabel={strictPlan ? `${section} · practice for ${tid(testNo)}` : ''} count={myCount} need={sec.q} startNo={startOf(section) + myCount} busy={busy} isMobile={isMobile} onSave={q => insertQuestions([q])} />
             ) : addMode === 'cards' ? (
               <>
-                <MultiQuestionAdder noExplanation chapters={chaptersOf(testNo, section)} key={`${series}:${testNo}:${section}`} draftKey={`msb-draft:${series}:${testNo}:${section}`} cards={cards} setCards={setCards} remaining={sec.q - myCount} startNo={startOf(section) + myCount} title={`Section: ${sec.title || section}`} existing={secList.map(dupKey)} isMobile={isMobile} />
+                <MultiQuestionAdder needAnswer={needAnswer} noExplanation chapters={chaptersOf(testNo, section)} key={`${series}:${testNo}:${section}`} draftKey={`msb-draft:${series}:${testNo}:${section}`} cards={cards} setCards={setCards} remaining={sec.q - myCount} startNo={startOf(section) + myCount} title={`Section: ${sec.title || section}`} existing={secList.map(dupKey)} isMobile={isMobile} />
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, position: 'sticky', bottom: isMobile ? 'calc(72px + env(safe-area-inset-bottom))' : 0, zIndex: 4, background: '#fff', padding: '10px 0', borderTop: `1px solid ${line}` }}>
                   <span style={{ fontSize: 12.5, color: parsed.errors.length ? PX.bad : PX.sub }}>{parsed.errors.length ? parsed.errors.slice(0, 2).join(' · ') : `${parsed.questions.length} question(s) ready to upload`}</span>
                   <button className="px-btn ghost" onClick={() => setCards([blankCard()])} disabled={cards.length === 1 && !cards[0].question}>Clear all</button>
@@ -1363,7 +1364,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               </span>
               <button className="px-btn gold" style={{ marginLeft: 'auto' }} disabled={busy || !parsed.questions.length || parsed.errors.length > 0} onClick={upload}>{busy ? 'Uploading…' : '⬆ Upload questions'}</button>
             </div>
-            <PastePreview questions={parsed.questions} errors={parsed.errors} startNo={startOf(section) + get(testNo, section).length} title={`Section: ${sec.title || section}`} />
+            <PastePreview needAnswer={needAnswer} questions={parsed.questions} errors={parsed.errors} startNo={startOf(section) + get(testNo, section).length} title={`Section: ${sec.title || section}`} />
               </>
             )}
             <details className="msb-more" open={byVersion || secList.length > sec.q || multiTeachers}>
@@ -1490,7 +1491,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                         {['a', 'b', 'c', 'd'].map(k => <label key={k} style={lab}>Option {k.toUpperCase()}{pictureOf(editQ['option_' + k]) ? <span style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '2px 0' }}><img src={pictureOf(editQ['option_' + k])} alt={`Option ${k.toUpperCase()}`} style={{ height: 34, maxWidth: 80, objectFit: 'contain', border: `1px solid ${PX.line}`, borderRadius: 6, background: '#fff' }} /><button type="button" className="px-hbtn" onClick={() => set({ ['option_' + k]: withoutPictureRaw(editQ['option_' + k]) })}>Remove picture</button></span> : null}<input className="px-input" aria-label={`Option ${k.toUpperCase()}`} placeholder="Type, or paste a picture (Ctrl+V)" value={withoutPictureRaw(editQ['option_' + k])} onChange={e => set({ ['option_' + k]: withPictureRaw(e.target.value, pictureOf(editQ['option_' + k])) })} /></label>)}
                       </div>
                       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1fr 1fr 2fr 1fr', gap: 8 }}>
-                        <label style={lab}>Answer<select className="px-input" value={editQ.answer} onChange={e => set({ answer: e.target.value })}>{['A', 'B', 'C', 'D'].map(k => <option key={k}>{k}</option>)}</select></label>
+                        <label style={lab}>Answer<select className="px-input" value={editQ.answer || ''} onChange={e => set({ answer: e.target.value || null })}>{!needAnswer && <option value="">— not set yet</option>}{['A', 'B', 'C', 'D'].map(k => <option key={k}>{k}</option>)}</select></label>
                         <label style={lab}>Level<select className="px-input" value={editQ.difficulty || ''} onChange={e => set({ difficulty: e.target.value })}><option value="">—</option><option>Easy</option><option>Medium</option><option>Hard</option></select></label>
                         <label style={lab}>Topic<input className="px-input" list="msb-chapters" value={editQ.topic || ''} onChange={e => set({ topic: e.target.value })} /></label>
                       </div>
@@ -1536,7 +1537,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
           onPrint={out => { if (!preview.key && !okToPrint(preview.t)) return; audit(preview.key ? 'print_key' : 'print_paper', `${series}:${preview.t}`, { from: 'preview' }); const w = window.open('', '_blank'); if (!w) return setMsg('❌ Allow pop-ups to print'); w.document.write(out.replace('</body>', '<script>window.onload=()=>window.print()</script></body>')); w.document.close() }} />
       )}
       {studio != null && secList.some(x => x.id === studio) && (
-        <QuestionEditor chapters={chapterRule ? chaptersOf(testNo, section) : []} list={secList} startIndex={secList.findIndex(x => x.id === studio)} startNo={startOf(section)} title={`${sec.title || section}`} subtitle={`${tid(testNo)} · ${section}`}
+        <QuestionEditor needAnswer={needAnswer} chapters={chapterRule ? chaptersOf(testNo, section) : []} list={secList} startIndex={secList.findIndex(x => x.id === studio)} startNo={startOf(section)} title={`${sec.title || section}`} subtitle={`${tid(testNo)} · ${section}`}
           canEdit={(() => { const sq = secList.find(x => x.id === studio); return !!sq && canModify(sq) && !embargoed(testNo, section) })()} hasPictureCols={secList.some(x => 'passage' in x || 'image_data' in x)} isMobile={isMobile} onSave={saveQuestionPatch} onDelete={del} onClose={() => setStudio(null)} setMsg={setMsg} />
       )}
       {scanEdit && editQ && <ScanFigure onDone={u => { setEditQ(q => ({ ...q, image_data: u })); setScanEdit(false) }} onClose={() => setScanEdit(false)} />}

@@ -38,7 +38,8 @@ export function dupKey(q) {
   return nrm(q?.question) + '\u0001' + [...opts].sort().join('\u0002') + pic
 }
 
-export function parseQuestions(text) {
+// needAnswer: false for the Practice bank, where the answer key may be added later.
+export function parseQuestions(text, { needAnswer = true } = {}) {
   const out = [], errors = []
   let cur = null, field = null, passage = ''
   const push = () => {
@@ -46,7 +47,7 @@ export function parseQuestions(text) {
     const miss = []
     if (!cur.question) miss.push('question')
     ;['a', 'b', 'c', 'd'].forEach(k => { if (!cur['option_' + k]) miss.push('option ' + k.toUpperCase()) })
-    if (!cur.answer) miss.push('Ans')
+    if (!cur.answer && needAnswer) miss.push('Ans')
     if (miss.length) errors.push(`Question ${out.length + errors.length + 1}: missing ${miss.join(', ')}`)
     else out.push(cur)
     cur = null; field = null
