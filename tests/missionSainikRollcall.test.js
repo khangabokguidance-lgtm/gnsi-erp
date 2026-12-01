@@ -174,3 +174,11 @@ test('several school-attendance periods become one roll status', () => {
   assert.equal(combineSchoolStatuses(['Absent', 'Present']), 'P'); assert.equal(combineSchoolStatuses(['Absent', 'Absent']), 'A')
   assert.equal(combineSchoolStatuses(['Absent', 'Late']), 'D'); assert.equal(combineSchoolStatuses(['Absent', 'On Leave']), 'L'); assert.equal(combineSchoolStatuses([]), ''); assert.equal(combineSchoolStatuses(['??']), '')
 })
+
+import { combinedGroups } from '../src/lib/missionSainikRollcall.js'
+test('combined-course students form groups by medium, fixed and sorted; Sainik students are left out', () => {
+  const r = (id, name, group, batchKey) => ({ id, name, group, batchKey })
+  const g = combinedGroups([r(1, 'Zed', 'combined', 'combined-eng'), r(2, 'Amy', 'combined', 'combined-eng'), r(3, 'Bob', 'combined', 'combined-mm'), r(4, 'Cat', 'combined', 'combined'), r(5, 'Sam', 'sainik', 'achiever')])
+  assert.deepEqual(g.map(x => [x.name, x.fixed, x.students.map(s => s.name)]), [['Combined · English', true, ['Amy', 'Zed']], ['Combined · Manipuri', true, ['Bob']], ['Combined · medium not set', true, ['Cat']]])
+  assert.deepEqual(combinedGroups([]), [])
+})

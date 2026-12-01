@@ -12,7 +12,7 @@ import { filterRoster } from './lib/missionSainikStudents'
 import {
   SETTING_KEY, STATUSES, STATUS_LABEL, LOW_ATTENDANCE, MESSAGE_LANGS, moveStudent, removeStudent, savedToSetting, parseGroups, groupsWithStudents, countStatuses, rowsToSave, marksFromRows, notesFromRows,
   attendanceSummary, absentStreaks, absentOnDay, parentMessage, waLink, waNumber, monthlyReport, lowAttendance, rollSummaryText, waShareLink, rollSheetRows, isOffDay, offDayTitle, workingDays, addDays,
-  teachersMap, canMarkGroup, isLockedDay, combineSchoolStatuses,
+  teachersMap, canMarkGroup, isLockedDay, combineSchoolStatuses, combinedGroups,
 } from './lib/missionSainikRollcall'
 import { mergeQueue, loadQueue, saveQueue, isNetworkError } from './lib/missionSainikRollQueue'
 import MissionSainikRollSetup from './MissionSainikRollSetup'
@@ -31,7 +31,8 @@ export default function MissionSainikRollcall({ institute, isMobile, setMsg, tod
   const roster = useSainikRoster({ photos: false })
   const saved = useMemo(() => parseGroups(settings?.[SETTING_KEY]), [settings])
   const sainik = useMemo(() => filterRoster(roster || [], { view: 'sainik' }), [roster])   // Combined-course students are not part of the A–E groups
-  const { groups, unplaced } = useMemo(() => groupsWithStudents(saved, sainik), [saved, sainik])
+  const { groups: sgroups, unplaced } = useMemo(() => groupsWithStudents(saved, sainik), [saved, sainik])   // Sainik A–E (saved, merit order)
+  const groups = useMemo(() => [...sgroups, ...combinedGroups(roster || [])], [sgroups, roster])           // + the Combined-course groups (live, by medium)
   const [find, setFind] = useState('')
   const [view, setView] = useState('roll')          // roll | checkin | absent | report | setup
   const [rview, setRview] = useState('month')       // month | year | trend
@@ -175,7 +176,7 @@ export default function MissionSainikRollcall({ institute, isMobile, setMsg, tod
     </PremiumCard>)
 
   return (
-    <PremiumCard title="Roll call" subtitle={`Daily roll by merit group · groups from ${saved.basis || 'Merit groups'}${saved.at ? ' (' + saved.at + ')' : ''}.`}
+    <PremiumCard title="Roll call" subtitle={`Daily roll · Sainik A–E from ${saved.basis || 'Merit groups'}${saved.at ? ' (' + saved.at + ')' : ''}, plus the Combined course by medium.`}
       right={view === 'roll' || view === 'report' || view === 'absent' ? <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button className="px-hbtn" onClick={view === 'report' ? reportPrint : view === 'absent' ? absentPrint : print}>🖨 Print</button>
         {view !== 'absent' && <button className="px-hbtn" onClick={view === 'report' ? reportCsv : csv}>⬇ CSV</button>}</span> : null}>
@@ -296,9 +297,9 @@ export default function MissionSainikRollcall({ institute, isMobile, setMsg, tod
                       {m && m !== 'P' && <input aria-label={`Reason for ${s.name}`} disabled={readOnly} maxLength={120} placeholder={`Reason (${STATUS_LABEL[m].toLowerCase()})`} value={notes[String(s.id)] || ''} onChange={e => setNotes(n => ({ ...n, [String(s.id)]: e.target.value }))}
                         style={{ ...field, marginTop: 4, padding: '5px 8px', fontSize: 13, width: '100%', boxSizing: 'border-box' }} />}</span>
                     <span style={{ display: 'flex', gap: 6, gridColumn: isMobile ? '2' : 'auto', alignItems: 'center', flexWrap: 'wrap' }}>
-                      {canEdit && <select aria-label={`Move ${s.name} to another group`} value="" onChange={e => e.target.value !== '' && edit(s.id, s.name, e.target.value === '__out' ? '' : e.target.value)}
+                      {canEdit && !g.fixed && <select aria-label={`Move ${s.name} to another group`} value="" onChange={e => e.target.value !== '' && edit(s.id, s.name, e.target.value === '__out' ? '' : e.target.value)}
                         style={{ ...field, padding: '0 6px', minHeight: isMobile ? 44 : 36, fontSize: 13, width: 92 }}>
-                        <option value="">⇄ Move</option>{groups.filter(x => x.name !== g.name).map(x => <option key={x.name} value={x.name}>→ {x.name}</option>)}<option value="__out">✕ Take out</option></select>}
+                        <option value="">⇄ Move</option>{sgroups.filter(x => x.name !== g.name).map(x => <option key={x.name} value={x.name}>→ {x.name}</option>)}<option value="__out">✕ Take out</option></select>}
                       {STATUSES.map(([k, label]) => (
                         <button key={k} type="button" aria-pressed={m === k} aria-label={`${s.name}: ${label}`} title={label} disabled={readOnly} onClick={() => set(s.id, k)}
                           style={{ minWidth: isMobile ? 44 : 38, minHeight: isMobile ? 44 : 36, padding: '0 8px', borderRadius: 10, fontWeight: 800, fontSize: 14, fontFamily: 'inherit', cursor: readOnly ? 'not-allowed' : 'pointer', opacity: readOnly && m !== k ? 0.55 : 1,
@@ -319,7 +320,7 @@ export default function MissionSainikRollcall({ institute, isMobile, setMsg, tod
                 <li key={s.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 8, alignItems: 'center', padding: '7px 14px', borderTop: `1px dashed ${PX.line}`, fontSize: 14 }}>
                   <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{s.name}</b><small style={{ display: 'block', color: PX.sub }}>{s.gcc || '—'} · {s.batch}</small></span>
                   {canEdit && <select aria-label={`Add ${s.name} to a group`} value="" onChange={e => e.target.value && edit(s.id, s.name, e.target.value)} style={{ ...field, padding: '0 8px', minHeight: isMobile ? 44 : 36, fontSize: 13 }}>
-                    <option value="">＋ Add to…</option>{groups.map(x => <option key={x.name} value={x.name}>{x.name} ({x.students.length})</option>)}</select>}
+                    <option value="">＋ Add to…</option>{sgroups.map(x => <option key={x.name} value={x.name}>{x.name} ({x.students.length})</option>)}</select>}
                 </li>))}
             </ul>
           </div>)}
