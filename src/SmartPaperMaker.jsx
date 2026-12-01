@@ -267,7 +267,7 @@ export default function SmartPaperMaker({ subjects, institute, staff = [], userN
           <button className="px-btn ghost" style={{ minHeight: 46 }} onClick={() => setPreview({ m: docFor(false), key: false })}>👁 Preview</button>
           <button className="px-btn ghost" style={{ minHeight: 46 }} onClick={() => setPrintFor(docFor(false))}>🖨 Paper</button>
           <button className="px-btn ghost" style={{ minHeight: 46 }} onClick={() => setPrintFor(docFor(true))}>🖨 Answer key</button>
-          <button className="px-btn ghost" style={{ minHeight: 46 }} onClick={() => { markUsed(); onUseAsNotes({ title, subject: chosenSubjects.length === 1 ? chosenSubjects[0] : '', body: paperBody(true) }) }}>📎 Use as study notes</button>
+          {onUseAsNotes && <button className="px-btn ghost" style={{ minHeight: 46 }} onClick={() => { markUsed(); onUseAsNotes({ title, subject: chosenSubjects.length === 1 ? chosenSubjects[0] : '', body: paperBody(true) }) }}>📎 Use as study notes</button>}
         </>}
       </div>
       {editIdx != null && picked[editIdx] && (
