@@ -4,6 +4,7 @@
 // A workspace for every Foundation teacher: the test schedule, the syllabus pattern of each paper,
 // who sets and who checks it, its progress (Pending → Submitted → Checked → Approved), marks and ranked results.
 // Tables: migration 20261216_mission_foundation.sql. Defaults and pure logic: missionFoundationData.js.
+import MissionSainikBoundary from './MissionSainikBoundary'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useNoPullToRefresh } from './lib/useNoPullToRefresh'
 import { supabase } from './supabase'
@@ -86,7 +87,12 @@ function PersonSelect({ value, options, onChange, label, emptyLabel = '—' }) {
 
 const Btn = ({ kind = 'ghost', children, ...p }) => <button type="button" className={'px-btn ' + kind} {...p}>{children}</button>
 
-export default function MissionFoundation({ currentUser }) {
+// A crash anywhere in the module shows a message with a Reload button instead of a blank screen.
+export default function MissionFoundation(props) {
+  return <MissionSainikBoundary name="Mission Foundation"><MissionFoundationInner {...props} /></MissionSainikBoundary>
+}
+
+function MissionFoundationInner({ currentUser }) {
   const isMobile = useIsMobile()
   useNoPullToRefresh()   // dragging down on a phone no longer reloads the page and loses unsaved work
   const isAdmin = isAdminRole(currentUser?.role)

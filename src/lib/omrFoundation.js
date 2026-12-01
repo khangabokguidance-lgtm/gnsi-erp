@@ -7,6 +7,7 @@ import { SUBJECTS as F_SUBJECTS, maxMarks, papersForClass } from '../missionFoun
 
 // allPapersByTest: every paper row of a test including the separate class papers (a class may sit its own marks per question)
 export function foundationKit({ tests = [], papersByTest = {}, allMarks = [], allPapersByTest = null } = {}) {
+  allMarks = allMarks || []; tests = tests || []; papersByTest = papersByTest || {}   // null = marks still loading
   const sorted = [...tests].sort((a, b) => a.test_no - b.test_no)
   const papersOf = test => ((papersByTest[test?.tid] || []).length ? papersByTest[test.tid] : F_SUBJECTS.map(s => ({ subject: s.label, questions: s.questions, marks_each: s.marks_each })))
   return {
@@ -62,6 +63,7 @@ export function foundationKit({ tests = [], papersByTest = {}, allMarks = [], al
 
 // Foundation marks (one row per student and subject) → one result per student and test, in the shape the Student results page reads.
 export function marksAsResults({ tests = [], allPapersByTest = {}, allMarks = [] } = {}) {
+  allMarks = allMarks || []; tests = tests || []; allPapersByTest = allPapersByTest || {}   // null = marks still loading (a null here blanked the whole screen)
   const byTest = new Map(tests.map(t => [t.id, t])), rows = new Map()
   for (const m of allMarks) {
     const t = byTest.get(m.test_id); if (!t || m.absent || m.marks == null) continue
