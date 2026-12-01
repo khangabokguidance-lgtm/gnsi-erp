@@ -80,3 +80,12 @@ test('absent list, month report and low attendance', () => {
   assert.deepEqual(rep[0].students.map(s => [s.name, s.present, s.absent, s.pct, s.streak]), [['B', 1, 1, 50, 1], ['A', 2, 0, 100, 0]])   // 30 Nov is outside the range
   assert.deepEqual(lowAttendance(rep.flatMap(g => g.students), 75).map(s => s.name), ['C', 'B'])
 })
+
+import { rollSummaryText, waShareLink } from '../src/lib/missionSainikRollcall.js'
+test('WhatsApp summary lists absent and leave names with the counts', () => {
+  const t = rollSummaryText('Sainik A', 'Mon 1 Dec', ps(4), { 1: 'P', 2: 'A', 3: 'L' }, 'GNSI')
+  assert.match(t, /Sainik A · Mon 1 Dec/); assert.match(t, /Present: 1 · Absent: 1 · Leave: 1 · Not marked: 1 \(of 4\)/)
+  assert.match(t, /\*Absent:\*\n1\. S2/); assert.match(t, /\*On leave:\*\n1\. S3/)
+  assert.doesNotMatch(rollSummaryText('G', 'd', ps(1), { 1: 'P' }), /Absent:\*/)
+  assert.ok(waShareLink('a b\nc').startsWith('https://wa.me/?text=a%20b%0Ac'))
+})

@@ -8,7 +8,7 @@ import { supabase } from './supabase'
 import { downloadCsv } from './lib/missionSainikExport'
 import { printPremium } from './lib/printPremium'
 import { filterRoster } from './lib/missionSainikStudents'
-import { SETTING_KEY, STATUSES, absentStreaks, absentOnDay, absentMessage, waLink, waNumber, monthlyReport, lowAttendance, moveStudent, removeStudent, savedToSetting, parseGroups, groupsWithStudents, countStatuses, rowsToSave, marksFromRows, attendanceSummary, rollSheetRows } from './lib/missionSainikRollcall'
+import { SETTING_KEY, STATUSES, absentStreaks, absentOnDay, absentMessage, waLink, waNumber, monthlyReport, lowAttendance, rollSummaryText, waShareLink, moveStudent, removeStudent, savedToSetting, parseGroups, groupsWithStudents, countStatuses, rowsToSave, marksFromRows, attendanceSummary, rollSheetRows } from './lib/missionSainikRollcall'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const TONE = { P: { bg: '#e8f5ee', fg: '#0f7a4c', line: '#0f7a4c' }, A: { bg: '#fdecea', fg: '#b42318', line: '#b42318' }, L: { bg: '#fff5e0', fg: '#9a5b00', line: '#9a5b00' } }
@@ -81,6 +81,7 @@ export default function MissionSainikRollcall({ institute, isMobile, setMsg, tod
     const next = to === '' ? removeStudent(saved, id) : moveStudent(saved, id, to)
     if (await putSetting(SETTING_KEY, savedToSetting(next))) setMsg?.(to === '' ? `✅ ${name} taken out of the groups.` : `✅ ${name} is now in ${to}.`)
   }
+  const shareLink = g ? waShareLink(rollSummaryText(g.name, niceDate(date), list, marks, institute?.name || '')) : ''
   const csv = () => downloadCsv(`Mission_Sainik_roll_${g.name.replace(/\s+/g, '_')}_${date}.csv`, [['#', 'Name', 'GCC no.', 'Batch', 'Status'], ...rollSheetRows(list, marks)])
   const print = () => {
     const body = rollSheetRows(list, marks).map(r => `<tr><td>${r[0]}</td><td class="l"><b>${esc(r[1])}</b></td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td></tr>`).join('')
@@ -184,6 +185,7 @@ export default function MissionSainikRollcall({ institute, isMobile, setMsg, tod
             <span style={{ flex: 1 }} />
             <button type="button" className="px-hbtn" onClick={allPresent}>✅ Mark the rest present</button>
             <button type="button" className="px-hbtn" onClick={save} disabled={busy || !dirty} style={{ fontWeight: 800 }}>{busy ? 'Saving…' : dirty ? '💾 Save roll' : 'Saved'}</button>
+            {counts.none < list.length && <a href={shareLink} target="_blank" rel="noopener noreferrer" className="px-hbtn" style={{ textDecoration: 'none', fontWeight: 800, ...(!dirty ? { background: PX.okBg, color: PX.ok, borderColor: PX.ok } : {}) }} title="Opens WhatsApp with the roll summary; choose the group to send it to">💬 Send to WhatsApp group</a>}
           </div>
           <ol style={{ margin: 0, padding: 0, listStyle: 'none', border: `1px solid ${PX.line}`, borderRadius: 14, background: '#fff', overflow: 'hidden' }}>
             {list.map((s, i) => {

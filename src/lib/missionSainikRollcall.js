@@ -126,3 +126,17 @@ export function monthlyReport(groups, rows, from, to, streaks = {}) {
 
 // Students below the given attendance percent (only those with at least one counted day), lowest first.
 export const lowAttendance = (entries, minPct) => (entries || []).filter(e => e.pct != null && e.pct < minPct).sort((a, b) => a.pct - b.pct || a.name.localeCompare(b.name))
+
+// ── Share to a WhatsApp group ────────────────────────────────────────────────────────────────────────────────
+// wa.me cannot open a particular group: https://wa.me/?text=… opens WhatsApp with the message ready and the teacher picks the group.
+export function rollSummaryText(groupName, dateText, students, marks, institute = '') {
+  const by = k => (students || []).filter(s => marks?.[String(s.id)] === k).map(s => s.name)
+  const none = (students || []).length - by('P').length - by('A').length - by('L').length
+  const a = by('A'), l = by('L')
+  const lines = [`*Mission Sainik · Roll call*${institute ? ' · ' + institute : ''}`, `${groupName} · ${dateText}`, '',
+    `Present: ${by('P').length} · Absent: ${a.length} · Leave: ${l.length}${none ? ` · Not marked: ${none}` : ''} (of ${(students || []).length})`]
+  if (a.length) lines.push('', '*Absent:*', ...a.map((n, i) => `${i + 1}. ${n}`))
+  if (l.length) lines.push('', '*On leave:*', ...l.map((n, i) => `${i + 1}. ${n}`))
+  return lines.join('\n')
+}
+export const waShareLink = text => 'https://wa.me/?text=' + encodeURIComponent(text)
