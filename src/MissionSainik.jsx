@@ -19,10 +19,8 @@ import { buildNoticeHtml } from './lib/missionSainikNotice'
 import { PremiumStyles, PremiumCard, PX } from './premiumUI'
 import MissionSainikShell from './MissionSainikShell'
 import { NAV_GROUPS } from './lib/missionSainikNav'
-import { hiddenFrom, applyMenu, visibleTabIds, visibleFlow, MENU_PRESETS, hiddenForPreset, hiddenToValue, ALWAYS_ON } from './lib/missionSainikMenu'
-import { FLOW } from './lib/missionSainikFlow'
+import { hiddenFrom, applyMenu, visibleTabIds, MENU_PRESETS, hiddenForPreset, hiddenToValue, ALWAYS_ON } from './lib/missionSainikMenu'
 import MissionSainikHome from './MissionSainikHome'
-import { FlowTracker, FlowNav } from './MissionSainikFlow'
 import TeacherPicker from './TeacherPicker'
 import { staffOptions, staffNameFor } from './lib/teacherPick'
 import MissionSainikSetterPlan from './MissionSainikSetterPlan'
@@ -350,7 +348,6 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const menuHidden = useMemo(() => hiddenFrom(settings.menu_hidden), [settings.menu_hidden])
   const navGroups = useMemo(() => applyMenu(NAV_GROUPS, menuHidden, isRealAdmin), [menuHidden, isRealAdmin])
   const visibleTabs = useMemo(() => visibleTabIds(navGroups), [navGroups])
-  const flowSteps = useMemo(() => visibleFlow(FLOW, visibleTabs), [visibleTabs])
   const [menuDraft, setMenuDraft] = useState(null)       // the admin's unsaved menu choice (a Set of hidden screens)
   useEffect(() => { if (!isRealAdmin && !visibleTabs.has(tab)) setTab('overview') }, [tab, visibleTabs, isRealAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
   const putSetting = async (key, value) => {
@@ -1712,14 +1709,6 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     examLabel: daysToExam > 0 ? daysToExam + 'd' : daysToExam === 0 ? 'today' : 'held',
     nextTest: nextTest ? nextTest.id.replace('PMT-', '') : 'Done', inLabel: `${submitted}/${total || seedCount}`, approved, overdue,
   }
-  // Progress for the mission-flow tracker (Home) and the Back / Next bar.
-  const flowProgress = {
-    panel: { done: panelRows.length ? SUBJECTS.filter(x => panelSetters(x.key).length).length : 0, total: SUBJECTS.length },
-    plan: { done: TESTS.reduce((n, t) => n + SUBJECTS.filter(x => syl[t.no + '|' + x.label]).length, 0), total: TESTS.length * SUBJECTS.length },
-    assign: { done: rows.filter(r => r.setter).length, total: rows.length },
-    set: { done: approved, total },
-    marks: { done: new Set(marks.map(r => r.test_no)).size, total: TESTS.length },
-  }
   const upcoming = TESTS.filter(t => t.date >= today).slice(0, 3).map(t => {
     const r = tests.filter(x => x.test_no === t.no); const done = r.filter(x => x.status !== 'Pending').length
     return { id: t.id, date: fmtShort(t.date), day: dayName(t.date), days: dayDiff(today, t.date), done, total: r.length || 6, drafts: fmtShort(t.drafts) }
@@ -1754,7 +1743,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
         {loading ? <div style={{ padding: 40, textAlign: 'center', color: PX.sub }}>Loading…</div> : (
           <>
             {tab === 'guide' && <MissionSainikGuide onGo={setTab} isMobile={isMobile} isAdmin={isRealAdmin} institute={institute} />}
-            {tab === 'overview' && <><MissionSainikRollAlert settings={settings} today={today} onGo={setTab} /><MissionSainikHome myPanel={myPanel} upcoming={upcoming} announcement={settings.announcement} name={currentUser?.name} stats={homeStats} game={game} nextTask={nextTask} onGo={setTab} onOpenTask={setSel} quick={quick} isMobile={isMobile} flow={<FlowTracker flow={flowSteps} progress={flowProgress} onGo={setTab} />} />{Overview()}</>}
+            {tab === 'overview' && <><MissionSainikRollAlert settings={settings} today={today} onGo={setTab} /><MissionSainikHome myPanel={myPanel} upcoming={upcoming} announcement={settings.announcement} name={currentUser?.name} stats={homeStats} game={game} nextTask={nextTask} onGo={setTab} onOpenTask={setSel} quick={quick} isMobile={isMobile} />{Overview()}</>}
             {tab === 'schedule' && Schedule()}
             {['prebuilder', 'megabuilder', 'dailybuilder', 'practicebuilder'].includes(tab) && <MissionSainikBuilder key={tab + '-' + bStart.n} startTest={bStart.tab === tab && bStart.section ? bStart.test : undefined} startSection={bStart.tab === tab && bStart.section ? bStart.section : undefined} series={{ prebuilder: 'pre', megabuilder: 'mega', dailybuilder: 'daily', practicebuilder: 'practice' }[tab]} tasks={rows} saveTask={saveTask}
               practiceQ={practiceQMap} staffNames={staffDir.map(x => x.name)} syllabus={syl} onSetting={async (key, on) => { if (on) await putSetting(key, 'on'); else await delSetting(key) }} currentUser={currentUser} setMsg={setMsg} isMobile={isMobile} institute={institute} embargo={embargo} audit={audit} today={today} panel={panelForBuilder} locks={settings} onLock={async (key, on) => { if (on) { if (await putSetting(key, 'on')) setMsg('🔒 Paper locked') } else if (await delSetting(key)) setMsg('🔓 Paper unlocked') }} />}
@@ -1801,7 +1790,6 @@ function MissionSainikInner({ currentUser: sessionUser }) {
               practiceSetters={key => (panelRows.length ? panelRows.filter(r => r.subject_key === key && r.role === 'assistant').map(r => r.name) : PRACTICE_PANEL[key]?.assistants || [])}
               onOpenPractice={(t, label) => goBuilder('practicebuilder', t, label)} onOpenTask={setSel} />}
             {tab === 'admin' && isRealAdmin && AdminPanel()}
-            <FlowNav flow={flowSteps} tab={tab} onGo={t => { setTab(t); scrollToTop(true) }} progress={flowProgress} />
           </>
         )}
       </MissionSainikShell>
