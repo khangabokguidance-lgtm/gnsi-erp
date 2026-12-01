@@ -220,7 +220,8 @@ test('figure questions with the same wording are not duplicates', () => {
   const a = { question: 'Choose the odd figure.', option_a: '[[img:x1]]', option_b: '[[img:x2]]', option_c: 'c', option_d: 'd' }
   assert.notEqual(dupKey(a), dupKey({ ...a, option_a: '[[img:y1]]' }))
   assert.notEqual(dupKey({ question: 'same', image_data: 'data:aaa111' }), dupKey({ question: 'same', image_data: 'data:bbb222' }))
-  assert.equal(dupKey({ question: 'Q  one', option_a: '1' }), dupKey({ question: 'q one', option_a: '2' }))
+  assert.notEqual(dupKey({ question: 'Q  one', option_a: '1' }), dupKey({ question: 'q one', option_a: '2' }))   // same wording, different options: a different question
+  assert.equal(dupKey({ question: 'Q  one', option_a: '1' }), dupKey({ question: 'q one', option_a: '1' }))
 })
 
 test('numbered statements inside a question stem stay in the stem', () => {

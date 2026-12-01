@@ -290,8 +290,15 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     const have = ownOf(get(testNo, section)).length
     if (list.length > 200) { setMsg('❌ Upload at most 200 questions at a time.'); return false }
     const seen = new Set(ownOf(get(testNo, section)).map(dupKey))   // wording; for figure questions the options and picture too
-    const dupes = list.filter((q, i) => seen.has(dupKey(q)) || list.findIndex(z => dupKey(z) === dupKey(q)) !== i)
-    if (dupes.length) { setMsg(`❌ ${dupes.length} duplicate question(s) already in this section, e.g. “${dupes[0].question.slice(0, 50)}”.${list.length > 1 ? ' Remove them and upload again.' : ''}`); return false }
+    const isDupe = (q, i) => seen.has(dupKey(q)) || list.findIndex(z => dupKey(z) === dupKey(q)) !== i   // same wording AND same options
+    const dupes = list.filter(isDupe)
+    if (dupes.length) {
+      const rest = list.filter((q, i) => !isDupe(q, i))
+      const eg = `“${String(dupes[0].question || '').slice(0, 60)}” (${['a', 'b', 'c', 'd'].map(k => dupes[0]['option_' + k]).filter(Boolean).join(' / ').slice(0, 60)})`
+      if (!rest.length) { setMsg(`❌ ${dupes.length === 1 ? 'This question is' : `All ${dupes.length} questions are`} already in this section (same question and options), e.g. ${eg}.`); return false }
+      if (!window.confirm(`${dupes.length} of these ${list.length} question(s) are already in this section with the same options, e.g. ${eg}.\n\nUpload the other ${rest.length} and skip the duplicate${dupes.length === 1 ? '' : 's'}?`)) return false
+      list = rest
+    }
     const other = chapterRule ? await otherSeriesTexts(testNo, section) : { rows: [], texts: new Set() }
     if (chapterRule) {
       const clash = list.filter(q => other.texts.has(dupKey(q)))

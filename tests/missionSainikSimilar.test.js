@@ -66,3 +66,15 @@ test('scanDuplicates: exact copies and rewordings within a test and against othe
   assert.equal(r2.length, 1); assert.equal(r2[0].b.id, 9)
   assert.equal(scanDuplicates([q(5, '')], [q(6, '')]).length, 0)
 })
+
+test('same instruction with different options is NOT a duplicate (odd one out)', async () => {
+  const { dupKey } = await import('../src/lib/missionSainikQuestions.js')
+  const o = (question, a, b, c, d, answer = 'C') => ({ question, option_a: a, option_b: b, option_c: c, option_d: d, answer })
+  const q1 = o('Choose the odd one out of the following words?', 'Ginger', 'Beetroot', 'Tomato', 'Carrot')
+  const q2 = o('Choose the odd one out of the following words?', 'Lion', 'Tiger', 'Cow', 'Leopard')
+  const q3 = o('choose the odd one out of the  following words?', 'Carrot', 'Tomato', 'Beetroot', 'Ginger', 'B')
+  assert.notEqual(dupKey(q1), dupKey(q2))
+  assert.equal(dupKey(q1), dupKey(q3))          // same question, options in another order
+  assert.equal(nearDuplicate(q1, q2).near, false)
+  assert.equal(nearDuplicate(q1, q3).near, true)
+})

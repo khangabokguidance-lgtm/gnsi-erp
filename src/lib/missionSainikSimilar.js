@@ -18,10 +18,12 @@ export const stemSimilarity = (a, b) => jaccard(gramsOf(a), gramsOf(b))
 
 export function nearDuplicate(a, b) {
   const qs = stemSimilarity(a, b)
-  if (qs >= 0.85) return { near: true, why: 'almost the same wording', score: qs }
   const oa = OPTS.map(k => opt(a, k)), ob = OPTS.map(k => opt(b, k))
-  if (oa.some(x => !x) || ob.some(x => !x)) return { near: false, score: qs }
-  const os = jaccard(oa, ob)
+  const full = !oa.some(x => !x) && !ob.some(x => !x)
+  const os = full ? jaccard(oa, ob) : 0
+  // The same instruction ("Find the odd one out of the following words") with different options is a different question.
+  if (qs >= 0.85 && (!full || os >= 0.5)) return { near: true, why: 'almost the same wording', score: qs }
+  if (!full) return { near: false, score: qs }
   const ansA = opt(a, String(a?.answer || 'A')), ansB = opt(b, String(b?.answer || 'A'))
   if (os >= 0.75 && ansA && ansA === ansB && qs >= (oa.every(numeric) ? 0.5 : 0.3)) return { near: true, why: 'same options and answer, similar wording', score: qs }
   return { near: false, score: qs }
