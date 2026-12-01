@@ -349,6 +349,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const menuHidden = useMemo(() => hiddenFrom(settings.menu_hidden), [settings.menu_hidden])
   const navGroups = useMemo(() => applyMenu(NAV_GROUPS, menuHidden, isRealAdmin), [menuHidden, isRealAdmin])
   const visibleTabs = useMemo(() => visibleTabIds(navGroups), [navGroups])
+  const [adminLeague, setAdminLeague] = useState(true)   // Admin → Teacher League panel open
   const [menuDraft, setMenuDraft] = useState(null)       // the admin's unsaved menu choice (a Set of hidden screens)
   useEffect(() => { if (!isRealAdmin && !visibleTabs.has(tab)) setTab('overview') }, [tab, visibleTabs, isRealAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
   const putSetting = async (key, value) => {
@@ -611,11 +612,25 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     if (error) return setMsg('❌ ' + error.message)
     audit('bulk_reassign', bulk.subject, bulk); setMsg('✅ Reassigned'); load()
   }
+  const leagueView = () => <MissionSainikLeague people={leaguePeople} tasks={rows.map(r => ({ ...r, due: dueFor(r) }))} today={today}
+    dateOf={(series, no) => (series === 'mega' ? MOCK_TESTS : TESTS).find(t => t.no === no)?.date || ''} photoOf={photoOf} isMe={isMe} isMobile={isMobile}
+    practiceQ={Object.fromEntries(SUBJECTS.map(x => [x.label, practiceQMap[x.key]]))} match={(raw, name) => nameMatches(raw, name)} settersOf={settersOfRow} />
   const AdminPanel = () => {
     const f = setForm || { deadline: SUBMISSION_DEADLINE, order_no: ORDER_NO, order_date: ORDER_DATE, exam_date: EXAM_DATE, embargo: embargo ? 'on' : 'off' }
     const lab = { fontSize: 12, fontWeight: 700, color: PX.sub, display: 'block' }
     return (
       <>
+        {/* ── Teacher League: the admin's view of the competition, at the top of Admin ── */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 12px', padding: '12px 16px', borderRadius: 14, color: '#fff',
+          background: 'radial-gradient(400px 160px at 100% 0%, rgba(230,195,94,.3), transparent 60%), linear-gradient(135deg,#0b1d3d,#1e3a6e)' }}>
+          <span aria-hidden="true" style={{ fontSize: 22 }}>🏆</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: 15.5 }}>Teacher League</div>
+            <div style={{ fontSize: 12.5, color: 'rgba(255,255,255,.75)' }}>Points from accepted work only · the admin is not ranked</div>
+          </div>
+          <button type="button" className="px-btn ghost" data-ti-skip style={{ background: '#fff' }} onClick={() => setAdminLeague(v => !v)} aria-expanded={adminLeague}>{adminLeague ? 'Hide ▴' : 'Show ▾'}</button>
+        </div>
+        {adminLeague && <div style={{ marginBottom: 18 }}>{leagueView()}</div>}
         {(() => {
           // ── Menu: which screens staff see, for everyone at once ──
           const allIds = NAV_GROUPS.flatMap(g => g.items.map(i => i[0]))
@@ -1778,9 +1793,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'studentres' && <MissionSainikStudentResults institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'mockmarks' && <MissionSainikMockMarks onGo={setTab} currentUser={currentUser} isMobile={isMobile} setMsg={setMsg} today={today} />}
             {tab === 'certs' && <MissionSainikCertificates institute={institute} isMobile={isMobile} setMsg={setMsg} />}
-            {tab === 'league' && <MissionSainikLeague people={leaguePeople} tasks={rows.map(r => ({ ...r, due: dueFor(r) }))} today={today}
-              dateOf={(series, no) => (series === 'mega' ? MOCK_TESTS : TESTS).find(t => t.no === no)?.date || ''} photoOf={photoOf} isMe={isMe} isMobile={isMobile}
-              practiceQ={Object.fromEntries(SUBJECTS.map(x => [x.label, practiceQMap[x.key]]))} match={(raw, name) => nameMatches(raw, name)} settersOf={settersOfRow} />}
+            {tab === 'league' && leagueView()}
             {tab === 'practicepreview' && <MissionSainikPracticePreview isAdmin={isRealAdmin} currentUser={currentUser} staffNames={staffDir.map(x => x.name)} practiceQ={practiceQMap} syllabus={syl} photoOf={photoOf} isMobile={isMobile}
               teachers={SUBJECTS.flatMap(x => (panelRows.length ? panelRows.filter(r => r.subject_key === x.key && r.role === 'assistant').map(r => r.name) : PRACTICE_PANEL[x.key]?.assistants || []).map(name => ({ name, subjectKey: x.key, subjectLabel: x.label })))}
               onOpenPractice={(t, label) => goBuilder('practicebuilder', t, label)} />}
