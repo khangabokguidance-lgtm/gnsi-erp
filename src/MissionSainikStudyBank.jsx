@@ -9,7 +9,8 @@ import { Pill } from './MissionSainikUI'
 import { fetchAll } from './lib/missionSainikQuestions'
 import { mathToHtml, MATH_CSS } from './lib/mathText'
 import { splitStatementLines } from './lib/statementQuestions'
-import { printPremium } from './lib/printPremium'
+import { studyBankPaperHtml } from './lib/studyBankPaper'
+import PaperPreview from './PaperPreview'
 import { TESTS, SUBJECTS, fullName, matchesOne } from './missionSainikData'
 
 const TABLE = 'mission_sainik_questions'
@@ -17,7 +18,6 @@ const LIGHT = 'id,test_no,section,uploaded_by,topic,created_at'
 const IMG = /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/
 const HUE = { maths: '#1d4f91', reasoning: '#6d28d9', science: '#0f7a4c', gk: '#c2410c', grammar: '#be185d', vocab: '#0e7490' }
 const pb = n => 'PB-' + String(n).padStart(2, '0')
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const chap = r => String(r.topic || '').trim() || 'Chapter not set'
 const field = { height: 40, padding: '0 12px', borderRadius: 10, border: `1px solid ${PX.line2 || '#dfe4ee'}`, background: '#fff', fontSize: 14, fontFamily: 'inherit', color: PX.ink, minWidth: 0 }
 const Html = ({ html, style }) => <span style={style} dangerouslySetInnerHTML={{ __html: html }} />
@@ -32,7 +32,7 @@ async function fullRows(ids) {
   return got
 }
 
-export default function MissionSainikStudyBank({ isAdmin, currentUser, staffNames = [], institute, onOpenPractice, isMobile, setMsg = () => {}, audit = () => {} }) {
+export default function MissionSainikStudyBank({ isAdmin, currentUser, staffNames = [], institute, onOpenPractice, isMobile, audit = () => {} }) {
   const [light, setLight] = useState(null)
   const [err, setErr] = useState('')
   const [subj, setSubj] = useState('')
@@ -95,6 +95,7 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
     return () => { live = false }
   }, [page.map(r => r.id).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [preview, setPreview] = useState(null)
   const print = async () => {
     if (!isAdmin) return
     const list = filtered.slice(0, 400)
@@ -102,27 +103,15 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
     if (filtered.length > 400 && !window.confirm(`Only the first 400 of ${filtered.length} questions will be printed. Narrow the filters to print the rest. Continue?`)) return
     setBusy(true)
     const got = { ...full, ...(await fullRows(list.map(r => r.id).filter(id => !full[id]))) }
+    const cfgRow = await supabase.from('mission_sainik_paper_cfg').select('config').eq('series', 'practice').maybeSingle().then(r => r, () => ({}))
     setBusy(false)
-    let n = 0, lastS = '', lastC = ''
-    const body = list.map(l => got[l.id]).filter(Boolean).map(r => {
-      let head = ''
-      if (r.section !== lastS) { head += `<h2 style="margin:16px 0 4px;font-size:16px;color:#132a4f;border-bottom:2px solid #b8923a;padding-bottom:3px">${esc(r.section)}</h2>`; lastS = r.section; lastC = '' }
-      if (chap(r) !== lastC) { head += `<h3 style="margin:10px 0 4px;font-size:13px;color:#8a6118;text-transform:uppercase;letter-spacing:.06em">${esc(chap(r))}</h3>`; lastC = chap(r) }
-      n++
-      const opts = ['A', 'B', 'C', 'D'].map(k => `<span style="display:inline-block;min-width:45%;margin:1px 0;${showAns && r.answer === k ? 'font-weight:700;color:#0f7a4c' : ''}">(${k.toLowerCase()}) ${mathToHtml(r['option_' + k.toLowerCase()] || '')}</span>`).join(' ')
-      return `${head}<div style="break-inside:avoid;page-break-inside:avoid;margin:0 0 9px;font-size:12.5px;line-height:1.5">
-        ${r.passage ? `<div style="margin:0 0 4px;padding:4px 8px;border-left:3px solid #132a4f;font-style:italic">${mathToHtml(r.passage)}</div>` : ''}
-        <div><b>${n}.</b> ${mathToHtml(splitStatementLines(r.question || ''))}</div>
-        ${IMG.test(String(r.image_data || '')) ? `<img src="${r.image_data}" alt="" style="max-width:300px;margin:4px 0">` : ''}
-        <div style="padding-left:16px">${opts}</div>
-        ${showAns && r.explanation ? `<div style="padding-left:16px;color:#46526b;font-size:11.5px"><b>Explanation:</b> ${mathToHtml(r.explanation)}</div>` : ''}
-      </div>`
-    }).join('')
+    const rows = list.map(l => got[l.id]).filter(Boolean).map(r => ({ ...r, topic: r.topic }))
     const title = `Study Material${subj ? ' · ' + subj : ''}${chapter ? ' · ' + chapter : ''}`
-    printPremium(`<style>${MATH_CSS}</style><div class="title">${esc(title)}</div><div class="sub">Mission Sainik 2027 · ${n} questions${test ? ' · ' + pb(test) : ''}${teacher ? ' · ' + esc(fullName(teacher)) : ''}${showAns ? ' · with answers' : ''}</div>${body}`,
-      { title, institute, docLabel: title })
-    audit('print_study_bank', subj || 'all', { count: n })
-    setMsg(`🖨 ${n} questions sent to print`)
+    const sub = [`${rows.length} questions`, test ? pb(test) : 'all sets', teacher ? fullName(teacher) : null].filter(Boolean).join(' · ')
+    const html = studyBankPaperHtml({ rows, sections: SUBJECTS.map(x => ({ label: x.label, short: x.short, q: 25, marks: 0, key: x.key })), savedCfg: cfgRow?.data?.config || null,
+      institute, title, sub, chapterOf: chap, fullName, showAns, byTeacher: !teacher })
+    setPreview({ html, title })
+    audit('print_study_bank', subj || 'all', { count: rows.length })
   }
 
   if (err) return <PremiumCard title="Study material"><div style={{ color: PX.bad }}>Could not load the question bank: {err}</div></PremiumCard>
@@ -150,7 +139,7 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
       <PremiumCard title="Find questions" subtitle={`${filtered.length} question${filtered.length === 1 ? '' : 's'} match`}
         right={<span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13.5, cursor: 'pointer' }}><input type="checkbox" checked={showAns} onChange={e => setShowAns(e.target.checked)} /> Show answers</label>
-          {isAdmin && <button type="button" className="px-btn ghost" disabled={busy || !filtered.length} onClick={print}>{busy ? 'Preparing…' : '🖨 Print'}</button>}
+          {isAdmin && <button type="button" className="px-btn ghost" disabled={busy || !filtered.length} onClick={print}>{busy ? 'Preparing…' : '🖨 Print paper'}</button>}
         </span>}>
         <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4, marginBottom: 10 }}>
           <button type="button" data-ti-skip style={chip(!subj)} onClick={() => { setSubj(''); setChapter('') }}>All · {Object.values(subjCount).reduce((a, b) => a + b, 0)}</button>
@@ -211,6 +200,7 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
           })}
           {filtered.length > lim && <button type="button" className="px-btn ghost" style={{ width: '100%', marginTop: 10 }} onClick={() => setMore({ key: fkey, n: lim + PAGE })}>Show more · {filtered.length - lim} left</button>}
         </PremiumCard>)}
+      {preview && <PaperPreview html={preview.html} title={preview.title} isAdmin={false} onClose={() => setPreview(null)} />}
     </>
   )
 }
