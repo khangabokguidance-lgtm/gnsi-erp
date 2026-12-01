@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { useSainikRoster } from './useSainikRoster'
+import { useRollAttendance } from './useRollAttendance'
+import { LOW_ATTENDANCE } from './lib/missionSainikRollcall'
 import { loadAll } from './lib/mockTestStore'
 import { filterRoster } from './lib/missionSainikStudents'
 import { studentSheet, studentSheetCsv, studentMessage } from './lib/missionSainikStudentResults'
@@ -14,6 +16,7 @@ const tone = p => (p == null ? PX.sub : p < 40 ? '#b42318' : p >= 70 ? '#0f7a4c'
 // Used by Mission Sainik (reads the saved mock results) and by Mission Foundation (passes its own students and results).
 export default function MissionSainikStudentResults({ institute, isMobile, setMsg, onGo, students = null, results = null, noun = 'Mock Test', kindName = t => (t.kind === 'mega' ? 'Mega' : 'Pre'), marksTab = 'mockmarks', marksLabel = 'Mock marks' }) {
   const own = useSainikRoster({ photos: false }), roster = students || own
+  const att = useRollAttendance()
   const [stored0, setStored] = useState(null), [q, setQ] = useState(''), [pick, setPick] = useState('')
   const stored = useMemo(() => (results ? { rows: results } : stored0), [results, stored0])
   useEffect(() => { if (results) return; loadAll().then(setStored).catch(e => { setStored({ rows: [] }); setMsg?.('❌ Could not load the saved marks: ' + (e.message || e)) }) }, [results]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -46,6 +49,8 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
           </select>
         </div>
         {!st ? <div style={{ color: PX.sub, fontSize: 13 }}>Choose a student to see the record.</div> : !sheet ? <div style={{ color: PX.sub }}>Loading marks…</div> : !sheet.tests.length ? <div style={{ color: PX.sub, fontSize: 13 }}>No {noun} marks are saved for {st.name} yet. Enter them in {marksLabel} or save them from the OMR tab.{onGo && <> <button type="button" className="px-hbtn" onClick={() => onGo(marksTab)}>Open {marksLabel}</button></>}</div> : (<>
+          {!students && att && att[String(st.id)] && att[String(st.id)].days > 0 && (() => { const a = att[String(st.id)], low = a.pct != null && a.pct < LOW_ATTENDANCE
+            return <div style={{ padding: '8px 12px', borderRadius: 10, marginBottom: 10, fontSize: 13.5, fontWeight: 700, background: low ? '#fdecea' : '#f2faf5', color: low ? '#b42318' : '#12492f' }}>📋 Roll-call attendance this year: {a.pct == null ? '—' : a.pct + '%'} · present {a.present}, absent {a.absent}{a.late ? `, late ${a.late}` : ''}{a.leave ? `, leave ${a.leave}` : ''}{a.streak >= 3 ? ` · ${a.streak} days absent in a row` : ''}{low ? ' — below the ' + LOW_ATTENDANCE + '% limit' : ''}</div> })()}
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(5, 1fr)', gap: 10, marginBottom: 12 }}>
             {[['Tests appeared', s.sat, s.absent ? `${s.absent} absent` : 'no test missed', s.absent > 0], ['Average', s.avg != null ? s.avg + '%' : '—', 'across tests', false], ['Best test', s.best ? s.best.pct + '%' : '—', s.best ? s.best.name : '', false],
               ['Progress', s.trend != null ? (s.trend > 0 ? '+' : '') + s.trend : '—', 'points, early → late', s.trend != null && s.trend < 0], ['Needs practice', s.weakest ? s.weakest.label : '—', s.weakest ? s.weakest.pct + '%' : '', !!s.weakest && s.weakest.pct < 40]].map(([l, v, sub, bad]) =>
