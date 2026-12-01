@@ -76,7 +76,13 @@ export function groupsToCsv(split) {
 // and one marks row per student and subject (exam_marks: student_id, exam_id = schedule id, marks_obtained). A student's score is the sum of
 // their marks over their own class's subjects, out of the sum of those subjects' total marks — the same as the Exams merit list — so classes
 // with different papers can be ranked together by percentage.
-const courseKey = v => String(v || '').toLowerCase().replace(/[^a-z]/g, '')
+// A class / course name → a key. The Combined course is written many ways in the Exams module ("Combined Navodaya Course (MM)", "COMBINED NAVODAYA MAN",
+// "COMBINED NAVODAY ENG") and as combined-mm / combined-eng on a student, so all of them are folded to combinedmm / combinedeng / combined.
+export const courseKey = v => {
+  const k = String(v || '').toLowerCase().replace(/[^a-z]/g, '')
+  if (!k.includes('combined')) return k
+  return /eng/.test(k) ? 'combinedeng' : /(mm|man)/.test(k) ? 'combinedmm' : 'combined'
+}
 
 // The Sainik classes that have a schedule in the given list of exam_schedule rows.
 export const scheduledCourses = schedules => [...new Set((schedules || []).map(r => courseKey(r.course)).filter(Boolean))]

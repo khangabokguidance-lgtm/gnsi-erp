@@ -182,3 +182,14 @@ test('combined-course students form groups by medium, fixed and sorted; Sainik s
   assert.deepEqual(g.map(x => [x.name, x.fixed, x.students.map(s => s.name)]), [['Combined · English', true, ['Amy', 'Zed']], ['Combined · Manipuri', true, ['Bob']], ['Combined · medium not set', true, ['Cat']]])
   assert.deepEqual(combinedGroups([]), [])
 })
+
+import { combinedRollGroups, NOT_GROUPED, COMBINED_NAMES } from '../src/lib/missionSainikRollcall.js'
+test('combined roll groups: by medium until merit groups are saved, then by merit with new students apart', () => {
+  const r = (id, name, batchKey) => ({ id, name, group: 'combined', batchKey })
+  const roster = [r(1, 'A', 'combined-mm'), r(2, 'B', 'combined-eng'), r(3, 'C', 'combined-mm'), { id: 9, name: 'S', group: 'sainik', batchKey: 'achiever' }]
+  assert.deepEqual(combinedRollGroups(null, roster).map(g => g.name), ['Combined · English', 'Combined · Manipuri'])
+  const saved = parseGroups(groupsToSetting({ groups: [{ name: 'Combined A', students: [{ id: 2 }, { id: 1 }] }, { name: 'Combined B', students: [] }] }, 'July', 'd'))
+  const g = combinedRollGroups(saved, roster)
+  assert.deepEqual(g.map(x => [x.name, !!x.fixed, x.students.map(s => s.name)]), [['Combined A', false, ['B', 'A']], ['Combined B', false, []], [NOT_GROUPED, true, ['C']]])
+  assert.equal(COMBINED_NAMES[0], 'Combined A'); assert.equal(COMBINED_NAMES.length, 10)
+})

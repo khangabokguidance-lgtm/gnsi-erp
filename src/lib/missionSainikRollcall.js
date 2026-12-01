@@ -249,3 +249,14 @@ export function combinedGroups(roster) {
   ;(roster || []).filter(r => r.group === 'combined').forEach(r => { const name = COMBINED_GROUP_NAMES[r.batchKey] || COMBINED_GROUP_NAMES.combined; if (!by.has(name)) by.set(name, []); by.get(name).push(r) })
   return [...by.entries()].map(([name, students]) => ({ name, fixed: true, students: students.sort((a, b) => a.name.localeCompare(b.name)) })).sort((a, b) => a.name.localeCompare(b.name))
 }
+
+// Combined-course groups: made by merit like Sainik A–E when the admin saves them from Merit groups (setting COMBINED_KEY), otherwise by medium.
+// Students who joined after the groups were saved are put in a fixed group of their own so nobody is missed.
+export const COMBINED_KEY = 'rollcall_groups_combined'
+export const NOT_GROUPED = 'Combined · not yet grouped'
+export const COMBINED_NAMES = Array.from({ length: 10 }, (_, i) => 'Combined ' + String.fromCharCode(65 + i))
+export function combinedRollGroups(savedCombined, roster) {
+  if (!savedCombined) return combinedGroups(roster)
+  const { groups, unplaced } = groupsWithStudents(savedCombined, (roster || []).filter(r => r.group === 'combined'))
+  return [...groups, ...(unplaced.length ? [{ name: NOT_GROUPED, fixed: true, students: unplaced }] : [])]
+}

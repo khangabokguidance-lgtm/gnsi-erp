@@ -102,3 +102,16 @@ test('exam ranking uses the class name when the batch is empty or "Not classifie
   const r = rankFromExams(students, schedules, marks)
   assert.deepEqual(r.map(x => [x.name, x.pct, x.rank]), [['A', 90, 1], ['B', 80, 2], ['C', 70, 3], ['D', null, null]])
 })
+
+import { courseKey } from '../src/lib/missionSainikGroups.js'
+test('every way of writing a Combined course gives the same key; other classes are unchanged', () => {
+  assert.equal(courseKey('Combined Navodaya Course (MM)'), 'combinedmm'); assert.equal(courseKey('COMBINED NAVODAYA MAN'), 'combinedmm'); assert.equal(courseKey('combined-mm'), 'combinedmm')
+  assert.equal(courseKey('Combined Navodaya Course(ENG)'), 'combinedeng'); assert.equal(courseKey('COMBINED NAVODAY ENG'), 'combinedeng'); assert.equal(courseKey('combined-eng'), 'combinedeng')
+  assert.equal(courseKey('combined'), 'combined'); assert.equal(courseKey('ACHIEVER'), 'achiever'); assert.equal(courseKey('LAKSHYA - A'), 'lakshyaa'); assert.equal(courseKey('—'), '')
+})
+test('combined students are ranked from the combined papers of a test', () => {
+  const schedules = [{ id: 1, course: 'Combined Navodaya Course (MM)', total_marks: 100 }, { id: 2, course: 'COMBINED NAVODAY ENG', total_marks: 50 }]
+  const marks = [{ student_id: 1, exam_id: 1, marks_obtained: 80 }, { student_id: 2, exam_id: 2, marks_obtained: 45 }]
+  const students = [{ id: 1, name: 'M', batchKey: 'combined-mm' }, { id: 2, name: 'E', batchKey: 'combined-eng' }, { id: 3, name: 'N', batchKey: 'combined' }]
+  assert.deepEqual(rankFromExams(students, schedules, marks).map(x => [x.name, x.pct]), [['E', 90], ['M', 80], ['N', null]])
+})

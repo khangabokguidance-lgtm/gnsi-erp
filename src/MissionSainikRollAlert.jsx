@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { PX } from './premiumUI'
 import { supabase } from './supabase'
 import { useSainikRoster } from './useSainikRoster'
-import { SETTING_KEY, parseGroups, groupsNotMarked, combinedGroups, isOffDay, pendingReminderText, waShareLink } from './lib/missionSainikRollcall'
+import { SETTING_KEY, parseGroups, groupsNotMarked, combinedRollGroups, COMBINED_KEY, isOffDay, pendingReminderText, waShareLink } from './lib/missionSainikRollcall'
 
 export default function MissionSainikRollAlert({ settings, today, onGo }) {
   const saved = useMemo(() => parseGroups(settings?.[SETTING_KEY]), [settings])
@@ -19,7 +19,7 @@ export default function MissionSainikRollAlert({ settings, today, onGo }) {
     return () => { live = false }
   }, [saved, today])
   if (!saved || !state || state.off || roster === null) return null
-  const pending = groupsNotMarked([...saved.groups.map(g => ({ name: g.name, students: g.ids.map(id => ({ id })) })), ...combinedGroups(roster)], state.rows)
+  const pending = groupsNotMarked([...saved.groups.map(g => ({ name: g.name, students: g.ids.map(id => ({ id })) })), ...combinedRollGroups(parseGroups(settings?.[COMBINED_KEY]), roster)], state.rows)
   const dateText = new Date(today + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
   if (!pending.length) return <div style={{ padding: '10px 16px', borderRadius: 10, background: PX.okBg, color: PX.ok, fontWeight: 700, fontSize: 14, marginBottom: 14 }}>📋 Roll call: every group has been marked today. ✓</div>
   return (

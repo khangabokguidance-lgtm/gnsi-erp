@@ -7,10 +7,10 @@ import { Pill } from './MissionSainikUI'
 import { loadAll } from './lib/mockTestStore'
 import { supabase } from './supabase'
 import { filterRoster } from './lib/missionSainikStudents'
-import { rankStudents, rankFromExams, scheduledCourses, splitGroups, testsWithResults, groupRange, GROUP_NAMES } from './lib/missionSainikGroups'
+import { rankStudents, rankFromExams, scheduledCourses, splitGroups, testsWithResults, groupRange } from './lib/missionSainikGroups'
 import { downloadCsv } from './lib/missionSainikExport'
 import { printPremium } from './lib/printPremium'
-import { SETTING_KEY, groupsToSetting, parseGroups, groupMovements } from './lib/missionSainikRollcall'
+import { SETTING_KEY, COMBINED_KEY, COMBINED_NAMES, groupsToSetting, parseGroups, groupMovements } from './lib/missionSainikRollcall'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
@@ -23,7 +23,7 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
   const [examMarks, setExamMarks] = useState(null)         // marks of the chosen exam type (null while loading)
   const [series, setSeries] = useState('')
   const [testNo, setTestNo] = useState(null)               // null = the latest test, 0 = every test of the series together
-  const [withCombined, setWithCombined] = useState(false)
+  const [course, setCourse] = useState('sainik')        // 'sainik' = Sainik A–E · 'combined' = the Combined course students, ranked and grouped on their own
   const [size, setSize] = useState(30)
   const [keepTies, setKeepTies] = useState(true)
   const [openG, setOpenG] = useState(null)                 // groups opened on a phone: null = only the first one
@@ -42,7 +42,7 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
     return () => { live = false }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pool = useMemo(() => filterRoster(roster || [], { view: withCombined ? 'all' : 'sainik' }), [roster, withCombined])
+  const pool = useMemo(() => filterRoster(roster || [], { view: course }), [roster, course])
   const sainikKeys = useMemo(() => new Set(pool.map(r => r.batchKey)), [pool])
   const examSchedules = useMemo(() => (exam?.schedules || []).filter(r => scheduledCourses([r]).some(k => sainikKeys.has(k))), [exam, sainikKeys])
   const examTypes = useMemo(() => {
@@ -76,8 +76,10 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
   const ranked = useMemo(() => (source === 'exam'
     ? rankFromExams(pool, examSchedules.filter(r => String(r.exam_type_id) === String(effType)), examMarks || [])
     : rankStudents(pool, stored?.rows || [], { series: sel, testNos: effNo ? [effNo] : [] })), [source, pool, examSchedules, effType, examMarks, stored, sel, effNo])
-  const split = useMemo(() => splitGroups(ranked, { size: Math.max(1, Number(size) || 30), keepTies }), [ranked, size, keepTies])
-  const what = source === 'exam' ? `Exams · ${examName}` : effNo ? `${sel} · Test ${effNo}` : `${sel} · all tests together`
+  const split = useMemo(() => splitGroups(ranked, course === 'combined'
+    ? { size: Math.max(1, Number(size) || 30), keepTies, names: COMBINED_NAMES, groups: Math.min(COMBINED_NAMES.length, Math.max(1, Math.ceil(ranked.filter(r => r.pct != null).length / Math.max(1, Number(size) || 30)))) }
+    : { size: Math.max(1, Number(size) || 30), keepTies }), [ranked, size, keepTies, course])
+  const what = (course === 'combined' ? 'Combined course · ' : '') + (source === 'exam' ? `Exams · ${examName}` : effNo ? `${sel} · Test ${effNo}` : `${sel} · all tests together`)
   const total = split.groups.reduce((n, g) => n + g.students.length, 0)
 
   const csv = () => downloadCsv('Mission_Sainik_merit_groups.csv', [['Group', 'Merit rank', 'Name', 'GCC no.', 'Batch', 'Marks', 'Out of', 'Percent'],
@@ -94,11 +96,12 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
       ${split.noResult.length ? `<div style="font-size:11px;margin-top:6px"><b>No result in this test:</b> ${split.noResult.map(s => esc(s.name)).join(', ')}</div>` : ''}`,
     { title: 'Mission Sainik merit groups', institute, docLabel: 'Mission Sainik merit groups', official: true })
   }
-  const savedRoll = useMemo(() => parseGroups(settings?.[SETTING_KEY]), [settings])
+  const rollKey = course === 'combined' ? COMBINED_KEY : SETTING_KEY
+  const savedRoll = useMemo(() => parseGroups(settings?.[rollKey]), [settings, rollKey])
   const [preview, setPreview] = useState(null)             // who would move if the Roll call groups were replaced
   const newerTest = source === 'exam' && !!savedRoll?.basisId && examTypes.findIndex(t => String(t.id) === savedRoll.basisId) > 0
   const commitRoll = async () => {
-    if (await putSetting(SETTING_KEY, groupsToSetting(split, what, today, source === 'exam' ? String(effType) : ''))) { setPreview(null); setMsg?.(`✅ ${split.groups.filter(g => g.students.length).length} groups saved for the Roll call (${total} students).`); onGo?.('rollcall') }
+    if (await putSetting(rollKey, groupsToSetting(split, what, today, source === 'exam' ? String(effType) : ''))) { setPreview(null); setMsg?.(`✅ ${split.groups.filter(g => g.students.length).length} groups saved for the Roll call (${total} students).`); onGo?.('rollcall') }
   }
   const useForRoll = () => {
     if (!total) return setMsg?.('No ranked students to save.')
@@ -128,6 +131,7 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
           <div style={{ display: 'flex', gap: 8 }}><button type="button" className="px-hbtn" style={{ fontWeight: 800 }} onClick={commitRoll}>✔ Replace the groups</button><button type="button" className="px-hbtn" onClick={() => setPreview(null)}>Cancel</button></div>
         </div>)}
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit,minmax(170px,1fr))', marginBottom: 12 }}>
+        <label style={label}>Students<select style={field} value={course} onChange={e => { setCourse(e.target.value); setPreview(null) }}><option value="sainik">Sainik (A–E)</option><option value="combined">Combined course</option></select></label>
         <label style={label}>Take marks from<select style={field} value={source} onChange={e => setSource(e.target.value)}><option value="exam">Exams module · monthly tests</option><option value="mock">Mock tests (saved results)</option></select></label>
         {source === 'exam'
           ? <label style={label}>Test<select style={field} value={effType} onChange={e => setTypeId(e.target.value)}>{examTypes.map(t => <option key={t.id} value={t.id}>{t.name}{t.id === examTypes[0]?.id ? ' (latest)' : ''}</option>)}</select></label>
@@ -140,11 +144,10 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
       </div>
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 12, fontSize: 13.5 }}>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={keepTies} onChange={e => setKeepTies(e.target.checked)} />Keep students on the same score in one group</label>
-        {source === 'mock' && <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={withCombined} onChange={e => setWithCombined(e.target.checked)} />Include the Combined course students</label>}
       </div>
       {roster === null || (source === 'exam' ? exam === null || (effType !== '' && examMarks === null) : stored === null) ? <div style={{ padding: 20, color: PX.sub }}>Loading students and results…</div>
-        : !pool.length ? <div style={{ padding: 20, color: PX.sub }}>No Sainik students found in Students.</div>
-          : source === 'exam' && !examTypes.length ? <div style={{ padding: 20, color: PX.sub }}>The Exams module has no test with a schedule for the Sainik classes (Achiever, Leader, Champion) yet.</div>
+        : !pool.length ? <div style={{ padding: 20, color: PX.sub }}>No {course === 'combined' ? 'Combined course' : 'Sainik'} students found in Students.</div>
+          : source === 'exam' && !examTypes.length ? <div style={{ padding: 20, color: PX.sub }}>The Exams module has no test with a schedule for {course === 'combined' ? 'the Combined course (Manipuri / English)' : 'the Sainik classes (Achiever, Leader, Champion)'} yet.</div>
           : source === 'mock' && !tests.length ? <div style={{ padding: 20, color: PX.sub }}>No saved mock results for these {pool.length} Sainik students in “{sel || 'any series'}” yet. Enter them under Mock marks (or upload the result sheet in the Pre / Mega analyzer), then come back.</div> : (
             <>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -159,7 +162,7 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
                   <div key={g.name} style={{ border: `1px solid ${PX.line}`, borderRadius: 14, background: '#fff', overflow: 'hidden', alignSelf: 'start' }}>
                     <button type="button" onClick={() => isMobile && toggleG(gi)} aria-expanded={isOpen(gi)} disabled={!isMobile}
                       style={{ width: '100%', minHeight: 48, padding: '10px 14px', background: PX.navy, color: '#fff', border: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, textAlign: 'left', fontFamily: 'inherit', cursor: isMobile ? 'pointer' : 'default' }}>
-                      <b style={{ fontSize: 15 }}>{GROUP_NAMES[gi] || g.name}</b>
+                      <b style={{ fontSize: 15 }}>{g.name}</b>
                       <span style={{ fontSize: 12, opacity: 0.92, display: 'flex', alignItems: 'center', gap: 8 }}>{g.students.length} students{g.students.length ? ` · ${groupRange(g)}` : ''}{isMobile && <span aria-hidden="true" style={{ transform: isOpen(gi) ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }}>▾</span>}</span>
                     </button>
                     {isOpen(gi) && (
