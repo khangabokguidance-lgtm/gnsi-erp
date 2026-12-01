@@ -60,3 +60,26 @@ export function rollSheetRows(students, marks) {
   const label = Object.fromEntries(STATUSES)
   return (students || []).map((s, i) => [i + 1, s.name, s.gcc || '—', s.batch || '', label[marks?.[String(s.id)]] || ''])
 }
+
+// ── Editing the saved groups (add a student, move between groups, take out) ─────────────────────────────────
+// All return a new saved object ({ basis, at, groups }) and never change the one given. A student is only ever in one group.
+const clone = saved => ({ ...saved, groups: (saved?.groups || []).map(g => ({ ...g, ids: [...g.ids] })) })
+
+// Put a student in the named group (at the end), taking them out of any group they were in. Unknown group → unchanged.
+export function moveStudent(saved, id, toName) {
+  const out = clone(saved), sid = String(id), to = out.groups.find(g => g.name === toName)
+  if (!to) return saved
+  out.groups.forEach(g => { g.ids = g.ids.filter(x => x !== sid) })
+  to.ids.push(sid)
+  return out
+}
+
+// Take a student out of every group (they show again under "Not in any group yet").
+export function removeStudent(saved, id) {
+  const out = clone(saved), sid = String(id)
+  out.groups.forEach(g => { g.ids = g.ids.filter(x => x !== sid) })
+  return out
+}
+
+// The saved object → the text stored in the setting.
+export const savedToSetting = saved => JSON.stringify({ basis: saved.basis || '', at: saved.at || '', groups: saved.groups.map(g => ({ name: g.name, ids: g.ids })) })

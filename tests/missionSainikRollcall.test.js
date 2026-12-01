@@ -43,3 +43,16 @@ test('attendance percent ignores leave days; no days = null', () => {
 test('roll sheet rows are numbered with a status word', () => {
   assert.deepEqual(rollSheetRows(ps(2), { 1: 'P' }), [[1, 'S1', 'G0', 'Achiever', 'Present'], [2, 'S2', 'G1', 'Achiever', '']])
 })
+
+import { moveStudent, removeStudent, savedToSetting } from '../src/lib/missionSainikRollcall.js'
+test('add / move / remove keep each student in at most one group and do not change the original', () => {
+  const saved = parseGroups(groupsToSetting(split, 'T', 'd'))
+  const added = moveStudent(saved, 9, 'Sainik C')
+  assert.deepEqual(added.groups.map(g => g.ids), [['1', '2', '3'], ['4'], ['9']])
+  const moved = moveStudent(added, 2, 'Sainik B')
+  assert.deepEqual(moved.groups.map(g => g.ids), [['1', '3'], ['4', '2'], ['9']])
+  assert.deepEqual(removeStudent(moved, 4).groups.map(g => g.ids), [['1', '3'], ['2'], ['9']])
+  assert.deepEqual(saved.groups.map(g => g.ids), [['1', '2', '3'], ['4'], []])           // original untouched
+  assert.equal(moveStudent(saved, 1, 'Nope'), saved)                                       // unknown group: unchanged
+  assert.deepEqual(parseGroups(savedToSetting(moved)).groups.map(g => g.ids), moved.groups.map(g => g.ids))
+})

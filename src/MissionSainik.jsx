@@ -1758,7 +1758,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'omr' && <MissionSainikOmr institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} audit={audit} settings={settings} isAdmin={isRealAdmin} who={currentUser?.name || ''} onGo={setTab} />}
             {tab === 'admit' && <MissionSainikAdmit institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} />}
             {tab === 'groups' && <MissionSainikGroups institute={institute} isMobile={isMobile} setMsg={setMsg} canSave={isRealAdmin} putSetting={putSetting} onGo={setTab} today={today} />}
-            {tab === 'rollcall' && <MissionSainikRollcall institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} currentUser={currentUser} onGo={setTab} />}
+            {tab === 'rollcall' && <MissionSainikRollcall institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} currentUser={currentUser} onGo={setTab} canEdit={isRealAdmin} putSetting={putSetting} />}
             {tab === 'prizes' && <MissionSainikPrizes institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'studentres' && <MissionSainikStudentResults institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'mockmarks' && <MissionSainikMockMarks onGo={setTab} currentUser={currentUser} isMobile={isMobile} setMsg={setMsg} today={today} />}

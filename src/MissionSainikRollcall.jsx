@@ -7,16 +7,19 @@ import { Pill } from './MissionSainikUI'
 import { supabase } from './supabase'
 import { downloadCsv } from './lib/missionSainikExport'
 import { printPremium } from './lib/printPremium'
-import { SETTING_KEY, STATUSES, parseGroups, groupsWithStudents, countStatuses, rowsToSave, marksFromRows, attendanceSummary, rollSheetRows } from './lib/missionSainikRollcall'
+import { filterRoster } from './lib/missionSainikStudents'
+import { SETTING_KEY, STATUSES, moveStudent, removeStudent, savedToSetting, parseGroups, groupsWithStudents, countStatuses, rowsToSave, marksFromRows, attendanceSummary, rollSheetRows } from './lib/missionSainikRollcall'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const TONE = { P: { bg: '#e8f5ee', fg: '#0f7a4c', line: '#0f7a4c' }, A: { bg: '#fdecea', fg: '#b42318', line: '#b42318' }, L: { bg: '#fff5e0', fg: '#9a5b00', line: '#9a5b00' } }
 const niceDate = d => { try { return new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) } catch { return d } }
 
-export default function MissionSainikRollcall({ institute, isMobile, setMsg, today, settings, currentUser, onGo }) {
+export default function MissionSainikRollcall({ institute, isMobile, setMsg, today, settings, currentUser, onGo, canEdit, putSetting }) {
   const roster = useSainikRoster({ photos: false })
   const saved = useMemo(() => parseGroups(settings?.[SETTING_KEY]), [settings])
-  const { groups, unplaced } = useMemo(() => groupsWithStudents(saved, roster || []), [saved, roster])
+  const sainik = useMemo(() => filterRoster(roster || [], { view: 'sainik' }), [roster])   // Combined-course students are not part of the A–E groups
+  const { groups, unplaced } = useMemo(() => groupsWithStudents(saved, sainik), [saved, sainik])
+  const [find, setFind] = useState('')
   const [date, setDate] = useState(today)
   const [gi, setGi] = useState(0)
   const [marks, setMarks] = useState({})        // { studentId: 'P'|'A'|'L' } — this day, every group (saved + not yet saved)
@@ -59,6 +62,12 @@ export default function MissionSainikRollcall({ institute, isMobile, setMsg, tod
     if (error) return setMsg?.('❌ ' + error.message + ' (migration 20261228 must be run)')
     setMsg?.(`✅ ${g.name} roll saved for ${niceDate(date)} — ${counts.P} present, ${counts.A} absent, ${counts.L} on leave.`)
     load()
+  }
+  // Admin: add an unplaced student to a group, move one to another group, or take one out. Saved at once; the roll already taken keeps its old group name.
+  const edit = async (id, name, to) => {
+    if (!putSetting) return
+    const next = to === '' ? removeStudent(saved, id) : moveStudent(saved, id, to)
+    if (await putSetting(SETTING_KEY, savedToSetting(next))) setMsg?.(to === '' ? `✅ ${name} taken out of the groups.` : `✅ ${name} is now in ${to}.`)
   }
   const csv = () => downloadCsv(`Mission_Sainik_roll_${g.name.replace(/\s+/g, '_')}_${date}.csv`, [['#', 'Name', 'GCC no.', 'Batch', 'Status'], ...rollSheetRows(list, marks)])
   const print = () => {
@@ -106,7 +115,10 @@ export default function MissionSainikRollcall({ institute, isMobile, setMsg, tod
                 <li key={s.id} style={{ display: 'grid', gridTemplateColumns: isMobile ? '28px minmax(0,1fr)' : '34px minmax(0,1fr) auto', gap: 8, alignItems: 'center', padding: '8px 14px', borderBottom: `1px dashed ${PX.line}`, background: m ? TONE[m].bg + '55' : '#fff' }}>
                   <span style={{ color: PX.sub, fontWeight: 700 }}>{i + 1}</span>
                   <span style={{ minWidth: 0, overflowWrap: 'anywhere', fontSize: 14 }}><b>{s.name}</b><small style={{ display: 'block', color: PX.sub }}>{s.gcc || '—'} · {s.batch}{absentDays[String(s.id)] ? ` · absent ${absentDays[String(s.id)]} day${absentDays[String(s.id)] > 1 ? 's' : ''} this month` : ''}</small></span>
-                  <span style={{ display: 'flex', gap: 6, gridColumn: isMobile ? '2' : 'auto' }}>
+                  <span style={{ display: 'flex', gap: 6, gridColumn: isMobile ? '2' : 'auto', alignItems: 'center', flexWrap: 'wrap' }}>
+                    {canEdit && <select aria-label={`Move ${s.name} to another group`} value="" onChange={e => e.target.value !== '' && edit(s.id, s.name, e.target.value === '__out' ? '' : e.target.value)}
+                      style={{ ...field, padding: '0 6px', minHeight: isMobile ? 44 : 36, fontSize: 13, width: 92 }}>
+                      <option value="">⇄ Move</option>{groups.filter(x => x.name !== g.name).map(x => <option key={x.name} value={x.name}>→ {x.name}</option>)}<option value="__out">✕ Take out</option></select>}
                     {STATUSES.map(([k, label]) => (
                       <button key={k} type="button" aria-pressed={m === k} aria-label={`${s.name}: ${label}`} onClick={() => set(s.id, k)}
                         style={{ minWidth: isMobile ? 48 : 40, minHeight: isMobile ? 44 : 36, padding: '0 10px', borderRadius: 10, fontWeight: 800, fontSize: 14, fontFamily: 'inherit', cursor: 'pointer',
@@ -118,7 +130,19 @@ export default function MissionSainikRollcall({ institute, isMobile, setMsg, tod
           </ol>
           <p style={{ fontSize: 12.5, color: PX.sub, marginTop: 10 }}>P = present · A = absent · L = leave. Tap a button again to clear it. Each group is saved on its own.</p>
         </>)}
-      {unplaced.length > 0 && <p style={{ fontSize: 13, color: PX.warn, marginTop: 8 }}><b>Not in any group yet</b> ({unplaced.length}): {unplaced.map(s => s.name).join(', ')}. Save the groups again from Merit groups to include them.</p>}
+      {unplaced.length > 0 && (
+        <div style={{ marginTop: 16, border: `1px solid ${PX.line}`, borderRadius: 14, background: '#fff', overflow: 'hidden' }}>
+          <div style={{ padding: '10px 14px', background: PX.warnBg, color: PX.warn, fontWeight: 800, fontSize: 14 }}>Not in any group yet ({unplaced.length}){canEdit ? ' — add them to a group' : ' — ask an admin to add them'}</div>
+          {unplaced.length > 8 && <div style={{ padding: '8px 14px' }}><input style={{ ...field, width: '100%', boxSizing: 'border-box' }} placeholder="Search name or GCC…" value={find} onChange={e => setFind(e.target.value)} /></div>}
+          <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+            {unplaced.filter(s => !find.trim() || (s.name + ' ' + (s.gcc || '')).toLowerCase().includes(find.trim().toLowerCase())).map(s => (
+              <li key={s.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 8, alignItems: 'center', padding: '7px 14px', borderTop: `1px dashed ${PX.line}`, fontSize: 14 }}>
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{s.name}</b><small style={{ display: 'block', color: PX.sub }}>{s.gcc || '—'} · {s.batch}</small></span>
+                {canEdit && <select aria-label={`Add ${s.name} to a group`} value="" onChange={e => e.target.value && edit(s.id, s.name, e.target.value)} style={{ ...field, padding: '0 8px', minHeight: isMobile ? 44 : 36, fontSize: 13 }}>
+                  <option value="">＋ Add to…</option>{groups.map(x => <option key={x.name} value={x.name}>{x.name} ({x.students.length})</option>)}</select>}
+              </li>))}
+          </ul>
+        </div>)}
     </PremiumCard>
   )
 }
