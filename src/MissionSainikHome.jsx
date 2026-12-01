@@ -97,12 +97,13 @@ const CATS = [
 const IMG = [['#ff7e5f', '#e23744'], ['#4facfe', '#256fef'], ['#43cea2', '#185a9d'], ['#f7971e', '#e23744'], ['#8e2de2', '#4a00e0'], ['#11998e', '#24963f']]
 const Ic = ({ id, size = 20, fallback }) => (hasIcon(id) ? <Icon name={id} size={size} /> : <span aria-hidden="true">{fallback}</span>)
 
-export default function MissionSainikHome({ upcoming = [], announcement, name, stats, game, nextTask, onGo, onOpenTask, quick = [], flow, myPanel = [] }) {
+export default function MissionSainikHome({ upcoming = [], announcement, name, stats, game, nextTask, onGo, onOpenTask, quick = [], flow, myPanel = [], showLeague = false }) {
   const [q, setQ] = useState('')
   const hour = new Date().getHours()
   const hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
   const first = String(name || '').replace(/^(sir|miss|mr|mrs)\s+/i, '').split(' ')[0] || 'Teacher'
-  const sections = useMemo(() => NAV_GROUPS.flatMap(g => g.items.map(([id, ic, label]) => ({ id, ic, label, group: g.title }))), [])
+  const sections = useMemo(() => NAV_GROUPS.flatMap(g => g.items.map(([id, ic, label]) => ({ id, ic, label, group: g.title }))).filter(x => x.id !== 'league' || showLeague), [showLeague])
+  const cats = CATS.filter(c => c[0] !== 'league' || showLeague)
   const needle = q.trim().toLowerCase()
   const results = needle ? sections.filter(s => (s.label + ' ' + s.group + ' ' + s.id).toLowerCase().includes(needle)).slice(0, 8) : []
   const examDays = parseInt(stats.examLabel, 10)
@@ -112,7 +113,7 @@ export default function MissionSainikHome({ upcoming = [], announcement, name, s
     Number.isFinite(examDays) && { k: 'countdown', tag: 'AISSEE 2027', big: `${examDays} days`, s: 'to the Sainik School entrance exam. Every question counts.', em: '⏳', c: IMG[0], go: 'schedule' },
     stats.nextTest && stats.nextTest !== 'Done' && { k: 'next', tag: 'Next Pre Mock', big: `PMT-${String(stats.nextTest).padStart(2, '0')}`, s: `${stats.inLabel} sections in · ${stats.approved} approved`, em: '🎯', c: IMG[1], go: 'prebuilder' },
     { k: 'deadline', tag: 'Submission', big: stats.deadlineLabel, s: 'Finish your sections and upload before the deadline.', em: '⏰', c: IMG[3], go: 'mine' },
-    { k: 'league', tag: 'Teacher League', big: 'Climb the board', s: 'Accepted work, early uploads and quality questions earn points.', em: '🏆', c: IMG[4], go: 'league' },
+    showLeague && { k: 'league', tag: 'Teacher League', big: 'Climb the board', s: 'Accepted work, early uploads and quality questions earn points.', em: '🏆', c: IMG[4], go: 'league' },
     announcement && { k: 'notice', tag: 'Notice', big: 'From the office', s: announcement, em: '📣', c: IMG[2], go: null },
   ].filter(Boolean)
 
@@ -162,7 +163,7 @@ export default function MissionSainikHome({ upcoming = [], announcement, name, s
       <section aria-label="Shortcuts">
         <div className="zh-h"><h3>{first}, what’s on your mind?</h3></div>
         <div className="zh-cats">
-          {CATS.map(([id, label, em, bg]) => (
+          {cats.map(([id, label, em, bg]) => (
             <button key={id} type="button" className="zh-cat" data-ti-skip onClick={() => onGo(id)}>
               <span className="c" style={{ background: bg }} aria-hidden="true">{em}</span>
               {badgeOf(id) ? <span className="bd"><i>{badgeOf(id)}</i></span> : null}
@@ -189,7 +190,7 @@ export default function MissionSainikHome({ upcoming = [], announcement, name, s
                 <div className="bd">
                   <div className="row"><h4>{nextTask.title}</h4><span className="zh-rate low" style={nextTask.late ? undefined : { background: '#256fef' }}>{nextTask.late ? 'Late' : 'Open'}</span></div>
                   <div className="zh-meta"><i>{nextTask.sub}</i></div>
-                  <div className={'zh-strip' + (nextTask.late ? ' red' : '')}><span aria-hidden="true">{nextTask.late ? '⏰' : '⚡'}</span>{nextTask.late ? 'Overdue sections cost League points — submit to win them back' : 'Submit early: +10 bonus points in the Teacher League'}</div>
+                  <div className={'zh-strip' + (nextTask.late ? ' red' : '')}><span aria-hidden="true">{nextTask.late ? '⏰' : '⚡'}</span>{nextTask.late ? (showLeague ? 'Overdue sections cost League points — submit to win them back' : 'This section is overdue — please submit it today') : (showLeague ? 'Submit early: +10 bonus points in the Teacher League' : 'Submit early — it helps the whole team')}</div>
                 </div>
               </button>
             ) : <div className="zh-done"><span aria-hidden="true" style={{ fontSize: 24 }}>🎉</span>You are all caught up. Help a colleague verify, or add practice questions.</div>}
@@ -232,7 +233,7 @@ export default function MissionSainikHome({ upcoming = [], announcement, name, s
             <small>{game.xp} XP · {game.toNext} XP to the next level</small>
             <div className="week" aria-label="Last 7 days">{game.week.map(d => <i key={d.d} title={d.d} className={d.on ? 'on' : ''}>{d.on ? <Icon name="flame" size={15} fill="currentColor" stroke={1.2} /> : null}</i>)}</div>
             <div className="bdg">{game.badges.map(b => <span key={b.id} className={b.on ? 'on' : ''} title={b.on ? 'Unlocked' : 'Locked'}>{b.icon} {b.label}</span>)}</div>
-            <button type="button" onClick={() => onGo('league')} style={{ marginTop: 14, width: '100%', padding: '11px 14px', borderRadius: 12, border: 0, background: 'linear-gradient(90deg,#b8923a,#f6d77a)', color: '#1c1c1c', fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>See the Teacher League 🏆</button>
+            {showLeague && <button type="button" onClick={() => onGo('league')} style={{ marginTop: 14, width: '100%', padding: '11px 14px', borderRadius: 12, border: 0, background: 'linear-gradient(90deg,#b8923a,#f6d77a)', color: '#1c1c1c', fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>See the Teacher League 🏆</button>}
           </section>
 
           {myPanel.length > 0 && (

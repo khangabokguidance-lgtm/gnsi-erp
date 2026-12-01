@@ -260,6 +260,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const isRealAdmin = isAdminRole(currentUser?.role) || currentUser?.msDelegate   // Johnson & Sumanta help the admin here
   // The Panel (who sets and verifies) is changed only by a true admin (Admin / Administrator / Co-Admin) — not delegates or Computer Staffs.
   const canEditPanel = isAdminRole(currentUser?.role)
+  const seesLeague = isAdminRole(currentUser?.role)   // Teacher League: the admin only (not delegates or staff)
   // Printing in Mission Sainik is for admins only; for everyone else every print (buttons, Ctrl+P, print windows) is blocked while the module is open.
   useEffect(() => (isRealAdmin ? undefined : blockPrinting(MISSION_SAINIK_PRINT_MESSAGE)), [isRealAdmin])
   // Everyone on staff manages everything here (reassign, approve, syllabus, marks). Updates are stamped with the user's name.
@@ -347,7 +348,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   }, [loadSettings])
   // Menu: the admin chooses which screens staff see (Admin → Menu); the same setting drives the menu, the flow and the redirect below.
   const menuHidden = useMemo(() => hiddenFrom(settings.menu_hidden), [settings.menu_hidden])
-  const navGroups = useMemo(() => applyMenu(NAV_GROUPS, menuHidden, isRealAdmin), [menuHidden, isRealAdmin])
+  const navGroups = useMemo(() => applyMenu(NAV_GROUPS, menuHidden, isRealAdmin).map(g => ({ ...g, items: g.items.filter(i => i[0] !== 'league' || seesLeague) })).filter(g => g.items.length), [menuHidden, isRealAdmin, seesLeague])
   const visibleTabs = useMemo(() => visibleTabIds(navGroups), [navGroups])
   const [adminLeague, setAdminLeague] = useState(true)   // Admin → Teacher League panel open
   const [menuDraft, setMenuDraft] = useState(null)       // the admin's unsaved menu choice (a Set of hidden screens)
@@ -621,7 +622,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     return (
       <>
         {/* ── Teacher League: the admin's view of the competition, at the top of Admin ── */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 12px', padding: '12px 16px', borderRadius: 14, color: '#fff',
+        {seesLeague && <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 12px', padding: '12px 16px', borderRadius: 14, color: '#fff',
           background: 'radial-gradient(400px 160px at 100% 0%, rgba(230,195,94,.3), transparent 60%), linear-gradient(135deg,#0b1d3d,#1e3a6e)' }}>
           <span aria-hidden="true" style={{ fontSize: 22 }}>🏆</span>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -629,8 +630,8 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             <div style={{ fontSize: 12.5, color: 'rgba(255,255,255,.75)' }}>Points from accepted work only · the admin is not ranked</div>
           </div>
           <button type="button" className="px-btn ghost" data-ti-skip style={{ background: '#fff' }} onClick={() => setAdminLeague(v => !v)} aria-expanded={adminLeague}>{adminLeague ? 'Hide ▴' : 'Show ▾'}</button>
-        </div>
-        {adminLeague && <div style={{ marginBottom: 18 }}>{leagueView()}</div>}
+        </div>}
+        {seesLeague && adminLeague && <div style={{ marginBottom: 18 }}>{leagueView()}</div>}
         {(() => {
           // ── Menu: which screens staff see, for everyone at once ──
           const allIds = NAV_GROUPS.flatMap(g => g.items.map(i => i[0]))
@@ -1756,7 +1757,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
         {loading ? <div style={{ padding: 40, textAlign: 'center', color: PX.sub }}>Loading…</div> : (
           <>
             {tab === 'guide' && <MissionSainikGuide onGo={setTab} isMobile={isMobile} isAdmin={isRealAdmin} institute={institute} />}
-            {tab === 'overview' && <><MissionSainikRollAlert settings={settings} today={today} onGo={setTab} /><MissionSainikHome myPanel={myPanel} upcoming={upcoming} announcement={settings.announcement} name={currentUser?.name} stats={homeStats} game={game} nextTask={nextTask} onGo={setTab} onOpenTask={setSel} quick={quick} isMobile={isMobile} />{Overview()}</>}
+            {tab === 'overview' && <><MissionSainikRollAlert settings={settings} today={today} onGo={setTab} /><MissionSainikHome showLeague={seesLeague} myPanel={myPanel} upcoming={upcoming} announcement={settings.announcement} name={currentUser?.name} stats={homeStats} game={game} nextTask={nextTask} onGo={setTab} onOpenTask={setSel} quick={quick} isMobile={isMobile} />{Overview()}</>}
             {tab === 'schedule' && Schedule()}
             {['prebuilder', 'megabuilder', 'dailybuilder', 'practicebuilder'].includes(tab) && <MissionSainikBuilder key={tab + '-' + bStart.n} startTest={bStart.tab === tab && bStart.section ? bStart.test : undefined} startSection={bStart.tab === tab && bStart.section ? bStart.section : undefined} series={{ prebuilder: 'pre', megabuilder: 'mega', dailybuilder: 'daily', practicebuilder: 'practice' }[tab]} tasks={rows} saveTask={saveTask}
               practiceQ={practiceQMap} staffNames={staffDir.map(x => x.name)} syllabus={syl} onSetting={async (key, on) => { if (on) await putSetting(key, 'on'); else await delSetting(key) }} currentUser={currentUser} setMsg={setMsg} isMobile={isMobile} institute={institute} embargo={embargo} audit={audit} today={today} panel={panelForBuilder} locks={settings} onLock={async (key, on) => { if (on) { if (await putSetting(key, 'on')) setMsg('🔒 Paper locked') } else if (await delSetting(key)) setMsg('🔓 Paper unlocked') }} />}
@@ -1794,7 +1795,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'studentres' && <MissionSainikStudentResults institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'mockmarks' && <MissionSainikMockMarks onGo={setTab} currentUser={currentUser} isMobile={isMobile} setMsg={setMsg} today={today} />}
             {tab === 'certs' && <MissionSainikCertificates institute={institute} isMobile={isMobile} setMsg={setMsg} />}
-            {tab === 'league' && leagueView()}
+            {tab === 'league' && (seesLeague ? leagueView() : <PremiumCard title="Teacher League"><div style={{ color: PX.sub }}>🔒 The Teacher League is for the admin only.</div></PremiumCard>)}
             {tab === 'practicepreview' && <MissionSainikPracticePreview isAdmin={isRealAdmin} currentUser={currentUser} staffNames={staffDir.map(x => x.name)} practiceQ={practiceQMap} syllabus={syl} photoOf={photoOf} isMobile={isMobile}
               teachers={SUBJECTS.flatMap(x => (panelRows.length ? panelRows.filter(r => r.subject_key === x.key && r.role === 'assistant').map(r => r.name) : PRACTICE_PANEL[x.key]?.assistants || []).map(name => ({ name, subjectKey: x.key, subjectLabel: x.label })))}
               onOpenPractice={(t, label) => goBuilder('practicebuilder', t, label)} />}
