@@ -1,116 +1,22 @@
 // MissionFoundationWork.jsx — the day-to-day cycle of Mission Foundation:
-// Home (where every test stands and what to do next), Teaching tracker, Test day (checklist + printable sheets)
+// Teaching tracker, Test day (checklist + printable sheets)
 // and Prizes (winners, handed-over record, certificates, ceremony list).
 import { useState, useMemo } from 'react'
 import { supabase } from './supabase'
 import { PremiumCard, PX } from './premiumUI'
 import { Pill } from './MissionSainikUI'
-import { Faces } from './MissionFoundationFaces'
 import { printPremium } from './lib/printPremium'
 import { getInstitute } from './systemSettings'
 import { downloadCertificates } from './lib/missionFoundationCerts'
 import {
-  MISSION_NAME, BATCHES, CONDUCT_STEPS, splitChapters, prizeList, focusTest, cycleFor, maxMarks, subjectByLabel, nameMatches, isSetter, settersOf, titled,
+  MISSION_NAME, BATCHES, CONDUCT_STEPS, splitChapters, prizeList, maxMarks, subjectByLabel, nameMatches, isSetter, titled,
 } from './missionFoundationData'
 
 const fmt = iso => iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '—'
 const fmtLong = iso => iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const Btn = ({ kind = 'ghost', children, ...p }) => <button type="button" className={'px-btn ' + kind} {...p}>{children}</button>
-const STEP_TAB = { teach: 'teaching', papers: 'mine', conduct: 'conduct', marks: 'marks', results: 'analyser', prizes: 'prizes' }
-const STEP_ICON = { teach: '📖', papers: '📝', conduct: '🏫', marks: '✍️', results: '📊', prizes: '🏆' }
-
-function Stepper({ cycle, onOpen, compact }) {
-  return (
-    <div style={{ display: 'grid', gridTemplateColumns: compact ? 'repeat(6, 1fr)' : 'repeat(auto-fit, minmax(140px, 1fr))', gap: compact ? 4 : 10 }}>
-      {cycle.steps.map((s, i) => {
-        const done = s.value >= 1, now = i === cycle.current
-        const tone = done ? PX.ok : now ? PX.gold : PX.faint
-        if (compact) return <span key={s.key} title={`${s.label}: ${s.note}`} style={{ height: 8, borderRadius: 4, background: done ? PX.ok : now ? PX.gold : PX.line }} />
-        return (
-          <button key={s.key} type="button" onClick={() => onOpen(STEP_TAB[s.key])}
-            style={{ textAlign: 'left', border: `1.5px solid ${now ? PX.gold : done ? '#bfe5cf' : PX.line}`, background: now ? PX.goldBg : done ? PX.okBg : '#fff', borderRadius: 16, padding: 12, cursor: 'pointer', font: 'inherit', color: PX.ink }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 20 }} aria-hidden="true">{STEP_ICON[s.key]}</span>
-              <b style={{ flex: 1 }}>{i + 1}. {s.label}</b>
-              <span style={{ fontSize: 16, color: tone }} aria-hidden="true">{done ? '✔' : now ? '●' : '○'}</span>
-            </div>
-            <div style={{ height: 6, borderRadius: 3, background: PX.line, margin: '8px 0 6px', overflow: 'hidden' }}><div style={{ width: Math.round(s.value * 100) + '%', height: '100%', background: done ? PX.ok : PX.gold }} /></div>
-            <div style={{ fontSize: 12.5, color: PX.sub }}>{s.note}</div>
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
-// ─── Home ─────────────────────────────────────────────────────────────────────
-export function HomeDashboard({ photoOf = x => x, tests, ctx, today, me, isAdmin, papers, testById, setTab, setOpenTest }) {
-  if (!tests.length) return (
-    <PremiumCard title="Welcome to Mission Foundation" subtitle="Three steps to get started">
-      <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 2 }}>
-        <li><b>Teachers</b>: check who teaches each subject. The timetable teachers are already filled in.</li>
-        <li><b>Schedule</b>: {isAdmin ? 'press "Create schedule" to make the 8 Monday tests.' : 'an admin makes the 8 Monday tests.'}</li>
-        <li>Every teacher then uses <b>My papers</b> and <b>Teaching</b>. The home screen shows what to do next.</li>
-      </ol>
-      <div style={{ marginTop: 14, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <Btn kind="gold" onClick={() => setTab('schedule')}>Open Schedule</Btn>
-        <Btn onClick={() => setTab('teachers')}>Open Teachers</Btn>
-      </div>
-    </PremiumCard>
-  )
-  const focus = focusTest(tests, today)
-  const cycle = cycleFor(focus, ctx)
-  const next = cycle.steps[cycle.current]
-  const days = Math.round((new Date(focus.test_date + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000)
-  const when = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 1 ? `In ${days} days` : `${-days} days ago`
-  const myTodo = papers.filter(p => (isSetter(me, p) && p.status === 'Pending') || (nameMatches(me, p.verifier) && p.status === 'Submitted'))
-    .map(p => ({ ...p, test: testById[p.test_id] })).filter(p => p.test).sort((a, b) => a.test.test_date.localeCompare(b.test.test_date)).slice(0, 5)
-  const NEXT_TEXT = {
-    teach: 'Teachers tick the chapters they have taught for this test.', papers: 'Setters finish their papers; checkers check them; an admin approves.',
-    conduct: 'Work through the test-day checklist and print the attendance sheets.', marks: 'Enter the marks of every student for every subject.',
-    results: 'Look at the analysis, then tick "Results published" on the Test day page.', prizes: 'Hand over the prizes and print the certificates.',
-  }
-  return (
-    <>
-      <PremiumCard title={`${focus.title || 'Test ' + focus.test_no} · ${fmtLong(focus.test_date)}`} subtitle={`${when} · ${(focus.batches || BATCHES).join(' & ')}${focus.venue ? ' · ' + focus.venue : ''}${focus.start_time ? ' · ' + focus.start_time : ''}${focus.duration_min ? ' · ' + focus.duration_min + ' min, one sitting' : ''}`}
-        right={<Pill tone={days < 0 ? 'mute' : days <= 2 ? 'gold' : 'info'}>{when}</Pill>}>
-        <Stepper cycle={cycle} onOpen={setTab} />
-        {next ? (
-          <div style={{ marginTop: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', padding: 14, borderRadius: 14, background: PX.navy, color: '#fff' }}>
-            <span style={{ fontSize: 26 }} aria-hidden="true">{STEP_ICON[next.key]}</span>
-            <div style={{ flex: 1, minWidth: 200 }}><div style={{ fontWeight: 800 }}>Next: {next.label}</div><div style={{ fontSize: 13.5, opacity: .8 }}>{NEXT_TEXT[next.key]}</div></div>
-            <button type="button" className="px-hbtn gold" onClick={() => { if (next.key === 'teach' || next.key === 'conduct') setOpenTest(focus.id); setTab(STEP_TAB[next.key]) }}>Go →</button>
-          </div>
-        ) : <div style={{ marginTop: 14, fontWeight: 700, color: PX.ok }}>🎉 This test is complete, prizes included.</div>}
-      </PremiumCard>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
-        <PremiumCard title="My to-do" subtitle={me ? `Papers waiting for ${me}` : 'Sign in to see your papers'} bodyStyle={{ padding: 0 }}
-          right={<Btn onClick={() => setTab('mine')}>All my papers</Btn>} style={{ marginBottom: 0 }}>
-          {!myTodo.length ? <div style={{ padding: 18, color: PX.sub }}>Nothing waiting for you. ✅</div> : myTodo.map(p => (
-            <div key={p.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '11px 18px', borderTop: `1px solid ${PX.line}` }}>
-              <span style={{ flex: 1 }}><b>{p.subject}</b> <span style={{ color: PX.sub }}>· {p.test.title} · {fmt(p.test.test_date)}</span></span>
-              <Faces names={[...settersOf(p), p.verifier]} photoOf={photoOf} size={34} />
-              <Pill tone={p.status === 'Pending' ? 'warn' : 'info'}>{isSetter(me, p) && p.status === 'Pending' ? 'Set paper' : 'Check paper'}</Pill>
-            </div>
-          ))}
-        </PremiumCard>
-        <PremiumCard title="All 8 tests" subtitle="Each bar shows the 6 steps: teach, papers, test day, marks, results, prizes" bodyStyle={{ padding: 0 }} style={{ marginBottom: 0 }}>
-          {tests.map(t => {
-            const c = cycleFor(t, ctx)
-            return (
-              <button key={t.id} type="button" onClick={() => { setOpenTest(t.id); setTab('conduct') }}
-                style={{ display: 'grid', gridTemplateColumns: '78px 92px 1fr', gap: 10, alignItems: 'center', width: '100%', padding: '10px 18px', border: 'none', borderTop: `1px solid ${PX.line}`, background: t.id === focus.id ? PX.goldBg : '#fff', cursor: 'pointer', font: 'inherit', color: PX.ink, textAlign: 'left' }}>
-                <b>{t.title || 'Test ' + t.test_no}</b><span style={{ color: PX.sub, fontSize: 13 }}>{fmt(t.test_date)}</span><Stepper cycle={c} compact onOpen={() => {}} />
-              </button>
-            )
-          })}
-        </PremiumCard>
-      </div>
-    </>
-  )
-}
+// Home moved to MissionFoundationHome.jsx (Swiggy-style home screen).
 
 // ─── Test picker shared by the work tabs ──────────────────────────────────────
 export function TestPicker({ tests, value, onChange, label = 'Test' }) {

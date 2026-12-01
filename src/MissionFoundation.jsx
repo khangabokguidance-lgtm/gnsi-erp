@@ -15,7 +15,8 @@ import { PersonCell, Pill } from './MissionSainikUI'
 import { fetchAll } from './lib/missionSainikQuestions'
 import { downloadCsv, downloadFile, buildIcs } from './lib/missionSainikExport'
 import { AnalyserTab, MaterialTab, ChatTab, StudentsTab, AuditTab } from './MissionFoundationExtras'
-import { HomeDashboard, TeachingTab, ConductTab, PrizesTab } from './MissionFoundationWork'
+import { TeachingTab, ConductTab, PrizesTab } from './MissionFoundationWork'
+import { HomeDashboard } from './MissionFoundationHome'
 import { QuestionMakerTab } from './MissionFoundationPaper'
 import { testReportBody, reportCardsBody, MFR_CSS } from './lib/missionFoundationReport'
 import { printPremium } from './lib/printPremium'
@@ -315,7 +316,7 @@ function MissionFoundationInner({ currentUser }) {
             {loading ? <PremiumCard><div style={{ color: PX.sub }}>Loading…</div></PremiumCard> : <>
               {tab === 'home' && <>
                 <FlowTracker flow={flow} heading="MISSION FLOW · ONE STEP AT A TIME" progress={flowProgress} onGo={setTab} />
-                <HomeDashboard {...{ photoOf, tests, ctx: { papersByTest, students, teaching, prizes, marksCount, allMarks }, today, me, isAdmin, papers, testById, setTab, setOpenTest: openWork }} />
+                <HomeDashboard sections={groups.flatMap(g => g.tabs)} {...{ photoOf, tests, ctx: { papersByTest, students, teaching, prizes, marksCount, allMarks }, today, me, isAdmin, papers, testById, setTab, setOpenTest: openWork }} />
                 {isAdmin && <div style={{ marginTop: 16 }}><IconTabs groups={groups} active={tab} open={false} onOpen={setTab} ariaLabel="Mission Foundation sections" /></div>}
               </>}
               {tab === 'teaching' && <TeachingTab {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, teaching, setTeaching, savePaper, me, flash, panel, isAdmin }} />}
