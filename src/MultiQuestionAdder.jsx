@@ -27,23 +27,23 @@ export function cardsToText(cards) {
     const p = c.type === 'passage' ? clean(c.passage) : ''
     let head = ''
     if (p !== lastPassage) { head = (lastPassage ? 'End passage\n' : '') + (p ? `Passage: ${p}\n` : ''); lastPassage = p }
-    return `${head}Q${i + 1}. ${String(c.question || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).join('\n')}\nA) ${clean(c.a)}\nB) ${clean(c.b)}\nC) ${clean(c.c)}\nD) ${clean(c.d)}\nAns: ${c.ans}${c.exp.trim() ? `\nExp: ${clean(c.exp)}` : ''}${c.topic.trim() ? `\nTopic: ${clean(c.topic)}` : ''}${c.level ? `\nLevel: ${c.level}` : ''}`
+    return `${head}Q${i + 1}. ${String(c.question || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).join('\n')}\nA) ${clean(c.a)}\nB) ${clean(c.b)}\nC) ${clean(c.c)}\nD) ${clean(c.d)}${c.ans ? `\nAns: ${c.ans}` : ''}${c.exp.trim() ? `\nExp: ${clean(c.exp)}` : ''}${c.topic.trim() ? `\nTopic: ${clean(c.topic)}` : ''}${c.level ? `\nLevel: ${c.level}` : ''}`
   }).join('\n')
 }
 
-const missingOf = c => {
+const missingOf = (c, needAnswer = true) => {
   if (isEmptyCard(c)) return null
   const m = []
   if (!c.question.trim()) m.push('question')
   ;['a', 'b', 'c', 'd'].forEach(k => { if (!c[k].trim()) m.push('option ' + k.toUpperCase()) })
-  if (!c.ans) m.push('correct answer')
+  if (!c.ans && needAnswer) m.push('correct answer')
   if ((c.type === 'figure' || c.type === 'venn') && !c.image) m.push(c.type === 'venn' ? 'Venn diagram' : 'figure picture')
   if (c.type === 'nonverbal' && !c.image && !allOptionPictures(c)) m.push('figure or picture options')
   if (c.type === 'passage' && !c.passage.trim() && !c.image) m.push('passage text or picture')
   return m
 }
 
-export const cardsProblems = cards => cards.filter(c => { const m = missingOf(c); return m && m.length }).length
+export const cardsProblems = (cards, { needAnswer = true } = {}) => cards.filter(c => { const m = missingOf(c, needAnswer); return m && m.length }).length
 // Insert buttons for the maths toolbar: [label, text, caret offset from the start of the insert, title]
 export const MATH_TOOLS = [
   ['a⁄b', '\\frac{}{}', 6, 'Fraction (type the top, then the bottom)'], ['½', '½', 1, 'One half'], ['¼', '¼', 1, 'One quarter'], ['¾', '¾', 1, 'Three quarters'],
@@ -74,10 +74,10 @@ export const questionsToCards = qs => (qs || []).map(q => ({ ...blankCard(), que
 
 // What pasted text will look like once uploaded: the printed paper layout, numbered where the questions will land,
 // with the same warnings the cards give (missing option / answer / duplicate answer letter).
-export function PastePreview({ questions, startNo = 1, title = 'Section', errors = [] }) {
+export function PastePreview({ questions, startNo = 1, title = 'Section', errors = [], needAnswer = true }) {
   const [showAns, setShowAns] = useState(true)
   const cards = useMemo(() => questionsToCards(questions), [questions])
-  const flagged = useMemo(() => cards.map((c, i) => ({ n: startNo + i, why: missingOf(c) })).filter(x => x.why && x.why.length), [cards, startNo])
+  const flagged = useMemo(() => cards.map((c, i) => ({ n: startNo + i, why: missingOf(c, needAnswer) })).filter(x => x.why && x.why.length), [cards, startNo, needAnswer])
   const stm = useMemo(() => statementReport(questions), [questions])
   if (!cards.length && !errors.length) return null
   return (
@@ -132,7 +132,7 @@ export function PaperPreview({ cards, startNo, title, showAns }) {
 }
 
 export const ADDER_CSS = ''
-export default function MultiQuestionAdder({ cards, setCards, remaining, startNo = 1, title = 'Section', existing = [], draftKey, isMobile, chapters = [], noExplanation = false }) {
+export default function MultiQuestionAdder({ cards, setCards, remaining, startNo = 1, title = 'Section', existing = [], draftKey, isMobile, chapters = [], noExplanation = false, needAnswer = true }) {
   const refs = useRef({})
   const [view, setView] = useState(isMobile ? 'edit' : 'split')   // edit | split | preview
   const [showAns, setShowAns] = useState(true)
@@ -171,7 +171,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
   const [bulkOpen, setBulkOpen] = useState(false)
   const [bulkText, setBulkText] = useState('')
   const bulkClean = useMemo(() => applyAnswerKey(bulkText), [bulkText])
-  const bulk2 = useMemo(() => parseQuestions(bulkClean), [bulkClean])
+  const bulk2 = useMemo(() => parseQuestions(bulkClean, { needAnswer }), [bulkClean, needAnswer])
   const bulkDet = useMemo(() => detectQuestions(bulkClean), [bulkClean])   // does the pasted / loaded text hold questions at all?
   const loadBulkFile = e => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; const r = new FileReader(); r.onload = () => setBulkText(/\.csv$/i.test(f.name) ? csvToQuestionText(String(r.result || '')) : String(r.result || '')); r.readAsText(f) }
   const addBulk = () => {
@@ -338,7 +338,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
   const dup = c => setCards(cs => { const i = cs.findIndex(x => x.id === c.id); return [...cs.slice(0, i + 1), { ...c, id: blankCard().id }, ...cs.slice(i + 1)] })
   const move = (id, d) => setCards(cs => { const i = cs.findIndex(c => c.id === id), j = i + d; if (j < 0 || j >= cs.length) return cs; const n = [...cs]; [n[i], n[j]] = [n[j], n[i]]; return n })
   const filled = cards.filter(c => !isEmptyCard(c))
-  const ready = filled.filter(c => missingOf(c).length === 0).length
+  const ready = filled.filter(c => missingOf(c, needAnswer).length === 0).length
   const existingSet = useMemo(() => new Set(existing.map(norm)), [existing])
   const seenAt = useMemo(() => { const m = {}; const out = {}; filled.forEach((c, i) => { if (!norm(c.question)) return; const k = dupKey({ question: c.question, option_a: c.a, option_b: c.b, option_c: c.c, option_d: c.d, image_data: c.image }); if (m[k] != null) out[c.id] = `Same as question ${startNo + m[k]} above`; else m[k] = i; if (existingSet.has(k)) out[c.id] = 'Already in this section' }); return out }, [cards, existingSet, startNo]) // eslint-disable-line react-hooks/exhaustive-deps
   const dupCount = Object.keys(seenAt).length
@@ -463,7 +463,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
           <div>
             <div style={{ display: 'grid', gap: 12 }}>
               {cards.map((c, i) => {
-                const miss = missingOf(c)
+                const miss = missingOf(c, needAnswer)
                 const ok = miss && miss.length === 0
                 const dupMsg = seenAt[c.id]
                 const n = numOf(c.id)
@@ -528,7 +528,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
                           </div>
                         )}
                         <textarea ref={el => { refs.current[c.id] = el }} rows={2} style={{ ...field, resize: 'vertical', fontSize: isMobile ? 16 : 15 }} placeholder="Type the question — or paste a whole question with its options (A–D) and I'll split it" aria-label={`Question ${i + 1}`} value={c.question} onChange={e => upd(c.id, { question: e.target.value })} onPaste={e => onQuestionPaste(e, c.id)} onFocus={track(c.id, 'question')} />
-                        <div style={{ fontSize: 12.5, fontWeight: 700, color: c.ans ? PX.ok : '#b45309' }}>{c.ans ? `✓ Correct answer: ${c.ans}` : '👇 Tap the letter of the correct answer'}</div>
+                        <div style={{ fontSize: 12.5, fontWeight: 700, color: c.ans ? PX.ok : '#b45309' }}>{c.ans ? `✓ Correct answer: ${c.ans}` : !needAnswer ? 'Answer optional — tap the letter if you know it' : '👇 Tap the letter of the correct answer'}</div>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,230px),1fr))', gap: 8 }}>
                           {['A', 'B', 'C', 'D'].map(k => {
                             const on = c.ans === k

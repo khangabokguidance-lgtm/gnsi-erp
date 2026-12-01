@@ -15,7 +15,7 @@ const CSS = `
 `
 const blank = () => ({ question: '', opts: ['', '', '', ''], ans: '', exp: '' })
 
-export default function MissionSainikQuickAdd({ chapters = [], count = 0, need = 25, startNo = 1, busy = false, onSave, isMobile = false, strict = false, overflowLabel = '' }) {
+export default function MissionSainikQuickAdd({ chapters = [], count = 0, need = 25, startNo = 1, busy = false, onSave, isMobile = false, strict = false, overflowLabel = '', needAnswer = true }) {
   const [f, setF] = useState(blank)
   const [level, setLevel] = useState('Medium')
   const [topic, setTopic] = useState(chapters.length === 1 ? chapters[0] : '')
@@ -24,14 +24,14 @@ export default function MissionSainikQuickAdd({ chapters = [], count = 0, need =
   const [saved, setSaved] = useState(null)   // { no, left } right after a save: a short celebration, cleared when you start the next question
   const set = patch => { setErr(''); setSaved(null); setF(x => ({ ...x, ...patch })) }
   const setOpt = (i, v) => { setErr(''); setSaved(null); setF(x => ({ ...x, opts: x.opts.map((o, j) => (j === i ? v : o)) })) }
-  const optsFilled = f.opts.filter(o => o.trim()).length, ready = !!f.question.trim() && optsFilled === 4 && !!f.ans
+  const optsFilled = f.opts.filter(o => o.trim()).length, ready = !!f.question.trim() && optsFilled === 4 && (!!f.ans || !needAnswer)
 
   const save = async () => {
     if (!f.question.trim()) return setErr('Type the question.')
     if (f.opts.some(o => !o.trim())) return setErr('Fill all four options A, B, C and D.')
-    if (!f.ans) return setErr('Tap the correct option (A, B, C or D).')
+    if (!f.ans && needAnswer) return setErr('Tap the correct option (A, B, C or D).')
     if (strict && !topic) return setErr('Tap the chapter this question is on (from the Syllabus Plan).')
-    const ok = await onSave({ question: f.question, option_a: f.opts[0], option_b: f.opts[1], option_c: f.opts[2], option_d: f.opts[3], answer: f.ans, explanation: f.exp, topic, difficulty: level })
+    const ok = await onSave({ question: f.question, option_a: f.opts[0], option_b: f.opts[1], option_c: f.opts[2], option_d: f.opts[3], answer: f.ans || null, explanation: f.exp, topic, difficulty: level })
     if (ok) { setSaved({ no: startNo, left: Math.max(0, need - (count + 1)), practice: count >= need && !!overflowLabel }); setF(blank()); setErr(''); setMore(false); document.getElementById('qa-question')?.focus() }
   }
   const box = { width: '100%', boxSizing: 'border-box', border: `1.5px solid ${PX.line}`, borderRadius: 12, padding: '11px 12px', fontSize: 16, fontFamily: 'inherit', background: '#fff', color: PX.ink }
@@ -83,7 +83,7 @@ export default function MissionSainikQuickAdd({ chapters = [], count = 0, need =
       <div className="qa-ready" aria-live="polite">
         <span className={f.question.trim() ? 'ok' : ''}>{f.question.trim() ? <Icon name="check" size={13} stroke={3} /> : '○'} Question</span>
         <span className={optsFilled === 4 ? 'ok' : ''}>{optsFilled === 4 ? <Icon name="check" size={13} stroke={3} /> : '○'} Options {optsFilled}/4</span>
-        <span className={f.ans ? 'ok' : ''}>{f.ans ? <Icon name="check" size={13} stroke={3} /> : '○'} Correct answer{f.ans ? ` ${f.ans}` : ''}</span>
+        <span className={f.ans || !needAnswer ? 'ok' : ''}>{f.ans ? <Icon name="check" size={13} stroke={3} /> : '○'} {needAnswer ? 'Correct answer' : 'Answer (optional)'}{f.ans ? ` ${f.ans}` : ''}</span>
       </div>
       {err && <div role="alert" style={{ padding: '9px 12px', borderRadius: 12, background: '#fdecea', color: PX.bad, fontWeight: 700, fontSize: 13.5 }}>{err}</div>}
       <div style={{ display: 'flex', gap: 10, position: isMobile ? 'sticky' : 'static', bottom: isMobile ? 'calc(72px + env(safe-area-inset-bottom))' : undefined, zIndex: 3, padding: isMobile ? '8px 0' : 0, background: isMobile ? 'linear-gradient(180deg,rgba(255,255,255,0),#fff 30%)' : 'transparent' }}>

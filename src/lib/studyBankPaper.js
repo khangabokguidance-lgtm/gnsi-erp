@@ -49,7 +49,7 @@ export function studyBankPaperHtml({ rows, sections, savedCfg, institute, title,
     let s = '', out = ''
     numbered.forEach(q => {
       if (q.section !== s) { out += `<div class="sec">${esc(q.section)} · Answer Key</div>`; s = q.section }
-      out += `<div class="sol"><b>${q.no}.</b><span><b>(${String(q.answer || '').toLowerCase()})</b> ${mathToHtml(q.explanation || '')}${q.topic ? ` <span class="m">[${esc(q.topic)}]</span>` : ''}</span></div>`
+      out += `<div class="sol"><b>${q.no}.</b><span><b>(${q.answer ? String(q.answer).toLowerCase() : '—'})</b> ${mathToHtml(q.explanation || '')}${q.topic ? ` <span class="m">[${esc(q.topic)}]</span>` : ''}</span></div>`
     })
     return out
   })() : ''
