@@ -3,6 +3,7 @@
 // 20 Pre Mock Tests (PMT-01 … PMT-20), 150 questions / 300 marks each, six sections of 25 questions × 2 marks.
 // Only the progress of each task (status, dates, remarks) is stored in Supabase (`mission_sainik_tasks`);
 // the schedule, panel and allotment rules live here so they are versioned with the code.
+import { memo2 } from './lib/memo.js'
 
 export const ORDER_NO = 'GNSI/MS-2027/PMT/2026/01'
 export const ORDER_DATE = '2026-11-16'
@@ -143,7 +144,8 @@ export const MOCK_SECTIONS = [
 
 // Whole-word, case-insensitive match of a panel name ("Sumanta") inside a login / display name ("Sir Sumanta Singh").
 // Stricter than String.includes so "Boy" never matches "Boyd" and "Johny" never matches "Johnyson".
-export function nameMatches(who, name) {
+export const nameMatches = memo2(nameMatchesRaw)   // pure: cached, as screens compare the same names thousands of times
+function nameMatchesRaw(who, name) {
   if (!who || !name) return false
   const words = String(who).toLowerCase().split(/[^a-z0-9]+/), want = String(name).toLowerCase()
   // a short panel name ("Sandhya") also matches a longer login name ("Sandhyarani")
@@ -151,9 +153,17 @@ export function nameMatches(who, name) {
 }
 // Staff whose full name matches a panel name. A panel name must point at exactly ONE person: if "Singh" or "Sandhya" matches several staff
 // members, it identifies nobody, so no one gets setter rights from it until an admin makes the name specific.
+const STAFF_CACHE = new WeakMap()   // directory array → token → matching names
 export function staffMatching(token, directory = []) {
-  const names = (directory || []).map(x => (typeof x === 'string' ? x : x?.name)).filter(Boolean)
-  return names.filter(n => nameMatches(n, token))
+  const dir = directory || []
+  let m = STAFF_CACHE.get(dir)
+  if (!m) { m = new Map(); if (typeof dir === 'object') STAFF_CACHE.set(dir, m) }
+  const k = String(token ?? '')
+  if (m.has(k)) return m.get(k)
+  const names = dir.map(x => (typeof x === 'string' ? x : x?.name)).filter(Boolean)
+  const out = names.filter(n => nameMatches(n, token))
+  m.set(k, out)
+  return out
 }
 export function matchesOne(who, token, directory = []) {
   if (!nameMatches(who, token)) return false

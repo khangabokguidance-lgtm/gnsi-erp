@@ -1,7 +1,9 @@
 // Advanced paper tools for the Mission Sainik builders — pure functions (unit-tested):
 // seeded shuffling into Set A/B/C, paper health report, CSV import, OMR sheet and Word export helpers.
 
-const norm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').replace(/[^a-z0-9 ]/g, '').trim()
+import { memo1 } from './memo.js'
+
+const norm = memo1(s => String(s || '').toLowerCase().replace(/\s+/g, ' ').replace(/[^a-z0-9 ]/g, '').trim())
 
 // ── seeded shuffle (same seed → same paper every time it is reprinted) ──────────────────────────────
 function hash(str) { let h = 1779033703 ^ str.length; for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19) } return h >>> 0 }
