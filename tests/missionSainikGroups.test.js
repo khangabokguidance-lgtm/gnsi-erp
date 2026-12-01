@@ -115,3 +115,11 @@ test('combined students are ranked from the combined papers of a test', () => {
   const students = [{ id: 1, name: 'M', batchKey: 'combined-mm' }, { id: 2, name: 'E', batchKey: 'combined-eng' }, { id: 3, name: 'N', batchKey: 'combined' }]
   assert.deepEqual(rankFromExams(students, schedules, marks).map(x => [x.name, x.pct]), [['E', 90], ['M', 80], ['N', null]])
 })
+
+test('Sainik and Combined students can be ranked together by percentage on one test; ties share a rank', () => {
+  const schedules = [{ id: 1, course: 'ACHIEVER', total_marks: 300 }, { id: 2, course: 'Combined Navodaya Course (MM)', total_marks: 100 }]
+  const marks = [{ student_id: 1, exam_id: 1, marks_obtained: 270 }, { student_id: 2, exam_id: 2, marks_obtained: 95 }, { student_id: 3, exam_id: 2, marks_obtained: 90 }, { student_id: 4, exam_id: 1, marks_obtained: 200 }]
+  const everyone = [{ id: 1, name: 'S1', batchKey: 'achiever' }, { id: 2, name: 'C1', batchKey: 'combined-mm' }, { id: 3, name: 'C2', batchKey: 'combined-mm' }, { id: 4, name: 'S2', batchKey: 'achiever' }]
+  const r = rankFromExams(everyone, schedules, marks)
+  assert.deepEqual(r.map(x => [x.name, x.pct, x.rank]), [['C1', 95, 1], ['C2', 90, 2], ['S1', 90, 2], ['S2', 66.7, 4]])
+})

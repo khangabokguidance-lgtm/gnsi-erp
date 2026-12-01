@@ -80,6 +80,16 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
     ? { size: Math.max(1, Number(size) || 30), keepTies, names: COMBINED_NAMES, groups: Math.min(COMBINED_NAMES.length, Math.max(1, Math.ceil(ranked.filter(r => r.pct != null).length / Math.max(1, Number(size) || 30)))) }
     : { size: Math.max(1, Number(size) || 30), keepTies }), [ranked, size, keepTies, course])
   const what = (course === 'combined' ? 'Combined course · ' : '') + (source === 'exam' ? `Exams · ${examName}` : effNo ? `${sel} · Test ${effNo}` : `${sel} · all tests together`)
+  // Overall toppers: every Sainik and Combined student ranked together by percentage on the chosen exam (groups stay separate). Exams only.
+  const topN = 5
+  const overall = useMemo(() => {
+    if (source !== 'exam' || !exam || examMarks === null || effType === '') return null
+    const everyone = filterRoster(roster || [], { view: 'all' })
+    const r = rankFromExams(everyone, (exam.schedules || []).filter(x => String(x.exam_type_id) === String(effType)), examMarks)
+    return { top: r.filter(x => x.pct != null && x.rank <= topN), ranked: r.filter(x => x.pct != null).length, combined: r.some(x => x.pct != null && everyone.find(e => String(e.id) === String(x.id))?.group === 'combined') }
+  }, [source, exam, examMarks, effType, roster])
+  const courseOfId = id => ((roster || []).find(r => String(r.id) === String(id))?.group === 'combined' ? 'Combined' : 'Sainik')
+  const topCsv = () => downloadCsv('Mission_Sainik_overall_top5.csv', [['Rank', 'Name', 'GCC no.', 'Course', 'Batch', 'Marks', 'Out of', 'Percent'], ...overall.top.map(s => [s.rank, s.name, s.gcc || '—', courseOfId(s.id), s.batch, s.total, s.max, s.pct])])
   const total = split.groups.reduce((n, g) => n + g.students.length, 0)
 
   const csv = () => downloadCsv('Mission_Sainik_merit_groups.csv', [['Group', 'Merit rank', 'Name', 'GCC no.', 'Batch', 'Marks', 'Out of', 'Percent'],
@@ -153,6 +163,22 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
                 <Pill tone="info">{what}</Pill><Pill tone="ok">{total} ranked</Pill>{split.noResult.length > 0 && <Pill tone="warn">{split.noResult.length} with no result</Pill>}
               </div>
+              {overall && (
+                <div style={{ border: `2px solid ${PX.gold}`, borderRadius: 14, background: PX.goldBg, padding: '12px 14px', marginBottom: 14 }}>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }}>
+                    <b style={{ color: PX.navy, fontSize: 15 }}>🏆 Overall top {topN} · Sainik + Combined together</b><span style={{ flex: 1 }} />
+                    {overall.top.length > 0 && <button type="button" className="px-hbtn" onClick={topCsv}>⬇ CSV</button>}</div>
+                  <div style={{ fontSize: 12.5, color: PX.sub, marginBottom: 8 }}>{examName} · {overall.ranked} students ranked together by percentage (each course sits its own paper). The groups below stay separate.</div>
+                  {!overall.combined && <div style={{ fontSize: 13, color: PX.warn, fontWeight: 700, marginBottom: 8 }}>This test has no Combined course marks, so only Sainik students appear. Pick a test that has both (for example the July or August monthly test).</div>}
+                  {!overall.top.length ? <div style={{ color: PX.sub }}>No marks yet for this test.</div> : (
+                    <ol style={{ margin: 0, padding: 0, listStyle: 'none', background: '#fff', borderRadius: 10, overflow: 'hidden' }}>
+                      {overall.top.map(t => (
+                        <li key={t.id} style={{ display: 'grid', gridTemplateColumns: '34px minmax(0,1fr) auto', gap: 8, alignItems: 'center', padding: '8px 12px', borderBottom: `1px dashed ${PX.line}`, fontSize: 14 }}>
+                          <b style={{ color: PX.navy }}>{t.rank}</b>
+                          <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{t.name}</b><small style={{ display: 'block', color: PX.sub }}>{t.gcc || '—'} · {t.batch} · <b style={{ color: courseOfId(t.id) === 'Combined' ? '#7f5bb5' : PX.navy }}>{courseOfId(t.id)}</b> · {t.total}/{t.max}</small></span>
+                          <b>{t.pct}%</b></li>))}
+                    </ol>)}
+                </div>)}
               {isMobile && <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
                 <button type="button" className="px-hbtn" onClick={() => setOpenG(new Set(split.groups.map((_, i) => i)))}>Open all groups</button>
                 <button type="button" className="px-hbtn" onClick={() => setOpenG(new Set())}>Close all</button>
