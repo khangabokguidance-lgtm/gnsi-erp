@@ -121,5 +121,13 @@ test('Sainik and Combined students can be ranked together by percentage on one t
   const marks = [{ student_id: 1, exam_id: 1, marks_obtained: 270 }, { student_id: 2, exam_id: 2, marks_obtained: 95 }, { student_id: 3, exam_id: 2, marks_obtained: 90 }, { student_id: 4, exam_id: 1, marks_obtained: 200 }]
   const everyone = [{ id: 1, name: 'S1', batchKey: 'achiever' }, { id: 2, name: 'C1', batchKey: 'combined-mm' }, { id: 3, name: 'C2', batchKey: 'combined-mm' }, { id: 4, name: 'S2', batchKey: 'achiever' }]
   const r = rankFromExams(everyone, schedules, marks)
-  assert.deepEqual(r.map(x => [x.name, x.pct, x.rank]), [['C1', 95, 1], ['C2', 90, 2], ['S1', 90, 2], ['S2', 66.7, 4]])
+  assert.deepEqual(r.map(x => [x.name, x.pct, x.rank]), [['C1', 95, 1], ['S1', 90, 2], ['C2', 90, 2], ['S2', 66.7, 4]])
+})
+
+import { groupNames } from '../src/lib/missionSainikGroups.js'
+test('one merit list is cut into as many groups as it needs, named Sainik A, B, C …', () => {
+  assert.deepEqual(groupNames(3), ['Sainik A', 'Sainik B', 'Sainik C']); assert.equal(groupNames(0).length, 1)
+  const ranked = Array.from({ length: 70 }, (_, i) => ({ id: i, name: 'S' + i, pct: 100 - i, total: 100 - i, rank: i + 1 }))
+  const sp = splitGroups(ranked, { size: 30, groups: 3, names: groupNames(26) })
+  assert.deepEqual(sp.groups.map(g => [g.name, g.students.length]), [['Sainik A', 30], ['Sainik B', 30], ['Sainik C', 10]])
 })

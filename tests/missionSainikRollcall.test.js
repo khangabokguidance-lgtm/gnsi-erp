@@ -174,22 +174,3 @@ test('several school-attendance periods become one roll status', () => {
   assert.equal(combineSchoolStatuses(['Absent', 'Present']), 'P'); assert.equal(combineSchoolStatuses(['Absent', 'Absent']), 'A')
   assert.equal(combineSchoolStatuses(['Absent', 'Late']), 'D'); assert.equal(combineSchoolStatuses(['Absent', 'On Leave']), 'L'); assert.equal(combineSchoolStatuses([]), ''); assert.equal(combineSchoolStatuses(['??']), '')
 })
-
-import { combinedGroups } from '../src/lib/missionSainikRollcall.js'
-test('combined-course students form groups by medium, fixed and sorted; Sainik students are left out', () => {
-  const r = (id, name, group, batchKey) => ({ id, name, group, batchKey })
-  const g = combinedGroups([r(1, 'Zed', 'combined', 'combined-eng'), r(2, 'Amy', 'combined', 'combined-eng'), r(3, 'Bob', 'combined', 'combined-mm'), r(4, 'Cat', 'combined', 'combined'), r(5, 'Sam', 'sainik', 'achiever')])
-  assert.deepEqual(g.map(x => [x.name, x.fixed, x.students.map(s => s.name)]), [['Combined · English', true, ['Amy', 'Zed']], ['Combined · Manipuri', true, ['Bob']], ['Combined · medium not set', true, ['Cat']]])
-  assert.deepEqual(combinedGroups([]), [])
-})
-
-import { combinedRollGroups, NOT_GROUPED, COMBINED_NAMES } from '../src/lib/missionSainikRollcall.js'
-test('combined roll groups: by medium until merit groups are saved, then by merit with new students apart', () => {
-  const r = (id, name, batchKey) => ({ id, name, group: 'combined', batchKey })
-  const roster = [r(1, 'A', 'combined-mm'), r(2, 'B', 'combined-eng'), r(3, 'C', 'combined-mm'), { id: 9, name: 'S', group: 'sainik', batchKey: 'achiever' }]
-  assert.deepEqual(combinedRollGroups(null, roster).map(g => g.name), ['Combined · English', 'Combined · Manipuri'])
-  const saved = parseGroups(groupsToSetting({ groups: [{ name: 'Combined A', students: [{ id: 2 }, { id: 1 }] }, { name: 'Combined B', students: [] }] }, 'July', 'd'))
-  const g = combinedRollGroups(saved, roster)
-  assert.deepEqual(g.map(x => [x.name, !!x.fixed, x.students.map(s => s.name)]), [['Combined A', false, ['B', 'A']], ['Combined B', false, []], [NOT_GROUPED, true, ['C']]])
-  assert.equal(COMBINED_NAMES[0], 'Combined A'); assert.equal(COMBINED_NAMES.length, 10)
-})

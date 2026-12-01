@@ -239,24 +239,3 @@ export function combineSchoolStatuses(list) {
   for (const k of ['P', 'D', 'H', 'L']) if (s.includes(k)) return k
   return 'A'
 }
-
-// ── Combined course ───────────────────────────────────────────────────────────────────────────────────────────
-// Combined-course students are not ranked into Sainik A–E. They are rolled in groups of their own, built live from the roster by medium
-// (so new admissions appear at once). roster: rows from sainikRoster() ({ group: 'sainik' | 'combined', batchKey, name, … }).
-export const COMBINED_GROUP_NAMES = { 'combined-mm': 'Combined · Manipuri', 'combined-eng': 'Combined · English', combined: 'Combined · medium not set' }
-export function combinedGroups(roster) {
-  const by = new Map()
-  ;(roster || []).filter(r => r.group === 'combined').forEach(r => { const name = COMBINED_GROUP_NAMES[r.batchKey] || COMBINED_GROUP_NAMES.combined; if (!by.has(name)) by.set(name, []); by.get(name).push(r) })
-  return [...by.entries()].map(([name, students]) => ({ name, fixed: true, students: students.sort((a, b) => a.name.localeCompare(b.name)) })).sort((a, b) => a.name.localeCompare(b.name))
-}
-
-// Combined-course groups: made by merit like Sainik A–E when the admin saves them from Merit groups (setting COMBINED_KEY), otherwise by medium.
-// Students who joined after the groups were saved are put in a fixed group of their own so nobody is missed.
-export const COMBINED_KEY = 'rollcall_groups_combined'
-export const NOT_GROUPED = 'Combined · not yet grouped'
-export const COMBINED_NAMES = Array.from({ length: 10 }, (_, i) => 'Combined ' + String.fromCharCode(65 + i))
-export function combinedRollGroups(savedCombined, roster) {
-  if (!savedCombined) return combinedGroups(roster)
-  const { groups, unplaced } = groupsWithStudents(savedCombined, (roster || []).filter(r => r.group === 'combined'))
-  return [...groups, ...(unplaced.length ? [{ name: NOT_GROUPED, fixed: true, students: unplaced }] : [])]
-}
