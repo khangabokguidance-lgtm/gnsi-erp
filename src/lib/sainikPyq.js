@@ -196,3 +196,24 @@ export function weakAreas(data, results, syl, cut = 50) {
   for (const st of list) for (const c of st.chapters) { const k = `${c.sid}|${c.no}`; const e = classWide.get(k) || { sid: c.sid, no: c.no, title: c.title, students: 0, general: c.general }; e.students++; if (!c.general) e.general = false; classWide.set(k, e) }
   return { students: list, classWide: [...classWide.values()].sort((a, b) => b.students - a.students || a.title.localeCompare(b.title)) }
 }
+
+// Keep only the first `lim` questions of a chapter → year → items list (passages travel with their questions), so a phone
+// never has to draw thousands of questions at once. Returns the trimmed list and how many questions are left out.
+export function limitBrowse(list, lim) {
+  let left = lim, hidden = 0
+  const out = []
+  for (const [c, ys] of list) {
+    const ys2 = []
+    for (const y of ys) {
+      const items = []
+      for (const it of y.items) {
+        if (!it.q) { if (left > 0) items.push(it); continue }
+        if (left > 0) { items.push(it); left-- } else hidden++
+      }
+      while (items.length && !items[items.length - 1].q) items.pop()   // no passage left hanging without its questions
+      if (items.length) ys2.push({ ...y, items })
+    }
+    if (ys2.length) out.push([c, ys2])
+  }
+  return { list: out, hidden }
+}

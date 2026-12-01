@@ -3,13 +3,13 @@
 // to a question and report an error; the admin resolves reports. Views:
 //   Browse · Paper maker · Year papers · Chapter map (heatmap + must-teach ranking) · Weak areas (from Mock results) · Reports
 // Any list can be shown in Board mode (one big question at a time for the classroom screen).
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { printPremium } from './lib/printPremium'
 import { loadAll as loadMockResults } from './lib/mockTestStore'
 import {
   loadPyq, cachedPyq, imgUrl, qid, qText, flatten, rankChapters, buildPaper, yearPaper, weakAreas,
-  PYQ_DIR, PYQ_YEARS, PYQ_TONE, PYQ_PATTERN, DIFFICULTY, TIER,
+  PYQ_DIR, PYQ_YEARS, PYQ_TONE, PYQ_PATTERN, DIFFICULTY, TIER, limitBrowse,
 } from './lib/sainikPyq'
 import { loadMeta, saveMeta, loadReports, addReport, resolveReport, REPORT_KINDS } from './lib/sainikPyqStore'
 
@@ -206,6 +206,8 @@ function filterYears(c, year, needle, diff, meta) {
   }).filter(y => y.items.some(it => it.q))
 }
 
+const BROWSE_PAGE = 30
+
 function Browse({ data, init, meta, ctx, isMobile, onBoard }) {
   const [sid, setSid] = useState(init.sid || 'maths')
   const [ch, setCh] = useState(init.ch || 0)
@@ -221,6 +223,20 @@ function Browse({ data, init, meta, ctx, isMobile, onBoard }) {
   const list = subj.chapters.filter(c => !ch || c.no === ch).map(c => [c, filterYears(c, year, needle, diff, meta)]).filter(([, ys]) => ys.length)
   const boardRows = () => list.flatMap(([c, ys]) => ys.flatMap(y => { let note = null; return y.items.flatMap(it => { if (!it.q) { note = it; return [] } return [{ sid, subject: subj.title, chapter: c.title, year: y.y, no: it.q.no, q: it.q, note }] }) }))
   const n = list.reduce((k, [, ys]) => k + ys.reduce((a, y) => a + y.items.filter(it => it.q).length, 0), 0)
+  // Questions are drawn in pages of 30 (more load by themselves as you reach the end), so the page stays light on any phone.
+  const fkey = [sid, ch, year, needle, diff].join('|')
+  const [more, setMore] = useState({ key: '', n: BROWSE_PAGE })
+  const lim = more.key === fkey ? more.n : BROWSE_PAGE
+  const shown = limitBrowse(list, lim)
+  const loadMore = () => setMore({ key: fkey, n: lim + BROWSE_PAGE })
+  const sentinel = useRef(null)
+  useEffect(() => {
+    const el = sentinel.current
+    if (!el || !shown.hidden || typeof IntersectionObserver === 'undefined') return undefined
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) setMore(m => ({ key: fkey, n: (m.key === fkey ? m.n : BROWSE_PAGE) + BROWSE_PAGE })) }, { rootMargin: '600px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [fkey, shown.hidden])
   return (
     <>
       <PremiumCard title="Browse" subtitle={`${n} question${n === 1 ? '' : 's'} shown`}
@@ -250,8 +266,8 @@ function Browse({ data, init, meta, ctx, isMobile, onBoard }) {
         </div>
         {subj.intro && <div style={{ marginTop: 10, fontSize: 12.5, color: PX.sub, lineHeight: 1.5 }}>{subj.intro}</div>}
       </PremiumCard>
-      {list.length ? list.map(([c, ys]) => {
-        const k = ys.reduce((a, y) => a + y.items.filter(it => it.q).length, 0), m = c.meta || {}
+      {shown.list.length ? shown.list.map(([c, ys]) => {
+        const k = (list.find(([x]) => x === c)?.[1] || ys).reduce((a, y) => a + y.items.filter(it => it.q).length, 0), m = c.meta || {}
         return (
           <PremiumCard key={sid + c.no} title={`${c.no}. ${c.title}`} subtitle={`${subj.title} · ${k} question${k === 1 ? '' : 's'}${year ? ' · ' + year : ' · 2018–2026'}`}>
             {showNotes && (m.style || m.level || m.expert) && (
@@ -270,6 +286,10 @@ function Browse({ data, init, meta, ctx, isMobile, onBoard }) {
               </div>))}
           </PremiumCard>)
       }) : <PremiumCard><div style={{ color: PX.sub }}>No questions match. Clear the search, level or year.</div></PremiumCard>}
+      {shown.hidden > 0 && (
+        <div ref={sentinel} style={{ display: 'flex', justifyContent: 'center', margin: '6px 0 18px' }}>
+          <button type="button" className="px-btn ghost" onClick={loadMore}>Show more · {shown.hidden} question{shown.hidden === 1 ? '' : 's'} left</button>
+        </div>)}
     </>
   )
 }

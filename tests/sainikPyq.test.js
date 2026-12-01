@@ -75,3 +75,14 @@ test('weak areas: below the cut-off, a Pre Mock points to its syllabus chapters;
   assert.ok(!ch.some(c => c.sid === 'intelligence'))
   assert.equal(w.classWide[0].students, 1)
 })
+
+test('limitBrowse draws only the first questions and keeps passages with their questions', async () => {
+  const { limitBrowse } = await import('../src/lib/sainikPyq.js')
+  const Q = n => ({ q: { no: n } }), N = { t: 'Read the passage' }
+  const list = [[{ no: 1 }, [{ y: 2024, items: [Q(1), Q(2), N, Q(3)] }, { y: 2025, items: [Q(4)] }]], [{ no: 2 }, [{ y: 2024, items: [N, Q(5)] }]]]
+  const a = limitBrowse(list, 2)
+  assert.equal(a.hidden, 3)
+  assert.equal(a.list.length, 1); assert.deepEqual(a.list[0][1][0].items.map(i => i.q?.no), [1, 2])   // the passage before Q3 is not left hanging
+  const b = limitBrowse(list, 100)
+  assert.equal(b.hidden, 0); assert.equal(b.list.length, 2)
+})
