@@ -70,3 +70,15 @@ test('figure chapters match however they are written, and the plan spelling is k
   const r = routePreMock({ list: [{ question: 'q', topic: 'Pattern Completion' }], chapters: COMPOSITE, defTopic: '', room: 25 })
   assert.equal(r.paper[0].topic, COMPOSITE[0])
 })
+
+test('a sub-topic of a planned chapter matches it (Relative Pronoun → Pronouns)', () => {
+  const plan = ['Pronouns']
+  for (const t of ['Relative Pronoun', 'Personal Pronoun', 'Interrogative pronoun', 'Distributive Pronoun', 'pronouns', 'Indefinite Pronouns'])
+    assert.equal(matchChapter(plan, t), 'Pronouns', t)
+  assert.equal(matchChapter(plan, 'Adjectives'), null)
+  assert.equal(matchChapter(['Tenses'], 'Present Perfect Tense'), 'Tenses')
+  assert.equal(matchChapter(['Number System'], 'Number'), null)          // every word of the chapter must be there
+  assert.equal(matchChapter(['Nouns and Pronouns'], 'Relative Pronoun'), 'Nouns and Pronouns')
+  const r = routePreMock({ list: [{ question: 'x', topic: 'Relative Pronoun' }], chapters: plan, room: 25 })
+  assert.equal(r.error, undefined); assert.equal(r.paper[0].topic, 'Pronouns')
+})
