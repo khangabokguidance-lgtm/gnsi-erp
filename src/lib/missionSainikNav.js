@@ -1,6 +1,6 @@
 // Navigation map for the Mission Sainik app shell: [tab id, icon, label].
 export const NAV_GROUPS = [
-  { title: 'Plan', items: [['overview', '🏠', 'Home'], ['schedule', '📅', 'Schedule'], ['mock', '🎯', 'Mock series'], ['allotment', '👥', 'Allotment'], ['syllabus', '📘', 'Syllabus'], ['panel', '🧑‍🏫', 'Panel'], ['students', '🎓', 'Students']] },
+  { title: 'Plan', items: [['overview', '🏠', 'Home'], ['schedule', '📅', 'Schedule'], ['mock', '🎯', 'Mock series'], ['allotment', '👥', 'Allotment'], ['syllabus', '📘', 'Syllabus'], ['panel', '🧑‍🏫', 'Panel'], ['students', '🎓', 'Students'], ['rollcall', '📋', 'Roll call']] },
   { title: 'My work', items: [['mine', '✅', 'Tasks'], ['material', '📎', 'Study material']] },
   // Practice Maker is its own area, apart from the Pre Mock papers: practice sets are PB-NN, Pre Mock tests are PMT-NN.
   { title: 'Practice Maker', items: [['practice', '🗂️', 'Practice bank'], ['practicebuilder', '🧩', 'Practice Maker']] },

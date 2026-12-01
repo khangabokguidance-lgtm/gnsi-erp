@@ -30,6 +30,7 @@ import MissionSainikStudents from './MissionSainikStudents'
 import MissionSainikAdmit from './MissionSainikAdmit'
 import MissionSainikArrange from './MissionSainikArrange'
 import MissionSainikGroups from './MissionSainikGroups'
+import MissionSainikRollcall from './MissionSainikRollcall'
 import MissionSainikOmr from './MissionSainikOmr'
 import MissionSainikStudentResults from './MissionSainikStudentResults'
 import MissionSainikPrizes from './MissionSainikPrizes'
@@ -1756,7 +1757,8 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'arrange' && <MissionSainikArrange institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} putSetting={putSetting} staffNames={staffDir.map(x => x.name)} canEdit={isRealAdmin} />}
             {tab === 'omr' && <MissionSainikOmr institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} audit={audit} settings={settings} isAdmin={isRealAdmin} who={currentUser?.name || ''} onGo={setTab} />}
             {tab === 'admit' && <MissionSainikAdmit institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} />}
-            {tab === 'groups' && <MissionSainikGroups institute={institute} isMobile={isMobile} setMsg={setMsg} />}
+            {tab === 'groups' && <MissionSainikGroups institute={institute} isMobile={isMobile} setMsg={setMsg} canSave={isRealAdmin} putSetting={putSetting} onGo={setTab} today={today} />}
+            {tab === 'rollcall' && <MissionSainikRollcall institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} currentUser={currentUser} onGo={setTab} />}
             {tab === 'prizes' && <MissionSainikPrizes institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'studentres' && <MissionSainikStudentResults institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'mockmarks' && <MissionSainikMockMarks onGo={setTab} currentUser={currentUser} isMobile={isMobile} setMsg={setMsg} today={today} />}

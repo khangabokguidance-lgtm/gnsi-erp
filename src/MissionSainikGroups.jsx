@@ -10,10 +10,11 @@ import { filterRoster } from './lib/missionSainikStudents'
 import { rankStudents, rankFromExams, scheduledCourses, splitGroups, testsWithResults, groupRange, GROUP_NAMES } from './lib/missionSainikGroups'
 import { downloadCsv } from './lib/missionSainikExport'
 import { printPremium } from './lib/printPremium'
+import { SETTING_KEY, groupsToSetting } from './lib/missionSainikRollcall'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
-export default function MissionSainikGroups({ institute, isMobile, setMsg }) {
+export default function MissionSainikGroups({ institute, isMobile, setMsg, canSave, putSetting, onGo, today }) {
   const roster = useSainikRoster({ photos: false })
   const [source, setSource] = useState('exam')             // 'exam' = a monthly test of the Exams module · 'mock' = the saved Pre / Mega mock results
   const [stored, setStored] = useState(null)               // { rows, mode, note } or null while loading
@@ -93,6 +94,10 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg }) {
       ${split.noResult.length ? `<div style="font-size:11px;margin-top:6px"><b>No result in this test:</b> ${split.noResult.map(s => esc(s.name)).join(', ')}</div>` : ''}`,
     { title: 'Mission Sainik merit groups', institute, docLabel: 'Mission Sainik merit groups', official: true })
   }
+  const useForRoll = async () => {
+    if (!total) return setMsg?.('No ranked students to save.')
+    if (await putSetting(SETTING_KEY, groupsToSetting(split, what, today))) { setMsg?.(`✅ ${split.groups.filter(g => g.students.length).length} groups saved for the Roll call (${total} students).`); onGo?.('rollcall') }
+  }
   const field = { padding: isMobile ? '12px 12px' : '9px 11px', borderRadius: 10, border: `1.5px solid ${PX.line}`, fontFamily: 'inherit', fontSize: isMobile ? 16 : 14, background: '#fff', minWidth: 0, width: '100%', boxSizing: 'border-box', textOverflow: 'ellipsis' }
   const isOpen = gi => (!isMobile ? true : openG === null ? gi === 0 : openG.has(gi))
   const toggleG = gi => setOpenG(cur => { const n = new Set(cur === null ? [0] : cur); n.has(gi) ? n.delete(gi) : n.add(gi); return n })
@@ -100,7 +105,7 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg }) {
 
   return (
     <PremiumCard title="Merit groups" subtitle="Rank the Sainik students by a monthly or mock test and split them into Sainik A–E."
-      right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="px-hbtn" onClick={print}>🖨 Print</button><button className="px-hbtn" onClick={csv}>⬇ CSV</button></span>}>
+      right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{canSave && putSetting && <button className="px-hbtn" onClick={useForRoll} title="Save these groups for the daily Roll call">📌 Use for Roll call</button>}<button className="px-hbtn" onClick={print}>🖨 Print</button><button className="px-hbtn" onClick={csv}>⬇ CSV</button></span>}>
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit,minmax(170px,1fr))', marginBottom: 12 }}>
         <label style={label}>Take marks from<select style={field} value={source} onChange={e => setSource(e.target.value)}><option value="exam">Exams module · monthly tests</option><option value="mock">Mock tests (saved results)</option></select></label>
         {source === 'exam'
