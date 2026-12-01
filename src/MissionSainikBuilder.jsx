@@ -27,6 +27,7 @@ import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { usedQuestions, pickSummary, contributors, flavours, flavourItems, flavourStatus, mergeTeacherSets } from './lib/missionSainikPick'
 import { omrSheetsHtml } from './lib/omrSheet'
 import MissionSainikOmrStudents from './MissionSainikOmrStudents'
+import MissionSainikDupCheck from './MissionSainikDupCheck'
 import { makeVersion, paperHealth, csvToQuestionText, CSV_TEMPLATE, wordWrap, mergePaperConfig, orderedSections, FONT_STACKS } from './lib/missionSainikPaper'
 import PaperPreview from './PaperPreview'
 import QuestionFilterBar from './QuestionFilterBar'
@@ -1307,6 +1308,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
             </div>)}
             {refile.n + refile.amb > 0 && <div className="msb-rule warn" role="alert"><Icon name="alert" size={18} /><span><b>{refile.n + refile.amb} {section} practice question{refile.n + refile.amb === 1 ? ' is' : 's are'} on the wrong test</b> (saved before practice became one set per test). {refile.n > 0 ? `${refile.n} can be moved automatically to the test whose planned chapter they are on.` : ''}{refile.amb > 0 ? ` ${refile.amb} are on a chapter used by several tests, or have no chapter, so someone must decide.` : ''}</span>{refile.n > 0 && <button type="button" className="px-btn ghost" style={{ marginLeft: 'auto', flex: 'none' }} onClick={refileNow}>Move {refile.n} to the right test</button>}</div>}
             {chapterRule && planState(chapters) === 'multi' && <div className="msb-rule warn" role="alert"><Icon name="alert" size={18} /><span><b>The plan lists {chapters.length} chapters for {tid(testNo)} · {sec.short || section}.</b> Every teacher must set the one same chapter, so uploads are paused. An admin must keep just one in Mission Sainik → Syllabus.</span></div>}
+            {isPractice && <MissionSainikDupCheck testNo={testNo} section={sec.label} list={secList} all={qs} tid={tid} canModify={canModify} onDelete={del} isMobile={isMobile} />}
             {offList.length > 0 && <div className="msb-rule warn" role="alert"><Icon name="alert" size={18} /><span><b>{offList.length} question{offList.length === 1 ? ' is' : 's are'} not on the planned chapter “{chapters[0]}”.</b> They are marked <i>Off plan</i> below. Fix or delete {offList.length === 1 ? 'it' : 'them'}; the section cannot be verified until then.</span>{mayEdit && offList.some(q => !String(q.topic || '').trim()) && <button type="button" className="px-btn ghost" style={{ marginLeft: 'auto', flex: 'none' }} onClick={tagUntagged}>Tag {offList.filter(q => !String(q.topic || '').trim()).length} untagged as this chapter</button>}</div>}
             {chapterRule && (chapters.length ? (
               <div className="msb-rule" role="note"><Icon name="syllabus" size={18} />{strictPlan

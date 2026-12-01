@@ -49,3 +49,20 @@ test('stemSimilarity is 1 for the same text and low for unrelated text', () => {
   assert.equal(stemSimilarity({ question: 'Same text here' }, { question: 'same TEXT here!' }), 1)
   assert.ok(stemSimilarity({ question: 'abc def' }, { question: 'xyz uvw' }) < 0.1)
 })
+
+test('scanDuplicates: exact copies and rewordings within a test and against other tests', async () => {
+  const { scanDuplicates } = await import('../src/lib/missionSainikSimilar.js')
+  const q = (id, question, o = ['12', '15', '18', '20'], answer = 'B', uploaded_by = 'X') => ({ id, question, option_a: o[0], option_b: o[1], option_c: o[2], option_d: o[3], answer, uploaded_by })
+  const a = q(1, 'What is the LCM of 3 and 5?', undefined, 'B', 'Kabiraj')
+  const b = q(2, 'what is the  LCM of 3 and 5?', undefined, 'B', 'Bronson')        // exact copy (case/spaces)
+  const c = q(3, 'What is the LCM of the numbers 3 and 5?', undefined, 'B', 'Lenin')               // reworded: same options + answer
+  const d = q(4, 'Which planet is called the Red Planet?', ['Mars', 'Venus', 'Earth', 'Jupiter'], 'A')
+  const r = scanDuplicates([a, b, c, d])
+  assert.equal(r[0].kind, 'exact')
+  assert.ok(r.some(p => p.kind === 'near' && [p.a.id, p.b.id].includes(3)))
+  assert.ok(!r.some(p => p.a.id === 4 || p.b.id === 4))
+  const other = q(9, 'Which planet is called the Red Planet?', ['Mars', 'Venus', 'Earth', 'Jupiter'], 'A')
+  const r2 = scanDuplicates([d], [other, d])
+  assert.equal(r2.length, 1); assert.equal(r2[0].b.id, 9)
+  assert.equal(scanDuplicates([q(5, '')], [q(6, '')]).length, 0)
+})
