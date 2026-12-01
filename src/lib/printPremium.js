@@ -253,14 +253,24 @@ const PAGE_SCRIPT = `<style id="pgcss"></style><script>(function(){var P=${JSON.
 // bodyHTML  : the content (it may use the classes above)
 // institute : { name, address, tagline, logoUrl }
 // docLabel  : short label for the footer, e.g. "Duty sheet · Meera Singh · Pre Mock Test 2026"
-export function printPremium(bodyHTML, { title = 'Report', institute = {}, docLabel = '', official = false, refNo = '', landscape = false } = {}) {
+// phoneFluid: on a phone screen the preview reflows to the phone's width (bigger and readable); printing is still A4.
+const PHONE_FLUID_CSS = `@media screen and (max-width:820px){
+  body.pf .sheet,body.pf .pgfoot{width:auto!important;min-height:0!important;margin:8px!important}
+  body.pf .sheet .body{padding:12px!important}
+  body.pf .off .oh-logo.sp{display:none}body.pf .off .oh-n{font-size:14px}
+  body.pf .oh-meta{font-size:10px}
+  body.pf .pgfoot{flex-wrap:wrap;gap:4px}
+  body.pf .bar{flex-wrap:wrap}
+}`;
+
+export function printPremium(bodyHTML, { title = 'Report', institute = {}, docLabel = '', official = false, refNo = '', landscape = false, phoneFluid = false } = {}) {
   if (denyPrint()) return;
   const w = window.open('', '_blank');
   if (!w) { alert('Pop-up blocked — allow pop-ups for this site to print the report.'); return; }
   const logo = esc(logoSrc(institute));
   const name = esc(institute.name || 'Guidance Navodaya & Sainik Institute');
   const stamp = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title>${FONT_LINKS}<style>${CSS}</style></head><body>
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8">${phoneFluid ? '<meta name="viewport" content="width=device-width,initial-scale=1">' : ''}<title>${esc(title)}</title>${FONT_LINKS}<style>${CSS}${phoneFluid ? PHONE_FLUID_CSS : ''}</style></head><body${phoneFluid ? ' class="pf"' : ''}>
   <div class="tools"><div class="bar"><button onclick="${PRINT_NOW}">Print / Save as PDF</button><button id="editbtn" type="button" style="background:#e9d9b0">✏️ Edit text</button><span>${esc(title)}</span>${pagePicker(landscape ? 'l' : 'p')}<small>Tip: in the print window choose “Save as PDF”, margins “Default”, and leave “Headers and footers” off.</small></div>
 ${EDIT_BAR}</div>
   <div class="wm"><img src="${logo}" alt=""></div>

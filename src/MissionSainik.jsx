@@ -1340,6 +1340,15 @@ function MissionSainikInner({ currentUser: sessionUser }) {
       .pb .rl{font-size:8.5px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;margin-top:1px}
       .pb .wk{margin-top:3px;font-size:9px;line-height:1.35;color:#46526b}.pb .wk b{color:#0b1d3d}
       .pb .none{padding:14px;color:#8a93a6;font-size:11px}
+      @media screen and (max-width:820px){
+        .pb .hero{padding:16px 12px}.pb h1{font-size:28px}.pb .stats div{min-width:0;flex:1}
+        .pb .grid{grid-template-columns:1fr;gap:12px}
+        .pb .sh{font-size:13px;padding:9px 12px}
+        .pb .cards,.pb .cards.many{gap:10px;padding:12px}
+        .pb .fc,.pb .cards.many .fc{flex:0 0 calc(50% - 10px);max-width:none}
+        .pb .ring img,.pb .ring .ini,.pb .cards.many .ring img,.pb .cards.many .ring .ini{width:92px;height:92px;font-size:34px}
+        .pb .nm,.pb .cards.many .nm{font-size:15px}.pb .rl{font-size:10px}.pb .wk{font-size:11.5px}
+      }
       .pb .sign{display:flex;justify-content:space-between;gap:40px;margin-top:34px;font-size:11.5px}.pb .sign div{flex:1;border-top:1px solid #333;padding-top:5px;text-align:center}
     </style>`
     const people = new Set(SUBJECTS.flatMap(sub => panelMembers(sub.key, view).map(m => String(m.name).toLowerCase()))).size
@@ -1347,7 +1356,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     printPremium(`${css}<div class="pb"><div class="hero"><div class="rib">★ Mission Sainik 2027 · AISSEE Class VI ★</div><h1>Our <i>Expert</i> Faculty</h1><div class="gl"></div><div class="st">${title}</div>
       <div class="stats">${stats.map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('')}</div></div>
       <div class="grid">${blocks}</div><div class="sign"><div>Prepared by</div><div>Head of the Institute</div></div></div>`,
-      { title, institute, docLabel: title, official: true })
+      { title, institute, docLabel: title, official: true, phoneFluid: true })
     audit('print_panel', view, { members: n })
   }
   const Panel = () => (
