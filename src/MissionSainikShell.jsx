@@ -7,7 +7,7 @@ import { useNoPullToRefresh } from './lib/useNoPullToRefresh'
 import { NAV_GROUPS } from './lib/missionSainikNav'
 import { Icon, hasIcon, Emblem } from './MissionSainikIcons'
 
-const BOTTOM = [['overview', 'Home'], ['mine', 'Tasks'], ['prebuilder', 'Build'], ['practicebuilder', 'Practice'], ['insights', 'Insights']]
+const BOTTOM = [['overview', 'Home'], ['mine', 'Tasks'], ['prebuilder', 'Build'], ['practicebuilder', 'Practice'], ['pyq', 'PYQs'], ['insights', 'Insights']]
 const ACTION_ICON = { 'Print notice': 'print', Refresh: 'refresh' }
 
 // What each section is for — shown in search results, page headings and used as search keywords.
