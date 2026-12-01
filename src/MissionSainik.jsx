@@ -43,6 +43,7 @@ import { retarget, nextVerifier, settersOfRow, settersLabel } from './lib/missio
 import { diffPlan } from './data/syllabusPlan2026'
 import MissionSainikAdmin from './MissionSainikAdmin'
 import { OfficialSyllabus, SyllabusManual } from './MissionSainikSyllabusRef'
+import MissionSainikPyq from './MissionSainikPyq'
 import MissionSainikMaterial from './MissionSainikMaterial'
 import SmartPaperMaker from './SmartPaperMaker'
 import SetPrintDialog from './SetPrintDialog'
@@ -1750,6 +1751,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
                 {sylPage === 'official' && <OfficialSyllabus isMobile={isMobile} institute={institute} />}
                 {sylPage === 'manual' && <SyllabusManual />}
               </>)}
+            {tab === 'pyq' && <MissionSainikPyq isMobile={isMobile} />}
             {tab === 'marks' && marksTab}
             {tab === 'material' && materialTab}
             {tab === 'panel' && Panel()}
