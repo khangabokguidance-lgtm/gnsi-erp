@@ -2,6 +2,12 @@
 // plus the module emblem. Replaces emoji so the interface reads like a formal portal.
 
 const P = {
+  rollcall: 'M9 4h6v3H9zM7 5.5H5v15h14v-15h-2M8.5 11l1.5 1.5 3-3M8.5 16.5h7',
+  approve: 'M12 3l2.4 1.8 3-.2.9 2.9 2.5 1.7-1 2.8 1 2.8-2.5 1.7-.9 2.9-3-.2L12 21l-2.4-1.8-3 .2-.9-2.9L3.2 14.8l1-2.8-1-2.8 2.5-1.7.9-2.9 3 .2zM8.5 12l2.4 2.4 4.6-4.8',
+  league: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4.5a2.5 2.5 0 0 0 2.6 3.6M17 6h2.5a2.5 2.5 0 0 1-2.6 3.6',
+  arrange: 'M4 9h7v4H4zM13 9h7v4h-7zM5 13v4M10 13v4M14 13v4M19 13v4M4 5h16',
+  omr: 'M4 3h16v18H4zM8 8h.01M8 12h.01M8 16h.01M12 8a1.6 1.6 0 1 0 0 .01M12 12a1.6 1.6 0 1 0 0 .01M16 8h.01M16 12h.01M12 16h.01M16 16a1.6 1.6 0 1 0 0 .01',
+  desk: 'M3 4h18v12H3zM8 21h8M12 16v5',
   overview: 'M3 11l9-8 9 8M5 9.5V20h5v-6h4v6h5V9.5',
   schedule: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   mock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM12 12h.01',

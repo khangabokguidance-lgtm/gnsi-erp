@@ -349,6 +349,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const menuHidden = useMemo(() => hiddenFrom(settings.menu_hidden), [settings.menu_hidden])
   const navGroups = useMemo(() => applyMenu(NAV_GROUPS, menuHidden, isRealAdmin), [menuHidden, isRealAdmin])
   const visibleTabs = useMemo(() => visibleTabIds(navGroups), [navGroups])
+  const [adminLeague, setAdminLeague] = useState(true)   // Admin → Teacher League panel open
   const [menuDraft, setMenuDraft] = useState(null)       // the admin's unsaved menu choice (a Set of hidden screens)
   useEffect(() => { if (!isRealAdmin && !visibleTabs.has(tab)) setTab('overview') }, [tab, visibleTabs, isRealAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
   const putSetting = async (key, value) => {
@@ -611,11 +612,25 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     if (error) return setMsg('❌ ' + error.message)
     audit('bulk_reassign', bulk.subject, bulk); setMsg('✅ Reassigned'); load()
   }
+  const leagueView = () => <MissionSainikLeague people={leaguePeople} tasks={rows.map(r => ({ ...r, due: dueFor(r) }))} today={today}
+    dateOf={(series, no) => (series === 'mega' ? MOCK_TESTS : TESTS).find(t => t.no === no)?.date || ''} photoOf={photoOf} isMe={isMe} isMobile={isMobile}
+    practiceQ={Object.fromEntries(SUBJECTS.map(x => [x.label, practiceQMap[x.key]]))} match={(raw, name) => nameMatches(raw, name)} settersOf={settersOfRow} />
   const AdminPanel = () => {
     const f = setForm || { deadline: SUBMISSION_DEADLINE, order_no: ORDER_NO, order_date: ORDER_DATE, exam_date: EXAM_DATE, embargo: embargo ? 'on' : 'off' }
     const lab = { fontSize: 12, fontWeight: 700, color: PX.sub, display: 'block' }
     return (
       <>
+        {/* ── Teacher League: the admin's view of the competition, at the top of Admin ── */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 12px', padding: '12px 16px', borderRadius: 14, color: '#fff',
+          background: 'radial-gradient(400px 160px at 100% 0%, rgba(230,195,94,.3), transparent 60%), linear-gradient(135deg,#0b1d3d,#1e3a6e)' }}>
+          <span aria-hidden="true" style={{ fontSize: 22 }}>🏆</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: 15.5 }}>Teacher League</div>
+            <div style={{ fontSize: 12.5, color: 'rgba(255,255,255,.75)' }}>Points from accepted work only · the admin is not ranked</div>
+          </div>
+          <button type="button" className="px-btn ghost" data-ti-skip style={{ background: '#fff' }} onClick={() => setAdminLeague(v => !v)} aria-expanded={adminLeague}>{adminLeague ? 'Hide ▴' : 'Show ▾'}</button>
+        </div>
+        {adminLeague && <div style={{ marginBottom: 18 }}>{leagueView()}</div>}
         {(() => {
           // ── Menu: which screens staff see, for everyone at once ──
           const allIds = NAV_GROUPS.flatMap(g => g.items.map(i => i[0]))
@@ -1137,7 +1152,8 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     })
     return { done, started, total: TESTS.length, qs }
   }
-  const practiceSets = (() => {
+  // Built only when the Practice screen is open (it reads every practice count).
+  const practiceSets = () => {
     const TONES = ['#2563eb', '#7c3aed', '#16a34a', '#d97706', '#db2777', '#0891b2']
     const groups = SUBJECTS.map((sub, si) => ({ sub, tone: TONES[si % 6], sets: TESTS.map(t => ({ no: t.no, n: pracCounts[t.no + '|' + sub.label] || 0, q: practiceQOf(sub.key), chapter: syl[t.no + '|' + sub.label] || '' })) }))   // one practice set per Pre Mock test
     const all = groups.flatMap(g => g.sets), done = all.filter(x => x.n >= x.q).length, started = all.filter(x => x.n > 0 && x.n < x.q).length, qn = all.reduce((t, x) => t + x.n, 0), target = all.reduce((t, x) => t + x.q, 0)
@@ -1171,10 +1187,10 @@ function MissionSainikInner({ currentUser: sessionUser }) {
           </div>))}
       </div>
     )
-  })()
+  }
   const Practice = () => (
     <PremiumCard title="Practice question bank" subtitle="Latest pattern · verified by another teacher of the subject · issued to students by 15 Dec" right={<button className="px-btn gold" onClick={() => setAddTask(newTaskForm('practice'))}>＋ Add practice set</button>} bodyStyle={{ padding: 0 }}>
-      {practiceSets}
+      {practiceSets()}
       {practice.length === 0 && <div style={{ padding: 20, color: PX.sub, fontSize: 13 }}>No practice teachers yet. {isAdmin ? 'Use “Create allotment” on the Overview tab.' : ''}</div>}
       {practice.map(r => <Fragment key={r.id}>{TaskRow({ r })}</Fragment>)}
       {practice.length > 0 && (
@@ -1503,7 +1519,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     audit('syllabus_plan_2026', null, { filled: d.add.length, replaced: d.change.length, kept: d.keep.length })
     setMsg(`✅ Syllabus plan 2026-27 loaded — ${d.add.length} filled, ${d.change.length} replaced, ${d.keep.length} already matched`); loadExtra()
   }
-  const syllabusTab = (
+  const syllabusTab = () => (   // built only when Syllabus → Plan is open
     <>{setupNote}
       <PremiumCard title="Syllabus plan" subtitle="Chapter for each section of each test — type or pick a suggested chapter, then press Enter or click away to save. Setters see it on their task." bodyStyle={{ padding: 0, overflowX: 'auto' }}
         right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{isRealAdmin && <button className="px-hbtn" onClick={loadPlan2026} title="Fill the 120 chapters from the Mission Sainik syllabus plan 2026-27 document">📘 Load plan 2026-27</button>}{isRealAdmin && <button className="px-hbtn" onClick={suggestPlan}>✨ Suggest plan</button>}{isRealAdmin && <button className="px-hbtn" onClick={() => setSylImport(sylImport === null ? '' : null)}>⬆ Import</button>}<button className="px-hbtn" onClick={exportSyllabus}>⬇ CSV</button><button className="px-hbtn" onClick={printSyllabusPlan}>🖨 Print</button><button className="px-hbtn" onClick={planDocx}>📝 Word</button></span>}>
@@ -1648,7 +1664,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     audit('marks_import', null, { rows: list.length }); setMarksImport(null); setMsg(`✅ ${list.length} row(s) imported`); loadExtra()
   }
   const marksShown = marks.filter(r => !marksFilter || r.test_no === marksFilter)
-  const marksTab = (
+  const marksTab = () => (   // built only when Class test marks is open (it draws every mark row)
     <>{setupNote}
       <PremiumCard title="Daily Class Test marks" subtitle="Maths /60 · Reasoning, Grammar, GK /20 each · 120 in all. Entering the same test and batch again overwrites it.">
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(6, 1fr)', gap: 10 }}>
@@ -1758,12 +1774,12 @@ function MissionSainikInner({ currentUser: sessionUser }) {
                     <button key={k} type="button" role="tab" aria-selected={sylPage === k} onClick={() => setSylPage(k)}
                       style={{ padding: '9px 16px', borderRadius: 99, border: `1.5px solid ${sylPage === k ? PX.gold : PX.line}`, background: sylPage === k ? PX.goldBg : '#fff', color: sylPage === k ? PX.navy : PX.sub, fontWeight: 800, fontSize: 13.5, cursor: 'pointer', fontFamily: 'inherit' }}>{l}</button>))}
                 </div>
-                {sylPage === 'plan' && syllabusTab}
+                {sylPage === 'plan' && syllabusTab()}
                 {sylPage === 'official' && <OfficialSyllabus isMobile={isMobile} institute={institute} />}
                 {sylPage === 'manual' && <SyllabusManual />}
               </>)}
             {tab === 'pyq' && <MissionSainikPyq key={pyqInit.n} initial={pyqInit} isMobile={isMobile} currentUser={currentUser} isAdmin={isRealAdmin} institute={institute} setMsg={setMsg} syl={syl} />}
-            {tab === 'marks' && marksTab}
+            {tab === 'marks' && marksTab()}
             {tab === 'material' && <MissionSainikStudyBank isAdmin={isRealAdmin} currentUser={currentUser} staffNames={staffDir.map(x => x.name)} institute={institute} isMobile={isMobile} setMsg={setMsg} audit={audit}
               onOpenPractice={(t, label) => goBuilder('practicebuilder', t, label)} />}
             {tab === 'panel' && Panel()}
@@ -1778,9 +1794,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'studentres' && <MissionSainikStudentResults institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'mockmarks' && <MissionSainikMockMarks onGo={setTab} currentUser={currentUser} isMobile={isMobile} setMsg={setMsg} today={today} />}
             {tab === 'certs' && <MissionSainikCertificates institute={institute} isMobile={isMobile} setMsg={setMsg} />}
-            {tab === 'league' && <MissionSainikLeague people={leaguePeople} tasks={rows.map(r => ({ ...r, due: dueFor(r) }))} today={today}
-              dateOf={(series, no) => (series === 'mega' ? MOCK_TESTS : TESTS).find(t => t.no === no)?.date || ''} photoOf={photoOf} isMe={isMe} isMobile={isMobile}
-              practiceQ={Object.fromEntries(SUBJECTS.map(x => [x.label, practiceQMap[x.key]]))} match={(raw, name) => nameMatches(raw, name)} settersOf={settersOfRow} />}
+            {tab === 'league' && leagueView()}
             {tab === 'practicepreview' && <MissionSainikPracticePreview isAdmin={isRealAdmin} currentUser={currentUser} staffNames={staffDir.map(x => x.name)} practiceQ={practiceQMap} syllabus={syl} photoOf={photoOf} isMobile={isMobile}
               teachers={SUBJECTS.flatMap(x => (panelRows.length ? panelRows.filter(r => r.subject_key === x.key && r.role === 'assistant').map(r => r.name) : PRACTICE_PANEL[x.key]?.assistants || []).map(name => ({ name, subjectKey: x.key, subjectLabel: x.label })))}
               onOpenPractice={(t, label) => goBuilder('practicebuilder', t, label)} />}
