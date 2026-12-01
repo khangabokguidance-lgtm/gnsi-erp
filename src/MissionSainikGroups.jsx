@@ -14,7 +14,7 @@ import { SETTING_KEY, groupsToSetting } from './lib/missionSainikRollcall'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
-export default function MissionSainikGroups({ institute, isMobile, setMsg, canSave, putSetting, onGo, today }) {
+export default function MissionSainikGroups({ institute, isMobile, setMsg, canSave, putSetting, onGo, today, settings }) {
   const roster = useSainikRoster({ photos: false })
   const [source, setSource] = useState('exam')             // 'exam' = a monthly test of the Exams module · 'mock' = the saved Pre / Mega mock results
   const [stored, setStored] = useState(null)               // { rows, mode, note } or null while loading
@@ -96,6 +96,7 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
   }
   const useForRoll = async () => {
     if (!total) return setMsg?.('No ranked students to save.')
+    if (settings?.[SETTING_KEY] && !window.confirm('The Roll call already has saved groups. Saving now replaces them and discards any students you added or moved by hand. Continue?')) return
     if (await putSetting(SETTING_KEY, groupsToSetting(split, what, today))) { setMsg?.(`✅ ${split.groups.filter(g => g.students.length).length} groups saved for the Roll call (${total} students).`); onGo?.('rollcall') }
   }
   const field = { padding: isMobile ? '12px 12px' : '9px 11px', borderRadius: 10, border: `1.5px solid ${PX.line}`, fontFamily: 'inherit', fontSize: isMobile ? 16 : 14, background: '#fff', minWidth: 0, width: '100%', boxSizing: 'border-box', textOverflow: 'ellipsis' }

@@ -56,3 +56,27 @@ test('add / move / remove keep each student in at most one group and do not chan
   assert.equal(moveStudent(saved, 1, 'Nope'), saved)                                       // unknown group: unchanged
   assert.deepEqual(parseGroups(savedToSetting(moved)).groups.map(g => g.ids), moved.groups.map(g => g.ids))
 })
+
+import { absentStreaks, waNumber, waLink, absentMessage, absentOnDay, monthlyReport, lowAttendance } from '../src/lib/missionSainikRollcall.js'
+test('absent streak counts the latest unbroken run of A', () => {
+  const r = (id, d, st) => ({ student_id: id, roll_date: d, status: st })
+  const s = absentStreaks([r(1, '2026-12-01', 'A'), r(1, '2026-12-02', 'A'), r(1, '2026-12-03', 'A'), r(2, '2026-12-01', 'A'), r(2, '2026-12-02', 'P'), r(3, '2026-12-01', 'A'), r(3, '2026-12-02', 'L'), r(4, '2026-11-30', 'P')])
+  assert.deepEqual(s, { 1: 3 })   // 2 ended by Present, 3 by Leave, 4 never absent
+  assert.deepEqual(absentStreaks([r(1, '2026-12-01', 'P'), r(1, '2026-12-02', 'A')]), { 1: 1 })
+})
+test('phone numbers become wa.me links; unusable numbers give none', () => {
+  assert.equal(waNumber('9876543210'), '919876543210'); assert.equal(waNumber('+91 98765 43210'), '919876543210'); assert.equal(waNumber('09876543210'), '919876543210')
+  assert.equal(waNumber('00000000'), ''); assert.equal(waNumber(''), ''); assert.equal(waNumber(null), ''); assert.equal(waNumber('1111111111'), '')
+  assert.ok(waLink('9876543210', 'Hi & bye').endsWith('?text=Hi%20%26%20bye')); assert.equal(waLink('0000', 'x'), '')
+  assert.match(absentMessage('ASHA DEVI', 'Mon 1 Dec', 'GNSI'), /ASHA DEVI was absent.*Mon 1 Dec.*send ASHA to class/)
+})
+test('absent list, month report and low attendance', () => {
+  const gs = [{ name: 'Sainik A', students: [{ id: 1, name: 'B', gcc: '1' }, { id: 2, name: 'A', gcc: '2' }] }, { name: 'Sainik B', students: [{ id: 3, name: 'C', gcc: '3' }] }]
+  const ab = absentOnDay(gs, { 1: 'A', 2: 'P', 3: 'A' }, { 1: 2 })
+  assert.deepEqual(ab.map(x => [x.group, x.student.name, x.streak]), [['Sainik A', 'B', 2], ['Sainik B', 'C', 1]])
+  const rows = [['1', '2026-12-01', 'P'], ['1', '2026-12-02', 'A'], ['2', '2026-12-01', 'P'], ['2', '2026-12-02', 'P'], ['3', '2026-12-02', 'A'], ['1', '2026-11-30', 'A']].map(([s, d, st]) => ({ student_id: s, roll_date: d, status: st }))
+  const rep = monthlyReport(gs, rows, '2026-12-01', '2026-12-31', { 1: 1 })
+  assert.deepEqual(rep.map(g => [g.name, g.days]), [['Sainik A', 2], ['Sainik B', 1]])
+  assert.deepEqual(rep[0].students.map(s => [s.name, s.present, s.absent, s.pct, s.streak]), [['B', 1, 1, 50, 1], ['A', 2, 0, 100, 0]])   // 30 Nov is outside the range
+  assert.deepEqual(lowAttendance(rep.flatMap(g => g.students), 75).map(s => s.name), ['C', 'B'])
+})

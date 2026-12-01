@@ -1757,7 +1757,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'arrange' && <MissionSainikArrange institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} putSetting={putSetting} staffNames={staffDir.map(x => x.name)} canEdit={isRealAdmin} />}
             {tab === 'omr' && <MissionSainikOmr institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} audit={audit} settings={settings} isAdmin={isRealAdmin} who={currentUser?.name || ''} onGo={setTab} />}
             {tab === 'admit' && <MissionSainikAdmit institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} />}
-            {tab === 'groups' && <MissionSainikGroups institute={institute} isMobile={isMobile} setMsg={setMsg} canSave={isRealAdmin} putSetting={putSetting} onGo={setTab} today={today} />}
+            {tab === 'groups' && <MissionSainikGroups institute={institute} isMobile={isMobile} setMsg={setMsg} canSave={isRealAdmin} putSetting={putSetting} onGo={setTab} today={today} settings={settings} />}
             {tab === 'rollcall' && <MissionSainikRollcall institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} currentUser={currentUser} onGo={setTab} canEdit={isRealAdmin} putSetting={putSetting} />}
             {tab === 'prizes' && <MissionSainikPrizes institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'studentres' && <MissionSainikStudentResults institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}

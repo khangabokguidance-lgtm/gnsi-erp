@@ -83,3 +83,46 @@ export function removeStudent(saved, id) {
 
 // The saved object → the text stored in the setting.
 export const savedToSetting = saved => JSON.stringify({ basis: saved.basis || '', at: saved.at || '', groups: saved.groups.map(g => ({ name: g.name, ids: g.ids })) })
+
+// ── Follow-up and reports ─────────────────────────────────────────────────────────────────────────────────────
+// Days in a row the student has been absent, counting back from the latest day they were marked. Leave or present ends the run.
+export function absentStreaks(rows) {
+  const by = new Map()
+  ;(rows || []).forEach(r => { const a = by.get(String(r.student_id)) || []; a.push(r); by.set(String(r.student_id), a) })
+  const out = {}
+  by.forEach((a, id) => { a.sort((x, y) => y.roll_date.localeCompare(x.roll_date)); let n = 0; for (const r of a) { if (r.status !== 'A') break; n++ } if (n) out[id] = n })
+  return out
+}
+
+// Indian mobile → wa.me number (91 + 10 digits), or '' when the phone is not usable (empty, too short, all zeros).
+export function waNumber(phone) {
+  let d = String(phone || '').replace(/\D/g, '')
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2)
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1)
+  return d.length === 10 && !/^(\d)\1+$/.test(d) ? '91' + d : ''
+}
+export const waLink = (phone, text) => { const n = waNumber(phone); return n ? `https://wa.me/${n}?text=${encodeURIComponent(text)}` : '' }
+export const absentMessage = (name, dateText, institute = '') =>
+  `Dear Parent, ${name} was absent from Mission Sainik class on ${dateText}. Please let us know the reason and send ${name.split(' ')[0]} to class regularly.${institute ? ' — ' + institute : ''}`
+
+// Students marked A on a day, with their group and phone: [{ student, group, streak }] sorted by group then name.
+export function absentOnDay(groups, marks, streaks = {}) {
+  const out = []
+  ;(groups || []).forEach(g => g.students.forEach(s => { if (marks?.[String(s.id)] === 'A') out.push({ student: s, group: g.name, streak: streaks[String(s.id)] || 1 }) }))
+  return out.sort((a, b) => a.group.localeCompare(b.group) || a.student.name.localeCompare(b.student.name))
+}
+
+// Report for a date range: one entry per student with group, counts, percent present and the current absent streak; plus working days per group
+// (a "working day" is a date on which at least one student of that group was marked).
+export function monthlyReport(groups, rows, from, to, streaks = {}) {
+  const inRange = (rows || []).filter(r => r.roll_date >= from && r.roll_date <= to)
+  return (groups || []).map(g => {
+    const ids = new Set(g.students.map(s => String(s.id)))
+    const mine = inRange.filter(r => ids.has(String(r.student_id)))
+    const students = attendanceSummary(g.students, mine).map(a => ({ ...a, streak: streaks[String(a.id)] || 0 }))
+    return { name: g.name, days: new Set(mine.map(r => r.roll_date)).size, students }
+  })
+}
+
+// Students below the given attendance percent (only those with at least one counted day), lowest first.
+export const lowAttendance = (entries, minPct) => (entries || []).filter(e => e.pct != null && e.pct < minPct).sort((a, b) => a.pct - b.pct || a.name.localeCompare(b.name))
