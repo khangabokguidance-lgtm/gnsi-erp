@@ -56,7 +56,7 @@ const CFG = {
   practice: {
     name: 'Practice Maker', paper: 'Practice Set', prefix: 'PB', noun: 'Test', perTest: true, restart: true, noMarks: true, panel: 'practice',
     tests: TESTS.map(t => ({ no: t.no, date: null, plan: t.date })),   // one practice set for EVERY Pre Mock test, on that test's planned chapter (no embargo: `plan` is only shown)
-    sections: SUBJECTS.map(x => ({ label: x.label, short: x.short, q: 25, marks: 0, key: x.key, sets: PRACTICE_PANEL[x.key].sets })),
+    sections: SUBJECTS.map(x => ({ label: x.label, short: x.short, q: 25, marks: 0, key: x.key })),   // every subject on every test, as Panel → Practice panel counts it (q comes from the panel's "Per test")
     duration: '',
   },
   pre: {
@@ -188,9 +188,11 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
 
   const mineAt = (t, s) => !isAdmin && settersOf(t, s.label).some(isMe)
   // Who may upload to a section: its setter (Pre Mock: the allotted setter; Mega Mock: the panel of its subjects) or an admin.
-  const practicePanelOf = s => { const key = cfg.sections.find(x => x.label === s)?.key; if (panel?.practice?.[key]?.length) return panel.practice[key]; const p = PRACTICE_PANEL[key]; return p ? [p.verifier, ...p.assistants] : [] }   // setters + verifier
+  // Panel → Practice panel decides who sets and who verifies. Once the panel has members it is followed exactly (a subject with nobody on it has nobody here);
+  // the built-in practice panel is used only until the first member is added.
+  const practicePanelOf = s => { const key = cfg.sections.find(x => x.label === s)?.key; if (panel?.practice) return panel.practice[key] || []; const p = PRACTICE_PANEL[key]; return p ? [p.verifier, ...p.assistants] : [] }   // setters + verifier
   const settersOf = (t, s) => cfg.panel === 'practice'
-    ? (() => { const key = cfg.sections.find(x => x.label === s)?.key; if (panel?.practiceSetters?.[key]?.length) return panel.practiceSetters[key]; return PRACTICE_PANEL[key]?.assistants || [] })()   // only the practice SETTERS upload; the verifier does not
+    ? (() => { const key = cfg.sections.find(x => x.label === s)?.key; if (panel?.practiceSetters) return panel.practiceSetters[key] || []; return PRACTICE_PANEL[key]?.assistants || [] })()   // only the practice SETTERS upload; the verifier does not
     : series === 'pre'
     ? (tasks || []).filter(r => r.kind === 'test' && r.test_no === t && r.subject === s).flatMap(r => [r.setter, ...String(r.co_setters || '').split(';').map(x => x.trim())].filter(Boolean))
     : (MEGA_PANEL[s] || []).flatMap(k => (panel?.setters?.[k] ?? PANEL[k]) || [])
@@ -209,7 +211,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const planDate = t => cfg.tests.find(x => x.no === t)?.plan   // Practice: the date of the Pre Mock test it prepares for (shown only)
   const embargoed = (t, s) => !!embargo && !!dateOf(t) && !!today && today < dateOf(t) && !canEdit(t, s)
   const signoff = (t, s) => signoffs.find(x => x.test_no === t && x.section === s)
-  // Verifier: a different person from the uploader (admins may always verify).
+  // Verifier: a different person from the uploader (admins may always verify). Practice Maker: admins only (see canVerify).
   // Practice: only the practice setters' own sets decide whether a test is complete. A Pre Mock setter's overflow questions sit in the same
   // practice test, but must not make it look unfinished (they are not a set of their own). Without any setter's questions, show what exists.
   const setRows = (t, s) => { const all = get(t, s); if (series !== 'practice') return all; const own = all.filter(q => settersOf(t, s).some(n => matchesOne(q.uploaded_by, n, staffNames))); return own.length ? own : all }
@@ -232,6 +234,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const canVerify = (t, s) => {
     const list = get(t, s); if (!list.length) return false
     if (isAdmin) return true
+    if (isPractice) return false                              // Practice Maker: only an admin verifies (the panel's verifiers no longer sign off)
     if (openNotes(t, s) > 0) return false                     // unresolved review notes block verification
     const byMe = q => nameMatches(q.uploaded_by, realFirst(currentUser?.matchName || currentUser?.name)) || q.uploaded_by === currentUser?.name
     // Pre Mock and Practice: nobody who wrote any of the section may verify it. Elsewhere it is enough that the section is not ALL their own.
@@ -240,7 +243,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   }
   const clearSignoff = async (t, s) => { if (signoff(t, s)) { await supabase.from('mission_sainik_signoffs').delete().eq('series', series).eq('test_no', t).eq('section', s); setSignoffs(a => a.filter(x => !(x.test_no === t && x.section === s))) } }
   const verify = async (t, s) => {
-    if (!canVerify(t, s)) return setMsg('❌ A different panel member (not the uploader) must verify.')
+    if (!canVerify(t, s)) return setMsg(isPractice ? '❌ Only an admin can verify Practice Maker sets.' : '❌ A different panel member (not the uploader) must verify.')
     if (chapterRule) {
       const pl = chaptersOf(t, s)
       if (planState(pl) === 'multi') return setMsg(`❌ ${tid(t)} · ${s} lists ${pl.length} chapters in the Syllabus Plan; keep just one before verifying.`)
@@ -1287,7 +1290,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                   ? flav.map(f => <span key={f.by} className={f.complete ? 'ok' : 'part'}><i>{f.letter}</i>{fullName(f.by)} · {Math.min(f.count, sec.q)}/{sec.q}{f.complete ? <Icon name="check" size={12} stroke={3} /> : null}</span>)
                   : contribs.map(c => <span key={c.name} className="ok"><i>{String(fullName(c.name)).replace(/^Sir |^Miss /, '').charAt(0)}</i>{fullName(c.name)} · {c.n}</span>)}</div>}
                 <div className="msg">{signoff(testNo, section) ? <><Icon name="check" size={15} stroke={2.6} />Verified — this section is locked in.</>
-                  : (byVersion ? flav.length > 0 && flav.every(f => f.complete) : secList.length >= sec.q) ? <><Icon name="check" size={15} stroke={2.6} />{byVersion && flav.length > 1 ? `All ${flav.length} sets are complete` : 'The section is complete'} — ready for verification.</>
+                  : (byVersion ? flav.length > 0 && flav.every(f => f.complete) : secList.length >= sec.q) ? <><Icon name="check" size={15} stroke={2.6} />{byVersion && flav.length > 1 ? `All ${flav.length} sets are complete` : 'The section is complete'} — ready for {isPractice ? 'the admin to verify' : 'verification'}.</>
                     : secList.length === 0 ? <>Nothing uploaded yet. Waiting for {[...new Set(settersOf(testNo, section).map(fullName))].join(' / ') || 'a setter to be allotted'}.</>
                       : byVersion ? <>{flav.filter(f => f.complete).length} of {flav.length} set{flav.length === 1 ? '' : 's'} complete.</> : <>{secList.length} of {sec.q} questions in so far.</>}</div>
               </div>
@@ -1297,7 +1300,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               {sec.q <= 60 ? <div className="dots" role="img" aria-label={`${Math.min(myCount, sec.q)} of ${sec.q} questions added`}>{Array.from({ length: sec.q }, (_, i) => <i key={i} className={i < myCount ? 'on' : i === myCount ? 'next' : ''} />)}</div>
                 : <MiniBar pct={(myCount / sec.q) * 100} width={'100%'} />}
               <div className="msg">{signoff(testNo, section) ? <><Icon name="check" size={15} stroke={2.6} />Verified — this section is locked in. Well done.</>
-                : myCount >= sec.q ? <><Icon name="check" size={15} stroke={2.6} />Section complete — it is ready for verification.{strictPlan ? ` New questions you add now go to the practice set for ${tid(testNo)} (${section}).` : ''}</>
+                : myCount >= sec.q ? <><Icon name="check" size={15} stroke={2.6} />Section complete — it is ready for {isPractice ? 'the admin to verify' : 'verification'}.{strictPlan ? ` New questions you add now go to the practice set for ${tid(testNo)} (${section}).` : ''}</>
                   : myCount === 0 ? <>Let's begin. Choose how you want to add questions below — your first one takes about a minute.</>
                     : myCount < sec.q / 2 ? <>Good start. {sec.q - myCount} more to go — every question is saved the moment you add it.</>
                       : <>Over halfway. Just {sec.q - myCount} more.</>}</div>
