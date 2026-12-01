@@ -276,7 +276,7 @@ function Browse({ data, init, meta, ctx, isMobile, onBoard }) {
 
 // ── Paper maker (feature 1) ─────────────────────────────────────────────────────────────────────────────────────
 const PRESETS = [['Full AISSEE (125)', { language: 25, maths: 50, intelligence: 25, gk: 25 }], ['Half paper (62)', { language: 12, maths: 25, intelligence: 13, gk: 12 }], ['Maths only (50)', { language: 0, maths: 50, intelligence: 0, gk: 0 }], ['Quick 20', { language: 5, maths: 5, intelligence: 5, gk: 5 }]]
-function PaperMaker({ data, meta, ctx, isMobile, onBoard, institute }) {
+function PaperMaker({ data, meta, ctx, isMobile, onBoard, institute, canPrint }) {
   const ranked = useMemo(() => Object.fromEntries(data.subjects.map(s => [s.id, rankChapters(s)])), [data])
   const [title, setTitle] = useState('AISSEE PYQ Practice Paper')
   const [counts, setCounts] = useState(Object.fromEntries(PYQ_PATTERN.map(p => [p.sid, p.n])))
@@ -347,8 +347,8 @@ function PaperMaker({ data, meta, ctx, isMobile, onBoard, institute }) {
           <button type="button" className="px-btn gold" disabled={!total} onClick={() => make()}>✨ Make paper ({total} Q · {marks} marks)</button>
           {paper && <>
             <button type="button" className="px-btn ghost" onClick={() => { const s = (seed * 7919 + 17) % 100003; setSeed(s); make(s) }}>🔀 New mix</button>
-            <button type="button" className="px-btn ghost" onClick={() => printPaper({ title, sub, sections: paper, withKey: false, institute })}>🖨 Print paper</button>
-            <button type="button" className="px-btn ghost" onClick={() => printPaper({ title, sub, sections: paper, withKey: true, institute })}>🖨 Print with answer key</button>
+            {canPrint && <button type="button" className="px-btn ghost" onClick={() => printPaper({ title, sub, sections: paper, withKey: false, institute })}>🖨 Print paper</button>}
+            {canPrint && <button type="button" className="px-btn ghost" onClick={() => printPaper({ title, sub, sections: paper, withKey: true, institute })}>🖨 Print with answer key</button>}
             <button type="button" className="px-btn ghost" onClick={() => onBoard(paper.flatMap(s => s.rows), title)}>🖥 Board mode</button>
           </>}
         </div>
@@ -363,7 +363,7 @@ function PaperMaker({ data, meta, ctx, isMobile, onBoard, institute }) {
 }
 
 // ── Year papers (feature 6) ─────────────────────────────────────────────────────────────────────────────────────
-function YearPapers({ data, meta, ctx, onBoard, institute }) {
+function YearPapers({ data, meta, ctx, onBoard, institute, canPrint }) {
   const [year, setYear] = useState(2026)
   const [showAll, setShowAll] = useState(false)
   const blocks = useMemo(() => yearPaper(data, year), [data, year])
@@ -374,8 +374,8 @@ function YearPapers({ data, meta, ctx, onBoard, institute }) {
     <>
       <PremiumCard title="Year papers" subtitle="The original AISSEE paper of each year — all 125 questions in the printed order. Use it as a full mock."
         right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="px-hbtn" onClick={() => printPaper({ title, sub, sections, withKey: false, institute, source: false })}>🖨 Print paper</button>
-          <button type="button" className="px-hbtn" onClick={() => printPaper({ title, sub, sections, withKey: true, institute, source: false })}>🖨 With key</button>
+          {canPrint && <button type="button" className="px-hbtn" onClick={() => printPaper({ title, sub, sections, withKey: false, institute, source: false })}>🖨 Print paper</button>}
+          {canPrint && <button type="button" className="px-hbtn" onClick={() => printPaper({ title, sub, sections, withKey: true, institute, source: false })}>🖨 With key</button>}
           <button type="button" className="px-hbtn" onClick={() => onBoard(sections.flatMap(s => s.rows), title)}>🖥 Board mode</button>
         </span>}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -397,7 +397,7 @@ function YearPapers({ data, meta, ctx, onBoard, institute }) {
 }
 
 // ── Chapter map: heatmap (feature 7) + must-teach ranking (feature 8) ──────────────────────────────────────────
-function ChapterMap({ data, isMobile, onOpen, institute }) {
+function ChapterMap({ data, isMobile, onOpen, institute, canPrint }) {
   const [sid, setSid] = useState('maths')
   const [order, setOrder] = useState('rank')
   const subj = data.subjects.find(s => s.id === sid)
@@ -415,7 +415,7 @@ function ChapterMap({ data, isMobile, onOpen, institute }) {
   const counts = { must: 0, important: 0, occasional: 0 }; ranked.forEach(r => counts[r.tier]++)
   return (
     <PremiumCard title="Chapter map" subtitle="How many questions each chapter had in each year, and which chapters to teach first. Click a number to open those questions."
-      right={<button type="button" className="px-hbtn" onClick={print}>🖨 Print ranking</button>} bodyStyle={{ overflowX: 'auto' }}>
+      right={canPrint ? <button type="button" className="px-hbtn" onClick={print}>🖨 Print ranking</button> : null} bodyStyle={{ overflowX: 'auto' }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
         {data.subjects.map(s => <button key={s.id} type="button" style={pill(s.id === sid, PYQ_TONE[s.id])} onClick={() => setSid(s.id)}>{s.title}</button>)}
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
@@ -453,7 +453,7 @@ function ChapterMap({ data, isMobile, onOpen, institute }) {
 }
 
 // ── Weak areas from Mock results + Syllabus plan (feature 14) ───────────────────────────────────────────────────
-function WeakAreas({ data, syl, isMobile, onOpen, institute }) {
+function WeakAreas({ data, syl, isMobile, onOpen, institute, canPrint }) {
   const [res, setRes] = useState(null)
   const [err, setErr] = useState('')
   const [cut, setCut] = useState(50)
@@ -482,7 +482,7 @@ function WeakAreas({ data, syl, isMobile, onOpen, institute }) {
   return (
     <>
       <PremiumCard title="Weak areas → PYQs to revise" subtitle="From the saved Pre and Mega Mock results: where a student scored below the cut-off in a subject, the chapters of that test (from the Syllabus plan) are suggested for PYQ revision."
-        right={<button type="button" className="px-hbtn" disabled={!list.length} onClick={print}>🖨 Print report</button>}>
+        right={canPrint ? <button type="button" className="px-hbtn" disabled={!list.length} onClick={print}>🖨 Print report</button> : null}>
         {err && <div style={{ color: PX.bad, marginBottom: 8 }}>Could not load the results: {err}</div>}
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(140px,1fr) minmax(140px,1fr) minmax(200px,2fr)', gap: 8 }}>
           <select aria-label="Cut-off" style={field} value={cut} onChange={e => setCut(Number(e.target.value))}>{[40, 50, 60, 70].map(n => <option key={n} value={n}>Weak = below {n}%</option>)}</select>
@@ -604,10 +604,10 @@ export default function MissionSainikPyq({ isMobile, currentUser, isAdmin, insti
         {store === 'missing' && <div role="note" style={{ marginTop: 10, padding: '8px 12px', borderRadius: 10, background: PX.warnBg, color: PX.warn, fontSize: 12.5 }}>Teacher notes, levels and error reports need the migration <b>20261230_mission_sainik_pyq_notes.sql</b> — run it once in Supabase. Everything else works now.</div>}
       </PremiumCard>
       {view === 'browse' && <Browse key={focus.n} data={data} init={focus} meta={meta} ctx={ctx} isMobile={isMobile} onBoard={onBoard} />}
-      {view === 'paper' && <PaperMaker data={data} meta={meta} ctx={ctx} isMobile={isMobile} onBoard={onBoard} institute={institute} />}
-      {view === 'year' && <YearPapers data={data} meta={meta} ctx={ctx} onBoard={onBoard} institute={institute} />}
-      {view === 'map' && <ChapterMap data={data} isMobile={isMobile} onOpen={open} institute={institute} />}
-      {view === 'weak' && <WeakAreas data={data} syl={syl} isMobile={isMobile} onOpen={open} institute={institute} />}
+      {view === 'paper' && <PaperMaker data={data} meta={meta} ctx={ctx} isMobile={isMobile} onBoard={onBoard} institute={institute} canPrint={!!isAdmin} />}
+      {view === 'year' && <YearPapers data={data} meta={meta} ctx={ctx} onBoard={onBoard} institute={institute} canPrint={!!isAdmin} />}
+      {view === 'map' && <ChapterMap data={data} isMobile={isMobile} onOpen={open} institute={institute} canPrint={!!isAdmin} />}
+      {view === 'weak' && <WeakAreas data={data} syl={syl} isMobile={isMobile} onOpen={open} institute={institute} canPrint={!!isAdmin} />}
       {view === 'reports' && <Reports data={data} reports={reports} setReports={setReports} ctx={ctx} isAdmin={isAdmin} onOpen={open} />}
       {board && <Board rows={board.rows} title={board.title} onClose={closeBoard} />}
     </>

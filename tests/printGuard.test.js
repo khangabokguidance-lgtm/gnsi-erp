@@ -1,15 +1,52 @@
-import test from 'node:test'
+// printGuard: while blocked, print windows, window.print and Ctrl+P are refused; links still open; everything comes back on release.
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-test('print guard blocks only while engaged', async () => {
-  const alerts = []
-  const listeners = {}
-  globalThis.window = { alert: (m) => alerts.push(m), addEventListener: (t, f) => { listeners[t] = f }, removeEventListener: (t) => { delete listeners[t] } }
-  globalThis.document = { head: { appendChild() {} }, getElementById: () => null, createElement: () => ({ remove() {} }) }
+const alerts = [], opened = [], listeners = {}
+globalThis.window = {
+  alert: m => alerts.push(m),
+  open: (url) => { opened.push(url); return { url } },
+  print: () => opened.push('print'),
+  addEventListener: (t, f) => { listeners[t] = f },
+  removeEventListener: (t) => { delete listeners[t] },
+}
+const { blockPrinting, denyPrint, isPrintBlocked, MISSION_SAINIK_PRINT_MESSAGE } = await import('../src/lib/printGuard.js')
+
+test('blocks print windows, window.print and Ctrl+P, then restores', () => {
+  const realOpen = window.open
+  const release = blockPrinting(MISSION_SAINIK_PRINT_MESSAGE)
+  assert.equal(isPrintBlocked(), true)
+  const w = window.open('', '_blank')
+  w.document.write('<p>x</p>'); w.document.close(); w.print()   // the stand-in window swallows the screen's print code
+  assert.deepEqual(opened, [])
+  assert.equal(alerts.at(-1), MISSION_SAINIK_PRINT_MESSAGE)
+  window.print()
+  let stopped = false
+  listeners.keydown({ ctrlKey: true, key: 'p', preventDefault: () => { stopped = true }, stopPropagation: () => {} })
+  assert.equal(stopped, true)
+  assert.deepEqual(window.open('https://wa.me/?text=hi', '_blank', 'noopener'), { url: 'https://wa.me/?text=hi' })
+  assert.equal(denyPrint(), true)
+  release(); release()   // a second release is harmless
+  assert.equal(isPrintBlocked(), false)
+  assert.equal(window.open, realOpen)
+  assert.equal(denyPrint(), false)
+  assert.ok(!listeners.keydown)
+})
+
+test('nested blocks: printing returns only when the last one is released', () => {
+  const a = blockPrinting(), b = blockPrinting()
+  a()
+  assert.equal(isPrintBlocked(), true)
+  b()
+  assert.equal(isPrintBlocked(), false)
+})
+
+test('Exams block (kept from the original test): engaged only while on, with its own message', async () => {
   const g = await import('../src/lib/printGuard.js')
-  assert.equal(g.denyPrint(), false); assert.equal(alerts.length, 0)
+  const before = alerts.length
+  assert.equal(g.denyPrint(), false); assert.equal(alerts.length, before)
   const off = g.blockExamPrinting()
-  assert.equal(g.isPrintBlocked(), true); assert.equal(g.denyPrint(), true); assert.equal(alerts[0], g.PRINT_BLOCKED_MESSAGE)
+  assert.equal(g.isPrintBlocked(), true); assert.equal(g.denyPrint(), true); assert.equal(alerts.at(-1), g.PRINT_BLOCKED_MESSAGE)
   let prevented = false
   listeners.keydown({ ctrlKey: true, key: 'P', preventDefault: () => { prevented = true }, stopPropagation() {} })
   assert.ok(prevented)

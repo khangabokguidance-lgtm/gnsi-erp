@@ -8,6 +8,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef, Fragment } from 'react'
 import { scrollToTop } from './lib/missionSainikScroll.js'
 import { supabase } from './supabase'
+import { blockPrinting, MISSION_SAINIK_PRINT_MESSAGE } from './lib/printGuard'
 import MockTestAnalyzer from './MockTestAnalyzer'
 import MissionSainikBuilder from './MissionSainikBuilder'
 import MissionSainikBoundary from './MissionSainikBoundary'
@@ -255,6 +256,8 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     return { ...u, matchName, msDelegate: isMsDelegate(matchName, staffDir) || hasMsAdminRole(u.role) }
   }, [staffDir, sessionUser])
   const isRealAdmin = isAdminRole(currentUser?.role) || currentUser?.msDelegate   // Johnson & Sumanta help the admin here
+  // Printing in Mission Sainik is for admins only; for everyone else every print (buttons, Ctrl+P, print windows) is blocked while the module is open.
+  useEffect(() => (isRealAdmin ? undefined : blockPrinting(MISSION_SAINIK_PRINT_MESSAGE)), [isRealAdmin])
   // Everyone on staff manages everything here (reassign, approve, syllabus, marks). Updates are stamped with the user's name.
   const isAdmin = true
   // Open to every logged-in staff member: non-admins can only move tasks they set or verify (see allowedStatuses).
