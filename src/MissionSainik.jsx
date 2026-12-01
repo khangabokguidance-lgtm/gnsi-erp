@@ -44,6 +44,8 @@ import { diffPlan } from './data/syllabusPlan2026'
 import MissionSainikAdmin from './MissionSainikAdmin'
 import { OfficialSyllabus, SyllabusManual } from './MissionSainikSyllabusRef'
 import MissionSainikPyq from './MissionSainikPyq'
+import PyqLinks from './MissionSainikPyqLinks'
+import { usePyqData } from './lib/usePyqData'
 import MissionSainikMaterial from './MissionSainikMaterial'
 import SmartPaperMaker from './SmartPaperMaker'
 import SetPrintDialog from './SetPrintDialog'
@@ -375,6 +377,9 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const staffOpts = useMemo(() => staffOptions(staffDir), [staffDir])
   const photoOf = tok => staffNameFor(tok, staffOpts)   // full staff name for a stored one-word name, to find the right photo
   const [syl, setSyl] = useState({})            // 'testNo|subject' -> chapter
+  const [pyqInit, setPyqInit] = useState({ n: 0 })   // where Sainik PYQs opens (from the Syllabus plan's PYQ chips)
+  const pyqData = usePyqData()
+  const openPyq = f => { setPyqInit(x => ({ ...f, n: x.n + 1 })); setTab('pyq') }
   const [marks, setMarks] = useState([])
   const [markDraft, setMarkDraft] = useState({ test_no: 1, batch: '', maths: '', reasoning: '', grammar: '', gk: '' })
   const [marksSetup, setMarksSetup] = useState(false)
@@ -1563,6 +1568,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
                             <label key={x.key} style={{ display: 'block', borderLeft: `4px solid ${tone(i)}`, borderRadius: 8, background: val(t, x) ? tone(i) + '12' : '#fafafa', padding: isMobile ? '8px 12px 9px' : '5px 8px 6px' }}>
                               <span style={{ display: 'block', fontSize: 10, fontWeight: 800, letterSpacing: '.09em', textTransform: 'uppercase', color: tone(i) }}>{x.short}</span>
                               <ChapterMulti readOnly={!isRealAdmin} value={val(t, x)} onSave={v => saveChapter(t.no, x.label, v)} listId={'syl-sug-' + x.key} label={`${t.id} ${x.short} chapter`} placeholder="Add chapter…" fontSize={isMobile ? 16 : 13} minHeight={isMobile ? 40 : undefined} tint={tone(i) + '22'} />
+                              <PyqLinks data={pyqData} subject={x.label} value={val(t, x)} onOpen={openPyq} />
                             </label>
                           ))}
                         </div>}
@@ -1579,6 +1585,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
                       {SUBJECTS.map(x => (
                         <td key={x.key} style={{ padding: '8px 10px' }}>
                           <ChapterMulti readOnly={!isRealAdmin} value={val(t, x)} onSave={v => saveChapter(t.no, x.label, v)} listId={'syl-sug-' + x.key} label={`${t.id} ${x.short} chapter`} placeholder="Chapter" fontSize={12} />
+                          <PyqLinks data={pyqData} subject={x.label} value={val(t, x)} onOpen={openPyq} compact />
                         </td>
                       ))}
                     </tr>))}
@@ -1751,7 +1758,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
                 {sylPage === 'official' && <OfficialSyllabus isMobile={isMobile} institute={institute} />}
                 {sylPage === 'manual' && <SyllabusManual />}
               </>)}
-            {tab === 'pyq' && <MissionSainikPyq isMobile={isMobile} />}
+            {tab === 'pyq' && <MissionSainikPyq key={pyqInit.n} initial={pyqInit} isMobile={isMobile} currentUser={currentUser} isAdmin={isRealAdmin} institute={institute} setMsg={setMsg} syl={syl} />}
             {tab === 'marks' && marksTab}
             {tab === 'material' && materialTab}
             {tab === 'panel' && Panel()}
