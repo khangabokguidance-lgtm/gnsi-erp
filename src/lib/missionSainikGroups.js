@@ -87,7 +87,9 @@ export function rankFromExams(students, schedules, marks) {
   const byStudent = new Map()
   ;(marks || []).forEach(m => { if (m.marks_obtained == null || m.marks_obtained === '') return; const k = String(m.student_id); const a = byStudent.get(k) || []; a.push(m); byStudent.set(k, a) })
   const rows = (students || []).map(s => {
-    const c = byCourse.get(courseKey(s.batchKey || s.batch))
+    // The student's class: the batch key, then the batch, then the class name. A student whose batch column is empty or "—" is "Not classified"
+    // but still has a class name (ACHIEVER / LEADER / CHAMPION), which is the paper they sat.
+    const c = [s.batchKey, s.batch, s.className].map(v => byCourse.get(courseKey(v))).find(Boolean)
     const mine = c ? (byStudent.get(String(s.id)) || []).filter(m => c.ids.has(String(m.exam_id))) : []
     const total = mine.reduce((a, m) => a + (Number(m.marks_obtained) || 0), 0)
     return { id: s.id, name: s.name, gcc: s.gcc || '', batch: s.batch || '', total: round1(total), max: c ? c.max : 0, tests: mine.length ? 1 : 0, pct: mine.length && c && c.max > 0 ? round1((total / c.max) * 100) : null }
