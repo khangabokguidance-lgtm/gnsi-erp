@@ -5,13 +5,14 @@
 // the module closes, so Fees, Accounts etc. still print.
 let blocked = 0
 let message = ''
+let pass = false   // true only while an admin-approved print runs (withPrintAllowed)
 export const isPrintBlocked = () => blocked > 0
 export const PRINT_BLOCKED_MESSAGE = 'Printing in Exams is switched off for your account. Ask an admin to print this for you.'
 export const MISSION_SAINIK_PRINT_MESSAGE = 'Printing in Mission Sainik is switched off for your account. Ask an admin to print this for you.'
 
 // Use at the top of any print function: `if (denyPrint()) return`.
 export function denyPrint() {
-  if (!blocked) return false
+  if (!blocked || pass) return false
   try { window.alert(message || PRINT_BLOCKED_MESSAGE) } catch { /* ignore */ }
   return true
 }
@@ -36,7 +37,7 @@ export function blockPrinting(msg = PRINT_BLOCKED_MESSAGE) {
     window.addEventListener('keydown', onKey, true)
     origOpen = window.open
     window.open = function (url, ...rest) {
-      if (blocked && isPrintWindow(url)) { denyPrint(); return sink }
+      if (blocked && !pass && isPrintWindow(url)) { denyPrint(); return sink }
       return origOpen.call(window, url, ...rest)
     }
     origPrint = window.print
@@ -62,3 +63,11 @@ export function blockPrinting(msg = PRINT_BLOCKED_MESSAGE) {
 }
 
 export const blockExamPrinting = () => blockPrinting(PRINT_BLOCKED_MESSAGE)
+
+// Runs one print that an admin approved (e.g. a teacher's own subject in Mission Sainik → Study material), while the block stays on
+// for everything else. Synchronous: the print window must be opened inside `fn`.
+export function withPrintAllowed(fn) {
+  const prev = pass
+  pass = true
+  try { return fn() } finally { pass = prev }
+}

@@ -26,15 +26,16 @@ export function answerOf(ln) {
   if (!m) m = ln.match(/^(?:ans(?:wer)?|correct(?:\s*answer)?)\s+(?:option\s*)?\(?([A-Da-d])\)?\s*[.)]?\s*$/i)
   return m ? m[1].toUpperCase() : null
 }
-// Two questions are the same when their wording is. A question that is a picture (figure, or picture options) usually shares its wording
-// with its neighbours ("Choose the odd figure"), so for those the options and the picture count as well.
+// Two questions are the same when their wording AND their four options are (in any order). Many questions share their wording
+// with their neighbours ("Choose the odd one out of the following words", "Choose the odd figure") and differ only in the options,
+// so the wording alone never makes a duplicate. For picture questions the picture counts as well.
 const nrm = x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim()
 export function dupKey(q) {
-  const opts = [q?.option_a, q?.option_b, q?.option_c, q?.option_d]
-  const pic = !!q?.image_data || opts.some(o => /\[\[img:/.test(String(o || '')))
-  if (!pic) return nrm(q?.question)
+  const opts = [q?.option_a, q?.option_b, q?.option_c, q?.option_d].map(nrm)
   const img = String(q?.image_data || '')
-  return nrm(q?.question) + '\u0001' + opts.map(nrm).join('\u0002') + '\u0001' + img.length + ':' + img.slice(-48)
+  const pic = img ? '\u0001' + img.length + ':' + img.slice(-48) : ''
+  if (opts.every(o => !o)) return nrm(q?.question) + pic
+  return nrm(q?.question) + '\u0001' + [...opts].sort().join('\u0002') + pic
 }
 
 export function parseQuestions(text) {

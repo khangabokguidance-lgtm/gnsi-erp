@@ -45,7 +45,7 @@ import { OfficialSyllabus, SyllabusManual } from './MissionSainikSyllabusRef'
 import MissionSainikPyq from './MissionSainikPyq'
 import PyqLinks from './MissionSainikPyqLinks'
 import { usePyqData } from './lib/usePyqData'
-import MissionSainikMaterial from './MissionSainikMaterial'
+import MissionSainikStudyBank from './MissionSainikStudyBank'
 import SmartPaperMaker from './SmartPaperMaker'
 import SetPrintDialog from './SetPrintDialog'
 import { materialDocHtml, renderMaterial, MATERIAL_CSS } from './lib/materialMarkup'
@@ -65,12 +65,11 @@ import { buildPlanDocx, buildTableDocx, downloadDocx } from './lib/missionSainik
 import { meritList } from './lib/missionSainikMerit'
 import {
   ORDER_NO as DEFAULT_ORDER_NO, ORDER_DATE as DEFAULT_ORDER_DATE, SUBMISSION_DEADLINE as DEFAULT_DEADLINE, SUBJECTS, PANEL, TESTS, JNVST,
-  buildSeedRows, PRACTICE_PANEL, fullName, STATUS_FLOW, nameMatches, matchesOne, staffMatching, safeUrl, EXAM_DATE as DEFAULT_EXAM_DATE, MOCK_TESTS, MOCK_SECTIONS, isMsDelegate, hasMsAdminRole,
+  buildSeedRows, PRACTICE_PANEL, fullName, STATUS_FLOW, nameMatches, matchesOne, staffMatching, EXAM_DATE as DEFAULT_EXAM_DATE, MOCK_TESTS, MOCK_SECTIONS, isMsDelegate, hasMsAdminRole,
 } from './missionSainikData'
 
 const TABLE = 'mission_sainik_tasks'
 const MAT_TABLE = 'mission_sainik_materials'
-const MAT_BUCKET = 'teacher-materials'
 const SYL_TABLE = 'mission_sainik_syllabus'
 const MARKS_TABLE = 'mission_sainik_marks'
 const MARK_COLS = [['maths', 'Maths', 60], ['reasoning', 'Reasoning', 20], ['grammar', 'Grammar', 20], ['gk', 'GK', 20]]
@@ -290,7 +289,6 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const [panelDraft, setPanelDraft] = useState(null)       // { id?, subject_key, name, role }
   const [addTask, setAddTask] = useState(null)             // null | form for the Add task dialog
   const [editMarksId, setEditMarksId] = useState(null)
-  const [editMat, setEditMat] = useState(null)
   const [bStart, setBStart] = useState({ test: 1, section: '', n: 0 })   // where the Practice Bank builder should open
   const [schedFilter, setSchedFilter] = useState('all')            // all | upcoming | done
   const [allotTeacher, setAllotTeacher] = useState('')
@@ -375,9 +373,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     setMsg(`✅ ${sub.label}: ${q} questions per test (each practice teacher, every test)`); load()
   }
   const [mats, setMats] = useState([])
-  const [matSetup, setMatSetup] = useState(false)
-  const [matDraft, setMatDraft] = useState({ title: '', subject: '', test_no: 0, link_url: '', note: '', body: '', file: null })
-  const [fileKey, setFileKey] = useState(0)
+  const [, setMatSetup] = useState(false)
   const [viewMat, setViewMat] = useState(null)
   const [paperMaker, setPaperMaker] = useState(false)
   const [printSet, setPrintSet] = useState(null)   // { subject, setNo } — print a Practice bank set
@@ -1450,81 +1446,10 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   )
 
 
-  const saveMaterial = async () => {
-    const d = matDraft
-    if (!d.title.trim()) return setMsg('❌ Give the material a title.')
-    if (d.link_url.trim() && !safeUrl(d.link_url)) return setMsg('❌ The link must start with http:// or https://')
-    if (!d.file && !d.link_url.trim() && !d.body.trim()) return setMsg('❌ Type the study material first.')
-    if (d.file && d.file.size > 50 * 1024 * 1024) return setMsg('❌ File is over 50 MB.')
-    setBusy(true)
-    try {
-      if (editMat) {                                    // edit an existing item (optionally replace its file)
-        const patch = { title: d.title.trim(), subject: d.subject || null, test_no: Number(d.test_no) || 0, link_url: safeUrl(d.link_url) || null, body: d.body.trim() || null, note: d.note.trim() || null }
-        if (d.file) {
-          const safe = d.file.name.replace(/[^\w.-]+/g, '_')
-          const who = (currentUser?.name || 'staff').toLowerCase().replace(/[^a-z0-9]+/g, '-')
-          const path = `mission-sainik/${who}/${Date.now()}-${safe}`
-          const { error: upErr } = await supabase.storage.from(MAT_BUCKET).upload(path, d.file, { upsert: false })
-          if (upErr) throw upErr
-          if (editMat.file_path) await supabase.storage.from(MAT_BUCKET).remove([editMat.file_path])
-          patch.file_path = path; patch.file_name = d.file.name
-        }
-        const { error } = await supabase.from(MAT_TABLE).update(patch).eq('id', editMat.id)
-        if (error) throw error
-        audit('material_edit', patch.title, { id: editMat.id }); setEditMat(null)
-        setMatDraft({ title: '', subject: '', test_no: 0, link_url: '', note: '', body: '', file: null }); setFileKey(k => k + 1)
-        setMsg('✅ Material updated'); loadMats(); setBusy(false); return true
-      }
-      let file_path = null, file_name = null
-      if (d.file) {
-        const safe = d.file.name.replace(/[^\w.-]+/g, '_')
-        const who = (currentUser?.name || 'staff').toLowerCase().replace(/[^a-z0-9]+/g, '-')
-        file_path = `mission-sainik/${who}/${Date.now()}-${safe}`
-        const { error: upErr } = await supabase.storage.from(MAT_BUCKET).upload(file_path, d.file, { upsert: false })
-        if (upErr) throw upErr
-        file_name = d.file.name
-      }
-      const { error } = await supabase.from(MAT_TABLE).insert({
-        title: d.title.trim(), subject: d.subject || null, test_no: Number(d.test_no) || 0,
-        link_url: safeUrl(d.link_url) || null, body: d.body.trim() || null, file_path, file_name, note: d.note.trim() || null, uploaded_by: currentUser?.name || '',
-      })
-      if (error) throw error
-      setMatDraft({ title: '', subject: '', test_no: 0, link_url: '', note: '', body: '', file: null }); setFileKey(k => k + 1)
-      setMsg('✅ Material added.'); audit('material_add', d.title.trim(), { file: !!d.file, link: !!d.link_url.trim(), text: !!d.body.trim() }); loadMats()
-      setBusy(false); return true
-    } catch (e) { setMsg('❌ ' + (e.message || 'Upload failed')) }
-    setBusy(false)
-    return false
-  }
   const printMaterial = m => {
     const w = window.open('', '_blank'); if (!w) return setMsg('❌ Allow pop-ups to print')
     w.document.write(materialDocHtml(m, { institute: institute.name, auto: true }, MATH_CSS + MATERIAL_CSS))
     w.document.close()
-  }
-  const materialFileUrl = async m => {
-    const { data, error } = await supabase.storage.from(MAT_BUCKET).createSignedUrl(m.file_path, 3600)
-    if (error) throw error
-    return data.signedUrl
-  }
-  const openMaterial = async m => {
-    if (m.body && !m.link_url && !m.file_path) return setViewMat(m)
-    if (m.link_url) { const u = safeUrl(m.link_url); return u ? window.open(u, '_blank', 'noopener') : setMsg('❌ Unsafe link blocked.') }
-    const { data, error } = await supabase.storage.from(MAT_BUCKET).createSignedUrl(m.file_path, 3600)
-    if (error) return setMsg('❌ ' + error.message)
-    window.open(data.signedUrl, '_blank', 'noopener')
-  }
-  const startEditMat = m => {
-    setEditMat(m); setFileKey(k => k + 1)
-    setMatDraft({ title: m.title || '', subject: m.subject || '', test_no: m.test_no || 0, link_url: m.link_url || '', note: m.note || '', body: m.body || '', file: null })
-    scrollToTop(true)
-  }
-  const deleteMaterial = async m => {
-    if (!(isRealAdmin || isMe(m.uploaded_by))) return setMsg('You can delete only your own material.')
-    if (!window.confirm(`Delete “${m.title}”?`)) return
-    if (m.file_path) await supabase.storage.from(MAT_BUCKET).remove([m.file_path])
-    const { error } = await supabase.from(MAT_TABLE).delete().eq('id', m.id)
-    if (error) return setMsg('❌ ' + error.message)
-    audit('material_delete', m.title, { by: currentUser?.name }); loadMats()
   }
   const inp = { padding: '9px 10px', borderRadius: 10, border: `1px solid ${PX.line || '#d8dee9'}`, fontSize: 13, width: '100%', boxSizing: 'border-box' }
   const setupNote = marksSetup && <div style={{ padding: 12, marginBottom: 12, borderRadius: 12, background: PX.warnBg, color: PX.warn, fontSize: 13 }}>Run <b>supabase/migrations/20261203_mission_sainik_syllabus_marks.sql</b> in Supabase to enable this tab.</div>
@@ -1765,13 +1690,6 @@ function MissionSainikInner({ currentUser: sessionUser }) {
       </PremiumCard>
     </>
   )
-  const materialTab = (
-    <MissionSainikMaterial mySubjects={[...new Set(myPanel.map(m => m.subject))]} syllabus={syl} mats={mats} matSetup={matSetup} draft={matDraft} setDraft={setMatDraft} fileKey={fileKey} editMat={editMat} busy={busy}
-      onSave={saveMaterial} onCancelEdit={() => { setEditMat(null); setFileKey(k => k + 1); setMatDraft({ title: '', subject: '', test_no: 0, link_url: '', note: '', body: '', file: null }) }}
-      onEdit={startEditMat} onDelete={deleteMaterial} onOpen={openMaterial} canManage={m => isRealAdmin || isMe(m.uploaded_by)} getFileUrl={materialFileUrl}
-      institute={institute} isMobile={isMobile} subjects={SUBJECTS} tests={TESTS} setMsg={setMsg} staff={staffDir} userName={currentUser?.name || ''} />
-  )
-
   const myOpen = rows.filter(r => (setsIt(r) && r.status === 'Pending') || (isMe(r.verifier) && r.status === 'Submitted'))
   const badges = { mine: myOpen.length || 0 }
   const tabLabel = id => NAV_GROUPS.flatMap(g => g.items).find(i => i[0] === id)?.[2] || 'Mission Sainik'
@@ -1846,7 +1764,8 @@ function MissionSainikInner({ currentUser: sessionUser }) {
               </>)}
             {tab === 'pyq' && <MissionSainikPyq key={pyqInit.n} initial={pyqInit} isMobile={isMobile} currentUser={currentUser} isAdmin={isRealAdmin} institute={institute} setMsg={setMsg} syl={syl} />}
             {tab === 'marks' && marksTab}
-            {tab === 'material' && materialTab}
+            {tab === 'material' && <MissionSainikStudyBank isAdmin={isRealAdmin} currentUser={currentUser} staffNames={staffDir.map(x => x.name)} institute={institute} isMobile={isMobile} setMsg={setMsg} audit={audit}
+              onOpenPractice={(t, label) => goBuilder('practicebuilder', t, label)} />}
             {tab === 'panel' && Panel()}
             {tab === 'students' && <MissionSainikStudents institute={institute} isMobile={isMobile} setMsg={setMsg} />}
             {tab === 'desk' && <MissionSainikDesk institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} tasks={rows} onOpen={goBuilder} canUse={isRealAdmin} settings={settings} putSetting={putSetting} audit={audit} />}
@@ -1873,8 +1792,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
         )}
       </MissionSainikShell>
       {printSet && <SetPrintDialog subject={printSet.subject} setNo={printSet.setNo} instName={institute?.name} staff={staffDir} userName={currentUser?.name || ''} isMobile={isMobile} setMsg={setMsg} onClose={() => setPrintSet(null)} />}
-      {paperMaker && <SmartPaperMaker subjects={SUBJECTS} institute={institute} staff={staffDir} userName={currentUser?.name || ''} isMobile={isMobile} isAdmin={isRealAdmin} setMsg={setMsg} onClose={() => setPaperMaker(false)}
-        onUseAsNotes={({ title, subject, body }) => { setPaperMaker(false); setEditMat(null); setMatDraft({ title, subject: subject || '', test_no: 0, link_url: '', note: '', body, file: null }); setTab('material') }} />}
+      {paperMaker && <SmartPaperMaker subjects={SUBJECTS} institute={institute} staff={staffDir} userName={currentUser?.name || ''} isMobile={isMobile} isAdmin={isRealAdmin} setMsg={setMsg} onClose={() => setPaperMaker(false)} />}
       {viewMat && (
         <div className="msx-overlay" onClick={() => setViewMat(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(14,32,63,.55)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div className="msx-dialog" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" style={{ width: 'min(720px,100%)', maxHeight: '88dvh', overflow: 'auto', background: '#fff', borderRadius: 18, padding: 22 }}>

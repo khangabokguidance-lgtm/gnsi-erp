@@ -53,3 +53,19 @@ test('Exams block (kept from the original test): engaged only while on, with its
   off()
   assert.equal(g.isPrintBlocked(), false); assert.equal(g.denyPrint(), false); assert.equal(listeners.keydown, undefined)
 })
+
+test('withPrintAllowed lets one approved print through while the block stays on', async () => {
+  const { blockPrinting, withPrintAllowed, denyPrint } = await import('../src/lib/printGuard.js')
+  const opened = []
+  globalThis.window = { open: url => { opened.push(url); return { ok: true } }, print: () => {}, alert: () => {}, addEventListener: () => {}, removeEventListener: () => {} }
+  const release = blockPrinting('blocked')
+  const w1 = window.open('')
+  assert.equal(opened.length, 0)
+  assert.notEqual(w1?.ok, true)
+  const w2 = withPrintAllowed(() => window.open('', '_blank'))
+  assert.equal(w2.ok, true)
+  assert.equal(opened.length, 1)
+  assert.equal(denyPrint(), true)
+  release()
+  delete globalThis.window
+})

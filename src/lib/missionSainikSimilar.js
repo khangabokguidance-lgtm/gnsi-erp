@@ -12,14 +12,18 @@ const opt = (q, k) => String(q?.['option_' + k.toLowerCase()] ?? '').toLowerCase
 const OPTS = ['a', 'b', 'c', 'd']
 const numeric = s => /^[\d\s.,/%+\-×x÷*=]+$/.test(s)
 
-export const stemSimilarity = (a, b) => jaccard(grams(tokens(a?.question)), grams(tokens(b?.question)))
+const GR = new WeakMap()   // words of each question, worked out once (a scan compares every pair)
+const gramsOf = q => { if (!q || typeof q !== 'object') return grams(tokens(q)); let g = GR.get(q); if (!g) { g = grams(tokens(q.question)); GR.set(q, g) } return g }
+export const stemSimilarity = (a, b) => jaccard(gramsOf(a), gramsOf(b))
 
 export function nearDuplicate(a, b) {
   const qs = stemSimilarity(a, b)
-  if (qs >= 0.85) return { near: true, why: 'almost the same wording', score: qs }
   const oa = OPTS.map(k => opt(a, k)), ob = OPTS.map(k => opt(b, k))
-  if (oa.some(x => !x) || ob.some(x => !x)) return { near: false, score: qs }
-  const os = jaccard(oa, ob)
+  const full = !oa.some(x => !x) && !ob.some(x => !x)
+  const os = full ? jaccard(oa, ob) : 0
+  // The same instruction ("Find the odd one out of the following words") with different options is a different question.
+  if (qs >= 0.85 && (!full || os >= 0.5)) return { near: true, why: 'almost the same wording', score: qs }
+  if (!full) return { near: false, score: qs }
   const ansA = opt(a, String(a?.answer || 'A')), ansB = opt(b, String(b?.answer || 'A'))
   if (os >= 0.75 && ansA && ansA === ansB && qs >= (oa.every(numeric) ? 0.5 : 0.3)) return { near: true, why: 'same options and answer, similar wording', score: qs }
   return { near: false, score: qs }
@@ -33,4 +37,21 @@ export function findNear(newList, existing, same = (a, b) => String(a?.question 
     if (hit) out.push({ q, like: hit, ...nearDuplicate(q, hit) })
   }
   return out
+}
+
+// The duplicate detector for one subject of one test (Practice Maker): every pair of questions that is the same question —
+// an exact copy (same key) or a reworded one (nearDuplicate) — among `list`, and between `list` and `pool` (other tests, the Pre Mock paper).
+// key: the exact-copy key (dupKey). Returns pairs, worst first: { kind: 'exact' | 'near', a, b, score, why }.
+export function scanDuplicates(list, pool = [], key = q => String(q?.question || '').toLowerCase().replace(/\s+/g, ' ').trim()) {
+  const out = []
+  const K = new Map(), k = q => { let v = K.get(q); if (v === undefined) { v = key(q); K.set(q, v) } return v }
+  const check = (a, b) => {
+    if (!String(a?.question || '').trim() || !String(b?.question || '').trim()) return
+    if (k(a) === k(b)) return out.push({ kind: 'exact', a, b, score: 1, why: 'exact copy' })
+    const r = nearDuplicate(a, b)
+    if (r.near) out.push({ kind: 'near', a, b, score: r.score, why: r.why })
+  }
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) check(list[i], list[j])
+  for (const a of list) for (const b of pool) if (a !== b && (a.id == null || a.id !== b.id)) check(a, b)
+  return out.sort((x, y) => (x.kind === y.kind ? y.score - x.score : x.kind === 'exact' ? -1 : 1))
 }
