@@ -1290,8 +1290,8 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const panelMembers = (key, view) => panelRows.length ? panelRows.filter(r => r.subject_key === key && inView(r, view)) : (view === 'pre' ? PANEL[key].map(name => ({ name, role: 'setter', subject_key: key, builtin: true })) : [{ name: PRACTICE_PANEL[key].verifier, role: 'verifier', subject_key: key, builtin: true }, ...PRACTICE_PANEL[key].assistants.map(name => ({ name, role: 'assistant', subject_key: key, builtin: true }))])
   // Print the panel on view (Pre Mock or Practice) on the institute letterhead: subject by subject, every member with photo,
   // role and work (Pre Mock: the tests they set; Practice: questions per set), with signature lines.
-  const printPanel = () => {
-    const pre = panelView === 'pre'
+  const printPanel = (view = panelView) => {
+    const pre = view === 'pre'
     const ROLE = { setter: 'Setter', verifier: 'Verifier', assistant: 'Practice setter' }
     const photo = n => { const u = findStaffPhoto(photoOf(n)); return u ? `<img src="${esc(u)}" alt="" style="width:34px;height:34px;border-radius:50%;object-fit:cover;object-position:top;border:1.5px solid #e2c57e;vertical-align:middle;margin-right:8px">` : `<span style="display:inline-block;width:34px;height:34px;border-radius:50%;background:#132a4f;color:#f1dca0;font-weight:800;text-align:center;line-height:34px;margin-right:8px;vertical-align:middle">${esc(String(n || '?').trim()[0] || '?')}</span>` }
     const work = (sub, m) => {
@@ -1303,7 +1303,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     }
     let n = 0
     const body = SUBJECTS.map(sub => {
-      const ms = panelMembers(sub.key, panelView)
+      const ms = panelMembers(sub.key, view)
       if (!ms.length) return `<tr><td class="l"><b>${esc(sub.label)}</b></td><td class="l" colspan="3" style="color:#8a93a6">No one yet</td></tr>`
       return ms.map((m, i) => { n++; return `<tr>${i === 0 ? `<td class="l" rowspan="${ms.length}" style="vertical-align:top"><b>${esc(sub.label)}</b></td>` : ''}<td class="l" style="white-space:nowrap">${photo(m.name)}<b>${esc(fullName(m.name))}</b></td><td>${ROLE[m.role] || esc(m.role)}</td><td class="l">${esc(work(sub, m))}</td></tr>` }).join('')
     }).join('')
@@ -1312,7 +1312,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     printPremium(`<div class="title">${title}</div><div class="sub">Mission Sainik 2027 · AISSEE Class VI · ${n} member${n === 1 ? '' : 's'} across ${SUBJECTS.length} subjects</div>
       <table class="t"><thead><tr><th class="l" style="width:17%">Subject</th><th class="l" style="width:33%">Teacher</th><th style="width:15%">Role</th><th class="l">${pre ? 'Tests to set' : 'Work'}</th></tr></thead><tbody>${body}</tbody></table>${sign}`,
       { title, institute, docLabel: title, official: true })
-    audit('print_panel', panelView, { members: n })
+    audit('print_panel', view, { members: n })
   }
   const Panel = () => (
     <>
@@ -1322,7 +1322,8 @@ function MissionSainikInner({ currentUser: sessionUser }) {
         right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {canEditPanel && <button className="px-btn gold" onClick={() => setPanelDraft({ subject_key: SUBJECTS[0].key, name: '', role: panelView === 'pre' ? 'setter' : 'assistant' })}>{panelView === 'pre' ? '＋ Add setter' : '＋ Add practice member'}</button>}
           {!panelRows.length && canEditPanel && <button className="px-btn ghost" onClick={loadPanelFromNotice}>Load from notice</button>}
-          {isRealAdmin && <button className="px-btn ghost" onClick={printPanel}>🖨 Print panel</button>}
+          {isRealAdmin && <button className="px-btn ghost" onClick={() => printPanel('pre')}>🖨 Print Pre Mock panel</button>}
+          {isRealAdmin && <button className="px-btn ghost" onClick={() => printPanel('practice')}>🖨 Print Practice panel</button>}
         </span>}>
         <div data-ti-skip role="tablist" aria-label="Panel" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: panelDraft ? 12 : 8 }}>
           {[['pre', '🧱 Pre Mock panel'], ['practice', '🗂️ Practice panel']].map(([k, l]) => {
