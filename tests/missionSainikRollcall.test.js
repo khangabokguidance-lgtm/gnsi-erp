@@ -27,7 +27,7 @@ test('roster is joined by id; students who left are dropped and new ones are lis
 
 test('counts and rows to save only include marked students', () => {
   const marks = { 1: 'P', 2: 'A', 3: 'L' }
-  assert.deepEqual(countStatuses(ps(5), marks), { P: 1, A: 1, L: 1, none: 2 })
+  assert.deepEqual(countStatuses(ps(5), marks), { P: 1, A: 1, L: 1, D: 0, H: 0, none: 2 })
   const rows = rowsToSave('2026-12-01', 'Sainik A', ps(5), { ...marks, 4: 'X' }, 'Teacher')
   assert.deepEqual(rows.map(r => [r.student_id, r.status, r.group_name, r.roll_date]), [['1', 'P', 'Sainik A', '2026-12-01'], ['2', 'A', 'Sainik A', '2026-12-01'], ['3', 'L', 'Sainik A', '2026-12-01']])
   assert.deepEqual(marksFromRows(rows), { 1: 'P', 2: 'A', 3: 'L' })
@@ -41,7 +41,7 @@ test('attendance percent ignores leave days; no days = null', () => {
 })
 
 test('roll sheet rows are numbered with a status word', () => {
-  assert.deepEqual(rollSheetRows(ps(2), { 1: 'P' }), [[1, 'S1', 'G0', 'Achiever', 'Present'], [2, 'S2', 'G1', 'Achiever', '']])
+  assert.deepEqual(rollSheetRows(ps(2), { 1: 'P' }), [[1, 'S1', 'G0', 'Achiever', 'Present', ''], [2, 'S2', 'G1', 'Achiever', '', '']])
 })
 
 import { moveStudent, removeStudent, savedToSetting } from '../src/lib/missionSainikRollcall.js'
@@ -88,4 +88,89 @@ test('WhatsApp summary lists absent and leave names with the counts', () => {
   assert.match(t, /\*Absent:\*\n1\. S2/); assert.match(t, /\*On leave:\*\n1\. S3/)
   assert.doesNotMatch(rollSummaryText('G', 'd', ps(1), { 1: 'P' }), /Absent:\*/)
   assert.ok(waShareLink('a b\nc').startsWith('https://wa.me/?text=a%20b%0Ac'))
+})
+
+import { STATUSES, isOffDay, offDayTitle, workingDays, teachersMap, canMarkGroup, isLockedDay, groupsNotMarked, groupMovements, parentMessage, attendanceByStudent, heatmapData, weeklyTrend, academicYear, findByGcc, checkinStatus, schoolStatusToRoll, pendingReminderText, notesFromRows } from '../src/lib/missionSainikRollcall.js'
+import { mergeQueue, dropSent, loadQueue, saveQueue, isNetworkError } from '../src/lib/missionSainikRollQueue.js'
+
+test('late counts as present, half day counts half, leave is left out; notes are saved', () => {
+  assert.deepEqual(STATUSES.map(x => x[0]), ['P', 'A', 'D', 'H', 'L'])
+  const rows = ['P', 'D', 'H', 'A', 'L'].map((st, i) => ({ student_id: '1', roll_date: '2026-12-0' + (i + 1), status: st }))
+  const [a] = attendanceSummary(ps(1), rows)
+  assert.deepEqual([a.present, a.late, a.half, a.absent, a.leave, a.pct], [2, 1, 1, 1, 1, 62.5])   // (1+1+0.5)/4
+  const saved = rowsToSave('2026-12-01', 'Sainik A', ps(2), { 1: 'A', 2: 'D' }, 'T', { 1: '  fever ' })
+  assert.deepEqual(saved.map(r => [r.status, r.note]), [['A', 'fever'], ['D', null]])
+  assert.deepEqual(notesFromRows(saved), { 1: 'fever' })
+  assert.deepEqual(countStatuses(ps(3), { 1: 'D', 2: 'H' }), { P: 0, A: 0, L: 0, D: 1, H: 1, none: 1 })
+})
+test('Sundays and holidays are off days; a working row turns a Sunday on', () => {
+  const days = [{ roll_date: '2026-12-02', kind: 'holiday', title: 'Local holiday' }, { roll_date: '2026-12-06', kind: 'working', title: '' }]
+  assert.equal(isOffDay('2026-12-06', []), true); assert.equal(isOffDay('2026-12-06', days), false)     // 6 Dec 2026 is a Sunday
+  assert.equal(isOffDay('2026-12-02', days), true); assert.equal(isOffDay('2026-12-03', days), false)
+  assert.equal(offDayTitle('2026-12-02', days), 'Local holiday'); assert.equal(offDayTitle('2026-12-13', []), 'Sunday'); assert.equal(offDayTitle('2026-12-03', []), '')
+  assert.deepEqual(workingDays('2026-12-01', '2026-12-07', days), ['2026-12-01', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07'])
+})
+test('report ignores off days and lists working days with no roll', () => {
+  const gs = [{ name: 'Sainik A', students: [{ id: 1, name: 'A', gcc: '1' }] }]
+  const rows = [['2026-12-01', 'P'], ['2026-12-02', 'A'], ['2026-12-03', 'P']].map(([d, st]) => ({ student_id: '1', roll_date: d, status: st }))
+  const rep = monthlyReport(gs, rows, '2026-12-01', '2026-12-05', {}, [{ roll_date: '2026-12-02', kind: 'holiday', title: 'x' }])
+  assert.equal(rep[0].students[0].absent, 0)                    // the absence on the holiday does not count
+  assert.deepEqual([rep[0].days, rep[0].expected, rep[0].missing], [2, 4, ['2026-12-04']])   // 1, 3, 4, 5 are working days; 4 has no roll; 5 is `to` so it is not yet "missing"
+})
+test('teachers and the same-day lock', () => {
+  const m = teachersMap([{ group_name: 'Sainik A', staff_name: 'Anil Singh' }, { group_name: 'Sainik A', staff_name: 'Bina Devi' }])
+  assert.equal(canMarkGroup('Sainik A', ['anil  singh'], m, false), true); assert.equal(canMarkGroup('Sainik A', ['Chandra'], m, false), false)
+  assert.equal(canMarkGroup('Sainik A', ['Chandra'], m, true), true); assert.equal(canMarkGroup('Sainik B', ['Chandra'], m, false), true)   // no teacher listed = anyone
+  assert.equal(isLockedDay('2026-11-30', '2026-12-01', false), true); assert.equal(isLockedDay('2026-12-01', '2026-12-01', false), false); assert.equal(isLockedDay('2026-11-30', '2026-12-01', true), false)
+})
+test('groups with no roll today are listed', () => {
+  const gs = [{ name: 'Sainik A', students: [{ id: 1 }] }, { name: 'Sainik B', students: [{ id: 2 }] }, { name: 'Sainik C', students: [] }]
+  assert.deepEqual(groupsNotMarked(gs, [{ student_id: '1' }]), ['Sainik B'])
+  assert.match(pendingReminderText(['Sainik B'], 'Mon 1 Dec'), /not taken yet for: Sainik B/)
+})
+test('group movement preview shows up, down, new and dropped students', () => {
+  const saved = parseGroups(groupsToSetting({ groups: [{ name: 'Sainik A', students: [{ id: 1 }, { id: 2 }] }, { name: 'Sainik B', students: [{ id: 3 }, { id: 4 }] }] }, '', ''))
+  const split = { groups: [{ name: 'Sainik A', students: [{ id: 1, name: 'One' }, { id: 3, name: 'Three' }] }, { name: 'Sainik B', students: [{ id: 2, name: 'Two' }, { id: 9, name: 'Nine' }] }] }
+  const r = groupMovements(saved, split, id => 'N' + id)
+  assert.deepEqual(r.moves.map(m => [m.name, m.from, m.to, m.kind]), [['Three', 'Sainik B', 'Sainik A', 'up'], ['Two', 'Sainik A', 'Sainik B', 'down'], ['Nine', '', 'Sainik B', 'new']])
+  assert.deepEqual(r.out, [{ id: '4', name: 'N4', from: 'Sainik B' }]); assert.deepEqual(r.counts, { up: 1, down: 1, new: 1, out: 1, same: 1 })
+})
+test('parent message in English, Hindi and the teacher\'s own words', () => {
+  assert.match(parentMessage('en', 'ASHA DEVI', 'Mon', 'GNSI'), /ASHA DEVI was absent/)
+  assert.match(parentMessage('hi', 'ASHA DEVI', 'Mon'), /अनुपस्थित/)
+  assert.equal(parentMessage('custom', 'ASHA DEVI', 'Mon', 'GNSI', '{name} on {date} - {school}'), 'ASHA DEVI on Mon - GNSI')
+  assert.match(parentMessage('custom', 'ASHA DEVI', 'Mon', '', '  '), /was absent/)   // empty custom text falls back to English
+})
+test('stats per student, heat-map, weekly trend and academic year', () => {
+  const r = (id, d, st) => ({ student_id: id, roll_date: d, status: st })
+  const rows = [r('1', '2026-12-01', 'P'), r('1', '2026-12-02', 'A'), r('1', '2026-12-08', 'A'), r('2', '2026-12-01', 'P'), r('2', '2026-12-02', 'P'), r('1', '2026-12-06', 'A')]   // 6 Dec is a Sunday
+  const by = attendanceByStudent(rows, '2026-12-01', '2026-12-31')
+  assert.deepEqual([by['1'].absent, by['1'].pct, by['1'].streak, by['2'].pct], [2, 33.3, 3, 100])   // the Sunday row is ignored for % but still extends the streak
+  const h = heatmapData(ps(2), rows, '2026-12-01', '2026-12-31')
+  assert.deepEqual(h.dates, ['2026-12-01', '2026-12-02', '2026-12-08']); assert.deepEqual(h.rows[0].cells, ['P', 'A', 'A']); assert.deepEqual(h.rows[1].cells, ['P', 'P', ''])
+  const t = weeklyTrend([{ name: 'G', students: ps(2) }], rows, '2026-12-01', '2026-12-31')
+  assert.deepEqual(t.weeks, ['2026-11-30', '2026-12-07']); assert.deepEqual(t.series[0].values, [75, 0])
+  assert.deepEqual(academicYear('2026-12-01'), { from: '2026-04-01', to: '2027-03-31' }); assert.deepEqual(academicYear('2027-02-10'), { from: '2026-04-01', to: '2027-03-31' })
+})
+test('check-in by GCC, late cut-off and school attendance words', () => {
+  const st = [{ id: 1, name: 'A', gcc: '0786' }, { id: 2, name: 'B', gcc: '' }]
+  assert.equal(findByGcc(st, '786').id, 1); assert.equal(findByGcc(st, ' 0786 ').id, 1); assert.equal(findByGcc(st, ''), null); assert.equal(findByGcc(st, '999'), null)
+  assert.equal(checkinStatus(new Date(2026, 11, 1, 9, 30), '09:30'), 'P'); assert.equal(checkinStatus(new Date(2026, 11, 1, 9, 31), '09:30'), 'D'); assert.equal(checkinStatus(new Date(2026, 11, 1, 12, 0), ''), 'P')
+  assert.deepEqual(['Present', 'Absent', 'Late', 'Half Day', 'On Leave', 'xyz'].map(schoolStatusToRoll), ['P', 'A', 'D', 'H', 'L', ''])
+})
+test('offline queue keeps the newest row per student and day, and survives bad storage', () => {
+  const r = (d, id, st) => ({ roll_date: d, student_id: id, status: st })
+  const q = mergeQueue(mergeQueue([], [r('d1', '1', 'A'), r('d1', '2', 'P')]), [r('d1', '1', 'P')])
+  assert.deepEqual(q.map(x => x.status).sort(), ['P', 'P'])
+  assert.deepEqual(dropSent(q, [r('d1', '1', 'P')]).map(x => x.student_id), ['2'])
+  const mem = { d: {}, getItem(k) { return this.d[k] ?? null }, setItem(k, v) { this.d[k] = v }, removeItem(k) { delete this.d[k] } }
+  assert.equal(saveQueue(q, mem), true); assert.equal(loadQueue(mem).length, 2); saveQueue([], mem); assert.deepEqual(loadQueue(mem), [])
+  mem.d.ms_roll_queue_v1 = '{oops'; assert.deepEqual(loadQueue(mem), [])
+  assert.equal(isNetworkError(new Error('Failed to fetch')), true); assert.equal(isNetworkError(new Error('permission denied')), false)
+})
+
+import { combineSchoolStatuses } from '../src/lib/missionSainikRollcall.js'
+test('several school-attendance periods become one roll status', () => {
+  assert.equal(combineSchoolStatuses(['Absent', 'Present']), 'P'); assert.equal(combineSchoolStatuses(['Absent', 'Absent']), 'A')
+  assert.equal(combineSchoolStatuses(['Absent', 'Late']), 'D'); assert.equal(combineSchoolStatuses(['Absent', 'On Leave']), 'L'); assert.equal(combineSchoolStatuses([]), ''); assert.equal(combineSchoolStatuses(['??']), '')
 })

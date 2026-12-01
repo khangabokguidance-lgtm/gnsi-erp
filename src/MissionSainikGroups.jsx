@@ -10,7 +10,7 @@ import { filterRoster } from './lib/missionSainikStudents'
 import { rankStudents, rankFromExams, scheduledCourses, splitGroups, testsWithResults, groupRange, GROUP_NAMES } from './lib/missionSainikGroups'
 import { downloadCsv } from './lib/missionSainikExport'
 import { printPremium } from './lib/printPremium'
-import { SETTING_KEY, groupsToSetting } from './lib/missionSainikRollcall'
+import { SETTING_KEY, groupsToSetting, parseGroups, groupMovements } from './lib/missionSainikRollcall'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
@@ -94,10 +94,17 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
       ${split.noResult.length ? `<div style="font-size:11px;margin-top:6px"><b>No result in this test:</b> ${split.noResult.map(s => esc(s.name)).join(', ')}</div>` : ''}`,
     { title: 'Mission Sainik merit groups', institute, docLabel: 'Mission Sainik merit groups', official: true })
   }
-  const useForRoll = async () => {
+  const savedRoll = useMemo(() => parseGroups(settings?.[SETTING_KEY]), [settings])
+  const [preview, setPreview] = useState(null)             // who would move if the Roll call groups were replaced
+  const newerTest = source === 'exam' && !!savedRoll?.basisId && examTypes.findIndex(t => String(t.id) === savedRoll.basisId) > 0
+  const commitRoll = async () => {
+    if (await putSetting(SETTING_KEY, groupsToSetting(split, what, today, source === 'exam' ? String(effType) : ''))) { setPreview(null); setMsg?.(`✅ ${split.groups.filter(g => g.students.length).length} groups saved for the Roll call (${total} students).`); onGo?.('rollcall') }
+  }
+  const useForRoll = () => {
     if (!total) return setMsg?.('No ranked students to save.')
-    if (settings?.[SETTING_KEY] && !window.confirm('The Roll call already has saved groups. Saving now replaces them and discards any students you added or moved by hand. Continue?')) return
-    if (await putSetting(SETTING_KEY, groupsToSetting(split, what, today))) { setMsg?.(`✅ ${split.groups.filter(g => g.students.length).length} groups saved for the Roll call (${total} students).`); onGo?.('rollcall') }
+    if (!savedRoll) return commitRoll()
+    const names = new Map((roster || []).map(r => [String(r.id), r.name]))
+    setPreview(groupMovements(savedRoll, split, id => names.get(String(id)) || id))
   }
   const field = { padding: isMobile ? '12px 12px' : '9px 11px', borderRadius: 10, border: `1.5px solid ${PX.line}`, fontFamily: 'inherit', fontSize: isMobile ? 16 : 14, background: '#fff', minWidth: 0, width: '100%', boxSizing: 'border-box', textOverflow: 'ellipsis' }
   const isOpen = gi => (!isMobile ? true : openG === null ? gi === 0 : openG.has(gi))
@@ -107,6 +114,19 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
   return (
     <PremiumCard title="Merit groups" subtitle="Rank the Sainik students by a monthly or mock test and split them into Sainik A–E."
       right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{canSave && putSetting && <button className="px-hbtn" onClick={useForRoll} title="Save these groups for the daily Roll call">📌 Use for Roll call</button>}<button className="px-hbtn" onClick={print}>🖨 Print</button><button className="px-hbtn" onClick={csv}>⬇ CSV</button></span>}>
+      {newerTest && !preview && <div role="status" style={{ padding: '9px 12px', borderRadius: 10, background: PX.warnBg, color: PX.warn, fontWeight: 700, fontSize: 13.5, marginBottom: 12 }}>🆕 A newer test than the one the Roll call groups were made from ({savedRoll.basis}) is available: {examTypes[0]?.name}. Pick it below and press “📌 Use for Roll call” to preview who would move up or down.</div>}
+      {preview && (
+        <div style={{ border: `2px solid ${PX.gold}`, borderRadius: 14, background: '#fff', padding: '12px 14px', marginBottom: 14 }}>
+          <div style={{ fontWeight: 800, color: PX.navy, marginBottom: 6 }}>Preview: replace the Roll call groups with “{what}”</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+            <Pill tone="ok">{preview.counts.up} move up</Pill><Pill tone="warn">{preview.counts.down} move down</Pill><Pill tone="info">{preview.counts.same} stay</Pill>
+            {preview.counts.new > 0 && <Pill tone="info">{preview.counts.new} new</Pill>}{preview.counts.out > 0 && <Pill tone="warn">{preview.counts.out} no result</Pill>}</div>
+          {(preview.moves.length > 0 || preview.out.length > 0) && <ul style={{ margin: 0, padding: 0, listStyle: 'none', maxHeight: 280, overflow: 'auto', border: `1px solid ${PX.line}`, borderRadius: 10 }}>
+            {preview.moves.map(m => <li key={m.id} style={{ padding: '5px 10px', borderBottom: `1px dashed ${PX.line}`, fontSize: 13.5 }}><b>{m.name}</b> <span style={{ color: m.kind === 'up' ? PX.ok : m.kind === 'down' ? PX.bad : PX.sub, fontWeight: 700 }}>{m.kind === 'up' ? '▲' : m.kind === 'down' ? '▼' : '＋'} {m.from ? `${m.from} → ` : ''}{m.to}</span></li>)}
+            {preview.out.map(m => <li key={m.id} style={{ padding: '5px 10px', borderBottom: `1px dashed ${PX.line}`, fontSize: 13.5 }}><b>{m.name}</b> <span style={{ color: PX.warn, fontWeight: 700 }}>✕ leaves {m.from} (no result in this test)</span></li>)}</ul>}
+          <p style={{ fontSize: 12.5, color: PX.sub, margin: '8px 0' }}>Replacing also discards any students you added or moved by hand in the Roll call. Rolls already taken keep their old group name.</p>
+          <div style={{ display: 'flex', gap: 8 }}><button type="button" className="px-hbtn" style={{ fontWeight: 800 }} onClick={commitRoll}>✔ Replace the groups</button><button type="button" className="px-hbtn" onClick={() => setPreview(null)}>Cancel</button></div>
+        </div>)}
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit,minmax(170px,1fr))', marginBottom: 12 }}>
         <label style={label}>Take marks from<select style={field} value={source} onChange={e => setSource(e.target.value)}><option value="exam">Exams module · monthly tests</option><option value="mock">Mock tests (saved results)</option></select></label>
         {source === 'exam'

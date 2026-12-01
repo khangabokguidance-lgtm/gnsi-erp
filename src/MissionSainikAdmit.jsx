@@ -4,6 +4,8 @@ import { useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { Avatar } from './MissionSainikUI'
 import { useSainikRoster } from './useSainikRoster'
+import { useRollAttendance } from './useRollAttendance'
+import { LOW_ATTENDANCE } from './lib/missionSainikRollcall'
 import { generateAdmitCardHTML, openAdmitCardPrintWindow } from './admitCardTemplate'
 import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
 import { EXAM_KINDS, admitSchedule, admitTitle } from './lib/missionSainikExam'
@@ -13,6 +15,7 @@ const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-
 
 export default function MissionSainikAdmit({ institute, setMsg, isMobile, today = '', settings = {} }) {
   const roster = useSainikRoster({ photos: false })
+  const att = useRollAttendance()   // roll-call attendance so far this academic year (null if not available)
   const [kind, setKind] = useState('pre')
   const tests = useMemo(() => EXAM_KINDS[kind].tests(), [kind])
   const [testNo, setTestNo] = useState(() => (EXAM_KINDS.pre.tests().find(t => t.date >= today) || EXAM_KINDS.pre.tests()[0]).no)
@@ -27,6 +30,8 @@ export default function MissionSainikAdmit({ institute, setMsg, isMobile, today 
   const counts = useMemo(() => rosterCounts(roster || [], 'all'), [roster])
   const shown = useMemo(() => filterRoster(roster || [], { batchKey, q }), [roster, batchKey, q])
   const chosen = shown.filter(r => !off.has(r.id))
+  const lowOf = r => (att && att[String(r.id)] && att[String(r.id)].pct != null && att[String(r.id)].pct < LOW_ATTENDANCE ? att[String(r.id)] : null)
+  const lowChosen = chosen.filter(lowOf)
   const chip = on => ({ padding: '6px 13px', borderRadius: 99, border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? PX.navy : '#fff', color: on ? '#fff' : PX.navy, fontWeight: 800, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' })
   const switchKind = k => { setKind(k); const t = EXAM_KINDS[k].tests(); setTestNo((t.find(x => x.date >= today) || t[0]).no) }
   const toggle = id => setOff(o => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n })
@@ -69,13 +74,14 @@ export default function MissionSainikAdmit({ institute, setMsg, isMobile, today 
           <input className="px-input" type="search" aria-label="Search students" placeholder="🔍 Search name, GCC number…" value={q} onChange={e => setQ(e.target.value)} style={{ flex: '1 1 220px' }} />
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700, color: PX.ink }}><input type="checkbox" checked={allOn} onChange={toggleAll} /> Tick all shown</label>
         </div>
+        {lowChosen.length > 0 && <div role="status" style={{ padding: '9px 12px', borderRadius: 10, background: PX.warnBg, color: PX.warn, fontSize: 13.5, fontWeight: 700, marginBottom: 10 }}>⚠ {lowChosen.length} ticked student{lowChosen.length === 1 ? ' has' : 's have'} roll-call attendance below {LOW_ATTENDANCE}%: {lowChosen.slice(0, 6).map(r => `${r.name} (${lowOf(r).pct}%)`).join(', ')}{lowChosen.length > 6 ? ` and ${lowChosen.length - 6} more` : ''}. You can still print their cards.</div>}
         {roster !== null && !shown.length ? <div style={{ padding: 16, color: PX.sub }}>No student matches.</div> : (
           <div style={{ display: 'grid', gap: 6, gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill,minmax(300px,1fr))' }}>
             {shown.map(r => (
               <label key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', border: `1px solid ${off.has(r.id) ? PX.line : '#bfe3cc'}`, borderRadius: 14, background: off.has(r.id) ? '#fff' : '#f3fbf6', cursor: 'pointer' }}>
                 <input type="checkbox" checked={!off.has(r.id)} onChange={() => toggle(r.id)} />
                 <Avatar name={r.name} size={36} staff={false} />
-                <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block', fontSize: 13.5, color: PX.ink }}>{r.name}</b><small style={{ color: PX.sub }}>{[r.gcc && 'GCC ' + r.gcc, r.batch].filter(Boolean).join(' · ')}</small></span>
+                <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block', fontSize: 13.5, color: PX.ink }}>{r.name}</b><small style={{ color: PX.sub }}>{[r.gcc && 'GCC ' + r.gcc, r.batch].filter(Boolean).join(' · ')}{lowOf(r) ? <b style={{ color: PX.bad }}> · attendance {lowOf(r).pct}%</b> : null}</small></span>
               </label>))}
           </div>)}
       </PremiumCard>
