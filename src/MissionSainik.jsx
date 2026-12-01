@@ -59,6 +59,7 @@ import MissionSainikPracticePreview from './MissionSainikPracticePreview'
 import MissionSainikLeague from './MissionSainikLeague'
 import { computeGame } from './lib/missionSainikGame'
 import { printPremium } from './lib/printPremium'
+import { findStaffPhoto } from './staffPhotos'
 import { buildPlanBody } from './lib/missionSainikPlanPrint'
 import { buildPlanDocx, buildTableDocx, downloadDocx } from './lib/missionSainikDocx'
 import { meritList } from './lib/missionSainikMerit'
@@ -258,6 +259,8 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     return { ...u, matchName, msDelegate: isMsDelegate(matchName, staffDir) || hasMsAdminRole(u.role) }
   }, [staffDir, sessionUser])
   const isRealAdmin = isAdminRole(currentUser?.role) || currentUser?.msDelegate   // Johnson & Sumanta help the admin here
+  // The Panel (who sets and verifies) is changed only by a true admin (Admin / Administrator / Co-Admin) — not delegates or Computer Staffs.
+  const canEditPanel = isAdminRole(currentUser?.role)
   // Printing in Mission Sainik is for admins only; for everyone else every print (buttons, Ctrl+P, print windows) is blocked while the module is open.
   useEffect(() => (isRealAdmin ? undefined : blockPrinting(MISSION_SAINIK_PRINT_MESSAGE)), [isRealAdmin])
   // Everyone on staff manages everything here (reassign, approve, syllabus, marks). Updates are stamped with the user's name.
@@ -1187,6 +1190,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   )
 
   const savePanelMember = async () => {
+    if (!canEditPanel) return setMsg('❌ Only an admin can change the panel.')
     const d = panelDraft
     if (!d.name.trim()) return setMsg('❌ Enter the teacher\'s name.')
     const row = { subject_key: d.subject_key, name: d.name.trim().replace(/^(sir|miss|mr|mrs)\s+/i, ''), role: d.role, created_by: currentUser?.name || '' }
@@ -1230,6 +1234,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const workFor = d => (d.role === 'assistant' ? practice.filter(x => subjectOfPractice(x).key === d.subject_key) : tests.filter(x => x.subject === SUBJECTS.find(y => y.key === d.subject_key)?.label))
   // Pick-from-staff: add several teachers to one subject / role in one go. Skips anyone already there; each gets the chosen number of tests.
   const addPanelMembers = async (tokens, perPerson = {}) => {
+    if (!canEditPanel) return setMsg('❌ Only an admin can change the panel.')
     const d = panelDraft; if (!d || !tokens.length) return
     const quota = d.question_quota === '' || d.question_quota == null ? null : Math.max(0, Math.floor(Number(d.question_quota)) || 0)
     let added = 0, skipped = 0, failed = '', moved = 0, countNote = ''
@@ -1254,13 +1259,14 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     }
   }
   const deletePanelMember = async m => {
-    if (!isRealAdmin) return setMsg('Only an admin can change the panel.')
+    if (!canEditPanel) return setMsg('❌ Only an admin can change the panel.')
     if (!window.confirm(`Remove ${fullName(m.name)} from the ${SUBJECTS.find(x => x.key === m.subject_key)?.label} panel? Their existing tasks stay.`)) return
     const { error } = await supabase.from('mission_sainik_panel').delete().eq('id', m.id)
     if (error) return setMsg('❌ ' + error.message)
     audit('panel_delete', m.subject_key, { name: m.name, role: m.role }); loadPanel()
   }
   const loadPanelFromNotice = async () => {
+    if (!canEditPanel) return setMsg('❌ Only an admin can change the panel.')
     if (!window.confirm('Load the panel from the notice (Annexure-II)? This fills the editable panel with the notice\'s setters, verifiers and assistants.')) return
     const rows = SUBJECTS.flatMap(x => [...PANEL[x.key].map(name => ({ subject_key: x.key, name, role: 'setter' })), { subject_key: x.key, name: PRACTICE_PANEL[x.key].verifier, role: 'verifier' }, ...PRACTICE_PANEL[x.key].assistants.map(name => ({ subject_key: x.key, name, role: 'assistant' }))])
     const { error } = await supabase.from('mission_sainik_panel').upsert(rows.map(r => ({ ...r, created_by: currentUser?.name || '' })), { onConflict: 'subject_key,name,role' })
@@ -1282,14 +1288,42 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const leaguePeople = [...new Set([...(panelRows.length ? panelRows.map(r => r.name) : [...ALL_PEOPLE, ...Object.values(PRACTICE_PANEL).flatMap(p => [p.verifier, ...p.assistants])]), ...rows.flatMap(r => [...settersOfRow(r), r.verifier])].filter(Boolean))]
     .filter((n, i, a) => a.findIndex(m => nameMatches(m, n) && nameMatches(n, m)) === i).filter(n => !isAdminName(n)).sort()
   const panelMembers = (key, view) => panelRows.length ? panelRows.filter(r => r.subject_key === key && inView(r, view)) : (view === 'pre' ? PANEL[key].map(name => ({ name, role: 'setter', subject_key: key, builtin: true })) : [{ name: PRACTICE_PANEL[key].verifier, role: 'verifier', subject_key: key, builtin: true }, ...PRACTICE_PANEL[key].assistants.map(name => ({ name, role: 'assistant', subject_key: key, builtin: true }))])
+  // Print the panel on view (Pre Mock or Practice) on the institute letterhead: subject by subject, every member with photo,
+  // role and work (Pre Mock: the tests they set; Practice: questions per set), with signature lines.
+  const printPanel = (view = panelView) => {
+    const pre = view === 'pre'
+    const ROLE = { setter: 'Setter', verifier: 'Verifier', assistant: 'Practice setter' }
+    const photo = n => { const u = findStaffPhoto(photoOf(n)); return u ? `<img src="${esc(u)}" alt="" style="width:34px;height:34px;border-radius:50%;object-fit:cover;object-position:top;border:1.5px solid #e2c57e;vertical-align:middle;margin-right:8px">` : `<span style="display:inline-block;width:34px;height:34px;border-radius:50%;background:#132a4f;color:#f1dca0;font-weight:800;text-align:center;line-height:34px;margin-right:8px;vertical-align:middle">${esc(String(n || '?').trim()[0] || '?')}</span>` }
+    const work = (sub, m) => {
+      if (pre) {
+        const mine = rows.filter(r => r.kind === 'test' && r.subject === sub.label && settersOfRow(r).some(x => nameMatches(x, m.name))).sort((a, b) => a.test_no - b.test_no)
+        return mine.length ? `${mine.length} test${mine.length === 1 ? '' : 's'}: ${mine.map(r => 'PMT-' + String(r.test_no).padStart(2, '0')).join(', ')}` : '—'
+      }
+      return m.role === 'verifier' ? `Verifies all ${TESTS.length} practice sets` : `${practiceQOf(sub.key)} questions per set · all ${TESTS.length} sets${m.question_quota ? ` · target ${m.question_quota}` : ''}`
+    }
+    let n = 0
+    const body = SUBJECTS.map(sub => {
+      const ms = panelMembers(sub.key, view)
+      if (!ms.length) return `<tr><td class="l"><b>${esc(sub.label)}</b></td><td class="l" colspan="3" style="color:#8a93a6">No one yet</td></tr>`
+      return ms.map((m, i) => { n++; return `<tr>${i === 0 ? `<td class="l" rowspan="${ms.length}" style="vertical-align:top"><b>${esc(sub.label)}</b></td>` : ''}<td class="l" style="white-space:nowrap">${photo(m.name)}<b>${esc(fullName(m.name))}</b></td><td>${ROLE[m.role] || esc(m.role)}</td><td class="l">${esc(work(sub, m))}</td></tr>` }).join('')
+    }).join('')
+    const sign = '<div style="display:flex;justify-content:space-between;gap:40px;margin-top:46px;font-size:12px"><div style="flex:1;border-top:1px solid #333;padding-top:6px;text-align:center">Prepared by</div><div style="flex:1;border-top:1px solid #333;padding-top:6px;text-align:center">Head of the Institute</div></div>'
+    const title = pre ? 'Question Setting Panel · Pre Mock Tests' : 'Practice Setting Panel'
+    printPremium(`<div class="title">${title}</div><div class="sub">Mission Sainik 2027 · AISSEE Class VI · ${n} member${n === 1 ? '' : 's'} across ${SUBJECTS.length} subjects</div>
+      <table class="t"><thead><tr><th class="l" style="width:17%">Subject</th><th class="l" style="width:33%">Teacher</th><th style="width:15%">Role</th><th class="l">${pre ? 'Tests to set' : 'Work'}</th></tr></thead><tbody>${body}</tbody></table>${sign}`,
+      { title, institute, docLabel: title, official: true })
+    audit('print_panel', view, { members: n })
+  }
   const Panel = () => (
     <>
       <MissionSainikPanelBanner view={panelView} isMobile={isMobile}
         groups={SUBJECTS.map(x => ({ key: x.key, label: x.label, members: panelMembers(x.key, panelView).map(m => ({ name: m.name, role: m.role, full: fullName(m.name), photoName: photoOf(m.name) })) }))} />
       <PremiumCard title={panelView === 'pre' ? 'Question Setting Panel · Pre Mock' : 'Practice Setting Panel'} subtitle={panelView === 'pre' ? 'Teachers who set the Pre Mock tests. Until you add members here, the panel from the notice is used.' : 'Teachers who set the Practice question bank, and who verify it. This panel is separate from the Pre Mock panel.'}
         right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {isRealAdmin && <button className="px-btn gold" onClick={() => setPanelDraft({ subject_key: SUBJECTS[0].key, name: '', role: panelView === 'pre' ? 'setter' : 'assistant' })}>{panelView === 'pre' ? '＋ Add setter' : '＋ Add practice member'}</button>}
-          {!panelRows.length && <button className="px-btn ghost" onClick={loadPanelFromNotice}>Load from notice</button>}
+          {canEditPanel && <button className="px-btn gold" onClick={() => setPanelDraft({ subject_key: SUBJECTS[0].key, name: '', role: panelView === 'pre' ? 'setter' : 'assistant' })}>{panelView === 'pre' ? '＋ Add setter' : '＋ Add practice member'}</button>}
+          {!panelRows.length && canEditPanel && <button className="px-btn ghost" onClick={loadPanelFromNotice}>Load from notice</button>}
+          {isRealAdmin && <button className="px-btn ghost" onClick={() => printPanel('pre')}>🖨 Print Pre Mock panel</button>}
+          {isRealAdmin && <button className="px-btn ghost" onClick={() => printPanel('practice')}>🖨 Print Practice panel</button>}
         </span>}>
         <div data-ti-skip role="tablist" aria-label="Panel" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: panelDraft ? 12 : 8 }}>
           {[['pre', '🧱 Pre Mock panel'], ['practice', '🗂️ Practice panel']].map(([k, l]) => {
@@ -1357,7 +1391,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
                       {m.role === 'assistant' && cover && <span title={`${cover.qs} practice questions so far. Every practice teacher sets questions for every test.`} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 800, color: cover.done === cover.total ? '#0f7a4c' : PX.navy }}><span style={{ width: 70, height: 7, borderRadius: 99, background: '#e3e8f0', overflow: 'hidden' }}><span style={{ display: 'block', width: Math.round((cover.done / cover.total) * 100) + '%', height: '100%', background: cover.done === cover.total ? '#16a34a' : '#1d4f91' }} /></span>{cover.done}/{cover.total} tests</span>}
                       {staffMatching(m.name, staffDir).length > 1 && <Pill tone="bad" title={`“${m.name}” matches ${staffMatching(m.name, staffDir).join(', ')}. It identifies nobody until you use a more specific name.`}>⚠ matches {staffMatching(m.name, staffDir).length} staff</Pill>}
                       <Pill tone={ROLE_TONE[m.role]} dot={false}>{roleLabel(m.role)}</Pill>
-                      {!m.builtin && isRealAdmin && <><button className="px-hbtn" onClick={() => setPanelDraft({ id: m.id, subject_key: m.subject_key, name: m.name, role: m.role, question_quota: m.question_quota ?? '', ...(m.role === 'setter' ? { test_count: pre.length, test_count_was: pre.length } : {}) })} aria-label={`Edit ${m.name}`}>✎</button>
+                      {!m.builtin && canEditPanel && <><button className="px-hbtn" onClick={() => setPanelDraft({ id: m.id, subject_key: m.subject_key, name: m.name, role: m.role, question_quota: m.question_quota ?? '', ...(m.role === 'setter' ? { test_count: pre.length, test_count_was: pre.length } : {}) })} aria-label={`Edit ${m.name}`}>✎</button>
                         <button className="px-hbtn" onClick={() => deletePanelMember(m)} aria-label={`Remove ${m.name}`}>🗑</button></>}
                     </span>
                     {panelView === 'pre' && taskChips('Pre Mock', pre, 'mine', m.name)}
