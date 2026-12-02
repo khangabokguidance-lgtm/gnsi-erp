@@ -205,11 +205,16 @@ async function safeFetch(queryFn) {
 // bug we're fixing). On any page error it THROWS, so loadAllData surfaces it instead of
 // quietly under-counting. Returns { rows, pages, complete } so callers can assert
 // completeness. MAX_PAGES is a safety bound against an infinite loop.
+// Set while the dashboard is closed: the paging loops below stop asking for more pages. Without this, leaving the dashboard
+// (e.g. opening Mission Sainik right after login) left ~50 table downloads running and starved the screen the user had just opened.
+const dashboardStop = { stop: false }
+const DASHBOARD_CLOSED = 'Dashboard closed'
 async function fetchAllRows(table, selectCols, { orderCol = "created_at", filterFn } = {}) {
   const PAGE_SIZE = 1000
   const MAX_PAGES = 50 // 50k rows ceiling — raise if a single table ever exceeds this
   let all = [], from = 0, pages = 0, complete = false
   while (pages < MAX_PAGES) {
+    if (dashboardStop.stop) throw new Error(DASHBOARD_CLOSED)
     let q = supabase.from(table).select(selectCols)
     if (filterFn) q = filterFn(q)
     q = q.order(orderCol, { ascending: false })
@@ -2613,7 +2618,7 @@ export default function GNSIDashboard({ scrollToSection, onNavigate, currentUser
     }
     setLoading(true); setError(null)
     try { const d=await loadAllData(); dashboardCache = { at: Date.now(), data: d }; setData(d); setLiveTotal(d.totalFeeCollected) }
-    catch(e) { console.error(e); setError(e.message) }
+    catch(e) { if (e?.message === DASHBOARD_CLOSED) return; console.error(e); setError(e.message) }
     finally { setLoading(false) }
   },[])
 
@@ -2638,6 +2643,7 @@ export default function GNSIDashboard({ scrollToSection, onNavigate, currentUser
     return()=>{ clearTimeout(debounce); channel.unsubscribe() }
   },[load])
 
+  useEffect(()=>{ dashboardStop.stop = false; return ()=>{ dashboardStop.stop = true } },[])
   useEffect(()=>{ load({ useCache: true }) },[load])
 
   if(error) return (
