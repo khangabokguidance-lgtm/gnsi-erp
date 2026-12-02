@@ -1371,7 +1371,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', cursor: 'pointer', padding: '12px 14px', margin: '0 0 10px', borderRadius: 14, border: `2px dashed ${dragOn ? PX.navy : PX.line}`, background: dragOn ? '#eef4ff' : '#faf8f3' }}>
               <b style={{ fontSize: 13.5 }}>✨ Smart upload</b>
               <span style={{ flex: 1, minWidth: 200, fontSize: 12.5, color: PX.sub }}>Drop or choose files of any kind: Word, PDF, text, CSV, a question-bank file, pictures. Answer-key files are matched to the questions, loose pictures go to diagram questions, and the test and section are suggested.</span>
-              <input type="file" multiple aria-label="Smart upload: choose files" accept=".docx,.pdf,.txt,.csv,.json,image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files; if (f?.length) smartLoad(f); e.target.value = '' }} />
+              <input type="file" multiple aria-label="Smart upload: choose files" accept=".docx,.pdf,.txt,.csv,.json,image/*" style={{ display: 'none' }} onChange={e => { const f = [...(e.target.files || [])]; if (f.length) smartLoad(f); e.target.value = '' }} />
               <span className="px-hbtn">Choose files</span>
             </label>
             <div role="toolbar" aria-label="Maths formulae" style={{ display: 'flex', alignItems: 'center', gap: 4, overflowX: 'auto', margin: '0 0 6px', padding: '6px 8px', borderRadius: 12, background: '#fffaf0', border: '1px solid #ead9a8' }}>
