@@ -49,3 +49,15 @@ test('report words', () => {
   const s = smartReport({ files: [1, 2], questions: 10, withAnswers: 8, figures: 3, given: 2, left: 1, unmatched: 1, target: { testLabel: 'PMT-05', section: 'Mathematics' }, skipped: ['x.doc'] })
   assert.match(s, /2 files read · 10 questions found · ⚠ 2 without an answer/); assert.match(s, /PMT-05 · Mathematics/); assert.match(s, /skipped: x\.doc/)
 })
+
+test('pdf: stacked fractions are joined back, mixed numbers kept, columns read in order', async () => {
+  const { tidyPdfOptions, dropRunningHeads } = await import('../src/lib/smartUpload.js')
+  const it = (s, x, y, w = 10, h = 15) => ({ str: s, transform: [1, 0, 0, h, x, y], width: w, height: h })
+  // "(a) 2/3   (b) 4 5/8" with small numerator / denominator digits above and below the line
+  const items = [it('2.', 36, 718, 11), it('Which is improper?', 51, 718, 120), it('(a)', 46, 678, 17), it('2', 67, 687, 6, 10), it('3', 67, 671, 6, 10), it('(b)', 83, 678, 17), it('4', 101, 678, 8), it('5', 110, 687, 6, 10), it('8', 110, 671, 6, 10)]
+  assert.deepEqual(pdfLines(items), ['2. Which is improper?', '(a) \\frac{2}{3} (b) 4\\frac{5}{8}'])
+  // two numbers in a list above each other are not a fraction (nothing sits between them)
+  assert.deepEqual(pdfLines([it('15', 40, 700), it('29', 40, 682)]), ['15', '29'])
+  assert.deepEqual(tidyPdfOptions(['(a ) 6 (b) 7 (c)', '8 (d) 9', '5. Next']), ['(a) 6', '(b) 7', '(c) 8', '(d) 9', '5. Next'])
+  assert.deepEqual(dropRunningHeads([['FRACTIONS [ 1 ]', '1. a', '\\frac{1}{2}'], ['FRACTIONS [ 2 ]', '2. b', '\\frac{3}{4}']]), ['1. a', '\\frac{1}{2}', '2. b', '\\frac{3}{4}'])
+})

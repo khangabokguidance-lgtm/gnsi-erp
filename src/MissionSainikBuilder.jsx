@@ -22,7 +22,7 @@ import { splitStatementLines } from './lib/statementQuestions'
 import { parseQuestions, fetchAll, dupKey } from './lib/missionSainikQuestions'
 import { detectQuestions } from './lib/detectQuestions'
 import { extractDocx, docxText, attachFigures, figureSummary, IMG_MARK } from './lib/docxQuestions'
-import { kindOf, KIND_HELP, detectTarget, isKeyOnly, assembleText, giveFigures, shiftMarkers, pdfLines, smartReport } from './lib/smartUpload'
+import { kindOf, KIND_HELP, detectTarget, isKeyOnly, assembleText, giveFigures, shiftMarkers, pdfLines, dropRunningHeads, tidyPdfOptions, smartReport } from './lib/smartUpload'
 import { applyAnswerKey } from './lib/questionPaste'
 import { mathPasteText } from './lib/wordMath'
 import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
@@ -511,7 +511,8 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
         } else if (k === 'pdf') {
           const pdfjs = await import('pdfjs-dist'); pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerSrc
           const pdf = await pdfjs.getDocument({ data: await f.arrayBuffer() }).promise, lines = []
-          for (let n = 1; n <= pdf.numPages; n++) lines.push(...pdfLines((await (await pdf.getPage(n)).getTextContent()).items))
+          const pages = []; for (let n = 1; n <= pdf.numPages; n++) pages.push(pdfLines((await (await pdf.getPage(n)).getTextContent()).items))
+          lines.push(...tidyPdfOptions(dropRunningHeads(pages)))
           const t = lines.join('\n'); if (!t.trim()) skipped.push(f.name + ' (a scanned PDF has no text to read)'); else (isKeyOnly(t) ? keys : texts).push(t)
         } else if (k === 'text' || k === 'csv') {
           const raw = await f.text(), t = k === 'csv' ? csvToQuestionText(raw) : raw; (isKeyOnly(t) ? keys : texts).push(t)
