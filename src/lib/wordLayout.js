@@ -9,14 +9,14 @@ export const FONTS = [
   ['Georgia', 'Georgia,serif'], ['Cambria', "Cambria,Georgia,serif"], ['Verdana', 'Verdana,Geneva,sans-serif'],
 ]
 export const WP_DEFAULTS = { font: 'Times New Roman', size: 12, boldQ: false, italicOpts: false, align: 'left', line: 1.3, margin: 'normal', cols: 1, opts: 'auto', zoom: 100,
-  paper: 'A4', orient: 'portrait', header: '', footer: '', pageNum: 'full', border: false, watermark: '', ruler: true, spread: 1, night: false, spell: false }
+  paper: 'A4', orient: 'portrait', header: '', footer: '', pageNum: 'full', border: false, watermark: '', ruler: true, spread: 1, night: false, spell: false, fig: 'm' }
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 export function readStyle(raw) {
   let o = {}; try { o = typeof raw === 'string' ? JSON.parse(raw) : raw || {} } catch { o = {} }
   const s = { ...WP_DEFAULTS, ...o }
   return { font: FONTS.some(f => f[0] === s.font) ? s.font : WP_DEFAULTS.font, size: clamp(Number(s.size) || 12, 8, 20), boldQ: !!s.boldQ, italicOpts: !!s.italicOpts, align: ['justify', 'center', 'right'].includes(s.align) ? s.align : 'left',
     line: clamp(Number(s.line) || 1.3, 1, 2.2), paper: PAPERS[s.paper] ? s.paper : 'A4', orient: s.orient === 'landscape' ? 'landscape' : 'portrait', header: String(s.header || '').slice(0, 120), footer: String(s.footer || '').slice(0, 120),
-    pageNum: ['full', 'num', 'none'].includes(s.pageNum) ? s.pageNum : 'full', border: !!s.border, watermark: String(s.watermark || '').slice(0, 40), ruler: s.ruler !== false, spread: s.spread === 2 ? 2 : 1, night: !!s.night, spell: !!s.spell, margin: MARGIN_MM[s.margin] ? s.margin : 'normal', cols: s.cols === 2 ? 2 : 1, opts: ['auto', 'four', 'two', 'one'].includes(s.opts) ? s.opts : 'auto', zoom: clamp(Number(s.zoom) || 100, 40, 200) }
+    pageNum: ['full', 'num', 'none'].includes(s.pageNum) ? s.pageNum : 'full', border: !!s.border, watermark: String(s.watermark || '').slice(0, 40), ruler: s.ruler !== false, spread: s.spread === 2 ? 2 : 1, night: !!s.night, spell: !!s.spell, fig: ['s', 'm', 'l'].includes(s.fig) ? s.fig : 'm', margin: MARGIN_MM[s.margin] ? s.margin : 'normal', cols: s.cols === 2 ? 2 : 1, opts: ['auto', 'four', 'two', 'one'].includes(s.opts) ? s.opts : 'auto', zoom: clamp(Number(s.zoom) || 100, 40, 200) }
 }
 export const stackOf = name => (FONTS.find(f => f[0] === name) || FONTS[0])[1]
 
@@ -58,17 +58,19 @@ export const optionLayout = (lengths, mode = 'auto', hasPic = false) => {
 }
 
 // the CSS of the page sheet for a style; every size follows the style so the on-screen page and the printout agree
+// figure question sizes (question figure / answer figures), in mm: small, medium (default), large
+export const FIG_MM = { s: [22, 15], m: [30, 20], l: [55, 30] }
 export function sheetCss(style) {
-  const g = geometry(style), pt = style.size
+  const g = geometry(style), pt = style.size, [fq, fo] = FIG_MM[style.fig] || FIG_MM.m
   return `.wp-sheet{width:${g.pageW}px;height:${g.pageH}px;background:#fff;box-shadow:0 2px 12px rgba(15,27,46,.25);position:relative;box-sizing:border-box;font-family:${stackOf(style.font)};font-size:${pt}pt;line-height:${style.line};color:#111}
 .wp-body{position:absolute;left:${g.margin}px;right:${g.margin}px;top:${g.margin + g.header}px;height:${g.bodyH}px;display:flex;gap:${g.colGap}px}
 .wp-col{width:${g.colW}px;flex:none}.wp-run{position:absolute;left:${g.margin}px;right:${g.margin}px;top:${g.margin * 0.6}px;text-align:center;font-size:${Math.max(8, pt - 3)}pt;letter-spacing:.04em;border-bottom:.7pt solid #bbb;padding-bottom:3px;color:#222}
 .wp-no{position:absolute;left:0;right:0;bottom:${g.margin * 0.55}px;text-align:center;font-size:${Math.max(8, pt - 3)}pt;color:#222}
 .wp-q{margin:0 0 ${Math.round(pt * 0.9)}px;text-align:${style.align};${style.boldQ ? '' : ''}}.wp-q .qt{display:flex;gap:6px;font-weight:${style.boldQ ? 700 : 400}}.wp-q .qn{min-width:${Math.round(pt * 2)}px;font-weight:700}
-.wp-o{margin:2px 0 0 ${Math.round(pt * 2) + 6}px;${style.italicOpts ? 'font-style:italic;' : ''}}.wp-o.four{display:flex;gap:14px;flex-wrap:wrap}.wp-o.two{display:grid;grid-template-columns:1fr 1fr;gap:1px 14px}.wp-o.one{display:block}.wp-fr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:0 14px;align-items:center;margin:4px 0 0 ${Math.round(pt * 2) + 6}px}.wp-fr .wp-fq img{width:100%;max-height:60mm;object-fit:contain;display:block}.wp-fr .wp-o.pic{margin-left:0;border-left:1px solid #999;padding-left:10px}.wp-o.pic{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2mm 3mm;margin-left:${Math.round(pt * 2) + 6}px}.wp-o.pic>span{display:flex;flex-direction:column-reverse;align-items:center;gap:1mm;text-align:center;min-width:0}.wp-o.pic>span>span:first-child{text-transform:uppercase;font-size:.85em}.wp-o.pic img.oi{width:100%;height:auto;max-height:30mm;object-fit:contain;border:.6pt solid #333;background:#fff}
+.wp-o{margin:2px 0 0 ${Math.round(pt * 2) + 6}px;${style.italicOpts ? 'font-style:italic;' : ''}}.wp-o.four{display:flex;gap:14px;flex-wrap:wrap}.wp-o.two{display:grid;grid-template-columns:1fr 1fr;gap:1px 14px}.wp-o.one{display:block}.wp-fr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:0 14px;align-items:center;margin:4px 0 0 ${Math.round(pt * 2) + 6}px}.wp-fr .wp-fq img{width:100%;max-height:${fq}mm;object-fit:contain;display:block}.wp-fr .wp-o.pic{margin-left:0;border-left:1px solid #999;padding-left:10px}.wp-o.pic{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2mm 3mm;margin-left:${Math.round(pt * 2) + 6}px}.wp-o.pic>span{display:flex;flex-direction:column-reverse;align-items:center;gap:1mm;text-align:center;min-width:0}.wp-o.pic>span>span:first-child{text-transform:uppercase;font-size:.85em}.wp-o.pic img.oi{width:100%;height:auto;max-height:${fo}mm;object-fit:contain;border:.6pt solid #333;background:#fff}
 .wp-ban{border:1px solid #111;background:#e4e5e9;text-align:center;font-variant:small-caps;font-weight:800;letter-spacing:.03em;padding:3px 6px;margin-bottom:8px}.wp-ok{font-weight:800;color:#15803d;background:#dcfce7;border-radius:3px;padding:0 3px}
 .wp-wm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:96px;font-weight:800;letter-spacing:.05em;color:rgba(0,0,0,.07);transform:rotate(-35deg);pointer-events:none;white-space:nowrap;overflow:hidden}
-.wp-q img{max-width:100%;max-height:60mm}.wp-warn{font:11px system-ui,sans-serif;color:#b45309;margin:2px 0 0 ${Math.round(pt * 2) + 6}px}`
+.wp-q img{max-width:100%;max-height:${Math.max(fq, 40)}mm}.wp-warn{font:11px system-ui,sans-serif;color:#b45309;margin:2px 0 0 ${Math.round(pt * 2) + 6}px}`
 }
 
 // ── Review: counts ──

@@ -80,7 +80,7 @@ export default function WordPreview({ cards = [], startNo = 1, title = 'Question
   useEffect(() => { if (!autoFit || !wrap.current) return; const ro = new ResizeObserver(fitZoom); ro.observe(wrap.current); return () => ro.disconnect() }, [autoFit, fitZoom])
 
   // ── measure every block at the real column width, then cut the pages ──
-  const sig = list.map(c => [c.question, c.a, c.b, c.c, c.d, c.exp, c.topic, c.passage, c.image ? c.image.length : 0, showAns ? c.ans : ''].join('\u0001')).join('\u0002') + [style.font, style.size, style.line, style.cols, style.margin, style.opts, style.boldQ, style.italicOpts, style.align, style.paper, style.orient].join('|')
+  const sig = list.map(c => [c.question, c.a, c.b, c.c, c.d, c.exp, c.topic, c.passage, c.image ? c.image.length : 0, showAns ? c.ans : ''].join('\u0001')).join('\u0002') + [style.font, style.size, style.line, style.cols, style.margin, style.opts, style.boldQ, style.italicOpts, style.align, style.paper, style.orient, style.fig].join('|')
   const measure = useCallback(() => {
     const el = meas.current; if (!el) return
     const hs = [...el.children].map(ch => { const cs2 = getComputedStyle(ch); return Math.ceil(ch.getBoundingClientRect().height + parseFloat(cs2.marginBottom || 0)) })
@@ -209,6 +209,7 @@ export default function WordPreview({ cards = [], startNo = 1, title = 'Question
             {[['left', '☰', 'Align left'], ['center', '≡', 'Centre'], ['right', '☷', 'Align right'], ['justify', '≣', 'Justify']].map(([k, l, t]) => <span key={k}>{B(l, t, () => setS({ align: k }), style.align === k)}</span>)}
             <select style={sel} aria-label="Line spacing" value={style.line} onChange={e => setS({ line: Number(e.target.value) })}>{[1, 1.15, 1.3, 1.5, 2].map(n => <option key={n} value={n}>Line {n}</option>)}</select></>)}
           {grp('Whole paper', <>{B('B', 'All questions in bold', () => setS({ boldQ: !style.boldQ }), style.boldQ, { fontWeight: 800 })}{B('I', 'All options in italic', () => setS({ italicOpts: !style.italicOpts }), style.italicOpts, { fontStyle: 'italic' })}</>)}
+          {grp('Figure size', <>{[['s', 'S', 'Small figures — most questions per page'], ['m', 'M', 'Medium figures'], ['l', 'L', 'Large figures']].map(([k, l, t]) => <span key={k}>{B(l, t, () => setS({ fig: k }), style.fig === k, { minWidth: 30 })}</span>)}</>)}
           {grp('Editing', <>{B('🔍 Find & replace', 'Find and replace (Ctrl+F)', () => setFindOpen(v => !v), findOpen)}</>)}
         </>}
         {tab === 'insert' && <>
