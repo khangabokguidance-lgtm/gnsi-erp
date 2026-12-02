@@ -5392,16 +5392,24 @@ const effectiveCols = visibleCols.filter(col => {
   },[])
 
 
-  const loadFeeData=useCallback(async(ids,studentRows)=>{
+  // The three fee tables' payment rows, kept from the last load. A roster reload caused by a live student/admission change (any
+  // user, any tab) used to download every payment row again, although no payment changed. Reused only for such a reload, for the
+  // same students, within 5 minutes; opening the screen or pressing Refresh always downloads fresh rows.
+  const feeRowsRef=useRef(null)
+  const reuseFeeRows=useRef(false)
+  const loadFeeData=useCallback(async(ids,studentRows,reuse=false)=>{
     if(!ids?.length||!studentRows?.length)return
     try{
       // Build gcc list from student rows (adm_ tables key on gcc, not student UUID)
       const gccList=studentRows.map(s=>gccStrFee(s.gcc_no)).filter(Boolean)
-      const [admRes,flatRes,crsfRes]=await Promise.all([
+      const sig=gccList.join(',')
+      const kept=feeRowsRef.current
+      const [admRes,flatRes,crsfRes]=(reuse&&kept&&kept.sig===sig&&Date.now()-kept.at<5*60*1000)?kept.rows:await Promise.all([
         fetchAllByIn('adm_fee_collections',{select:'adm_app_id,amount_paid,pay_date,fee_type,description,pay_mode,receipt_no,collected_by,txn_ref',inCol:'adm_app_id',inValues:gccList,filters:[['reverted','eq',false]]}),
         fetchAllByIn('adm_flat_fees',{select:'adm_app_id,amount,pay_date,month,year,pay_mode,hostel_type,receipt_no,collected_by,txn_ref',inCol:'adm_app_id',inValues:gccList,filters:[['paid','eq',true],['reverted','eq',false]]}),
         fetchAllByIn('adm_course_fees',{select:'adm_app_id,amount_paid,pay_date,course,for_month,year,pay_mode,receipt_no,collected_by,txn_ref',inCol:'adm_app_id',inValues:gccList,filters:[['reverted','eq',false]]}),
       ])
+      feeRowsRef.current={sig,at:(reuse&&kept&&kept.sig===sig)?kept.at:Date.now(),rows:[admRes,flatRes,crsfRes]}
       // Build per-gcc totals, last-paid date, AND full itemized history for the viewer
       const totals={},lastPaid={},history={}
       const pushHist=(gcc,row)=>{if(!history[gcc])history[gcc]=[];history[gcc].push(row)}
@@ -5425,7 +5433,7 @@ const effectiveCols = visibleCols.filter(col => {
     }catch(e){console.error('loadFeeData error',e)}
   },[])
 
-  useEffect(()=>{if(students.length){const ids=students.map(s=>s.id);loadFeeData(ids,students);loadAttData(ids,students);loadExamData(ids)}},[students])
+  useEffect(()=>{if(students.length){const ids=students.map(s=>s.id);const reuse=reuseFeeRows.current;reuseFeeRows.current=false;loadFeeData(ids,students,reuse);loadAttData(ids,students);loadExamData(ids)}},[students])
   useEffect(()=>{loadAll()},[loadAll])
   useEffect(()=>{if(showDeleted)loadDeleted()},[showDeleted])
   useEffect(()=>{const h=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.preventDefault();searchRef.current?.focus()}};window.addEventListener('keydown',h);return()=>window.removeEventListener('keydown',h)},[])
@@ -5444,7 +5452,7 @@ const effectiveCols = visibleCols.filter(col => {
   // operation touching many rows triggers one reload, not one per row.
   useEffect(()=>{
     let debounceTimer=null
-    const debouncedReload=()=>{clearTimeout(debounceTimer);debounceTimer=setTimeout(()=>loadAll(),600)}
+    const debouncedReload=()=>{clearTimeout(debounceTimer);debounceTimer=setTimeout(()=>{reuseFeeRows.current=true;Promise.resolve(loadAll()).finally(()=>setTimeout(()=>{reuseFeeRows.current=false},1500))},600)}
     const channel=supabase
       .channel('gnsi_students_live')
       .on('postgres_changes',{event:'*',schema:'public',table:'students'},debouncedReload)
