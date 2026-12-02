@@ -251,7 +251,7 @@ export function VisitorStudentPanel({ student, mob, visitors = [], gatePasses = 
 // 2. CourseInquiryPanel
 // ═════════════════════════════════════════════════════════════════════════════
 export const INQ_DEF = {
-  child_name: '', child_gender: '', child_dob: '', current_class: '', current_school: '', address: '',
+  child_name: '', contact_phone: '', alt_phone: '', child_gender: '', child_dob: '', current_class: '', current_school: '', address: '',
   course_interest: '', batch_interest: '', hostel_preference: 'Boarder', target_year: '',
   interest_level: 'Warm', counsellor: '', source: '', follow_up_date: '', documents_given: [], notes: '',
 }
@@ -319,7 +319,7 @@ export function CourseInquiryPanel({ value, onChange, mob, visitorPhone, visitor
 
   const elig = useMemo(() => eligibility(v.child_dob, v.target_year, v.current_class), [v.child_dob, v.target_year, v.current_class])
 
-  const phone = digits(visitorPhone)
+  const phone = digits(v.contact_phone) || digits(visitorPhone)   // the inquiry's own contact number, else the visitor's
   const siblings = useMemo(() => phone.length < 10 ? [] : students.filter(s => [s.phone, s.whatsapp_no, s.emergency_contact, s.father_phone, s.mother_phone].some(p => digits(p) === phone)), [students, phone])
   const earlier = useMemo(() => phone.length < 10 ? [] : enquiries.filter(e => digits(e.phone) === phone), [enquiries, phone])
 
@@ -347,6 +347,17 @@ export function CourseInquiryPanel({ value, onChange, mob, visitorPhone, visitor
           {earlier.length > 0 && <Flag color={C.amber}>🔁 {earlier.length} earlier enquiry(ies) from this number — last {fmtDate(earlier[0].enquiry_date || earlier[0].created_at)}, {earlier[0].class_interest || earlier[0].course_interest || '—'}, status {earlier[0].status}.</Flag>}
         </div>
       )}
+
+      {/* Contact */}
+      <div style={{ display: 'grid', gridTemplateColumns: mob ? '1fr' : '1fr 1fr', gap: 10, marginBottom: 10 }}>
+        <div><label style={lbl}>Contact no. *</label>
+          <input style={inp} type="tel" inputMode="tel" maxLength={14} placeholder={digits(visitorPhone) ? `Same as visitor: ${visitorPhone}` : '10-digit mobile number'} value={v.contact_phone} onChange={e => set('contact_phone', e.target.value.replace(/[^\d+ ]/g, ''))} />
+          {v.contact_phone && digits(v.contact_phone).length < 10 && <div style={{ fontSize: 11, color: C.red, marginTop: 3 }}>Enter a 10-digit number.</div>}
+        </div>
+        <div><label style={lbl}>WhatsApp / other no.</label>
+          <input style={inp} type="tel" inputMode="tel" maxLength={14} placeholder="Optional" value={v.alt_phone} onChange={e => set('alt_phone', e.target.value.replace(/[^\d+ ]/g, ''))} />
+        </div>
+      </div>
 
       {/* Child */}
       <div style={{ display: 'grid', gridTemplateColumns: mob ? '1fr' : '1fr 1fr 1fr', gap: 10 }}>
@@ -459,13 +470,14 @@ export function enquiryFromVisit(visit, inq, visitId) {
   return {
     student_name: inq.child_name || null,
     parent_name: visit.visitor_name || null,
-    phone: visit.phone || null,
+    phone: (inq.contact_phone || '').trim() || visit.phone || null,
+    alt_phone: (inq.alt_phone || '').trim() || null,
     class_interest: inq.batch_interest || inq.course_interest || null,
     source: inq.source || 'Walk-in',
     enquiry_date: visit.visit_date || todayISO(),
     follow_up_date: inq.follow_up_date || null,
     status: inq.interest_level === 'Cold' && !inq.follow_up_date ? 'New' : 'Follow Up',
-    remarks: [inq.notes, inq.documents_given.length ? `Given: ${inq.documents_given.join(', ')}` : ''].filter(Boolean).join(' · ') || null,
+    remarks: [inq.notes, inq.alt_phone?.trim() ? `Other no.: ${inq.alt_phone.trim()}` : '', inq.documents_given.length ? `Given: ${inq.documents_given.join(', ')}` : ''].filter(Boolean).join(' · ') || null,
     // advanced columns (dropped automatically if migration not run)
     visitor_id: visitId != null ? String(visitId) : null,
     course_interest: inq.course_interest || null,
