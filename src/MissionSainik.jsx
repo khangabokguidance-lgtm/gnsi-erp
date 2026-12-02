@@ -70,6 +70,8 @@ import {
 
 const TABLE = 'mission_sainik_tasks'
 const MAT_TABLE = 'mission_sainik_materials'
+// The list only needs these. `body` (a whole study-material text) is left out: it is large, and opening the module downloaded every one of them.
+const MAT_LIST_COLS = 'id,title,subject,test_no,link_url,file_path,file_name,note,uploaded_by,created_at'
 const SYL_TABLE = 'mission_sainik_syllabus'
 const MARKS_TABLE = 'mission_sainik_marks'
 const MARK_COLS = [['maths', 'Maths', 60], ['reasoning', 'Reasoning', 20], ['grammar', 'Grammar', 20], ['gk', 'GK', 20]]
@@ -430,7 +432,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     document.addEventListener('visibilitychange', back); return () => document.removeEventListener('visibilitychange', back)
   }, [load])
   const loadMats = useCallback(async () => {
-    const { data, error } = await fetchAll(() => supabase.from(MAT_TABLE).select('*').order('created_at', { ascending: false }).order('id'))
+    const { data, error } = await fetchAll(() => supabase.from(MAT_TABLE).select(MAT_LIST_COLS).order('created_at', { ascending: false }).order('id'))
     if (error) { setMatSetup(true); setMats([]) } else { setMatSetup(false); setMats(data || []) }
   }, [])
   useEffect(() => { loadMats() }, [loadMats])
@@ -979,7 +981,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     }).sort((a, b) => (b.overdue - a.overdue) || ((b.idle ?? 999) - (a.idle ?? 999)))
     const feed = [
       ...rows.filter(r => r.updated_by && r.updated_at).map(r => ({ at: r.updated_at, who: r.updated_by, text: `${r.status === 'Pending' ? 'updated' : r.status.toLowerCase()} ${r.kind === 'test' ? 'PMT-' + String(r.test_no).padStart(2, '0') : 'Practice'} · ${r.subject} (${fullName(r.setter)})`, icon: '✔' })),
-      ...mats.map(m => ({ at: m.created_at, who: m.uploaded_by, text: `uploaded study material “${m.title}”${m.subject ? ' · ' + m.subject : ''}`, icon: m.body && !m.file_path ? '📝' : '📎' })),
+      ...mats.map(m => ({ at: m.created_at, who: m.uploaded_by, text: `uploaded study material “${m.title}”${m.subject ? ' · ' + m.subject : ''}`, icon: !m.file_path && !m.link_url ? '📝' : '📎' })),
     ].filter(x => x.who).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 40)
     return (
       <>

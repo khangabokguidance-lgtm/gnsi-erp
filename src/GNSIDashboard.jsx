@@ -13,7 +13,7 @@ import { supabase } from "./supabase"
 import AdminIntelligence from "./AdminIntelligencePage"
 import AdminCentre from './AdminCentre'
 import JarvisHUD from './JarvisHUD'
-import { computeDuesSnapshot } from './duesSnapshot'
+import { getDuesSnapshot } from './duesStore'
 
 // ─── PROFESSIONAL INSTITUTE THEME TOKENS ────────────────────────────────────
 const T = {
@@ -205,11 +205,16 @@ async function safeFetch(queryFn) {
 // bug we're fixing). On any page error it THROWS, so loadAllData surfaces it instead of
 // quietly under-counting. Returns { rows, pages, complete } so callers can assert
 // completeness. MAX_PAGES is a safety bound against an infinite loop.
+// Set while the dashboard is closed: the paging loops below stop asking for more pages. Without this, leaving the dashboard
+// (e.g. opening Mission Sainik right after login) left ~50 table downloads running and starved the screen the user had just opened.
+const dashboardStop = { stop: false }
+const DASHBOARD_CLOSED = 'Dashboard closed'
 async function fetchAllRows(table, selectCols, { orderCol = "created_at", filterFn } = {}) {
   const PAGE_SIZE = 1000
   const MAX_PAGES = 50 // 50k rows ceiling — raise if a single table ever exceeds this
   let all = [], from = 0, pages = 0, complete = false
   while (pages < MAX_PAGES) {
+    if (dashboardStop.stop) throw new Error(DASHBOARD_CLOSED)
     let q = supabase.from(table).select(selectCols)
     if (filterFn) q = filterFn(q)
     q = q.order(orderCol, { ascending: false })
@@ -791,6 +796,23 @@ const DASHBOARD_CACHE_MS = 5 * 60 * 1000
 let dashboardCache = null
 let duesCache = null   // { at, snap } — school-wide dues from the fee engine
 
+// The dashboard only needs the flat / course fee tables as sums. fee_dashboard_summary (a database function, see
+// supabase/migrations/20270106_fee_dashboard_summary.sql) returns them in one small answer instead of every payment row.
+// Returns null when it is not installed or fails, and the caller downloads the rows as before.
+let feeSummaryMissing = false
+async function loadFeeSummary() {
+  if (feeSummaryMissing) return null
+  try {
+    const { data, error } = await supabase.rpc("fee_dashboard_summary")
+    if (error) { if (error.code === "PGRST202" || /fee_dashboard_summary/i.test(error.message || "")) feeSummaryMissing = true; return null }
+    if (!data || !Array.isArray(data.flat) || data.course_total == null) return null
+    return {
+      flat: { rows: data.flat.map(r => ({ amount: Number(r.amount) || 0, status: r.status, month: r.month, year: r.year })), complete: true },
+      course: { rows: [{ amount_paid: Number(data.course_total) || 0 }], complete: true },
+    }
+  } catch (e) { console.error("fee_dashboard_summary failed, using payment rows", e); return null }
+}
+
 async function loadAllData() {
   const today = todayStr(), nowD = new Date()
 
@@ -798,6 +820,7 @@ async function loadAllData() {
   // FIX: removed expensesData (was a second, 200-row-capped query against the SAME
   // accounts table already covered by accountsData/accountsExpense — it was being
   // summed alongside accountsExpense and silently doubling totalExpenses & plTrend).
+  const feeSummary = loadFeeSummary()
   const [
     studentsCountRes, studentsRes, admissionsRes, recentAdmRes,
     accountsResult, recentFeeRes, staffRes, staffTasksRes, staffScoresRes,
@@ -868,8 +891,8 @@ safeFetch(()=>supabase.from("timetable_entries").select("id,class_name,subject_n
     safeFetch(()=>supabase.from("student_fee_overrides").select("gcc_no,flat_fee_override,reason,created_at")),
     // FIX: removed .limit(200) — was silently dropping older flat/course fee records
     // for a 10-year-old institute; now pages through the full table via fetchAllRows.
-    fetchAllRows("adm_flat_fees","adm_app_id,amount,status,month,year",{orderCol:"id",filterFn:q=>q.eq("paid",true).eq("reverted",false)}),
-    fetchAllRows("adm_course_fees","adm_app_id,amount_paid,status,for_month,year",{orderCol:"id",filterFn:q=>q.eq("reverted",false)}),
+    feeSummary.then(a=>a?a.flat:fetchAllRows("adm_flat_fees","adm_app_id,amount,status,month,year",{orderCol:"id",filterFn:q=>q.eq("paid",true).eq("reverted",false)})),
+    feeSummary.then(a=>a?a.course:fetchAllRows("adm_course_fees","adm_app_id,amount_paid,status,for_month,year",{orderCol:"id",filterFn:q=>q.eq("reverted",false)})),
     safeFetch(()=>supabase.from("entrance_exams").select("id,exam_type,exam_date,status,total_seats,venue").order("exam_date",{ascending:false})),
     safeFetch(()=>supabase.from("entrance_candidates").select("id,exam_id,status,roll_number").order("created_at",{ascending:false})),
     safeFetch(()=>supabase.from("entrance_results").select("id,exam_id,total_marks,marks_obtained,result_status").order("created_at",{ascending:false})),
@@ -2540,12 +2563,20 @@ export default function GNSIDashboard({ scrollToSection, onNavigate, currentUser
     if (duesCache && Date.now() - duesCache.at < DASHBOARD_CACHE_MS) { setDues(duesCache.snap); return }
     let live = true
     setDuesBusy(true)
-    computeDuesSnapshot().then(snap => { duesCache = { at: Date.now(), snap }; if (live) setDues(snap) })
+    getDuesSnapshot().then(snap => { duesCache = { at: Date.now(), snap }; if (live) setDues(snap) })
       .catch(e => console.warn('Dues snapshot failed:', e.message))
       .finally(() => live && setDuesBusy(false))
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawData])
+  // "Recalculate": work the dues out again now instead of showing the figure kept from the last few hours.
+  const recalcDues = () => {
+    if (duesBusy) return
+    setDuesBusy(true)
+    getDuesSnapshot({ force: true }).then(snap => { duesCache = { at: Date.now(), snap }; setDues(snap) })
+      .catch(e => console.warn('Dues recalculation failed:', e.message))
+      .finally(() => setDuesBusy(false))
+  }
 
   const sectionRefs = useRef({})
   const setSectionRef = (id) => (el) => { if (el) sectionRefs.current[id] = el }
@@ -2613,7 +2644,7 @@ export default function GNSIDashboard({ scrollToSection, onNavigate, currentUser
     }
     setLoading(true); setError(null)
     try { const d=await loadAllData(); dashboardCache = { at: Date.now(), data: d }; setData(d); setLiveTotal(d.totalFeeCollected) }
-    catch(e) { console.error(e); setError(e.message) }
+    catch(e) { if (e?.message === DASHBOARD_CLOSED) return; console.error(e); setError(e.message) }
     finally { setLoading(false) }
   },[])
 
@@ -2638,6 +2669,7 @@ export default function GNSIDashboard({ scrollToSection, onNavigate, currentUser
     return()=>{ clearTimeout(debounce); channel.unsubscribe() }
   },[load])
 
+  useEffect(()=>{ dashboardStop.stop = false; return ()=>{ dashboardStop.stop = true } },[])
   useEffect(()=>{ load({ useCache: true }) },[load])
 
   if(error) return (
@@ -2849,6 +2881,7 @@ export default function GNSIDashboard({ scrollToSection, onNavigate, currentUser
                 // as a misleading "100% collected" bar. Show an honest note instead.
                 <div style={{fontSize:11,color:T.inkSub}}>{dues?"No fees pending":"Working out pending dues…"}</div>
               )}
+              {dues?.asOf&&<div style={{fontSize:10.5,color:T.inkSub,marginTop:6}}>Pending dues as of {new Date(dues.asOf).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}{dues.stale?' (older figure)':''} · <button type="button" data-ti-skip onClick={recalcDues} disabled={duesBusy} style={{background:'none',border:'none',padding:0,color:T.gold,fontWeight:700,fontSize:10.5,cursor:duesBusy?'default':'pointer',textDecoration:'underline'}}>{duesBusy?'Working…':'Recalculate'}</button></div>}
             </div>
             <div className="fee-banner-meta">
               {[{label:"Admission",val:data.admFeeTotal,color:T.violet},{label:"Flat Fee",val:data.flatFeeTotal,color:T.sky},{label:"Course",val:data.courseFeeTotal,color:T.emerald}].map(x=>(
