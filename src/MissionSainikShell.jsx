@@ -8,7 +8,7 @@ import { NAV_GROUPS } from './lib/missionSainikNav'
 import { Icon, hasIcon, Emblem } from './MissionSainikIcons'
 
 const BOTTOM = [['overview', 'Home'], ['mine', 'Tasks'], ['prebuilder', 'Build'], ['practicebuilder', 'Practice'], ['pyq', 'PYQs'], ['insights', 'Insights']]
-const ACTION_ICON = { 'Print notice': 'print', Refresh: 'refresh' }
+const ACTION_ICON = { 'Roll call': 'rollcall', 'Print notice': 'print', Refresh: 'refresh' }
 // Premium tile colours, one gradient per menu group (Plan, My work, …), so every section's icon has a jewel-like tile.
 const GROUP_TONE = { Plan: ['#2f6fe0', '#173c8a'], 'My work': ['#17b37b', '#0b6e4c'], 'Practice Maker': ['#8a5cf6', '#4c2aa8'], 'Build papers': ['#f08a24', '#b14d0b'],
   Results: ['#e8477e', '#9b1648'], Help: ['#5b6b86', '#2c3a55'] }

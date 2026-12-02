@@ -73,7 +73,7 @@ const CSS = `
 .zh-gold .top{display:flex;align-items:center;gap:14px}
 .zh-gold .badge{width:54px;height:54px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#f6d77a,#b8923a);color:#1c1c1c;flex:none}
 .zh-gold .lv{font-size:11px;font-weight:800;letter-spacing:.16em;color:#e6c35e;text-transform:uppercase}
-.zh-gold h4{margin:2px 0 0;font-size:19px;font-weight:800}
+.zh-gold h4{color:#fff;margin:2px 0 0;font-size:19px;font-weight:800}
 .zh-gold .bar{height:8px;border-radius:99px;background:rgba(255,255,255,.12);margin:14px 0 6px;overflow:hidden}.zh-gold .bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#b8923a,#f6d77a)}
 .zh-gold small{color:rgba(255,255,255,.7);font-size:12.5px}
 .zh-gold .week{display:flex;gap:6px;margin-top:12px}.zh-gold .week i{flex:1;height:30px;border-radius:8px;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;color:#ff8a3d}
