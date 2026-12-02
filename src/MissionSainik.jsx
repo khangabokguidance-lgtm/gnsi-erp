@@ -1752,7 +1752,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
       <PremiumStyles />
       <MissionSainikShell navGroups={navGroups} active={tab} onChange={setTab} title={tab === 'overview' ? 'Mission Sainik' : tabLabel(tab)} subtitle={tab === 'overview' ? 'GNSI · 2027' : 'Mission Sainik'}
         onBack={tab !== 'overview' ? () => setTab('overview') : undefined} badges={badges} isAdmin={isRealAdmin} msg={msg} confetti={boom}
-        actions={[{ label: 'Print notice', icon: '🖨', onClick: printNotice }, { label: 'Refresh', icon: '🔄', onClick: load }]}
+        actions={[...(isRealAdmin || visibleTabs.has('rollcall') ? [{ label: 'Roll call', icon: '📋', onClick: () => setTab('rollcall') }] : []), { label: 'Print notice', icon: '🖨', onClick: printNotice }, { label: 'Refresh', icon: '🔄', onClick: load }]}
         fab={(tab === 'overview' && !isMobile) || tab === 'mine' ? { icon: '⬆', label: 'Upload questions', onClick: () => setTab('prebuilder') } : null}>
         {loading ? <div style={{ padding: 40, textAlign: 'center', color: PX.sub }}>Loading…</div> : (
           <>
