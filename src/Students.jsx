@@ -74,6 +74,14 @@ function broadcastStudentsUpdate(detail) {
 //    through .range() and chunk the .in() list, or the newest payments
 //    silently vanish from the Fee record modal — exactly the bug reported
 //    against THANGJAM REDY SINGH's July 2026 course fee.
+// Columns read when a student's payment list is needed.
+const FEE_SELECT={
+  adm:'adm_app_id,amount_paid,pay_date,fee_type,description,pay_mode,receipt_no,collected_by,txn_ref',
+  flat:'adm_app_id,amount,pay_date,month,year,pay_mode,hostel_type,receipt_no,collected_by,txn_ref',
+  crs:'adm_app_id,amount_paid,pay_date,course,for_month,year,pay_mode,receipt_no,collected_by,txn_ref',
+}
+let feeRpcMissing=false   // the fee_totals_by_student migration has not been run on this database
+
 async function fetchAllByIn(table, { select = '*', inCol, inValues = [], filters = [] } = {}) {
   const PAGE = 1000
   const CHUNK = 150
@@ -93,6 +101,16 @@ async function fetchAllByIn(table, { select = '*', inCol, inValues = [], filters
     }
   }
   return all
+}
+
+// Per-GCC paid total, last payment date and the full itemised payment list, from the three fee tables' rows.
+function buildFeeAggregates(admRes,flatRes,crsfRes){
+  const totals={},lastPaid={},history={}
+  const pushHist=(gcc,row)=>{if(!history[gcc])history[gcc]=[];history[gcc].push(row)}
+  ;(admRes||[]).forEach(r=>{totals[r.adm_app_id]=(totals[r.adm_app_id]||0)+Number(r.amount_paid||0);if(!lastPaid[r.adm_app_id]||r.pay_date>lastPaid[r.adm_app_id])lastPaid[r.adm_app_id]=r.pay_date;pushHist(r.adm_app_id,{amount:Number(r.amount_paid||0),payment_date:r.pay_date,type:r.fee_type||'Admission Fee',desc:r.description||'',mode:r.pay_mode||'',rcpt:{receipt_no:r.receipt_no,collected_by:r.collected_by,txn_ref:r.txn_ref,particulars:r.description||'Admission / Kit Fee',period:'One-time',category:'Admission & Kit'}})})
+  ;(flatRes||[]).forEach(r=>{totals[r.adm_app_id]=(totals[r.adm_app_id]||0)+Number(r.amount||0);if(!lastPaid[r.adm_app_id]||r.pay_date>lastPaid[r.adm_app_id])lastPaid[r.adm_app_id]=r.pay_date;pushHist(r.adm_app_id,{amount:Number(r.amount||0),payment_date:r.pay_date,type:'Flat Fee',desc:`${r.month||''} ${r.year||''}`.trim(),mode:r.pay_mode||'',rcpt:{receipt_no:r.receipt_no,collected_by:r.collected_by,txn_ref:r.txn_ref,particulars:'Monthly Flat Fee',period:`${r.month||''} ${r.year||''}`.trim()||'—',category:r.hostel_type||'Hostel'}})})
+  ;(crsfRes||[]).forEach(r=>{totals[r.adm_app_id]=(totals[r.adm_app_id]||0)+Number(r.amount_paid||0);if(!lastPaid[r.adm_app_id]||r.pay_date>lastPaid[r.adm_app_id])lastPaid[r.adm_app_id]=r.pay_date;pushHist(r.adm_app_id,{amount:Number(r.amount_paid||0),payment_date:r.pay_date,type:'Course Fee',desc:`${r.course||''} ${r.for_month||''} ${r.year||''}`.trim(),mode:r.pay_mode||'',rcpt:{receipt_no:r.receipt_no,collected_by:r.collected_by,txn_ref:r.txn_ref,particulars:`Course Fee${r.course?' — '+r.course:''}`,period:`${r.for_month||''} ${r.year||''}`.trim()||'—',category:r.course||'Course'}})})
+  return {totals,lastPaid,history}
 }
 
 // ─── Formatters ───────────────────────────────────────────────────────────────
@@ -1394,7 +1412,8 @@ function FeeViewerModal({ student, feeData, feeHistory, onClose }) {
   const dues=feeData[student.id]?.dues||0
   const lastPaid=feeData[student.id]?.lastPaid
   const history=feeHistory[student.id]||[]
-  const totalPaid=history.reduce((s,h)=>s+(h.amount||0),0)
+  const historyLoading=feeHistory[student.id]===undefined
+  const totalPaid=historyLoading?(feeData[student.id]?.paid||0):history.reduce((s,h)=>s+(h.amount||0),0)
 
   return (
     <Modal onClose={onClose} width={480} title={`Fee record — ${student.name}`} subtitle={`GCC-${student.gcc_no}`}>
@@ -1410,7 +1429,7 @@ function FeeViewerModal({ student, feeData, feeHistory, onClose }) {
       </div>
       {lastPaid&&<div style={{fontSize:11.5,color:T.text3,marginBottom:12}}>Last payment: {lastPaid}</div>}
       {history.length===0?(
-        <div style={{textAlign:'center',padding:'20px 0',color:T.text4,fontSize:13}}>No payment history found for this student.</div>
+        <div style={{textAlign:'center',padding:'20px 0',color:T.text4,fontSize:13}}>{historyLoading?'Loading payments…':'No payment history found for this student.'}</div>
       ):(
         <div style={{display:'flex',flexDirection:'column',gap:6}}>
           {history.map((h,i)=>(
@@ -2990,7 +3009,7 @@ function StudentDetailDrawer({ student, allStudents, attData, examData, feeData,
                     </tbody>
                   </table>
                 </div>
-              ):<div style={{textAlign:'center',padding:'24px',color:T.text4,fontSize:13}}>No payment history.</div>}
+              ):<div style={{textAlign:'center',padding:'24px',color:T.text4,fontSize:13}}>{feeHistory[student.id]===undefined?'Loading payments…':'No payment history.'}</div>}
               {history.slice(0,5).map((h,i)=>(
                 <div key={i} style={{display:'flex',alignItems:'center',gap:10,padding:'12px',background:T.surface2,borderRadius:T.r8,border:`1px solid ${T.border}`}}>
                   <span style={{fontSize:16}}>💵</span>
@@ -5404,18 +5423,34 @@ const effectiveCols = visibleCols.filter(col => {
       const gccList=studentRows.map(s=>gccStrFee(s.gcc_no)).filter(Boolean)
       const sig=gccList.join(',')
       const kept=feeRowsRef.current
-      const [admRes,flatRes,crsfRes]=(reuse&&kept&&kept.sig===sig&&Date.now()-kept.at<5*60*1000)?kept.rows:await Promise.all([
-        fetchAllByIn('adm_fee_collections',{select:'adm_app_id,amount_paid,pay_date,fee_type,description,pay_mode,receipt_no,collected_by,txn_ref',inCol:'adm_app_id',inValues:gccList,filters:[['reverted','eq',false]]}),
-        fetchAllByIn('adm_flat_fees',{select:'adm_app_id,amount,pay_date,month,year,pay_mode,hostel_type,receipt_no,collected_by,txn_ref',inCol:'adm_app_id',inValues:gccList,filters:[['paid','eq',true],['reverted','eq',false]]}),
-        fetchAllByIn('adm_course_fees',{select:'adm_app_id,amount_paid,pay_date,course,for_month,year,pay_mode,receipt_no,collected_by,txn_ref',inCol:'adm_app_id',inValues:gccList,filters:[['reverted','eq',false]]}),
-      ])
-      feeRowsRef.current={sig,at:(reuse&&kept&&kept.sig===sig)?kept.at:Date.now(),rows:[admRes,flatRes,crsfRes]}
-      // Build per-gcc totals, last-paid date, AND full itemized history for the viewer
-      const totals={},lastPaid={},history={}
-      const pushHist=(gcc,row)=>{if(!history[gcc])history[gcc]=[];history[gcc].push(row)}
-      ;(admRes||[]).forEach(r=>{totals[r.adm_app_id]=(totals[r.adm_app_id]||0)+Number(r.amount_paid||0);if(!lastPaid[r.adm_app_id]||r.pay_date>lastPaid[r.adm_app_id])lastPaid[r.adm_app_id]=r.pay_date;pushHist(r.adm_app_id,{amount:Number(r.amount_paid||0),payment_date:r.pay_date,type:r.fee_type||'Admission Fee',desc:r.description||'',mode:r.pay_mode||'',rcpt:{receipt_no:r.receipt_no,collected_by:r.collected_by,txn_ref:r.txn_ref,particulars:r.description||'Admission / Kit Fee',period:'One-time',category:'Admission & Kit'}})})
-      ;(flatRes||[]).forEach(r=>{totals[r.adm_app_id]=(totals[r.adm_app_id]||0)+Number(r.amount||0);if(!lastPaid[r.adm_app_id]||r.pay_date>lastPaid[r.adm_app_id])lastPaid[r.adm_app_id]=r.pay_date;pushHist(r.adm_app_id,{amount:Number(r.amount||0),payment_date:r.pay_date,type:'Flat Fee',desc:`${r.month||''} ${r.year||''}`.trim(),mode:r.pay_mode||'',rcpt:{receipt_no:r.receipt_no,collected_by:r.collected_by,txn_ref:r.txn_ref,particulars:'Monthly Flat Fee',period:`${r.month||''} ${r.year||''}`.trim()||'—',category:r.hostel_type||'Hostel'}})})
-      ;(crsfRes||[]).forEach(r=>{totals[r.adm_app_id]=(totals[r.adm_app_id]||0)+Number(r.amount_paid||0);if(!lastPaid[r.adm_app_id]||r.pay_date>lastPaid[r.adm_app_id])lastPaid[r.adm_app_id]=r.pay_date;pushHist(r.adm_app_id,{amount:Number(r.amount_paid||0),payment_date:r.pay_date,type:'Course Fee',desc:`${r.course||''} ${r.for_month||''} ${r.year||''}`.trim(),mode:r.pay_mode||'',rcpt:{receipt_no:r.receipt_no,collected_by:r.collected_by,txn_ref:r.txn_ref,particulars:`Course Fee${r.course?' — '+r.course:''}`,period:`${r.for_month||''} ${r.year||''}`.trim()||'—',category:r.course||'Course'}})})
+      // Totals + last payment date come from the database (fee_totals_by_student: one small row per student). The itemised
+      // payment list is loaded only when a student's fee record / detail panel is opened. If that function is not installed
+      // yet, or fails, fall back to downloading the payment rows as before.
+      let agg=(reuse&&kept&&kept.sig===sig&&Date.now()-kept.at<5*60*1000)?kept.agg:null
+      const reused=!!agg
+      if(!agg&&!feeRpcMissing){
+        try{
+          const parts=[];for(let i=0;i<gccList.length;i+=150)parts.push(gccList.slice(i,i+150))
+          const res=await Promise.all(parts.map(p=>supabase.rpc('fee_totals_by_student',{p_gccs:p})))
+          const bad=res.find(r=>r.error)
+          if(bad){if(bad.error.code==='PGRST202'||/fee_totals_by_student/i.test(bad.error.message||''))feeRpcMissing=true}
+          else{
+            const totals={},lastPaid={}
+            res.forEach(r=>(r.data||[]).forEach(row=>{totals[row.adm_app_id]=Number(row.total_paid||0);lastPaid[row.adm_app_id]=row.last_paid}))
+            agg={totals,lastPaid,history:null}
+          }
+        }catch(e){console.error('fee_totals_by_student failed, using payment rows',e)}
+      }
+      if(!agg){
+        const [admRes,flatRes,crsfRes]=await Promise.all([
+          fetchAllByIn('adm_fee_collections',{select:FEE_SELECT.adm,inCol:'adm_app_id',inValues:gccList,filters:[['reverted','eq',false]]}),
+          fetchAllByIn('adm_flat_fees',{select:FEE_SELECT.flat,inCol:'adm_app_id',inValues:gccList,filters:[['paid','eq',true],['reverted','eq',false]]}),
+          fetchAllByIn('adm_course_fees',{select:FEE_SELECT.crs,inCol:'adm_app_id',inValues:gccList,filters:[['reverted','eq',false]]}),
+        ])
+        agg=buildFeeAggregates(admRes,flatRes,crsfRes)
+      }
+      if(!reused)feeRowsRef.current={sig,at:Date.now(),agg}
+      const {totals,lastPaid,history}=agg
       const result={},histResult={}
       for(const s of studentRows){
         const gcc=gccStrFee(s.gcc_no)
@@ -5426,14 +5461,32 @@ const effectiveCols = visibleCols.filter(col => {
         const monthsEnrolled=Math.max(0,(now.getFullYear()-admitDate.getFullYear())*12+(now.getMonth()-admitDate.getMonth()))
         const arrears=Math.max(0,monthsEnrolled*effectiveDue-totalPaid)
         const lp=lastPaid[gcc]
-        result[s.id]={dues:arrears,lastPaid:lp?new Date(lp).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'}):null}
-        histResult[s.id]=(history[gcc]||[]).sort((a,b)=>new Date(b.payment_date)-new Date(a.payment_date))
+        result[s.id]={dues:arrears,paid:totalPaid,lastPaid:lp?new Date(lp).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'}):null}
+        if(history)histResult[s.id]=(history[gcc]||[]).sort((a,b)=>new Date(b.payment_date)-new Date(a.payment_date))
       }
       setFeeData(result);setFeeHistory(histResult)
     }catch(e){console.error('loadFeeData error',e)}
   },[])
 
   useEffect(()=>{if(students.length){const ids=students.map(s=>s.id);const reuse=reuseFeeRows.current;reuseFeeRows.current=false;loadFeeData(ids,students,reuse);loadAttData(ids,students);loadExamData(ids)}},[students])
+  // A student's itemised payments are loaded when their fee record or detail panel opens (the list view only needs totals).
+  const histInFlight=useRef(new Set())
+  const loadFeeHistoryFor=useCallback(async st=>{
+    const gcc=gccStrFee(st.gcc_no)
+    if(!gcc||histInFlight.current.has(st.id))return
+    histInFlight.current.add(st.id)
+    try{
+      const [a,f,c]=await Promise.all([
+        fetchAllByIn('adm_fee_collections',{select:FEE_SELECT.adm,inCol:'adm_app_id',inValues:[gcc],filters:[['reverted','eq',false]]}),
+        fetchAllByIn('adm_flat_fees',{select:FEE_SELECT.flat,inCol:'adm_app_id',inValues:[gcc],filters:[['paid','eq',true],['reverted','eq',false]]}),
+        fetchAllByIn('adm_course_fees',{select:FEE_SELECT.crs,inCol:'adm_app_id',inValues:[gcc],filters:[['reverted','eq',false]]}),
+      ])
+      const rows=(buildFeeAggregates(a,f,c).history[gcc]||[]).sort((x,y)=>new Date(y.payment_date)-new Date(x.payment_date))
+      setFeeHistory(h=>({...h,[st.id]:rows}))
+    }catch(e){console.error('loadFeeHistoryFor error',e)}
+    finally{histInFlight.current.delete(st.id)}
+  },[])
+  useEffect(()=>{[detailPanel,feeViewer].forEach(st=>{if(st&&feeHistory[st.id]===undefined)loadFeeHistoryFor(st)})},[detailPanel,feeViewer,feeHistory,loadFeeHistoryFor])
   useEffect(()=>{loadAll()},[loadAll])
   useEffect(()=>{if(showDeleted)loadDeleted()},[showDeleted])
   useEffect(()=>{const h=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.preventDefault();searchRef.current?.focus()}};window.addEventListener('keydown',h);return()=>window.removeEventListener('keydown',h)},[])
