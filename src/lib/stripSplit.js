@@ -209,29 +209,75 @@ export function planPage(lum, w, h) {
 // → { divider, found, rows: [{ question: box|null, options: [box ×4], exact }] }
 export function planSeriesPage(lum, w, h) {
   const { colInk } = inkCounts(lum, w, h)
-  let dx = findDivider(colInk, h, { from: 0.35, to: 0.65, minRatio: 0.5 }); const hasDivider = dx != null
-  if (dx == null) dx = Math.round(w * 0.5)
-  const rx0 = dx + Math.max(4, Math.round(w * 0.006)), rx1 = w - 2
+  const line = findDivider(colInk, h, { from: 0.35, to: 0.65, minRatio: 0.5 })
+  if (line != null) return { ...seriesRows(lum, w, h, line), divider: line }
+  // No printed line (most scanned books): try every blank gutter between 0.15 and 0.65 of the width and
+  // keep the one that gives the most rows with a question figure on the left and exactly four answer frames.
+  const quiet = Math.max(2, Math.round(h * 0.004)), minGap = Math.max(4, Math.round(w * 0.006)), cands = []
+  for (let x = Math.floor(w * 0.15), start = -1; x <= Math.floor(w * 0.65); x++) {
+    const blank = x < Math.floor(w * 0.65) && colInk[x] <= quiet
+    if (blank && start < 0) start = x
+    else if (!blank && start >= 0) { if (x - start >= minGap) cands.push(Math.round((start + x) / 2)); start = -1 }
+  }
+  let best = { ...seriesRows(lum, w, h, Math.round(w * 0.5)), score: -1 }
+  best.score = seriesScore(best.rows)
+  for (const dx of cands) {
+    const plan = seriesRows(lum, w, h, dx), score = seriesScore(plan.rows)
+    if (score > best.score) best = { ...plan, score }
+  }
+  return { divider: null, found: best.found, rows: best.rows }
+}
+const seriesScore = rows => rows.reduce((n, r) => n + (r.exact ? 10 : 0) + (r.question ? 1 : 0), 0)
+
+function seriesRows(lum, w, h, dx) {
+  const rx0 = dx + Math.max(4, Math.round(w * 0.006)), rx1 = w - 2, lx1 = Math.max(3, dx - 3)
   const rowInk = new Array(h).fill(0)
   for (let y = 0; y < h; y++) { let n = 0; for (let x = rx0; x < rx1; x++) if (lum[y * w + x] < 150) n++; rowInk[y] = n }
   const cand = findRows(rowInk).map(r => ({ ...r, figY1: r.y0 + findCaptionCut(rowInk.slice(r.y0, r.y1)) }))
   const med = median(cand.map(r => r.figY1 - r.y0).filter(v => v >= h * 0.025)) || median(cand.map(r => r.figY1 - r.y0))
-  const rows = cand.filter(r => r.figY1 - r.y0 >= med * 0.6)                // banners, headings and the footer bar are shorter than a figure row
-  const out = []
-  for (const r of rows) {
-    const figY1 = r.figY1
-    const runs = columnRuns(lum, w, rx0, rx1, r.y0, figY1, Math.max(6, Math.round(w * 0.008)))
-    const four = fourFrames(runs, Math.max(10, Math.round(w * 0.04)))
-    let cols; const exact = !!four?.exact
-    if (four) { const widest = Math.max(...four.frames.map(([a, b]) => b - a)) + 12; cols = four.frames.map(([a, b]) => { const m = (a + b) / 2; return [Math.max(rx0, Math.round(m - widest / 2)), Math.min(rx1, Math.round(m + widest / 2))] }) }
-    else cols = optionColumns(rx0, rx1, 4)
-    const boxes = cols.map(([a, b]) => inkBox(lum, w, a, b, r.y0, figY1, 4)).filter(Boolean)
-    let top = boxes.length ? Math.min(...boxes.map(b => b.y0)) : r.y0, bottom = boxes.length ? Math.max(...boxes.map(b => b.y1)) : figY1
-    ;({ top, bottom } = tightFrames(lum, w, cols, top, bottom))
-    const lruns = columnRuns(lum, w, 2, Math.max(3, dx - 3), r.y0, figY1, Math.max(10, Math.round(w * 0.012)))
-    const widest = lruns.slice().sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0]
-    const question = widest && widest[1] - widest[0] >= w * 0.08 ? inkBox(lum, w, Math.max(0, widest[0] - 4), Math.min(dx - 2, widest[1] + 4), Math.max(0, r.y0 - 4), Math.min(h, figY1 + 4), 4) : null
-    out.push({ question, exact: exact && !!question, options: cols.map(([a, b]) => ({ x0: a, x1: b, y0: top, y1: bottom })) })
+  let rows = cand.filter(r => r.figY1 - r.y0 >= med * 0.6)                // banners, headings and the footer bar are shorter than a figure row
+  for (let pass = 0; pass < 4; pass++) {
+    const out = rows.map((r, i) => seriesRow(lum, w, h, dx, rx0, rx1, lx1, rows, i))
+    // A stray band (captions run together with the scan's dark bottom edge, a smudge) has no question figure of its
+    // own: it borrows the one above. Drop it and plan again, so the real row above keeps its full figure.
+    const bad = out.findIndex((o, i) => i > 0 && !o.exact && (!o.question || (out[i - 1].question && o.question.y0 < out[i - 1].question.y1 - 4)))
+    if (bad < 0) return { found: out.length, rows: out }
+    rows = rows.filter((_, i) => i !== bad)
   }
-  return { divider: hasDivider ? dx : null, found: out.length, rows: out }
+  const out = rows.map((r, i) => seriesRow(lum, w, h, dx, rx0, rx1, lx1, rows, i))
+  return { found: out.length, rows: out }
+}
+
+function seriesRow(lum, w, h, dx, rx0, rx1, lx1, rows, i) {
+  const r = rows[i], figY1 = r.figY1
+  const runs = columnRuns(lum, w, rx0, rx1, r.y0, figY1, Math.max(6, Math.round(w * 0.008)))
+  const four = fourFrames(runs, Math.max(10, Math.round(w * 0.04)))
+  let cols; const exact = !!four?.exact
+  if (four) { const widest = Math.max(...four.frames.map(([a, b]) => b - a)) + 12; cols = four.frames.map(([a, b]) => { const m = (a + b) / 2; return [Math.max(rx0, Math.round(m - widest / 2)), Math.min(rx1, Math.round(m + widest / 2))] }) }
+  else cols = optionColumns(rx0, rx1, 4)
+  const boxes = cols.map(([a, b]) => inkBox(lum, w, a, b, r.y0, figY1, 4)).filter(Boolean)
+  let top = boxes.length ? Math.min(...boxes.map(b => b.y0)) : r.y0, bottom = boxes.length ? Math.max(...boxes.map(b => b.y1)) : figY1
+  ;({ top, bottom } = tightFrames(lum, w, cols, top, bottom))
+  // The question figure: the widest ink run on the left beside the answer row (the printed number is narrower).
+  const seed = columnRuns(lum, w, 2, lx1, r.y0, figY1, Math.max(10, Math.round(w * 0.012)))
+  const wid = seed.slice().sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0]
+  let question = null
+  if (wid && wid[1] - wid[0] >= w * 0.08) {
+    // It is often taller than the answer figures: grow its band up and down while its own columns keep their ink,
+    // never into the neighbouring rows' answer figures.
+    const a = wid[0], b = wid[1], ink = y => { for (let x = a; x < b; x++) if (lum[y * w + x] < 150) return true; return false }
+    const lim0 = i > 0 ? rows[i - 1].figY1 : 0, lim1 = i < rows.length - 1 ? rows[i + 1].y0 : h, gapOk = Math.max(3, Math.round(h * 0.003))
+    let qy0 = r.y0, qy1 = figY1
+    for (let y = qy0 - 1, gap = 0; y > lim0; y--) { if (ink(y)) { qy0 = y; gap = 0 } else if (++gap > gapOk) break }
+    for (let y = qy1, gap = 0; y < lim1; y++) { if (ink(y)) { qy1 = y + 1; gap = 0 } else if (++gap > gapOk) break }
+    // A heading ("Question Figure") or a stray mark just above or below can ride along: cut off thin bands at the ends
+    // that are separated by a blank line and lie outside the answer row.
+    const segs = []; for (let y = qy0, s0 = -1; y <= qy1; y++) { const on = y < qy1 && ink(y); if (on && s0 < 0) s0 = y; else if (!on && s0 >= 0) { segs.push([s0, y]); s0 = -1 } }
+    const thin = ([p, q]) => q - p < (figY1 - r.y0) * 0.25
+    while (segs.length > 1 && thin(segs[0]) && segs[0][1] <= r.y0) segs.shift()
+    while (segs.length > 1 && thin(segs[segs.length - 1]) && segs[segs.length - 1][0] >= figY1) segs.pop()
+    if (segs.length) { qy0 = segs[0][0]; qy1 = segs[segs.length - 1][1] }
+    question = inkBox(lum, w, Math.max(0, a - 4), Math.min(dx - 2, b + 4), Math.max(0, qy0 - 4), Math.min(h, qy1 + 4), 4)
+  }
+  return { question, exact: exact && !!question, options: cols.map(([a, b]) => ({ x0: a, x1: b, y0: top, y1: bottom })) }
 }

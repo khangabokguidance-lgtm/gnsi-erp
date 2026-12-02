@@ -85,7 +85,7 @@ export async function splitSeriesPageAuto(file) {
     const px = g.getImageData(0, 0, w, h).data, lum = new Uint8Array(w * h)
     for (let i = 0; i < w * h; i++) lum[i] = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000
     const plan = planSeriesPage(lum, w, h)
-    return plan.rows.map(r => ({ image: r.question ? crop(img, toOriginal(r.question, scale), 640, 0.82) : '', options: r.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)), checked: r.exact && plan.divider != null }))
+    return plan.rows.map(r => ({ image: r.question ? crop(img, toOriginal(r.question, scale), 640, 0.82) : '', options: r.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)), checked: r.exact }))
   } finally { URL.revokeObjectURL(url) }
 }
 

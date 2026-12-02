@@ -45,7 +45,7 @@ export default function EquationEditor({ initial = '', onInsert, onClose, isMobi
         </div>
         <div style={{ padding: 16 }}>
           <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6 }} role="tablist" aria-label="Pieces">
-            {TEMPLATES.map(([name]) => <button key={name} type="button" role="tab" aria-selected={tab === name} style={chip(tab === name)} onClick={() => setTab(name)}>{name}</button>)}
+            {TEMPLATES.map(([name]) => <button key={name} type="button" data-ti-skip role="tab" aria-selected={tab === name} style={chip(tab === name)} onClick={() => setTab(name)}>{name}</button>)}
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '8px 0 12px' }}>
             {list.map(([label, text, tip]) => (
