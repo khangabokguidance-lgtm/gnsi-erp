@@ -13,7 +13,7 @@ import { supabase } from "./supabase"
 import AdminIntelligence from "./AdminIntelligencePage"
 import AdminCentre from './AdminCentre'
 import JarvisHUD from './JarvisHUD'
-import { computeDuesSnapshot } from './duesSnapshot'
+import { getDuesSnapshot } from './duesStore'
 
 // ─── PROFESSIONAL INSTITUTE THEME TOKENS ────────────────────────────────────
 const T = {
@@ -2563,12 +2563,20 @@ export default function GNSIDashboard({ scrollToSection, onNavigate, currentUser
     if (duesCache && Date.now() - duesCache.at < DASHBOARD_CACHE_MS) { setDues(duesCache.snap); return }
     let live = true
     setDuesBusy(true)
-    computeDuesSnapshot().then(snap => { duesCache = { at: Date.now(), snap }; if (live) setDues(snap) })
+    getDuesSnapshot().then(snap => { duesCache = { at: Date.now(), snap }; if (live) setDues(snap) })
       .catch(e => console.warn('Dues snapshot failed:', e.message))
       .finally(() => live && setDuesBusy(false))
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawData])
+  // "Recalculate": work the dues out again now instead of showing the figure kept from the last few hours.
+  const recalcDues = () => {
+    if (duesBusy) return
+    setDuesBusy(true)
+    getDuesSnapshot({ force: true }).then(snap => { duesCache = { at: Date.now(), snap }; setDues(snap) })
+      .catch(e => console.warn('Dues recalculation failed:', e.message))
+      .finally(() => setDuesBusy(false))
+  }
 
   const sectionRefs = useRef({})
   const setSectionRef = (id) => (el) => { if (el) sectionRefs.current[id] = el }
@@ -2873,6 +2881,7 @@ export default function GNSIDashboard({ scrollToSection, onNavigate, currentUser
                 // as a misleading "100% collected" bar. Show an honest note instead.
                 <div style={{fontSize:11,color:T.inkSub}}>{dues?"No fees pending":"Working out pending dues…"}</div>
               )}
+              {dues?.asOf&&<div style={{fontSize:10.5,color:T.inkSub,marginTop:6}}>Pending dues as of {new Date(dues.asOf).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}{dues.stale?' (older figure)':''} · <button type="button" data-ti-skip onClick={recalcDues} disabled={duesBusy} style={{background:'none',border:'none',padding:0,color:T.gold,fontWeight:700,fontSize:10.5,cursor:duesBusy?'default':'pointer',textDecoration:'underline'}}>{duesBusy?'Working…':'Recalculate'}</button></div>}
             </div>
             <div className="fee-banner-meta">
               {[{label:"Admission",val:data.admFeeTotal,color:T.violet},{label:"Flat Fee",val:data.flatFeeTotal,color:T.sky},{label:"Course",val:data.courseFeeTotal,color:T.emerald}].map(x=>(

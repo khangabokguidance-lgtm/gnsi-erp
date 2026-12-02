@@ -4,7 +4,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { isAdminRole } from './roles'
 import { getSessionYear } from './feeEngine'
-import { computeDuesSnapshot } from './duesSnapshot'
+import { getDuesSnapshot } from './duesStore'
 
 const CY = '#3de0ff', CY2 = '#0aa6d6', GOLD = '#e6c35e', RED = '#ff5d6c', AMB = '#ffb547', GRN = '#3ef2a1'
 const MONO = "'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace"
@@ -146,7 +146,7 @@ export default function JarvisHUD({ data, briefing = [], currentUser, onNavigate
   }
   const workOutDues = async () => {
     setDues({ busy: true, done: 0, total: 0 })
-    try { const r = await computeDuesSnapshot(p => setDues({ busy: true, ...p })); setDues({ total: r.total, count: r.count, of: r.of }) }
+    try { const r = await getDuesSnapshot({ onProgress: p => setDues({ busy: true, ...p }) }); setDues({ total: r.total, count: r.count, of: r.of }) }
     catch (e) { setDues({ error: e.message || 'Could not work out dues' }) }
   }
 
