@@ -11,6 +11,7 @@ import { vennSvg, vennPresetSvg, VENN_PRESETS } from './lib/vennSvg'
 import ScanFigure from './ScanFigure'
 import StripSplit, { splitFileAuto, splitPageAuto, splitSeriesPageAuto } from './StripSplit'
 import EquationEditor from './EquationEditor'
+import { expandPdfs } from './lib/pdfPages'
 import WordPreview from './WordPreview'
 import ChartMaker from './ChartMaker'
 import { splitPastedQuestion, countQuestionStarts, applyAnswerKey } from './lib/questionPaste'
@@ -274,8 +275,9 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
     setBulkMsg(`${made.length} figure question${made.length === 1 ? '' : 's'} added. Type each question, tap its correct letter${guessed ? ` · ${guessed} picture${guessed === 1 ? '' : 's'} could not be split exactly — open ✂ Strip on those to adjust` : ''}.`)
   }
   // A whole PAGE of figure questions (rows of: number, four option figures, captions) → one non-verbal question per row, options already in place.
-  const addPages = async files => {
-    const list = [...files].sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }))
+  const addPages = async rawFiles => {
+    const files = await withPdfPages(rawFiles); if (!files.length) return
+    const list = files[0] && /-p\d{3}\.jpg$/.test(files[0].name) ? files : [...files].sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }))
     const stem = window.prompt('Question text for these figure questions (you can change each one later):', 'Choose the figure that is different from the others.')
     if (stem === null) return
     setBulkMsg(`Reading ${list.length} page${list.length === 1 ? '' : 's'}…`)
@@ -290,8 +292,15 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
   }
   // A SERIES PAGE (Navodaya style): question figures on the left, answer figures A-D on the right → one question per row, then the answer key in one go.
   const [keyIds, setKeyIds] = useState([]), [keyText, setKeyText] = useState('')
-  const addSeriesPages = async files => {
-    const list = [...files].sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }))
+  // A PDF (e.g. a CamScanner scan) is opened page by page first; pictures go straight in.
+  const withPdfPages = async files => {
+    if (![...files].some(f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf')) return [...files]
+    try { return await expandPdfs([...files], (n, t) => setBulkMsg(`Opening the PDF… page ${n} of ${t}`)) }
+    catch (er) { setImgErr('Could not open the PDF: ' + (er?.message || er)); return [] }
+  }
+  const addSeriesPages = async rawFiles => {
+    const files = await withPdfPages(rawFiles); if (!files.length) return
+    const list = files[0] && /-p\d{3}\.jpg$/.test(files[0].name) ? files : [...files].sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }))
     const stem = window.prompt('Question text for these series questions (you can change each one later):', 'Choose the figure that completes the series.')
     if (stem === null) return
     setBulkMsg(`Reading ${list.length} page${list.length === 1 ? '' : 's'}…`)
@@ -571,8 +580,8 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
               <button type="button" className="px-btn ghost" style={{ flex: 1, borderStyle: 'dashed' }} onClick={() => addAfter(null, 1, cards[cards.length - 1])}>＋ Add question</button>
               <button type="button" className="px-btn ghost" style={{ borderStyle: 'dashed' }} onClick={() => addAfter(null, 5, cards[cards.length - 1])}>＋ Add 5</button>
               <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="Pick many strip pictures (question figure + four options in one picture); each becomes a question">✂ Add figure strips<input type="file" multiple accept="image/*" aria-label="Add many strip pictures" style={{ display: 'none' }} onChange={e => { const fs = e.target.files; if (fs?.length) addStrips(fs); e.target.value = '' }} /></label>
-              <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="One picture of a whole page: rows of four option figures with (A)–(D) captions. Every row becomes a question.">🗂 Add a page of figure questions<input type="file" multiple accept="image/*" aria-label="Add a page of figure questions" style={{ display: 'none' }} onChange={e => { const fs = e.target.files; if (fs?.length) addPages(fs); e.target.value = '' }} /></label>
-              <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="One picture of a whole Navodaya-style page: question figures on the left, answer figures A–D on the right. Every row becomes a question with the question figure and four options in place.">📄 Add a series page (question + answer figures)<input type="file" multiple accept="image/*" aria-label="Add a series page" style={{ display: 'none' }} onChange={e => { const fs = e.target.files; if (fs?.length) addSeriesPages(fs); e.target.value = '' }} /></label>
+              <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="One picture of a whole page: rows of four option figures with (A)–(D) captions. Every row becomes a question.">🗂 Add a page of figure questions<input type="file" multiple accept="image/*,.pdf,application/pdf" aria-label="Add a page of figure questions" style={{ display: 'none' }} onChange={e => { const fs = e.target.files; if (fs?.length) addPages(fs); e.target.value = '' }} /></label>
+              <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="A picture or a scanned PDF of Navodaya / Sainik-style pages: question figures on the left, answer figures A–D on the right. Every row becomes a question with the question figure and four options in place.">📄 Add series pages — picture or PDF (question + answer figures)<input type="file" multiple accept="image/*,.pdf,application/pdf" aria-label="Add a series page" style={{ display: 'none' }} onChange={e => { const fs = e.target.files; if (fs?.length) addSeriesPages(fs); e.target.value = '' }} /></label>
               <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="Take a photo of the page with the camera">📷 Photo of a page<input type="file" accept="image/*" capture="environment" aria-label="Take a photo of a series page" style={{ display: 'none' }} onChange={e => { const fs = e.target.files; if (fs?.length) addSeriesPages(fs); e.target.value = '' }} /></label>
             </div>
             {keyIds.length > 0 && <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
