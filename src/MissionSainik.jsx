@@ -355,7 +355,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   useEffect(() => { if (!isRealAdmin && !visibleTabs.has(tab)) setTab('overview') }, [tab, visibleTabs, isRealAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
   const putSetting = async (key, value) => {
     const { error } = await supabase.from('mission_sainik_settings').upsert({ key, value: String(value), updated_by: currentUser?.name || '', updated_at: new Date().toISOString() }, { onConflict: 'key' })
-    if (error) { setMsg('❌ ' + error.message + ' (admins only; migration 20261209 must be run)'); return false }
+    if (error) { setMsg('❌ ' + error.message + (key === 'rollcall_groups' && !isRealAdmin ? ' — run migration 20270103_mission_sainik_rollcall_move.sql so staff can move students' : ' (admins only; migration 20261209 must be run)')); return false }
     audit('setting_' + key.split(':')[0], key, { value: key === 'announcement' ? '(text)' : value }); await loadSettings(); return true
   }
   const delSetting = async key => {
