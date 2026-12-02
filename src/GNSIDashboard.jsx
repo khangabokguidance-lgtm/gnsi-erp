@@ -796,6 +796,23 @@ const DASHBOARD_CACHE_MS = 5 * 60 * 1000
 let dashboardCache = null
 let duesCache = null   // { at, snap } — school-wide dues from the fee engine
 
+// The dashboard only needs the flat / course fee tables as sums. fee_dashboard_summary (a database function, see
+// supabase/migrations/20270106_fee_dashboard_summary.sql) returns them in one small answer instead of every payment row.
+// Returns null when it is not installed or fails, and the caller downloads the rows as before.
+let feeSummaryMissing = false
+async function loadFeeSummary() {
+  if (feeSummaryMissing) return null
+  try {
+    const { data, error } = await supabase.rpc("fee_dashboard_summary")
+    if (error) { if (error.code === "PGRST202" || /fee_dashboard_summary/i.test(error.message || "")) feeSummaryMissing = true; return null }
+    if (!data || !Array.isArray(data.flat) || data.course_total == null) return null
+    return {
+      flat: { rows: data.flat.map(r => ({ amount: Number(r.amount) || 0, status: r.status, month: r.month, year: r.year })), complete: true },
+      course: { rows: [{ amount_paid: Number(data.course_total) || 0 }], complete: true },
+    }
+  } catch (e) { console.error("fee_dashboard_summary failed, using payment rows", e); return null }
+}
+
 async function loadAllData() {
   const today = todayStr(), nowD = new Date()
 
@@ -803,6 +820,7 @@ async function loadAllData() {
   // FIX: removed expensesData (was a second, 200-row-capped query against the SAME
   // accounts table already covered by accountsData/accountsExpense — it was being
   // summed alongside accountsExpense and silently doubling totalExpenses & plTrend).
+  const feeSummary = loadFeeSummary()
   const [
     studentsCountRes, studentsRes, admissionsRes, recentAdmRes,
     accountsResult, recentFeeRes, staffRes, staffTasksRes, staffScoresRes,
@@ -873,8 +891,8 @@ safeFetch(()=>supabase.from("timetable_entries").select("id,class_name,subject_n
     safeFetch(()=>supabase.from("student_fee_overrides").select("gcc_no,flat_fee_override,reason,created_at")),
     // FIX: removed .limit(200) — was silently dropping older flat/course fee records
     // for a 10-year-old institute; now pages through the full table via fetchAllRows.
-    fetchAllRows("adm_flat_fees","adm_app_id,amount,status,month,year",{orderCol:"id",filterFn:q=>q.eq("paid",true).eq("reverted",false)}),
-    fetchAllRows("adm_course_fees","adm_app_id,amount_paid,status,for_month,year",{orderCol:"id",filterFn:q=>q.eq("reverted",false)}),
+    feeSummary.then(a=>a?a.flat:fetchAllRows("adm_flat_fees","adm_app_id,amount,status,month,year",{orderCol:"id",filterFn:q=>q.eq("paid",true).eq("reverted",false)})),
+    feeSummary.then(a=>a?a.course:fetchAllRows("adm_course_fees","adm_app_id,amount_paid,status,for_month,year",{orderCol:"id",filterFn:q=>q.eq("reverted",false)})),
     safeFetch(()=>supabase.from("entrance_exams").select("id,exam_type,exam_date,status,total_seats,venue").order("exam_date",{ascending:false})),
     safeFetch(()=>supabase.from("entrance_candidates").select("id,exam_id,status,roll_number").order("created_at",{ascending:false})),
     safeFetch(()=>supabase.from("entrance_results").select("id,exam_id,total_marks,marks_obtained,result_status").order("created_at",{ascending:false})),
