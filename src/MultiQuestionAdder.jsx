@@ -12,11 +12,12 @@ import ScanFigure from './ScanFigure'
 import StripSplit, { splitFileAuto, splitPageAuto, splitSeriesPageAuto } from './StripSplit'
 import EquationEditor from './EquationEditor'
 import { expandPdfs } from './lib/pdfPages'
+import { solveFractionQuestion, answerNote } from './lib/fractionSolver'
 import WordPreview from './WordPreview'
 import ChartMaker from './ChartMaker'
 import { splitPastedQuestion, countQuestionStarts, applyAnswerKey } from './lib/questionPaste'
 import { csvToQuestionText } from './lib/missionSainikPaper'
-import { mathToHtml, mathPlain, hasPicture, pictureOf, withPicture, withoutPicture, withPictureRaw, withoutPictureRaw } from './lib/mathText'
+import { MATH_CSS, mathToHtml, mathPlain, hasPicture, pictureOf, withPicture, withoutPicture, withPictureRaw, withoutPictureRaw } from './lib/mathText'
 
 export const blankCard = () => ({ id: Math.random().toString(36).slice(2), question: '', a: '', b: '', c: '', d: '', ans: '', exp: '', topic: '', level: '', passage: '', type: 'normal', image: '', showMore: false, collapsed: false })
 const clean = s => String(s || '').replace(/\s*\n\s*/g, ' ').trim()
@@ -28,7 +29,7 @@ export function cardsToText(cards) {
     const p = c.type === 'passage' ? clean(c.passage) : ''
     let head = ''
     if (p !== lastPassage) { head = (lastPassage ? 'End passage\n' : '') + (p ? `Passage: ${p}\n` : ''); lastPassage = p }
-    return `${head}Q${i + 1}. ${String(c.question || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).join('\n')}\nA) ${clean(c.a)}\nB) ${clean(c.b)}\nC) ${clean(c.c)}\nD) ${clean(c.d)}${c.ans ? `\nAns: ${c.ans}` : ''}${c.exp.trim() ? `\nExp: ${clean(c.exp)}` : ''}${c.topic.trim() ? `\nTopic: ${clean(c.topic)}` : ''}${c.level ? `\nLevel: ${c.level}` : ''}`
+    return `${head}Q${i + 1}. ${String(c.question || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).join('\n')}\nA) ${clean(c.a)}\nB) ${clean(c.b)}\nC) ${clean(c.c)}\nD) ${clean(c.d)}${c.ans ? `\nAns: ${c.ans}` : ''}${c.exp.trim() ? `\nExp: ${c.exp.trim().split(/\r?\n/).map(clean).filter(Boolean).join(' ⏎ ')}` : ''}${c.topic.trim() ? `\nTopic: ${clean(c.topic)}` : ''}${c.level ? `\nLevel: ${c.level}` : ''}`
   }).join('\n')
 }
 
@@ -226,6 +227,23 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
   }, [cards, draftKey])
 
   const upd = (id, patch) => setCards(cs => cs.map(c => (c.id === id ? { ...c, ...patch } : c)))
+  // ✨ Smart solution: works out fraction / decimal questions and writes the steps into the explanation.
+  const [solNote, setSolNote] = useState({}), [solAll, setSolAll] = useState('')
+  const looksMaths = c => /\\frac|\d\s*[/÷×+\-*]\s*\d|\d\.\d|[½¼¾⅓⅔]|reciprocal|fraction|decimal/i.test(`${c.question} ${c.a} ${c.b} ${c.c} ${c.d}`)
+  const smartSolve = c => {
+    let sol; try { sol = solveFractionQuestion(c.question, [c.a, c.b, c.c, c.d]) } catch { sol = null }
+    if (!sol) { setSolNote(n => ({ ...n, [c.id]: { bad: true, t: 'Could not work this one out automatically. It solves fraction & decimal questions: + − × ÷, mixed numbers, decimal ↔ fraction, order, greatest / smallest, reciprocal, lowest terms, proper / improper, find x.' } })); return false }
+    const warn = answerNote(sol, c.ans)
+    upd(c.id, { exp: sol.explanation, ...(noExplanation ? {} : { showMore: true }), ...(!c.ans && sol.answer ? { ans: sol.answer } : {}) })
+    setSolNote(n => ({ ...n, [c.id]: { bad: !!warn || !sol.answer, t: warn || (sol.answer ? `✅ Worked out: (${sol.answer})${c.ans ? ' — matches your answer' : ' — answer marked'}. Steps added to the explanation.` : '⚠ None of the options matches the worked answer — check the options. Steps added to the explanation.') } }))
+    return true
+  }
+  const smartSolveAll = () => {
+    const todo = cards.filter(c => !isEmptyCard(c) && !String(c.exp || '').trim() && looksMaths(c))
+    let ok = 0, clash = 0
+    todo.forEach(c => { let sol; try { sol = solveFractionQuestion(c.question, [c.a, c.b, c.c, c.d]) } catch { sol = null } if (!sol) return; ok++; if (answerNote(sol, c.ans)) clash++; smartSolve(c) })
+    setSolAll(todo.length ? `✨ ${ok} of ${todo.length} question${todo.length === 1 ? '' : 's'} worked out${clash ? ` · ⚠ ${clash} marked answer${clash === 1 ? '' : 's'} differ — see the cards` : ''}${ok < todo.length ? ` · ${todo.length - ok} could not be worked out automatically` : ''}.` : 'No maths questions without an explanation to work out.')
+  }
   const addAfter = (id, n = 1, copyFrom) => setCards(cs => {
     const i = id ? cs.findIndex(c => c.id === id) : cs.length - 1
     const fresh = Array.from({ length: n }, () => ({ ...blankCard(), ...(copyFrom ? { topic: copyFrom.topic, level: copyFrom.level, type: copyFrom.type === 'passage' ? 'passage' : 'normal', passage: copyFrom.type === 'passage' ? copyFrom.passage : '', showMore: copyFrom.showMore } : {}) }))
@@ -440,6 +458,8 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
           </span>}
           <input style={{ ...field, width: 150, padding: '6px 10px', fontSize: 13 }} list="mqa-chapters" placeholder="Topic for all…" aria-label="Topic for all" value={bulk.topic} onChange={e => setBulk(b => ({ ...b, topic: e.target.value }))} />
           <button type="button" className="px-btn ghost" style={gbtn} disabled={!bulk.level && !bulk.topic.trim()} onClick={applyBulk}>Apply</button>
+          {cards.some(c => !isEmptyCard(c) && looksMaths(c)) && <button type="button" className="px-btn ghost" style={{ ...gbtn, borderColor: '#b8923a', color: '#7a5a00' }} title="Work out every fraction / decimal question that has no explanation yet: the answer is marked and the steps are written into the explanation" onClick={smartSolveAll}>✨ Smart solutions</button>}
+          {solAll && <span role="status" style={{ flexBasis: '100%', fontSize: 12.5, fontWeight: 700, color: PX.ink }}>{solAll}</span>}
           <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
             <button type="button" className="px-btn ghost" style={gbtn} onClick={() => setCards(cs => cs.map(c => ({ ...c, collapsed: true })))}>Collapse all</button>
             <button type="button" className="px-btn ghost" style={gbtn} onClick={() => setCards(cs => cs.map(c => ({ ...c, collapsed: false })))}>Expand all</button>
@@ -562,12 +582,16 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
                           <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: PX.sub }}>Level</span>
                           {['Easy', 'Medium', 'Hard'].map(l => <button key={l} type="button" aria-pressed={c.level === l} onClick={() => upd(c.id, { level: c.level === l ? '' : l })}
                             style={{ padding: '5px 11px', borderRadius: 99, border: `1.5px solid ${c.level === l ? PX.gold : PX.line}`, background: c.level === l ? PX.goldBg : '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>{l}</button>)}
-                          <button type="button" onClick={() => upd(c.id, { showMore: !c.showMore })} style={{ marginLeft: 'auto', border: 'none', background: 'transparent', color: PX.navy, fontWeight: 700, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit' }}>{c.showMore ? '− Less' : noExplanation ? '＋ Topic' : '＋ Explanation, topic'}</button>
+                          {looksMaths(c) && <button type="button" title="Smart solution: work out this fraction / decimal question, mark the answer and write the steps" onClick={() => smartSolve(c)} style={{ marginLeft: 'auto', padding: '5px 11px', borderRadius: 99, border: '1.5px solid #b8923a', background: '#fffaf0', color: '#7a5a00', fontSize: 12, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>✨ Smart solution</button>}
+                          <button type="button" onClick={() => upd(c.id, { showMore: !c.showMore })} style={{ marginLeft: looksMaths(c) ? 0 : 'auto', border: 'none', background: 'transparent', color: PX.navy, fontWeight: 700, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit' }}>{c.showMore ? '− Less' : noExplanation ? '＋ Topic' : '＋ Explanation, topic'}</button>
                         </div>
+                        {solNote[c.id] && <div role="status" style={{ fontSize: 12, fontWeight: 700, padding: '6px 10px', borderRadius: 9, background: solNote[c.id].bad ? '#fff4e5' : '#ecfdf3', color: solNote[c.id].bad ? '#8a4b00' : '#166534' }}>{solNote[c.id].t}</div>}
+                        {noExplanation && /\\frac|\^\{|∴/.test(c.exp || '') && <div style={{ display: 'grid', gap: 4 }}><div aria-label="Solution steps" style={{ fontSize: 13, lineHeight: 1.6, padding: '8px 12px', borderRadius: 10, background: '#fbfaf6', border: `1px dashed ${PX.line}`, fontFamily: "Georgia,'Times New Roman',serif" }}><style>{MATH_CSS}</style><span dangerouslySetInnerHTML={{ __html: mathToHtml(c.exp) }} /></div><button type="button" onClick={() => { upd(c.id, { exp: '' }); setSolNote(n => ({ ...n, [c.id]: null })) }} style={{ justifySelf: 'start', border: 'none', background: 'none', color: PX.sub, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}>Remove the solution</button></div>}
                         {c.showMore && (
                           <div style={{ display: 'grid', gap: 8 }}>
                             <input style={field} list="mqa-chapters" placeholder="Topic (e.g. Fractions)" aria-label="Topic" value={c.topic} onChange={e => upd(c.id, { topic: e.target.value })} />
-                            {!noExplanation && <textarea rows={2} style={{ ...field, resize: 'vertical' }} placeholder="Explanation (shown in the answer key)" aria-label="Explanation" value={c.exp} onChange={e => upd(c.id, { exp: e.target.value })} onFocus={track(c.id, 'exp')} />}
+                            {!noExplanation && <textarea rows={c.exp && c.exp.includes('\n') ? Math.min(8, c.exp.split('\n').length + 1) : 2} style={{ ...field, resize: 'vertical' }} placeholder="Explanation (shown in the answer key)" aria-label="Explanation" value={c.exp} onChange={e => upd(c.id, { exp: e.target.value })} onFocus={track(c.id, 'exp')} />}
+                            {!noExplanation && /\\frac|\^\{/.test(c.exp || '') && <div aria-label="Explanation preview" style={{ fontSize: 13, lineHeight: 1.6, padding: '8px 12px', borderRadius: 10, background: '#fbfaf6', border: `1px dashed ${PX.line}`, fontFamily: "Georgia,'Times New Roman',serif" }} ><style>{MATH_CSS}</style><span dangerouslySetInnerHTML={{ __html: mathToHtml(c.exp) }} /></div>}
                           </div>
                         )}
                       </div>

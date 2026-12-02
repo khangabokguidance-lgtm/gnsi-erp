@@ -43,6 +43,7 @@ export function parseQuestions(text, { needAnswer = true } = {}) {
   const out = [], errors = []
   let cur = null, field = null, passage = ''
   const push = () => {
+    if (cur?.explanation) cur.explanation = cur.explanation.replace(/\s*⏎\s*/g, '\n').trim()   // a several-line explanation travels as one "Exp:" line
     if (!cur) return
     const miss = []
     if (!cur.question) miss.push('question')
