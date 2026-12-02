@@ -7,6 +7,8 @@ import { MATH_TOOLS } from './MultiQuestionAdder'
 import EquationEditor from './EquationEditor'
 import { mathToHtml, MATH_CSS } from './lib/mathText'
 import { solveFractionQuestion, answerNote } from './lib/fractionSolver'
+import { mathPasteText } from './lib/wordMath'
+const spliceAt = (el, ins) => { const v = el.value || '', st = el.selectionStart ?? v.length, en = el.selectionEnd ?? st; return v.slice(0, st) + ins + v.slice(en) }
 
 const LETTERS = ['A', 'B', 'C', 'D']
 const CSS = `
@@ -71,7 +73,12 @@ export default function MissionSainikQuickAdd({ chapters = [], count = 0, need =
   const chip = on => ({ minHeight: 44, padding: '0 16px', borderRadius: 99, border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? PX.navy : '#fff', color: on ? '#fff' : PX.navy, fontWeight: 800, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' })
 
   return (
-    <div style={{ display: 'grid', gap: 12 }} onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !busy) { e.preventDefault(); save() } }}>
+    <div style={{ display: 'grid', gap: 12 }} onPaste={e => {
+      // Word equations (fractions, powers, roots) keep their shape instead of turning "1/3" into "13"
+      const mt = mathPasteText(e); if (mt == null) return
+      const el = e.target, m = /^Option ([A-D])$/.exec(el?.getAttribute?.('aria-label') || '')
+      if (el?.id === 'qa-question') { e.preventDefault(); set({ question: spliceAt(el, mt) }) } else if (m) { e.preventDefault(); setOpt('ABCD'.indexOf(m[1]), spliceAt(el, mt.replace(/\n+/g, ' '))) }
+    }} onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !busy) { e.preventDefault(); save() } }}>
       <style>{CSS}</style>
       <b style={{ color: PX.navy, fontSize: 19, fontFamily: PX.serif }}>{count >= need ? (overflowLabel ? `Practice question · ${overflowLabel}` : 'Add an extra question') : `Question ${startNo}`}</b>
 

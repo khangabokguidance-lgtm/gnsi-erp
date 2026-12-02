@@ -95,11 +95,13 @@ function parse(toks) {
     throw new Error('bad')
   }
   const powered = () => { let b = primary(); while (peek()?.t === 'pow') b = { pow: toks[p++].v, b }; return b }
+  // "of" is worked out before ÷ and × (the O of BODMAS)
+  const ofed = () => { let b = powered(); while (peek()?.t === 'op' && peek().of) { p++; b = { op: '×', of: true, l: b, r: powered() } } return b }
   const term = () => {
-    let l = powered()
-    while (peek()?.t === 'op' && (peek().v === '×' || peek().v === '÷')) { const op = toks[p++].v; l = { op, l, r: powered() } }
+    let l = ofed()
+    while (peek()?.t === 'op' && (peek().v === '×' || peek().v === '÷')) { const op = toks[p++].v; l = { op, l, r: ofed() } }
     // "2(…)" or "(…)(…)" multiplication without a sign
-    while (peek()?.t === '(' ) { l = { op: '×', l, r: powered() } }
+    while (peek()?.t === '(' ) { l = { op: '×', l, r: ofed() } }
     return l
   }
   const expr = () => {
@@ -170,8 +172,8 @@ function working(e, lines, decMode) {
   }
   const a = working(e.l, lines, decMode), b = working(e.r, lines, decMode)
   if (e.op === '×') {
-    const v = mul(a, b)
-    lines.push(a.d === 1 && b.d === 1 ? `${show(a)} × ${show(b)} = ${show(v)}` : `${show(a)} × ${show(b)} = ${fr(`${a.n} × ${b.n}`, `${a.d} × ${b.d}`)} = ${both(v)}`)
+    const v = mul(a, b), ofW = e.of ? `${show(a)} of ${show(b)} = ` : ''
+    lines.push(a.d === 1 && b.d === 1 ? `${ofW}${show(a)} × ${show(b)} = ${show(v)}` : `${ofW}${show(a)} × ${show(b)} = ${fr(`${a.n} × ${b.n}`, a.d === 1 ? b.d : b.d === 1 ? a.d : `${a.d} × ${b.d}`)} = ${both(v)}`)
     return v
   }
   if (!b.n) throw new Error('÷0')
@@ -420,7 +422,8 @@ export function solveFractionQuestion(question, options) {
   }
   if (nums.length < 2) return null
   // only fraction-ish questions: some fraction / mixed / decimal in it, or a fraction in the options
-  if (!nums.some(k => k.kind !== 'int') && !opts.some(o => /\\frac|\/|\./.test(normalize(o)))) return null
+  if (!nums.some(k => k.kind !== 'int') && !opts.some(o => /\\frac|\/|\./.test(normalize(o))) && !/simplif|value of|evaluate|bodmas|solve|calculate|\?|=/.test(q)) return null
+  if (/of/.test(q) && ex.run.some(k => k.of)) lines.push('BODMAS: work out "of" first, then ÷ ×, then + −.')
   const mixedOnes = nums.filter(k => k.kind === 'mixed'), decMode0 = wantDec && nums.every(k => k.kind === 'int' || k.kind === 'dec' || (k.raw && [10, 100, 1000, 10000, 100000].includes(k.raw.d)))
   if (mixedOnes.length && !decMode0) lines.push(`Change mixed numbers to improper fractions: ${mixedOnes.map(k => `${showTok(k)} = ${show(k.r)}`).join(',  ')}`)
   const pow10 = nums.every(k => k.kind === 'int' || k.kind === 'dec' || (k.raw && [10, 100, 1000, 10000, 100000].includes(k.raw.d)))

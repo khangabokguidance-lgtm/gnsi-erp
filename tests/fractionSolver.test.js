@@ -54,3 +54,9 @@ test('not a fraction question → null; explanation lines', () => {
   const s = S(`${F(1, 3)} + ${F(1, 4)} = ?`, [F(7, 12), F(2, 7), F(1, 12), F(5, 12)])
   assert.deepEqual(s.explanation.split('\n'), ['LCM of the denominators 3, 4 = 12', `${F(1, 3)} + ${F(1, 4)} = ${F('4 + 3', 12)} = ${F(7, 12)}`, `∴ The answer is (A) ${F(7, 12)}`])
 })
+test('"of" before × ÷ (BODMAS), whole-number simplify', () => {
+  const s = S('Simplify: 30-\\frac{1}{3} of 24+7.', ['15', '29', '22', '31'])
+  assert.equal(s.answer, 'B'); assert.match(s.explanation, /\\frac\{1\}\{3\} of 24 = /)
+  assert.equal(ans('Simplify: 48 ÷ 4 of 3', ['36', '4', '12', '16']), 'B')
+  assert.equal(ans('Simplify: 18 - 6 × 2 + 4', ['28', '10', '16', '2']), 'B')
+})

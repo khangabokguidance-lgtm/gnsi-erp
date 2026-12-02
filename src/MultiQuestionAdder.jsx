@@ -13,6 +13,8 @@ import StripSplit, { splitFileAuto, splitPageAuto, splitSeriesPageAuto } from '.
 import EquationEditor from './EquationEditor'
 import { expandPdfs } from './lib/pdfPages'
 import { solveFractionQuestion, answerNote } from './lib/fractionSolver'
+import { mathPasteText } from './lib/wordMath'
+const spliceAt = (el, ins) => { const v = el.value || '', st = el.selectionStart ?? v.length, en = el.selectionEnd ?? st; return v.slice(0, st) + ins + v.slice(en) }
 import WordPreview from './WordPreview'
 import ChartMaker from './ChartMaker'
 import { splitPastedQuestion, countQuestionStarts, applyAnswerKey } from './lib/questionPaste'
@@ -184,13 +186,19 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
   }
   // Paste a whole question (with its options) into the question box → it fills the card. Several questions → bulk paste.
   const onQuestionPaste = (e, id) => {
-    const text = e.clipboardData?.getData('text') || ''
-    if (!/\n/.test(text)) return
+    const mt = mathPasteText(e), text = mt ?? (e.clipboardData?.getData('text') || '')
+    if (!/\n/.test(text)) { if (mt != null) { e.preventDefault(); upd(id, { question: spliceAt(e.target, mt) }) } return }
     if (countQuestionStarts(text) >= 2) { e.preventDefault(); setBulkText(text); setBulkOpen(true); return }
     const f = splitPastedQuestion(text)
-    if (f) { e.preventDefault(); upd(id, f) }
+    if (f) { e.preventDefault(); upd(id, f) } else if (mt != null) { e.preventDefault(); upd(id, { question: spliceAt(e.target, mt) }) }
   }
   const onCardPaste = (e, c) => {
+    if (e.defaultPrevented) return
+    const mt = mathPasteText(e)
+    if (mt != null) {                                // Word equations into an option / explanation box keep their fractions
+      const lab = e.target?.getAttribute?.('aria-label') || '', m = /^Option ([A-D])$/.exec(lab), key = m ? m[1].toLowerCase() : lab === 'Explanation' ? 'exp' : lab === 'Topic' ? 'topic' : ''
+      if (key) { e.preventDefault(); upd(c.id, { [key]: spliceAt(e.target, key === 'exp' ? mt : mt.replace(/\n+/g, ' ')) }); return }
+    }
     const file = [...(e.clipboardData?.files || [])].find(x => /^image\//.test(x.type))
     if (!file) return
     e.preventDefault(); setImgErr('')

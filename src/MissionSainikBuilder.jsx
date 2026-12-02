@@ -24,6 +24,7 @@ import { detectQuestions } from './lib/detectQuestions'
 import { extractDocx, docxText, attachFigures, figureSummary, IMG_MARK } from './lib/docxQuestions'
 import { kindOf, KIND_HELP, detectTarget, isKeyOnly, assembleText, giveFigures, shiftMarkers, pdfLines, smartReport } from './lib/smartUpload'
 import { applyAnswerKey } from './lib/questionPaste'
+import { mathPasteText } from './lib/wordMath'
 import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { usedQuestions, pickSummary, contributors, flavours, flavourItems, flavourStatus, mergeTeacherSets } from './lib/missionSainikPick'
 import { omrSheetsHtml } from './lib/omrSheet'
@@ -457,6 +458,9 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   // Paste a picture into the paste box: it is saved as the next picture and a ⟦IMG n⟧ mark is typed where the cursor is
   // (inside a question → its figure; on an option line, e.g. "B) " → that option's picture).
   const onPasteBox = async e => {
+    // Word equations (fractions, powers, roots) keep their shape instead of turning "1/3" into "13"
+    const mt = mathPasteText(e)
+    if (mt != null) { e.preventDefault(); const ta = e.target, v = ta.value, at = ta.selectionStart ?? v.length, end = ta.selectionEnd ?? at; setText(v.slice(0, at) + mt + v.slice(end)); setMsg('✅ Pasted with the Word equations kept (fractions, powers, roots)'); return }
     const file = [...(e.clipboardData?.files || [])].find(x => /^image\//.test(x.type)); if (!file) return
     e.preventDefault()
     const ta = e.target, at = ta.selectionStart ?? text.length, end = ta.selectionEnd ?? at
