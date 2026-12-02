@@ -146,9 +146,12 @@ export default function MissionSainikRollcall({ institute, isMobile, setMsg, tod
     list.forEach(s => { if (next[String(s.id)]) return; const st = combineSchoolStatuses(by[String(s.gcc)] || []); if (st) { next[String(s.id)] = st; n++ } })
     setMarks(next); setMsg?.(n ? `📥 ${n} student${n === 1 ? '' : 's'} filled from the school attendance of ${shortDate(date)}. Check them, then press Save.` : 'The school attendance has no records for these students on this day.')
   }
-  // Admin: add an unplaced student to a group, move one, or take one out. Saved at once; roll already taken keeps its old group name.
-  const edit = async (id, name, to) => {
+  // Any staff member can add an unplaced student to a group or move one; only an admin can take one out.
+  // Saved at once (and logged); roll already taken keeps its old group name.
+  const edit = async (id, name, to, from) => {
     if (!putSetting) return
+    if (to === '' && !canEdit) return
+    if (!window.confirm(to === '' ? `Take ${name} out of the groups?` : from ? `Move ${name} from ${from} to ${to}?` : `Add ${name} to ${to}?`)) return
     const next = to === '' ? removeStudent(saved, id) : moveStudent(saved, id, to)
     if (await putSetting(SETTING_KEY, savedToSetting(next))) setMsg?.(to === '' ? `✅ ${name} taken out of the groups.` : `✅ ${name} is now in ${to}.`)
   }
@@ -305,9 +308,9 @@ export default function MissionSainikRollcall({ institute, isMobile, setMsg, tod
                       {m && m !== 'P' && <input aria-label={`Reason for ${s.name}`} disabled={readOnly} maxLength={120} placeholder={`Reason (${STATUS_LABEL[m].toLowerCase()})`} value={notes[String(s.id)] || ''} onChange={e => setNotes(n => ({ ...n, [String(s.id)]: e.target.value }))}
                         style={{ ...field, marginTop: 4, padding: '5px 8px', fontSize: 13, width: '100%', boxSizing: 'border-box' }} />}</span>
                     <span style={{ display: 'flex', gap: 6, gridColumn: isMobile ? '2' : 'auto', alignItems: 'center', flexWrap: 'wrap' }}>
-                      {canEdit && <select aria-label={`Move ${s.name} to another group`} value="" onChange={e => e.target.value !== '' && edit(s.id, s.name, e.target.value === '__out' ? '' : e.target.value)}
+                      {putSetting && groups.length > 1 && <select aria-label={`Move ${s.name} to another group`} title="Move this student to another group" value="" onChange={e => e.target.value !== '' && edit(s.id, s.name, e.target.value === '__out' ? '' : e.target.value, g.name)}
                         style={{ ...field, padding: '0 6px', minHeight: isMobile ? 44 : 36, fontSize: 13, width: 92 }}>
-                        <option value="">⇄ Move</option>{groups.filter(x => x.name !== g.name).map(x => <option key={x.name} value={x.name}>→ {x.name}</option>)}<option value="__out">✕ Take out</option></select>}
+                        <option value="">⇄ Move</option>{groups.filter(x => x.name !== g.name).map(x => <option key={x.name} value={x.name}>→ {x.name}</option>)}{canEdit && <option value="__out">✕ Take out</option>}</select>}
                       {STATUSES.map(([k, label]) => (
                         <button key={k} type="button" aria-pressed={m === k} aria-label={`${s.name}: ${label}`} title={label} disabled={readOnly} onClick={() => set(s.id, k)}
                           style={{ minWidth: isMobile ? 44 : 38, minHeight: isMobile ? 44 : 36, padding: '0 8px', borderRadius: 10, fontWeight: 800, fontSize: 14, fontFamily: 'inherit', cursor: readOnly ? 'not-allowed' : 'pointer', opacity: readOnly && m !== k ? 0.55 : 1,
@@ -321,13 +324,13 @@ export default function MissionSainikRollcall({ institute, isMobile, setMsg, tod
           </>)}
         {unplaced.length > 0 && (
           <div style={{ marginTop: 16, border: `1px solid ${PX.line}`, borderRadius: 14, background: '#fff', overflow: 'hidden' }}>
-            <div style={{ padding: '10px 14px', background: PX.warnBg, color: PX.warn, fontWeight: 800, fontSize: 14 }}>Not in any group yet ({unplaced.length}){canEdit ? ' — add them to a group' : ' — ask an admin to add them'}</div>
+            <div style={{ padding: '10px 14px', background: PX.warnBg, color: PX.warn, fontWeight: 800, fontSize: 14 }}>Not in any group yet ({unplaced.length}){putSetting ? ' — add them to a group' : ''}</div>
             {unplaced.length > 8 && <div style={{ padding: '8px 14px' }}><input style={{ ...field, width: '100%', boxSizing: 'border-box' }} placeholder="Search name or GCC…" value={find} onChange={e => setFind(e.target.value)} /></div>}
             <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
               {unplaced.filter(s => !find.trim() || (s.name + ' ' + (s.gcc || '')).toLowerCase().includes(find.trim().toLowerCase())).map(s => (
                 <li key={s.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 8, alignItems: 'center', padding: '7px 14px', borderTop: `1px dashed ${PX.line}`, fontSize: 14 }}>
                   <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{s.name}</b><small style={{ display: 'block', color: PX.sub }}>{s.gcc || '—'} · {s.batch}</small></span>
-                  {canEdit && <select aria-label={`Add ${s.name} to a group`} value="" onChange={e => e.target.value && edit(s.id, s.name, e.target.value)} style={{ ...field, padding: '0 8px', minHeight: isMobile ? 44 : 36, fontSize: 13 }}>
+                  {putSetting && <select aria-label={`Add ${s.name} to a group`} value="" onChange={e => e.target.value && edit(s.id, s.name, e.target.value)} style={{ ...field, padding: '0 8px', minHeight: isMobile ? 44 : 36, fontSize: 13 }}>
                     <option value="">＋ Add to…</option>{groups.map(x => <option key={x.name} value={x.name}>{x.name} ({x.students.length})</option>)}</select>}
                 </li>))}
             </ul>
