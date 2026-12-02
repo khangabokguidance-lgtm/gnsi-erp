@@ -15,7 +15,7 @@ const CSS = `
 `
 const blank = () => ({ question: '', opts: ['', '', '', ''], ans: '', exp: '' })
 
-export default function MissionSainikQuickAdd({ chapters = [], count = 0, need = 25, startNo = 1, busy = false, onSave, isMobile = false, strict = false, overflowLabel = '', needAnswer = true }) {
+export default function MissionSainikQuickAdd({ chapters = [], count = 0, need = 25, startNo = 1, busy = false, onSave, isMobile = false, strict = false, overflowLabel = '', needAnswer = true, atLeast = false }) {
   const [f, setF] = useState(blank)
   const [level, setLevel] = useState('Medium')
   const [topic, setTopic] = useState(chapters.length === 1 ? chapters[0] : '')
@@ -32,7 +32,7 @@ export default function MissionSainikQuickAdd({ chapters = [], count = 0, need =
     if (!f.ans && needAnswer) return setErr('Tap the correct option (A, B, C or D).')
     if (strict && !topic) return setErr('Tap the chapter this question is on (from the Syllabus Plan).')
     const ok = await onSave({ question: f.question, option_a: f.opts[0], option_b: f.opts[1], option_c: f.opts[2], option_d: f.opts[3], answer: f.ans || null, explanation: f.exp, topic, difficulty: level })
-    if (ok) { setSaved({ no: startNo, left: Math.max(0, need - (count + 1)), practice: count >= need && !!overflowLabel }); setF(blank()); setErr(''); setMore(false); document.getElementById('qa-question')?.focus() }
+    if (ok) { setSaved({ no: startNo, left: Math.max(0, need - (count + 1)), extra: count >= need, practice: count >= need && !!overflowLabel }); setF(blank()); setErr(''); setMore(false); document.getElementById('qa-question')?.focus() }
   }
   const box = { width: '100%', boxSizing: 'border-box', border: `1.5px solid ${PX.line}`, borderRadius: 12, padding: '11px 12px', fontSize: 16, fontFamily: 'inherit', background: '#fff', color: PX.ink }
   const chip = on => ({ minHeight: 44, padding: '0 16px', borderRadius: 99, border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? PX.navy : '#fff', color: on ? '#fff' : PX.navy, fontWeight: 800, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' })
@@ -45,7 +45,7 @@ export default function MissionSainikQuickAdd({ chapters = [], count = 0, need =
       {saved && (
         <div role="status" className="qa-saved">
           <span className="tick"><Icon name="check" size={18} stroke={3} /></span>
-          <span>{saved.practice ? <><b>Saved to the Practice bank.</b> The paper is already full — keep going, every question helps the students.</> : <><b>Question {saved.no} saved.</b> {saved.left === 0 ? 'That completes this section — brilliant work!' : `${saved.left} more to go — you're doing great.`}</>}</span>
+          <span>{saved.practice ? <><b>Saved to the Practice bank.</b> The paper is already full — keep going, every question helps the students.</> : <><b>Question {saved.no} saved.</b> {saved.left === 0 ? (!atLeast ? 'That completes this section — brilliant work!' : saved.extra ? 'Extra question added — keep them quality: correct key, clear wording, exam level.' : 'That completes the minimum — you can add more quality questions.') : `${saved.left} more to go — you're doing great.`}</>}</span>
         </div>)}
 
       <div className="qa-step"><i>1</i>Type the question</div>

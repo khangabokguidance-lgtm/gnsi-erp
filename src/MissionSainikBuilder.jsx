@@ -315,14 +315,10 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       const r = routePreMock({ list, chapters: chs, defTopic, room: strictPlan ? sec.q - have : Infinity })   // Practice has no 25-cap: only the chapter rule
       if (r.error) { setMsg(`❌ ${tid(testNo)} · ${section} follows the Syllabus Plan: ${r.planned.join(' / ')}. ${r.bad[0].topic ? `“${r.bad[0].topic}” is not planned for this test.` : 'Choose the chapter first.'}${r.bad.length > 1 ? ` (${r.bad.length} questions)` : ''}`); return false }
       paperList = r.paper; extra = r.extra
-      if (strictPlan && extra.length) {   // the practice set for this test holds one set: a Pre Mock setter can send at most that many extras
-        const cap = Number(practiceQ?.[cfg.sections.find(x => x.label === section)?.key]) || 25
-        const { count } = await supabase.from(TABLE).select('id', { count: 'exact', head: true }).eq('series', 'practice').eq('test_no', testNo).eq('section', section).eq('uploaded_by', upName).is('deleted_at', null)
-        if ((count || 0) + extra.length > cap) { setMsg(`❌ The practice set for ${tid(testNo)} · ${section} takes at most ${cap} questions from you and already has ${count || 0}. ${extra.length} extra do not fit${cap - (count || 0) > 0 ? ` (room for ${cap - (count || 0)})` : ''}. The practice teachers add the rest.`); return false }
-      }
+      // The practice bank has no upper limit (only a minimum per teacher), so extras from a full Pre Mock paper always fit.
       if (extra.length && list.length > 1 && !window.confirm(`${tid(testNo)} · ${section} has room for ${paperList.length} more (limit ${sec.q}).\n\nThe other ${extra.length} will be saved to the practice set for ${tid(testNo)} (${section}), on the same chapter.\n\nContinue?`)) return false
-      if (!strictPlan && have + list.length > sec.q && !window.confirm(`${section} needs ${sec.q} questions; this makes ${have + list.length}. Upload anyway?`)) return false
-    } else if (have + list.length > sec.q && !window.confirm(`${section} needs ${sec.q} questions; this makes ${have + list.length}. Upload anyway?`)) return false
+      if (!strictPlan && !isPractice && have + list.length > sec.q && !window.confirm(`${section} needs ${sec.q} questions; this makes ${have + list.length}. Upload anyway?`)) return false
+    } else if (!isPractice && have + list.length > sec.q && !window.confirm(`${section} needs ${sec.q} questions; this makes ${have + list.length}. Upload anyway?`)) return false
     setBusy(true)
     const rows = paperList.map(q => ({ ...q, answer: q.answer || null, series, test_no: testNo, section, uploaded_by: upName }))   // no answer yet → null (Practice only)
     const xrows = extra.map(q => ({ ...q, answer: q.answer || null, series: 'practice', test_no: testNo, section, uploaded_by: upName }))
@@ -331,7 +327,9 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     if (error) { setMsg('❌ ' + error.message + (/passage|image_data/.test(error.message) ? ' (run migration 20261211 for passages and figures)' : '')); return false }
     if (clear) { setText(''); setDocxImgs([]); setCards([blankCard()]) }
     const xTxt = xrows.length ? `${xrows.length === 1 ? '1 question' : xrows.length + ' questions'} saved to the practice set for ${tid(testNo)} (${section}${xrows[0].topic ? ' · ' + xrows[0].topic : ''})` : ''
-    setMsg(rows.length ? `✅ ${rows.length === 1 ? 'Question' : rows.length + ' questions'} added to ${tid(testNo)} · ${section} · ${Math.min(have + rows.length, sec.q)} of ${sec.q}${xTxt ? ' — ' + xTxt : ''}` : `✅ ${tid(testNo)} · ${section} is full (${sec.q}). ${xTxt}`)
+    setMsg(rows.length ? (isPractice
+      ? `✅ ${rows.length === 1 ? 'Question' : rows.length + ' questions'} added to ${tid(testNo)} · ${section} · ${have + rows.length} set (at least ${sec.q})${have + rows.length > sec.q ? ' — add more only if they are quality questions: correct key, clear wording, exam level.' : ''}`
+      : `✅ ${rows.length === 1 ? 'Question' : rows.length + ' questions'} added to ${tid(testNo)} · ${section} · ${Math.min(have + rows.length, sec.q)} of ${sec.q}${xTxt ? ' — ' + xTxt : ''}`) : `✅ ${tid(testNo)} · ${section} is full (${sec.q}). ${xTxt}`)
     audit('upload_questions', `${series}:${testNo}:${section}`, { count: rows.length, ...(forSetter ? { on_behalf_of: upName } : {}), ...(xrows.length ? { to_practice: xrows.length, practice_test: testNo } : {}) })
     await clearSignoff(testNo, section)
     // Add just the new rows to the screen. Re-downloading the whole question bank after every save is slow once thousands of questions exist.
@@ -1290,6 +1288,9 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
             </div>)}
             {refile.n + refile.amb > 0 && <div className="msb-rule warn" role="alert"><Icon name="alert" size={18} /><span><b>{refile.n + refile.amb} {section} practice question{refile.n + refile.amb === 1 ? ' is' : 's are'} on the wrong test</b> (saved before practice became one set per test). {refile.n > 0 ? `${refile.n} can be moved automatically to the test whose planned chapter they are on.` : ''}{refile.amb > 0 ? ` ${refile.amb} are on a chapter used by several tests, or have no chapter, so someone must decide.` : ''}</span>{refile.n > 0 && <button type="button" className="px-btn ghost" style={{ marginLeft: 'auto', flex: 'none' }} onClick={refileNow}>Move {refile.n} to the right test</button>}</div>}
             {chapterRule && planState(chapters) === 'multi' && <div className="msb-rule warn" role="alert"><Icon name="alert" size={18} /><span><b>The plan lists {chapters.length} chapters for {tid(testNo)} · {sec.short || section}.</b> Every teacher must set the one same chapter, so uploads are paused. An admin must keep just one in Mission Sainik → Syllabus.</span></div>}
+            {isPractice && myCount >= sec.q && <div role="note" style={{ margin: '10px 0', padding: '10px 14px', borderRadius: 12, background: '#fff8e6', border: '1px solid #f1d58a', color: '#7a5a00', fontSize: 13.5, lineHeight: 1.45 }}>
+              ⭐ <b>Minimum reached ({myCount} of at least {sec.q}).</b> You can keep adding questions — add only <b>quality</b> ones: a correct answer key, clear wording, AISSEE level, and no copies of questions already set.
+            </div>}
             {isPractice && <MissionSainikDupCheck testNo={testNo} section={sec.label} list={secList} all={qs} tid={tid} canModify={canModify} onDelete={del} isMobile={isMobile} />}
             {offList.length > 0 && <div className="msb-rule warn" role="alert"><Icon name="alert" size={18} /><span><b>{offList.length} question{offList.length === 1 ? ' is' : 's are'} not on the planned chapter “{chapters[0]}”.</b> They are marked <i>Off plan</i> below. Fix or delete {offList.length === 1 ? 'it' : 'them'}; the section cannot be verified until then.</span>{mayEdit && offList.some(q => !String(q.topic || '').trim()) && <button type="button" className="px-btn ghost" style={{ marginLeft: 'auto', flex: 'none' }} onClick={tagUntagged}>Tag {offList.filter(q => !String(q.topic || '').trim()).length} untagged as this chapter</button>}</div>}
             {chapterRule && (chapters.length ? (
@@ -1331,10 +1332,10 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               {(addMode === 'cards' ? ['Fill one card per question', 'Mark the answer (Alt + A to D)', 'Upload all cards together'] : ['Paste text or load a file', 'Check the preview it builds', 'Upload when it looks right']).map((t, i) => <span key={t}><i>{i + 1}</i>{t}</span>)}
             </div>}
             {addMode === 'one' ? (
-              <MissionSainikQuickAdd needAnswer={needAnswer} key={`${testNo}:${section}`} chapters={chaptersOf(testNo, section)} strict={chapterRule && chaptersOf(testNo, section).length > 0} overflowLabel={strictPlan ? `${section} · practice for ${tid(testNo)}` : ''} count={myCount} need={sec.q} startNo={startOf(section) + myCount} busy={busy} isMobile={isMobile} onSave={q => insertQuestions([q])} />
+              <MissionSainikQuickAdd atLeast={isPractice} needAnswer={needAnswer} key={`${testNo}:${section}`} chapters={chaptersOf(testNo, section)} strict={chapterRule && chaptersOf(testNo, section).length > 0} overflowLabel={strictPlan ? `${section} · practice for ${tid(testNo)}` : ''} count={myCount} need={sec.q} startNo={startOf(section) + myCount} busy={busy} isMobile={isMobile} onSave={q => insertQuestions([q])} />
             ) : addMode === 'cards' ? (
               <>
-                <MultiQuestionAdder needAnswer={needAnswer} noExplanation chapters={chaptersOf(testNo, section)} key={`${series}:${testNo}:${section}`} draftKey={`msb-draft:${series}:${testNo}:${section}`} cards={cards} setCards={setCards} remaining={sec.q - myCount} startNo={startOf(section) + myCount} title={`Section: ${sec.title || section}`} existing={secList.map(dupKey)} isMobile={isMobile} />
+                <MultiQuestionAdder needAnswer={needAnswer} noExplanation chapters={chaptersOf(testNo, section)} key={`${series}:${testNo}:${section}`} draftKey={`msb-draft:${series}:${testNo}:${section}`} cards={cards} setCards={setCards} remaining={sec.q - myCount} atLeast={isPractice} startNo={startOf(section) + myCount} title={`Section: ${sec.title || section}`} existing={secList.map(dupKey)} isMobile={isMobile} />
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, position: 'sticky', bottom: isMobile ? 'calc(72px + env(safe-area-inset-bottom))' : 0, zIndex: 4, background: '#fff', padding: '10px 0', borderTop: `1px solid ${line}` }}>
                   <span style={{ fontSize: 12.5, color: parsed.errors.length ? PX.bad : PX.sub }}>{parsed.errors.length ? parsed.errors.slice(0, 2).join(' · ') : `${parsed.questions.length} question(s) ready to upload`}</span>
                   <button className="px-btn ghost" onClick={() => setCards([blankCard()])} disabled={cards.length === 1 && !cards[0].question}>Clear all</button>
@@ -1373,7 +1374,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
             {byVersion && flav.length > 0 && (
               <div role="note" style={{ margin: '0 0 12px', padding: '10px 12px', borderRadius: 14, background: '#f3f8ff', border: '1px solid #c9dcf7' }}>
                 <b style={{ fontSize: 13, color: PX.navy }}>{flav.length > 1 ? `${flav.length} teachers each set their own ${sec.q} questions` : 'Each teacher sets their own set'}</b>
-                <div style={{ fontSize: 12.5, color: PX.sub, marginTop: 2 }}>Every teacher writes a full set of {sec.q} questions for this practice test, so students receive different versions. Version A is the first teacher's set, B the second's, and so on.</div>
+                <div style={{ fontSize: 12.5, color: PX.sub, marginTop: 2 }}>Every teacher writes at least {sec.q} questions for this practice test (no upper limit), so students receive different versions. Version A is the first teacher's set, B the second's, and so on. Printed versions take {sec.q} questions each; the rest stay in the Study material bank.</div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
                   {flav.map(f => <span key={f.by} style={{ padding: '3px 10px', borderRadius: 99, background: '#fff', border: `1px solid ${f.complete ? '#bfe3cc' : '#f1c9c4'}`, fontSize: 12, fontWeight: 700, color: f.complete ? PX.ok : PX.bad }}>Version {f.letter} · {fullName(f.by)} · {Math.min(f.count, sec.q)}/{sec.q}{f.complete ? ' ✓' : ''}</span>)}
                 </div>

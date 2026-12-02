@@ -132,7 +132,7 @@ export function PaperPreview({ cards, startNo, title, showAns }) {
 }
 
 export const ADDER_CSS = ''
-export default function MultiQuestionAdder({ cards, setCards, remaining, startNo = 1, title = 'Section', existing = [], draftKey, isMobile, chapters = [], noExplanation = false, needAnswer = true }) {
+export default function MultiQuestionAdder({ cards, setCards, remaining, startNo = 1, title = 'Section', existing = [], draftKey, isMobile, chapters = [], noExplanation = false, needAnswer = true, atLeast = false }) {
   const refs = useRef({})
   const [view, setView] = useState(isMobile ? 'edit' : 'split')   // edit | split | preview
   const [showAns, setShowAns] = useState(true)
@@ -360,7 +360,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
         <div style={{ flex: '1 1 200px', fontSize: 13, color: PX.sub }}>
           <b style={{ color: PX.ink }}>{ready} ready</b>{filled.length > ready ? <span style={{ color: '#b45309' }}> · {filled.length - ready} incomplete</span> : null}{dupCount ? <span style={{ color: PX.bad }}> · {dupCount} duplicate</span> : null}
-          {typeof remaining === 'number' && <span> · {remaining > 0 ? `${remaining} more needed` : 'section is full'}</span>}
+          {typeof remaining === 'number' && <span> · {remaining > 0 ? `${remaining} more needed` : atLeast ? 'minimum reached — add more only if they are quality questions' : 'section is full'}</span>}
           {draftKey && <span style={{ color: PX.faint }}> · draft auto-saved</span>}
         </div>
         <div role="tablist" aria-label="View" style={{ display: 'inline-flex', padding: 3, background: '#f4f1e8', borderRadius: 12, gap: 2 }}>
