@@ -51,7 +51,7 @@ function Block({ c, no, edit, showAns, optMode, onEdit, lastPassage, reg, spell,
           </span> })}
       </div>
       </div>
-      {showAns && (c.exp || c.topic) ? <div style={{ margin: '3px 0 0 28px', fontSize: '.82em', fontFamily: 'system-ui,sans-serif', color: '#5d6b82' }}>{[c.topic, c.exp].filter(Boolean).join(' · ')}</div> : null}
+      {showAns && (c.exp || c.topic) ? <div style={{ margin: '3px 0 0 28px', fontSize: '.82em', fontFamily: 'system-ui,sans-serif', color: '#5d6b82' }}>{c.topic}{c.topic && c.exp ? ' · ' : ''}{c.exp ? <span dangerouslySetInnerHTML={{ __html: mathToHtml(c.exp) }} /> : null}</div> : null}
       {!ok && <div className="wp-warn">⚠ Incomplete — won't upload until fixed</div>}
     </div>
   )

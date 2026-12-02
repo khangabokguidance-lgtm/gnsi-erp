@@ -3,6 +3,7 @@
 // After the text is parsed, attachFigures() moves each picture to where it belongs: a picture in the question becomes its FIGURE, a picture
 // in an option becomes that option's PICTURE. Questions that talk about a figure but have none are reported, so nothing is uploaded blind.
 import JSZip from 'jszip'
+import { ommlToMarkup } from './wordMath.js'
 import { withPicture } from './mathText.js'
 
 export const IMG_MARK = /⟦IMG(\d+)⟧/g
@@ -44,7 +45,8 @@ export async function extractDocx(data) {
   }
   const body = xml.slice(xml.indexOf('<w:body'))
   for (const p of body.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)) {
-    const para = p[0]; let out = ''
+    // Word equations: keep fractions, powers and roots as maths markup (a flat read turned "1/3 of 24" into "13 of 24")
+    const para = p[0].replace(/<m:oMathPara\b[\s\S]*?<\/m:oMathPara>|<m:oMath\b[\s\S]*?<\/m:oMath>/g, m => `<w:t>${ommlToMarkup(m).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</w:t>`); let out = ''
     const np = /<w:numPr>[\s\S]*?<\/w:numPr>/.exec(para)
     if (np) {
       const numId = attr((/<w:numId\b[^>]*>/.exec(np[0]) || [''])[0], 'w:val'), il = attr((/<w:ilvl\b[^>]*>/.exec(np[0]) || [''])[0], 'w:val') || '0', fmt = fmtOf(numId, il)

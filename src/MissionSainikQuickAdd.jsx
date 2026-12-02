@@ -6,6 +6,9 @@ import { Icon } from './MissionSainikIcons'
 import { MATH_TOOLS } from './MultiQuestionAdder'
 import EquationEditor from './EquationEditor'
 import { mathToHtml, MATH_CSS } from './lib/mathText'
+import { solveFractionQuestion, answerNote } from './lib/fractionSolver'
+import { mathPasteText } from './lib/wordMath'
+const spliceAt = (el, ins) => { const v = el.value || '', st = el.selectionStart ?? v.length, en = el.selectionEnd ?? st; return v.slice(0, st) + ins + v.slice(en) }
 
 const LETTERS = ['A', 'B', 'C', 'D']
 const CSS = `
@@ -26,6 +29,16 @@ export default function MissionSainikQuickAdd({ chapters = [], count = 0, need =
   const [err, setErr] = useState('')
   const [saved, setSaved] = useState(null)   // { no, left } right after a save: a short celebration, cleared when you start the next question
   const set = patch => { setErr(''); setSaved(null); setF(x => ({ ...x, ...patch })) }
+  // ✨ Smart solution: work out a fraction / decimal question, mark the answer and keep the steps as the explanation.
+  const [solMsg, setSolMsg] = useState(null)
+  const mathsLike = /\\frac|\d\s*[/÷×+\-*]\s*\d|\d\.\d|[½¼¾⅓⅔]|reciprocal|fraction|decimal/i.test(`${f.question} ${f.opts.join(' ')}`)
+  const smartSolve = () => {
+    let sol; try { sol = solveFractionQuestion(f.question, f.opts) } catch { sol = null }
+    if (!sol) return setSolMsg({ bad: true, t: 'Could not work this one out automatically. It solves fraction & decimal questions: + − × ÷, mixed numbers, decimal ↔ fraction, order, greatest / smallest, reciprocal, lowest terms, find x.' })
+    const warn = answerNote(sol, f.ans)
+    setF(x => ({ ...x, exp: sol.explanation, ans: x.ans || sol.answer || '' }))
+    setSolMsg({ bad: !!warn || !sol.answer, t: warn || (sol.answer ? `✅ Worked out: (${sol.answer}). The steps below are saved as the explanation.` : '⚠ None of the options matches the worked answer — check the options.') })
+  }
   const setOpt = (i, v) => { setErr(''); setSaved(null); setF(x => ({ ...x, opts: x.opts.map((o, j) => (j === i ? v : o)) })) }
   // Formulae: the box last tapped (question or an option) gets the symbol or the equation editor's result, at the cursor.
   const active = useRef(null)   // { key: 'question' | 0..3, el }
@@ -54,13 +67,18 @@ export default function MissionSainikQuickAdd({ chapters = [], count = 0, need =
     if (!f.ans && needAnswer) return setErr('Tap the correct option (A, B, C or D).')
     if (strict && !topic) return setErr('Tap the chapter this question is on (from the Syllabus Plan).')
     const ok = await onSave({ question: f.question, option_a: f.opts[0], option_b: f.opts[1], option_c: f.opts[2], option_d: f.opts[3], answer: f.ans || null, explanation: f.exp, topic, difficulty: level })
-    if (ok) { setSaved({ no: startNo, left: Math.max(0, need - (count + 1)), extra: count >= need, practice: count >= need && !!overflowLabel }); setF(blank()); setErr(''); setMore(false); document.getElementById('qa-question')?.focus() }
+    if (ok) { setSaved({ no: startNo, left: Math.max(0, need - (count + 1)), extra: count >= need, practice: count >= need && !!overflowLabel }); setF(blank()); setErr(''); setMore(false); setSolMsg(null); document.getElementById('qa-question')?.focus() }
   }
   const box = { width: '100%', boxSizing: 'border-box', border: `1.5px solid ${PX.line}`, borderRadius: 12, padding: '11px 12px', fontSize: 16, fontFamily: 'inherit', background: '#fff', color: PX.ink }
   const chip = on => ({ minHeight: 44, padding: '0 16px', borderRadius: 99, border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? PX.navy : '#fff', color: on ? '#fff' : PX.navy, fontWeight: 800, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' })
 
   return (
-    <div style={{ display: 'grid', gap: 12 }} onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !busy) { e.preventDefault(); save() } }}>
+    <div style={{ display: 'grid', gap: 12 }} onPaste={e => {
+      // Word equations (fractions, powers, roots) keep their shape instead of turning "1/3" into "13"
+      const mt = mathPasteText(e); if (mt == null) return
+      const el = e.target, m = /^Option ([A-D])$/.exec(el?.getAttribute?.('aria-label') || '')
+      if (el?.id === 'qa-question') { e.preventDefault(); set({ question: spliceAt(el, mt) }) } else if (m) { e.preventDefault(); setOpt('ABCD'.indexOf(m[1]), spliceAt(el, mt.replace(/\n+/g, ' '))) }
+    }} onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !busy) { e.preventDefault(); save() } }}>
       <style>{CSS}</style>
       <b style={{ color: PX.navy, fontSize: 19, fontFamily: PX.serif }}>{count >= need ? (overflowLabel ? `Practice question · ${overflowLabel}` : 'Add an extra question') : `Question ${startNo}`}</b>
 
@@ -99,6 +117,12 @@ export default function MissionSainikQuickAdd({ chapters = [], count = 0, need =
             <input aria-label={`Option ${L}`} placeholder={`Option ${L}`} value={f.opts[i]} onFocus={e => { active.current = { key: i, el: e.target } }} onChange={e => setOpt(i, e.target.value)} style={{ ...box, minHeight: 46 }} />
           </div>))}
       </div>
+      {mathsLike && <button type="button" onClick={smartSolve} title="Work out this fraction / decimal question: marks the answer and writes the steps as the explanation" style={{ justifySelf: 'start', alignSelf: 'flex-start', padding: '9px 16px', borderRadius: 99, border: '1.5px solid #b8923a', background: '#fffaf0', color: '#7a5a00', fontSize: 13.5, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>✨ Smart solution</button>}
+      {solMsg && <div role="status" style={{ fontSize: 12.5, fontWeight: 700, padding: '7px 11px', borderRadius: 10, background: solMsg.bad ? '#fff4e5' : '#ecfdf3', color: solMsg.bad ? '#8a4b00' : '#166534' }}>{solMsg.t}</div>}
+      {f.exp && <div style={{ display: 'grid', gap: 6 }}>
+        <div aria-label="Solution steps" style={{ fontSize: 14, lineHeight: 1.65, padding: '10px 14px', borderRadius: 12, background: '#fbfaf6', border: `1px dashed ${PX.line}`, fontFamily: "Georgia,'Times New Roman',serif" }} dangerouslySetInnerHTML={{ __html: mathToHtml(f.exp) }} />
+        <button type="button" onClick={() => { set({ exp: '' }); setSolMsg(null) }} style={{ justifySelf: 'start', border: 'none', background: 'none', color: PX.sub, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}>Remove the solution</button>
+      </div>}
 
       <div className="qa-step"><i>3</i>Level and chapter <small>(optional)</small></div>
 
