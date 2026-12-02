@@ -999,7 +999,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
 .msb-hero::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,#8a6a1f,#e6c35e 50%,#8a6a1f)}
 .msb-hero.ready::after{height:5px;box-shadow:0 0 18px rgba(230,195,94,.9)}
 .msb-hero .k{display:inline-flex;align-items:center;gap:10px;font-size:11.5px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:#f1dca0}.msb-hero .k::before{content:'';width:26px;height:2px;background:#e6c35e}
-.msb-hero h2{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:6px 0 10px;font-family:'Fraunces','Playfair Display',Georgia,serif;font-size:38px;line-height:1.05;font-weight:700;letter-spacing:-.01em;text-shadow:0 2px 14px rgba(0,0,0,.3)}
+.msb-hero h2{color:#fff;display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:6px 0 10px;font-family:'Fraunces','Playfair Display',Georgia,serif;font-size:38px;line-height:1.05;font-weight:700;letter-spacing:-.01em;text-shadow:0 2px 14px rgba(0,0,0,.3)}
 .msb-hero .rd{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;background:#16a34a;color:#fff;font:800 12px/1 'Plus Jakarta Sans',system-ui,sans-serif;letter-spacing:.04em;text-shadow:none;box-shadow:0 6px 16px -6px rgba(22,163,74,.9)}
 .msb-hero .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .msb-hero .ch{display:inline-flex;align-items:center;gap:7px;padding:6px 13px;border:1px solid rgba(233,217,176,.4);border-radius:99px;background:rgba(255,255,255,.08);font-size:13px;font-weight:600;backdrop-filter:blur(4px)}
