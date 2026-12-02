@@ -21,6 +21,7 @@ import { receiptHeader, infoGrid, receiptSheet, receiptDocument, openReceiptWind
 import { canonicalBatch, courseOf, COURSE_ORDER } from './courseMap'
 import { rebrandReport } from './reportKit'
 import ReceptionDonations from './ReceptionDonations'
+import { VisitorStudentPanel, CourseInquiryPanel, INQ_DEF, insertResilient, enquiryFromVisit } from './ReceptionVisitorKit'
 
 // ── Design Tokens ─────────────────────────────────────────────────────────────
 const C = {
@@ -117,7 +118,7 @@ const STAFF_DEPARTMENTS    = ['Academic','Hostel','Admin','Sports','Accounts','S
 
 // ── default form states ───────────────────────────────────────────────────────
 const ENQ_DEF  = { student_name:'', parent_name:'', phone:'', class_interest:'', source:'', enquiry_date:today(), follow_up_date:'', status:'New', remarks:'' }
-const VIS_DEF  = { visitor_name:'', phone:'', purpose:'', meeting_with:'', in_time:'', out_time:'', visit_date:today(), id_proof:'', remarks:'', visit_category:'', follow_up_required:false, follow_up_date:'', follow_up_status:'None' }
+const VIS_DEF  = { visitor_name:'', visitor_relation:'', visitor_count:'1', vehicle_no:'', phone:'', purpose:'', meeting_with:'', in_time:'', out_time:'', visit_date:today(), id_proof:'', remarks:'', visit_category:'', follow_up_required:false, follow_up_date:'', follow_up_status:'None' }
 const VISIT_CATEGORY_OPTIONS = ['Admission', 'Fee', 'Complaint', 'Academic', 'Hostel', 'General', 'Other']
 
 const CO_DEF = { parent_name:'', phone:'', student_name:'', gcc_no:'', class_name:'', house:'', category:'', priority:'Normal', subject:'', description:'', assigned_to:'', assigned_role:'' }
@@ -2205,6 +2206,8 @@ export default function ReceptionPage({ currentUser }) {
 
   const [enquiryForm, setEnquiryForm] = useState(ENQ_DEF)
   const [visitorForm, setVisitorForm] = useState(VIS_DEF)
+  const [visitorInq,  setVisitorInq]  = useState(INQ_DEF)
+  const [visFilter,   setVisFilter]   = useState('All')
   const [gpForm,      setGpForm]      = useState(GP_DEF)
   const [piForm,      setPiForm]      = useState(PI_DEF)
   const [laForm,      setLaForm]      = useState(LA_DEF)
@@ -2409,6 +2412,43 @@ export default function ReceptionPage({ currentUser }) {
   }
   const updatePIStatus = async (id, from, to) => { if (!canTransition(from, to)) return; await supabase.from('reception_parent_items').update({ status: to }).eq('id', id); fetchAll() }
 
+  // Visitor Book save: visit row (+ linked enquiry when it is an admission visit)
+  const isAdmissionVisit = visitorForm.purpose === 'Admission Enquiry' || visitorForm.visit_category === 'Admission'
+  const resetVisitor = () => { setVisitorForm({ ...VIS_DEF, visit_date: today() }); setVisitorInq(INQ_DEF); setVisitorStudent(null); setVisitorResetKey(k => k + 1) }
+  const saveVisitor = async () => {
+    if (!visitorForm.visitor_name.trim()) { alert('Visitor name is required.'); return }
+    if (!visitorForm.purpose) { alert('Select the purpose of visit.'); return }
+    if (isAdmissionVisit) {
+      if (!visitorInq.child_name.trim()) { alert("Course inquiry: enter the child's name."); return }
+      if (!visitorInq.course_interest) { alert('Course inquiry: pick the course they are interested in.'); return }
+    }
+    setSaving(true)
+    const visit = {
+      ...visitorForm,
+      in_time: visitorForm.in_time || hhmmNow(),
+      visitor_count: visitorForm.visitor_count ? Number(visitorForm.visitor_count) : null,
+      follow_up_required: visitorForm.follow_up_required || (isAdmissionVisit && !!visitorInq.follow_up_date),
+      follow_up_date: visitorForm.follow_up_date || (isAdmissionVisit ? visitorInq.follow_up_date : '') || '',
+      follow_up_status: (visitorForm.follow_up_required || (isAdmissionVisit && visitorInq.follow_up_date)) ? 'Pending' : 'None',
+      student_id: visitorStudent?.id != null ? String(visitorStudent.id) : null,
+      student_name: visitorStudent?.name || (isAdmissionVisit ? visitorInq.child_name : null) || null,
+      created_by: currentUser?.userName || currentUser?.name || null,
+    }
+    const { data: vRow, error } = await insertResilient('reception_visitors', visit)
+    if (error) { alert(error.message); setSaving(false); return }
+    if (isAdmissionVisit) {
+      const enq = enquiryFromVisit(visit, visitorInq, vRow?.id)
+      const { data: eRow, error: eErr } = await insertResilient('reception_enquiries', enq)
+      if (eErr) alert('Visit saved, but the enquiry could not be created: ' + eErr.message)
+      else if (eRow?.id && vRow?.id) await supabase.from('reception_visitors').update({ enquiry_id: String(eRow.id) }).eq('id', vRow.id).then(() => {}, () => {})
+    }
+    resetVisitor(); fetchAll(); setSaving(false)
+  }
+  const markVisitorOut = async (v) => {
+    await supabase.from('reception_visitors').update({ out_time: hhmmNow() }).eq('id', v.id)
+    fetchAll()
+  }
+
   const markVisitorFollowUpDone = async (id) => {
     await supabase.from('reception_visitors').update({ follow_up_status: 'Done' }).eq('id', id)
     fetchAll()
@@ -2464,8 +2504,8 @@ export default function ReceptionPage({ currentUser }) {
 
   // FEATURE 4: repeat visitor auto-fill
   const onSelectVisitor = useCallback(s => {
-    if (s) { setVisitorStudent(s); setVisitorForm(f => ({ ...f, meeting_with: f.meeting_with || `Re: ${s.name}${s.batch ? ' (' + s.batch + ')' : ''}` })) }
-    else   { setVisitorStudent(null) }
+    if (s) { setVisitorStudent(s); setVisitorForm(f => ({ ...f, purpose: f.purpose || 'Meet Student', visit_category: f.visit_category || 'General' })) }
+    else   { setVisitorStudent(null); setVisitorForm(f => ({ ...f, visitor_relation: '' })) }
   }, [])
 
   const handleVisitorPhoneBlur = useCallback(phone => {
@@ -2505,8 +2545,8 @@ export default function ReceptionPage({ currentUser }) {
   const filteredRows = useMemo(() => {
     const q = search.toLowerCase()
     const searchCols = {
-      'Enquiry':           ['student_name', 'parent_name', 'phone', 'class_interest', 'source', 'status'],
-      'Visitor Book':      ['visitor_name', 'phone', 'purpose', 'meeting_with', 'visit_category'],
+      'Enquiry':           ['student_name', 'parent_name', 'phone', 'class_interest', 'source', 'status', 'course_interest', 'batch_interest', 'interest_level', 'current_school', 'counsellor'],
+      'Visitor Book':      ['visitor_name', 'phone', 'purpose', 'meeting_with', 'visit_category', 'student_name', 'visitor_relation', 'vehicle_no'],
       'Leave Application': ['student_name', 'gcc_no', 'house', 'reason', 'status', 'submitted_by'],
       'Gate Pass':         ['student_name', 'class_name', 'course', 'reason', 'status'],
       'Parent Items':      ['student_name', 'parent_name', 'class_name', 'item_name', 'house', 'status'],
@@ -2808,6 +2848,9 @@ export default function ReceptionPage({ currentUser }) {
                   { key: 'parent_name', label: 'Parent' }, { key: 'phone', label: 'Phone' },
                   { key: 'class_interest', label: 'Class' }, { key: 'source', label: 'Source' },
                   { key: 'status', label: 'Status' }, { key: 'follow_up_date', label: 'Follow Up' }, { key: 'remarks', label: 'Remarks' },
+                  { key: 'course_interest', label: 'Course' }, { key: 'batch_interest', label: 'Batch' }, { key: 'hostel_preference', label: 'Hostel' },
+                  { key: 'interest_level', label: 'Lead' }, { key: 'child_dob', label: 'DOB' }, { key: 'current_class', label: 'Studying In' },
+                  { key: 'current_school', label: 'School' }, { key: 'counsellor', label: 'Counsellor' }, { key: 'quoted_annual_total', label: 'Quoted Total' },
                 ], 'Enquiries')}>📥 Excel</Btn>}
               />
               <RecordsTable loading={loading} rows={filteredRows} onDelete={id => handleDelete('reception_enquiries', id)}
@@ -2827,7 +2870,13 @@ export default function ReceptionPage({ currentUser }) {
                       )}
                     </div>
                   )},
-                  { key: 'class_interest', label: 'Class' },
+                  { key: 'class_interest', label: 'Course / Batch', render: r => (
+                    <div>
+                      <span>{r.course_interest ? `${r.course_interest}${r.batch_interest ? ' · ' + r.batch_interest : ''}` : (r.class_interest || '—')}</span>
+                      {(r.hostel_preference || r.quoted_annual_total) && <div style={{ fontSize: 11, color: C.slate[500] }}>{r.hostel_preference || ''}{r.quoted_annual_total ? ` · quoted ₹${fmt(r.quoted_annual_total)}` : ''}</div>}
+                    </div>
+                  )},
+                  { key: 'interest_level', label: 'Lead', render: r => r.interest_level ? <span style={{ fontSize: 11, fontWeight: 800, color: r.interest_level === 'Hot' ? C.red : r.interest_level === 'Warm' ? C.amber : C.sky, fontFamily: font }}>● {r.interest_level}</span> : '—' },
                   { key: 'source',         label: 'Source' },
                   { key: 'status',         label: 'Status',    render: r => <Pill label={r.status} /> },
                   { key: 'follow_up_date', label: 'Follow Up', render: r => { const due = r.follow_up_date === today(); return <span style={{ color: due ? '#ef4444' : 'inherit', fontWeight: due ? 700 : 400, fontFamily: font }}>{fmtDate(r.follow_up_date)}{due ? ' ⚠' : ''}</span> } },
@@ -2856,83 +2905,144 @@ export default function ReceptionPage({ currentUser }) {
         )}
 
         {/* ── VISITOR BOOK ── */}
-        {activeTab === 'Visitor Book' && (
+        {activeTab === 'Visitor Book' && (() => {
+          const t = today()
+          const counts = {
+            All: filteredRows.length,
+            Today: filteredRows.filter(r => r.visit_date === t).length,
+            Inside: filteredRows.filter(r => !r.out_time).length,
+            Admission: filteredRows.filter(r => r.purpose === 'Admission Enquiry' || r.visit_category === 'Admission').length,
+            'Follow-up due': filteredRows.filter(r => r.follow_up_required && r.follow_up_status !== 'Done' && r.follow_up_date && r.follow_up_date <= t).length,
+          }
+          const visRows = filteredRows.filter(r =>
+            visFilter === 'Today' ? r.visit_date === t :
+            visFilter === 'Inside' ? !r.out_time :
+            visFilter === 'Admission' ? (r.purpose === 'Admission Enquiry' || r.visit_category === 'Admission') :
+            visFilter === 'Follow-up due' ? (r.follow_up_required && r.follow_up_status !== 'Done' && r.follow_up_date && r.follow_up_date <= t) : true)
+          const enqById = Object.fromEntries(enquiries.map(e => [String(e.id), e]))
+          const linkedEnq = r => r.enquiry_id ? enqById[String(r.enquiry_id)] : enquiries.find(e => e.visitor_id != null && String(e.visitor_id) === String(r.id))
+          return (
           <>
             <Card>
-              <CardHead icon="➕" title="Add Visitor" sub="Record new visitor entry" isMobile={mob} />
+              <CardHead icon="➕" title="Add Visitor" sub={isAdmissionVisit ? 'Admission visit — course inquiry will be added to Enquiry' : 'Record new visitor entry'} isMobile={mob} />
               <div style={{ padding: pad }}>
-                <form onSubmit={e => {
-                  e.preventDefault()
-                  handleInsert('reception_visitors', {
-                    ...visitorForm,
-                    // Link the visit to the student (shown in the Parents Portal Visitor Book)
-                    student_id: visitorStudent?.id != null ? String(visitorStudent.id) : null,
-                    student_name: visitorStudent?.name || null,
-                  }, () => { setVisitorForm({ ...VIS_DEF, visit_date: today() }); setVisitorStudent(null); setVisitorResetKey(k => k + 1) })
-                }}>
+                <form onSubmit={e => { e.preventDefault(); saveVisitor() }}>
                   <div style={grid2(mob)}>
                     <div style={span2}>
                       <FormField label="Student being visited (optional)">
-                        <StudentAutocomplete students={students} resetKey={visitorResetKey} onSelect={onSelectVisitor} placeholder="Search student…" />
-                        <StudentChip student={visitorStudent} onClear={() => { setVisitorStudent(null); setVisitorResetKey(k => k + 1) }} />
+                        <StudentAutocomplete students={students} resetKey={visitorResetKey} onSelect={onSelectVisitor} placeholder="Search student by name / GCC…" />
+                        {visitorStudent && (
+                          <>
+                            <StudentChip student={visitorStudent} onClear={() => { setVisitorStudent(null); setVisitorForm(f => ({ ...f, visitor_relation: '' })); setVisitorResetKey(k => k + 1) }} />
+                            <VisitorStudentPanel student={visitorStudent} mob={mob}
+                              visitors={visitors} gatePasses={gatePasses} leaveApps={leaveApps} parentItems={parentItems} complaints={complaints}
+                              pickedRelation={visitorForm.visitor_relation} goTab={goTab}
+                              onPickVisitor={({ relation, name, phone }) => setVisitorForm(f => ({ ...f, visitor_relation: relation, visitor_name: name || f.visitor_name, phone: phone || f.phone }))} />
+                          </>
+                        )}
                       </FormField>
                     </div>
                     <FormField label="Visitor Name *"><FormInput field="visitor_name" value={visitorForm.visitor_name} onChange={set_vis} required /></FormField>
                     {/* FEATURE 4: phone field with auto-fill on blur */}
                     <FormField label="Phone">
-                      <input type="text" style={inp} value={visitorForm.phone ?? ''}
-                        onChange={e => set_vis('phone', e.target.value)}
+                      <input type="tel" inputMode="numeric" style={inp} value={visitorForm.phone ?? ''}
+                        onChange={e => set_vis('phone', e.target.value.replace(/[^\d+ ]/g, ''))}
                         onBlur={e => handleVisitorPhoneBlur(e.target.value)}
                         placeholder="Enter phone to auto-fill repeat visitor…"
                         onFocus={e => { e.target.style.borderColor = C.navy; e.target.style.boxShadow = `0 0 0 3px rgba(30,58,95,.08)` }}
                       />
                       {visitorHistoryRef.current[visitorForm.phone] && (
                         <div style={{ marginTop: 4, fontSize: 11, color: C.teal, fontWeight: 700, fontFamily: font }}>
-                          🔁 Repeat visitor detected — details auto-filled
+                          🔁 Repeat visitor — last came {fmtDate(visitorHistoryRef.current[visitorForm.phone].visit_date)} for {visitorHistoryRef.current[visitorForm.phone].purpose || '—'}
                         </div>
                       )}
                     </FormField>
-                    <FormField label="Purpose *"><FormSelect field="purpose" value={visitorForm.purpose} onChange={set_vis} options={PURPOSE_OPTIONS} placeholder="Select purpose…" /></FormField>
+                    <FormField label="Purpose *"><FormSelect field="purpose" value={visitorForm.purpose} onChange={(f, v) => setVisitorForm(p => ({ ...p, purpose: v, visit_category: v === 'Admission Enquiry' ? 'Admission' : v === 'Fee Payment' ? 'Fee' : p.visit_category, meeting_with: v === 'Admission Enquiry' && !p.meeting_with ? 'Counsellor' : p.meeting_with }))} options={PURPOSE_OPTIONS} placeholder="Select purpose…" /></FormField>
                     <FormField label="Visit Category"><FormSelect field="visit_category" value={visitorForm.visit_category} onChange={set_vis} options={VISIT_CATEGORY_OPTIONS} placeholder="Select category…" /></FormField>
+                    <FormField label="Relation to student"><FormSelect field="visitor_relation" value={visitorForm.visitor_relation} onChange={set_vis} options={[...RELATION_OPTIONS, 'Prospective Parent', 'Vendor', 'Official', 'Alumni']} placeholder="Select relation…" /></FormField>
                     <FormField label="Meeting With"><FormSelect field="meeting_with" value={visitorForm.meeting_with} onChange={set_vis} options={MEETING_WITH_OPTIONS} placeholder="Select whom…" /></FormField>
-                    <FormField label="In Time"><FormInput field="in_time" value={visitorForm.in_time} onChange={set_vis} type="time" /></FormField>
+                    <FormField label="No. of persons"><FormInput field="visitor_count" value={visitorForm.visitor_count} onChange={(f, v) => set_vis(f, v.replace(/\D/g, '').slice(0, 2))} /></FormField>
+                    <FormField label="Vehicle No."><FormInput field="vehicle_no" value={visitorForm.vehicle_no} onChange={(f, v) => set_vis(f, v.toUpperCase())} placeholder="MN 01 A 1234" /></FormField>
+                    <FormField label="In Time (blank = now)"><FormInput field="in_time" value={visitorForm.in_time} onChange={set_vis} type="time" /></FormField>
                     <FormField label="Out Time"><FormInput field="out_time" value={visitorForm.out_time} onChange={set_vis} type="time" /></FormField>
                     <FormField label="Visit Date"><FormInput field="visit_date" value={visitorForm.visit_date} onChange={set_vis} type="date" /></FormField>
                     <FormField label="ID Proof"><FormSelect field="id_proof" value={visitorForm.id_proof} onChange={set_vis} options={ID_PROOF_OPTIONS} placeholder="Select ID…" /></FormField>
-                    <FormField label="Follow-up Required">
-                      <FormSelect field="follow_up_required" value={visitorForm.follow_up_required ? 'Yes' : 'No'} onChange={(f, v) => set_vis(f, v === 'Yes')} options={['No', 'Yes']} />
-                    </FormField>
-                    {visitorForm.follow_up_required && (
-                      <FormField label="Follow-up Date"><FormInput field="follow_up_date" value={visitorForm.follow_up_date} onChange={set_vis} type="date" /></FormField>
+
+                    {isAdmissionVisit && (
+                      <CourseInquiryPanel value={visitorInq} onChange={setVisitorInq} mob={mob}
+                        visitorPhone={visitorForm.phone} visitorName={visitorForm.visitor_name}
+                        students={students} enquiries={enquiries} />
+                    )}
+                    {!isAdmissionVisit && (
+                      <div style={span2}>
+                        <button type="button" onClick={() => setVisitorForm(p => ({ ...p, purpose: 'Admission Enquiry', visit_category: 'Admission', visitor_relation: p.visitor_relation || 'Prospective Parent', meeting_with: p.meeting_with || 'Counsellor' }))}
+                          style={{ width: '100%', padding: '11px 14px', borderRadius: 12, border: `1.5px dashed ${C.gold}`, background: C.goldSoft, color: C.navy, fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: font }}>
+                          🎓 This visitor is asking about a course — open course inquiry
+                        </button>
+                      </div>
+                    )}
+
+                    {!isAdmissionVisit && (
+                      <>
+                        <FormField label="Follow-up Required">
+                          <FormSelect field="follow_up_required" value={visitorForm.follow_up_required ? 'Yes' : 'No'} onChange={(f, v) => set_vis(f, v === 'Yes')} options={['No', 'Yes']} />
+                        </FormField>
+                        {visitorForm.follow_up_required && (
+                          <FormField label="Follow-up Date"><FormInput field="follow_up_date" value={visitorForm.follow_up_date} onChange={set_vis} type="date" /></FormField>
+                        )}
+                      </>
                     )}
                     <div style={span2}><FormField label="Remarks"><FormTextarea field="remarks" value={visitorForm.remarks} onChange={set_vis} /></FormField></div>
                   </div>
-                  <SaveBtn label="Save Visitor" saving={saving} />
+                  <SaveBtn label={isAdmissionVisit ? 'Save Visitor + Enquiry' : 'Save Visitor'} saving={saving} />
                 </form>
               </div>
             </Card>
             <Card>
-              <CardHead icon="👤" title="Visitor Records" sub={`${filteredRows.length} total`} isMobile={mob}
-                right={<Btn small variant="ghost" onClick={() => exportToExcel(filteredRows, [
+              <CardHead icon="👤" title="Visitor Records" sub={`${visRows.length} shown`} isMobile={mob}
+                right={<Btn small variant="ghost" onClick={() => exportToExcel(visRows, [
                   { key: 'visit_date', label: 'Date' }, { key: 'visitor_name', label: 'Visitor' },
+                  { key: 'visitor_relation', label: 'Relation' }, { key: 'student_name', label: 'Student' },
                   { key: 'phone', label: 'Phone' }, { key: 'purpose', label: 'Purpose' },
-                  { key: 'meeting_with', label: 'Meeting' }, { key: 'in_time', label: 'In' },
-                  { key: 'out_time', label: 'Out' }, { key: 'id_proof', label: 'ID' },
+                  { key: 'visit_category', label: 'Category' }, { key: 'meeting_with', label: 'Meeting' },
+                  { key: 'visitor_count', label: 'Persons' }, { key: 'vehicle_no', label: 'Vehicle' },
+                  { key: 'in_time', label: 'In' }, { key: 'out_time', label: 'Out' }, { key: 'id_proof', label: 'ID' },
+                  { key: 'follow_up_date', label: 'Follow Up' }, { key: 'remarks', label: 'Remarks' },
                 ], 'Visitors')}>📥 Excel</Btn>}
               />
-              <RecordsTable loading={loading} rows={filteredRows} onDelete={id => handleDelete('reception_visitors', id)}
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: mob ? '10px 14px 0' : '12px 20px 0' }}>
+                {Object.entries(counts).map(([k, n]) => (
+                  <button key={k} type="button" onClick={() => setVisFilter(k)}
+                    style={{ border: `1px solid ${visFilter === k ? C.navy : C.slate[200]}`, background: visFilter === k ? C.navy : '#fff', color: visFilter === k ? '#fff' : C.slate[700], borderRadius: 99, padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: font }}>
+                    {k} <span style={{ opacity: .7 }}>{n}</span>
+                  </button>
+                ))}
+              </div>
+              <RecordsTable loading={loading} rows={visRows} onDelete={id => handleDelete('reception_visitors', id)}
                 columns={[
                   { key: 'visit_date',   label: 'Date',    render: r => fmtDate(r.visit_date) },
-                  { key: 'visitor_name', label: 'Visitor', render: r => <b style={{ fontFamily: font }}>{r.visitor_name}</b> },
+                  { key: 'visitor_name', label: 'Visitor', render: r => (
+                    <div>
+                      <b style={{ fontFamily: font }}>{r.visitor_name}</b>
+                      {(r.visitor_relation || r.visitor_count > 1) && <div style={{ fontSize: 11, color: C.slate[500] }}>{r.visitor_relation || ''}{r.visitor_count > 1 ? ` · ${r.visitor_count} persons` : ''}</div>}
+                    </div>
+                  )},
+                  { key: 'student_name', label: 'Student', render: r => r.student_name || '—' },
                   { key: 'phone',        label: 'Phone' },
                   { key: 'purpose',      label: 'Purpose' },
                   { key: 'visit_category', label: 'Category', render: r => r.visit_category ? <Pill label={r.visit_category} /> : '—' },
                   { key: 'meeting_with', label: 'Meeting' },
                   { key: 'in_time',      label: 'In' },
-                  { key: 'out_time',     label: 'Out',     render: r => r.out_time || <span style={{ color: '#ef4444', fontWeight: 700, fontFamily: font }}>Still Inside</span> },
+                  { key: 'out_time',     label: 'Out',     render: r => r.out_time || (
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                      <span style={{ color: '#ef4444', fontWeight: 700, fontFamily: font }}>Inside</span>
+                      <button onClick={() => markVisitorOut(r)} style={{ ...delBtn, background: '#dcfce7', color: '#166534', fontSize: 10, padding: '2px 7px' }}>Mark out</button>
+                    </span>
+                  )},
+                  { key: '_enq', label: 'Enquiry', render: r => { const e = linkedEnq(r); return e ? <span title={[e.course_interest, e.batch_interest, e.interest_level].filter(Boolean).join(' · ')}><Pill label={e.status} />{e.interest_level ? <span style={{ marginLeft: 4, fontSize: 10, fontWeight: 800, color: e.interest_level === 'Hot' ? C.red : e.interest_level === 'Warm' ? C.amber : C.sky }}>{e.interest_level}</span> : null}</span> : '—' } },
                   { key: 'follow_up_date', label: 'Follow Up', render: r => {
                     if (!r.follow_up_required) return '—'
-                    const due = r.follow_up_date === today() && r.follow_up_status !== 'Done'
+                    const due = r.follow_up_date && r.follow_up_date <= today() && r.follow_up_status !== 'Done'
                     return (
                       <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                         <span style={{ color: due ? '#ef4444' : 'inherit', fontWeight: due ? 700 : 400, fontFamily: font }}>{fmtDate(r.follow_up_date)}{due ? ' ⚠' : ''}</span>
@@ -2947,20 +3057,26 @@ export default function ReceptionPage({ currentUser }) {
                 ]}
                 mobileConfig={{
                   accent: r => r.out_time ? C.slate[400] : C.teal,
-                  title:  r => `👤 ${r.visitor_name}`,
-                  subtitle: r => `${r.purpose} · ${r.meeting_with || '—'}`,
+                  title:  r => `👤 ${r.visitor_name}${r.visitor_relation ? ` (${r.visitor_relation})` : ''}`,
+                  subtitle: r => `${r.purpose}${r.student_name ? ` · ${r.student_name}` : ''} · ${r.meeting_with || '—'}`,
                   badge:  r => r.out_time
                     ? <span style={{ fontSize: 11, fontWeight: 700, color: C.slate[500], background: C.slate[100], borderRadius: 99, padding: '2px 8px', fontFamily: font }}>Out {r.out_time}</span>
-                    : <span style={{ fontSize: 11, fontWeight: 700, color: C.red, background: '#fee2e2', borderRadius: 99, padding: '2px 8px', fontFamily: font }}>Still Inside</span>,
-                  meta: r => [
-                    r.phone ? `📞 ${r.phone}` : null,
-                    `In: ${r.in_time || fmtDate(r.visit_date)}`,
-                    r.id_proof ? `ID: ${r.id_proof}` : null,
-                    r.visit_category ? `Category: ${r.visit_category}` : null,
-                    r.follow_up_required ? `Follow up: ${fmtDate(r.follow_up_date)}${r.follow_up_status === 'Done' ? ' ✓' : (r.follow_up_date === today() ? ' ⚠' : '')}` : null,
-                  ],
+                    : <span style={{ fontSize: 11, fontWeight: 700, color: C.red, background: '#fee2e2', borderRadius: 99, padding: '2px 8px', fontFamily: font }}>Inside</span>,
+                  meta: r => {
+                    const e = linkedEnq(r)
+                    return [
+                      r.phone ? `📞 ${r.phone}` : null,
+                      `In: ${r.in_time || fmtDate(r.visit_date)}`,
+                      r.visitor_count > 1 ? `👥 ${r.visitor_count}` : null,
+                      r.vehicle_no ? `🚗 ${r.vehicle_no}` : null,
+                      r.id_proof ? `ID: ${r.id_proof}` : null,
+                      e ? `🎓 Enquiry: ${e.status}${e.interest_level ? ' · ' + e.interest_level : ''}` : null,
+                      r.follow_up_required ? `Follow up: ${fmtDate(r.follow_up_date)}${r.follow_up_status === 'Done' ? ' ✓' : (r.follow_up_date && r.follow_up_date <= today() ? ' ⚠' : '')}` : null,
+                    ]
+                  },
                   actions: r => (
-                    <div style={{ display: 'flex', gap: 5 }}>
+                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                      {!r.out_time && <button onClick={() => markVisitorOut(r)} style={{ ...delBtn, background: '#dcfce7', color: '#166534', fontSize: 11 }}>⏏ Mark out</button>}
                       <button onClick={() => printVisitorBadge(r)} style={{ ...delBtn, background: '#fef3c7', color: '#92400e', fontSize: 11 }}>🖨️ Badge</button>
                       {r.follow_up_required && r.follow_up_status !== 'Done' && (
                         <button onClick={() => markVisitorFollowUpDone(r.id)} style={{ ...delBtn, background: '#dcfce7', color: '#166534', fontSize: 11 }}>✓ Follow-up done</button>
@@ -2971,7 +3087,8 @@ export default function ReceptionPage({ currentUser }) {
               />
             </Card>
           </>
-        )}
+          )
+        })()}
 
         {/* ── LEAVE APPLICATION ── */}
         {activeTab === 'Leave Application' && (
