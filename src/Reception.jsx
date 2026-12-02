@@ -1923,6 +1923,7 @@ const QUICK_ACTIONS = [
   { key: 'V', tab: 'Visitor Book',      label: 'Sign in visitor',  icon: RIcon.visitor,   hint: 'Badge & ID proof' },
   { key: 'G', tab: 'Gate Pass',         label: 'Issue gate pass',  icon: RIcon.gate,      hint: 'Exit & return' },
   { key: 'E', tab: 'Enquiry',           label: 'New enquiry',      icon: RIcon.enquiry,   hint: 'Admission lead' },
+  { key: 'W', tab: 'Walk-in',           label: 'Walk-in admission', icon: RIcon.enquiry,  hint: 'Parent at the desk' },
   { key: 'L', tab: 'Leave Application', label: 'Leave request',    icon: RIcon.leave,     hint: 'Print & approve' },
   { key: 'P', tab: 'Parent Items',      label: 'Log parcel',       icon: RIcon.items,     hint: 'House-wise' },
   { key: 'C', tab: 'Complaint',         label: 'Log complaint',    icon: RIcon.complaint, hint: 'Assign & track' },
@@ -2083,7 +2084,7 @@ function FrontDesk({ currentUserName, mob, students, enquiries, visitors, gatePa
       {/* Quick actions */}
       <Card className="rx-rise" style={{ animationDelay: '.08s' }}>
         <CardHead title="Quick actions" sub="One tap — or one key — to the task" isMobile={mob} />
-        <div style={{ padding: mob ? 12 : 18, display: 'grid', gridTemplateColumns: mob ? 'repeat(2,1fr)' : 'repeat(4,1fr)', gap: 10 }}>
+        <div style={{ padding: mob ? 12 : 18, display: 'grid', gridTemplateColumns: mob ? 'repeat(2,1fr)' : 'repeat(3,1fr)', gap: 10 }}>
           {QUICK_ACTIONS.map(a => (
             <button key={a.key} className="rx-act" onClick={() => goTab(a.tab)}>
               <span className="rx-act-ic"><a.icon size={18} /></span>
@@ -2421,6 +2422,8 @@ export default function ReceptionPage({ currentUser }) {
     if (isAdmissionVisit) {
       if (!visitorInq.child_name.trim()) { alert("Course inquiry: enter the child's name."); return }
       if (!visitorInq.course_interest) { alert('Course inquiry: pick the course they are interested in.'); return }
+      const contact = (visitorInq.contact_phone || visitorForm.phone || '').replace(/\D/g, '')
+      if (contact.length < 10) { alert('Course inquiry: enter a 10-digit contact number.'); return }
     }
     setSaving(true)
     const visit = {
@@ -2576,7 +2579,13 @@ export default function ReceptionPage({ currentUser }) {
   useEffect(() => { const t = setInterval(() => setClock(new Date()), 30000); return () => clearInterval(t) }, [])
   // Switch tab from anywhere (header stats, quick actions, More sheet).
   const [moreOpen, setMoreOpen] = useState(false)
-  const goTab = tab => { setActiveTab(tab); setSearch(''); setMoreOpen(false); try { window.scrollTo({ top: 0, behavior: 'smooth' }) } catch (_) {} }
+  // 🚶 Walk-in admission inquiry: the parent is at the desk — sign them in (Visitor Book) with the course inquiry open
+  const walkInAdmission = () => {
+    setVisitorForm({ ...VIS_DEF, visit_date: today(), in_time: hhmmNow(), purpose: 'Admission Enquiry', visit_category: 'Admission', visitor_relation: 'Prospective Parent', meeting_with: 'Counsellor' })
+    setVisitorInq({ ...INQ_DEF, source: 'Walk-in' }); setVisitorStudent(null); setVisitorResetKey(k => k + 1)
+    setActiveTab('Visitor Book'); setSearch(''); setMoreOpen(false); window.scrollTo?.({ top: 0, behavior: 'smooth' })
+  }
+  const goTab = tab => { if (tab === 'Walk-in') return walkInAdmission(); setActiveTab(tab); setSearch(''); setMoreOpen(false); try { window.scrollTo({ top: 0, behavior: 'smooth' }) } catch (_) {} }
 
   const tabBadges = {
     'Front Desk':        followUpDue + pendingLA + stillOutside + openComplaints,
@@ -2817,6 +2826,11 @@ export default function ReceptionPage({ currentUser }) {
             <Card>
               <CardHead icon="➕" title="Add Enquiry" sub="New admission or follow-up" isMobile={mob} />
               <div style={{ padding: pad }}>
+                <button type="button" onClick={walkInAdmission}
+                  style={{ width: '100%', marginBottom: 14, padding: '12px 14px', borderRadius: 12, border: `1.5px dashed ${C.gold}`, background: C.goldSoft, color: C.navy, fontWeight: 800, fontSize: 13.5, cursor: 'pointer', fontFamily: font, textAlign: 'left' }}>
+                  🚶 Walk-in admission inquiry — the parent is here now
+                  <span style={{ display: 'block', fontWeight: 500, fontSize: 11.5, color: C.slate[500], marginTop: 2 }}>Signs them in at the Visitor Book with the course inquiry open; the enquiry is saved here automatically (source: Walk-in).</span>
+                </button>
                 <form onSubmit={e => {
                   e.preventDefault()
                   handleInsert('reception_enquiries', enquiryForm, () => { setEnquiryForm({ ...ENQ_DEF, enquiry_date: today() }); setEnquiryStudent(null); setEnquiryResetKey(k => k + 1) })
