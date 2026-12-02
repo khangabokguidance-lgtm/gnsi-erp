@@ -1,8 +1,11 @@
 // MissionSainikQuickAdd.jsx — add questions ONE AT A TIME: type a question, tap the correct option, Save & next. Each question is saved
 // straight away (nothing is lost if the phone locks), with a progress bar for the section. Built for phones; works everywhere.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { PX } from './premiumUI'
 import { Icon } from './MissionSainikIcons'
+import { MATH_TOOLS } from './MultiQuestionAdder'
+import EquationEditor from './EquationEditor'
+import { mathToHtml, MATH_CSS } from './lib/mathText'
 
 const LETTERS = ['A', 'B', 'C', 'D']
 const CSS = `
@@ -24,6 +27,25 @@ export default function MissionSainikQuickAdd({ chapters = [], count = 0, need =
   const [saved, setSaved] = useState(null)   // { no, left } right after a save: a short celebration, cleared when you start the next question
   const set = patch => { setErr(''); setSaved(null); setF(x => ({ ...x, ...patch })) }
   const setOpt = (i, v) => { setErr(''); setSaved(null); setF(x => ({ ...x, opts: x.opts.map((o, j) => (j === i ? v : o)) })) }
+  // Formulae: the box last tapped (question or an option) gets the symbol or the equation editor's result, at the cursor.
+  const active = useRef(null)   // { key: 'question' | 0..3, el }
+  const [eq, setEq] = useState(null)
+  const valueOf = k => (k === 'question' ? f.question : f.opts[k])
+  const putAt = (text, caret = text.length) => {
+    const a = active.current
+    if (!a?.el || !document.contains(a.el)) return setErr('Tap inside the question or an option first, then a symbol.')
+    const el = a.el, v = valueOf(a.key), st = el.selectionStart ?? v.length, en = el.selectionEnd ?? st
+    const next = v.slice(0, st) + text + v.slice(en)
+    if (a.key === 'question') set({ question: next }); else setOpt(a.key, next)
+    setTimeout(() => { try { el.focus(); el.setSelectionRange(st + caret, st + caret) } catch { /* replaced */ } }, 20)
+  }
+  const openEq = () => {
+    const a = active.current
+    if (!a?.el || !document.contains(a.el)) return setErr('Tap inside the question or an option first, then open the formula editor.')
+    const st = a.el.selectionStart ?? 0, en = a.el.selectionEnd ?? st
+    setEq({ text: st !== en ? valueOf(a.key).slice(st, en) : '' })
+  }
+  const hasMath = x => /\\|\^|_\{/.test(x)
   const optsFilled = f.opts.filter(o => o.trim()).length, ready = !!f.question.trim() && optsFilled === 4 && (!!f.ans || !needAnswer)
 
   const save = async () => {
@@ -48,8 +70,25 @@ export default function MissionSainikQuickAdd({ chapters = [], count = 0, need =
           <span>{saved.practice ? <><b>Saved to the Practice bank.</b> The paper is already full — keep going, every question helps the students.</> : <><b>Question {saved.no} saved.</b> {saved.left === 0 ? (!atLeast ? 'That completes this section — brilliant work!' : saved.extra ? 'Extra question added — keep them quality: correct key, clear wording, exam level.' : 'That completes the minimum — you can add more quality questions.') : `${saved.left} more to go — you're doing great.`}</>}</span>
         </div>)}
 
+      <style>{MATH_CSS}</style>
+      <div role="toolbar" aria-label="Maths formulae" style={{ display: 'flex', alignItems: 'center', gap: 4, overflowX: 'auto', WebkitOverflowScrolling: 'touch', padding: '6px 8px', borderRadius: 12, background: '#fffaf0', border: '1px solid #ead9a8' }}>
+        <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: '#8a6118', flexShrink: 0, marginRight: 4 }}>Formula</span>
+        <button type="button" data-ti-skip title="Formula editor: fractions, roots, powers, sets, geometry, formulas" onMouseDown={e => e.preventDefault()} onClick={openEq}
+          style={{ flexShrink: 0, height: 36, padding: '0 12px', borderRadius: 9, border: '1.5px solid #b8923a', background: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', color: '#7a5a00', fontFamily: 'inherit' }}>∑ Editor</button>
+        {MATH_TOOLS.map(([label, text, caret, title]) => (
+          <button key={title} type="button" data-ti-skip title={title} aria-label={title} onMouseDown={e => e.preventDefault()} onClick={() => putAt(text, caret)}
+            style={{ flexShrink: 0, minWidth: 36, height: 36, padding: '0 8px', borderRadius: 9, border: `1px solid ${PX.line}`, background: '#fff', fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: "Georgia,'Times New Roman',serif", color: PX.ink }}>{label}</button>))}
+      </div>
+      {eq && <EquationEditor initial={eq.text} isMobile={isMobile} onClose={() => setEq(null)} onInsert={t => { setEq(null); putAt(t) }} />}
+
       <div className="qa-step"><i>1</i>Type the question</div>
-      <textarea id="qa-question" rows={isMobile ? 4 : 3} aria-label="Question" placeholder="Type the question…" value={f.question} onChange={e => set({ question: e.target.value })} style={{ ...box, resize: 'vertical', minHeight: 96 }} />
+      <textarea id="qa-question" rows={isMobile ? 4 : 3} aria-label="Question" placeholder="Type the question…" value={f.question} onFocus={e => { active.current = { key: 'question', el: e.target } }} onChange={e => set({ question: e.target.value })} style={{ ...box, resize: 'vertical', minHeight: 96 }} />
+      {(hasMath(f.question) || f.opts.some(hasMath)) && (
+        <div aria-label="Formula preview" style={{ padding: '8px 12px', borderRadius: 10, background: '#f7f8fb', border: `1px dashed ${PX.line}`, fontSize: 15, lineHeight: 1.6 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: PX.sub, marginBottom: 4 }}>As it will print</div>
+          <div dangerouslySetInnerHTML={{ __html: mathToHtml(f.question) }} />
+          {f.opts.some(o => o.trim()) && <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 18px', marginTop: 4 }}>{f.opts.map((o, j) => o.trim() && <span key={j}>({LETTERS[j].toLowerCase()}) <span dangerouslySetInnerHTML={{ __html: mathToHtml(o) }} /></span>)}</div>}
+        </div>)}
 
       <div className="qa-step"><i>2</i>Write the four options, then tap the letter of the correct one</div>
       <div style={{ display: 'grid', gap: 8 }}>
@@ -57,7 +96,7 @@ export default function MissionSainikQuickAdd({ chapters = [], count = 0, need =
           <div key={L} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <button type="button" aria-pressed={f.ans === L} aria-label={`Option ${L} is correct`} title="Tap to mark as the correct answer" onClick={() => set({ ans: L })}
               style={{ flex: 'none', width: 46, height: 46, borderRadius: '50%', border: `2px solid ${f.ans === L ? '#0f7a4c' : PX.line}`, background: f.ans === L ? '#0f7a4c' : '#fff', color: f.ans === L ? '#fff' : PX.navy, fontWeight: 800, fontSize: 16, cursor: 'pointer', fontFamily: 'inherit' }}>{f.ans === L ? '✓' : L}</button>
-            <input aria-label={`Option ${L}`} placeholder={`Option ${L}`} value={f.opts[i]} onChange={e => setOpt(i, e.target.value)} style={{ ...box, minHeight: 46 }} />
+            <input aria-label={`Option ${L}`} placeholder={`Option ${L}`} value={f.opts[i]} onFocus={e => { active.current = { key: i, el: e.target } }} onChange={e => setOpt(i, e.target.value)} style={{ ...box, minHeight: 46 }} />
           </div>))}
       </div>
 

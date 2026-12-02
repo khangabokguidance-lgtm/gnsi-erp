@@ -2,12 +2,13 @@
 // Teachers upload their questions per section; the paper and answer key assemble automatically (no build step).
 // Only the section's own setter (or an admin) can upload / delete. Everyone else can only view and print.
 // Questions live in `mission_sainik_questions` (migration 20261206_mission_sainik_questions.sql).
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { supabase } from './supabase'
 import { isAdminRole } from './roles'
 import { PremiumCard, PX } from './premiumUI'
 import MissionSainikQuickAdd from './MissionSainikQuickAdd'
-import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems, PastePreview } from './MultiQuestionAdder'
+import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems, PastePreview, MATH_TOOLS } from './MultiQuestionAdder'
+import EquationEditor from './EquationEditor'
 import { figFromFile } from './lib/figImage'
 import ScanFigure from './ScanFigure'
 import QuestionEditor from './QuestionEditor'
@@ -82,6 +83,14 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const runHead = `${paperName.toUpperCase()}${cfg.paper ? '' : ' (MODEL SET)'}  ●●  MISSION SAINIK 2027`
   const isPractice = series === 'practice'
   const needAnswer = series !== 'practice'   // the Practice bank may be uploaded without the answer key; papers always need it   // practice bank: every teacher sets their OWN set of questions for the same practice test; students get the different versions
+  // Formulae in the Paste box: symbols and the formula editor insert at the cursor.
+  const pasteBox = useRef(null)
+  const [pasteEq, setPasteEq] = useState(null)
+  const pasteInsert = (ins, caret = ins.length) => {
+    const el = pasteBox.current, v = el?.value || '', st = el?.selectionStart ?? v.length, en = el?.selectionEnd ?? st
+    setText(v.slice(0, st) + ins + v.slice(en))
+    setTimeout(() => { try { el.focus(); el.setSelectionRange(st + caret, st + caret) } catch { /* replaced */ } }, 20)
+  }
   // Several sets on the same syllabus: every teacher writes their OWN full set; students get Version A, B, C. Always on for the practice bank; an admin switch for the Pre Mock series.
   const byVersion = isPractice || (series === 'pre' && locks?.pre_versions === 'on')
   const isAdmin = isAdminRole(currentUser?.role) || !!currentUser?.msDelegate
@@ -1355,7 +1364,16 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               <input type="file" multiple aria-label="Smart upload: choose files" accept=".docx,.pdf,.txt,.csv,.json,image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files; if (f?.length) smartLoad(f); e.target.value = '' }} />
               <span className="px-hbtn">Choose files</span>
             </label>
-            <textarea className="px-input" rows={9} value={text} onChange={e => setText(e.target.value)} onPaste={onPasteBox} aria-label="Paste questions here" placeholder="Paste questions here… (you can also paste a figure with Ctrl+V)" style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 12 }} />
+            <div role="toolbar" aria-label="Maths formulae" style={{ display: 'flex', alignItems: 'center', gap: 4, overflowX: 'auto', margin: '0 0 6px', padding: '6px 8px', borderRadius: 12, background: '#fffaf0', border: '1px solid #ead9a8' }}>
+              <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: '#8a6118', flexShrink: 0, marginRight: 4 }}>Formula</span>
+              <button type="button" data-ti-skip title="Formula editor: fractions, roots, powers, sets, geometry, formulas" onMouseDown={e => e.preventDefault()} onClick={() => { const el = pasteBox.current, st = el?.selectionStart ?? 0, en = el?.selectionEnd ?? st; setPasteEq({ text: st !== en ? (el?.value || '').slice(st, en) : '' }) }}
+                style={{ flexShrink: 0, height: 34, padding: '0 12px', borderRadius: 9, border: '1.5px solid #b8923a', background: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', color: '#7a5a00', fontFamily: 'inherit' }}>∑ Editor</button>
+              {MATH_TOOLS.map(([label, ins, caret, title]) => (
+                <button key={title} type="button" data-ti-skip title={title} aria-label={title} onMouseDown={e => e.preventDefault()} onClick={() => pasteInsert(ins, caret)}
+                  style={{ flexShrink: 0, minWidth: 34, height: 34, padding: '0 8px', borderRadius: 9, border: `1px solid ${PX.line}`, background: '#fff', fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: "Georgia,'Times New Roman',serif", color: PX.ink }}>{label}</button>))}
+            </div>
+            {pasteEq && <EquationEditor initial={pasteEq.text} isMobile={isMobile} onClose={() => setPasteEq(null)} onInsert={t => { setPasteEq(null); pasteInsert(t, t.length) }} />}
+            <textarea ref={pasteBox} className="px-input" rows={9} value={text} onChange={e => setText(e.target.value)} onPaste={onPasteBox} aria-label="Paste questions here" placeholder="Paste questions here… (you can also paste a figure with Ctrl+V)" style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 12 }} />
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
               <button className="px-hbtn" onClick={downloadTemplate} type="button">⬇ CSV template</button>
               <input type="file" aria-label="Load questions from a Word, .txt or .csv file" accept=".docx,.txt,.csv,text/plain,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={loadFile} style={{ fontSize: 12 }} />
