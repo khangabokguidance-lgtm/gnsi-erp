@@ -14,30 +14,38 @@ import { omrColumns } from './lib/omrSheet'
 const MAX_W = 2200                                             // pixels across: about 10 per mm, plenty for 3 mm bubbles
 const THUMB_W = 760
 
-async function fileToCanvases(file, onProgress) {
-  const out = []
+// One page at a time: a PDF page is drawn, read and let go before the next one, so a 150-page class scan never holds
+// 150 full-size pages in memory at once (it used to draw them all first, which can run a phone or laptop out of memory).
+async function* pagesOf(file, onProgress) {
   if (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name)) {
     const pdfjs = await import('pdfjs-dist'); pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerSrc
     const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise
-    for (let p = 1; p <= pdf.numPages; p++) {
-      onProgress?.(`${file.name} · page ${p} of ${pdf.numPages}`)
-      const page = await pdf.getPage(p), base = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: MAX_W / base.width })
-      const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height)
-      const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height)
-      await page.render({ canvasContext: g, viewport: vp }).promise
-      out.push({ canvas: c, label: pdf.numPages > 1 ? `${file.name} · p.${p}` : file.name })
-    }
+    try {
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const label = pdf.numPages > 1 ? `${file.name} · p.${p}` : file.name
+        onProgress?.(`${file.name} · page ${p} of ${pdf.numPages}`, p, pdf.numPages)
+        let canvas = null, error = ''
+        try {
+          const page = await pdf.getPage(p), base = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(MAX_W / base.width, 4) })
+          canvas = document.createElement('canvas'); canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height)
+          const g = canvas.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height)
+          await page.render({ canvasContext: g, viewport: vp }).promise
+          page.cleanup()
+        } catch (e) { error = `This page could not be opened (${e?.message || e}).`; canvas = null }
+        yield { canvas, label, error }
+      }
+    } finally { pdf.destroy() }
   } else {
     const url = URL.createObjectURL(file)
     try {
       const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('That file is not a picture or PDF we can read.')); i.src = url })
       const k = Math.min(1, MAX_W / img.naturalWidth), c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k)
       const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height)
-      out.push({ canvas: c, label: file.name })
+      yield { canvas: c, label: file.name, error: '' }
     } finally { URL.revokeObjectURL(url) }
   }
-  return out
 }
+const freeCanvas = c => { if (c) { c.width = 0; c.height = 0 } }     // hand the pixel memory back at once
 
 const ansString = a => a.map(x => x || '-').join('')
 
@@ -46,26 +54,43 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
   const [rows, setRows] = useState([]), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [open, setOpen] = useState(null)
   const find = useMemo(() => studentIndex(roster || []), [roster])
 
+  const stopRef = useRef(false)
   const run = async files => {
-    setErr(''); const add = []
+    const list = [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))   // a copy: the input is cleared straight after
+    if (!list.length) return
+    setErr(''); stopRef.current = false
+    let done = 0, read = 0, bad = 0, buf = []
+    const flush = () => { if (buf.length) { const add = buf; buf = []; setRows(rs => [...rs, ...add]) } }   // results appear as they are read
     try {
       setBusy('Preparing…'); const layout = await measureOmrLayout(opts)
-      for (const f of [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) {
-        let pages = []
-        try { pages = await fileToCanvases(f, setBusy) } catch (e) { add.push({ id: Math.random().toString(36).slice(2), label: f.name, ok: false, error: e.message }); continue }
-        for (const pg of pages) {
-          setBusy(`Reading ${pg.label}…`); await new Promise(r => setTimeout(r, 0))     // let the screen update between pages
-          const { canvas } = pg, g = canvas.getContext('2d', { willReadFrequently: true }), id = g.getImageData(0, 0, canvas.width, canvas.height)
-          const r = scanPage(id.data, canvas.width, canvas.height, layout)
-          const k = THUMB_W / canvas.width, t = document.createElement('canvas'); t.width = THUMB_W; t.height = Math.round(canvas.height * k)
-          t.getContext('2d').drawImage(canvas, 0, 0, t.width, t.height)
-          const row = { id: Math.random().toString(36).slice(2), label: pg.label, ok: r.ok, error: r.error, thumb: t.toDataURL('image/jpeg', 0.7), k }
-          if (r.ok) Object.assign(row, { roll: r.roll, name: r.name, test: r.test, section: r.section, answers: Array.from({ length: total }, (_, i) => r.answers[i] || ''), faint: r.faint, flipped: r.flipped, T: r.T, fitError: r.fitError, layout })
-          add.push(row)
-        }
+      for (const f of list) {
+        if (stopRef.current) break
+        try {
+          for await (const pg of pagesOf(f, msg => setBusy(`Reading ${msg} · ${done} sheet${done === 1 ? '' : 's'} done`))) {
+            if (stopRef.current) { freeCanvas(pg.canvas); break }
+            await new Promise(r => setTimeout(r, 0))     // let the screen update between pages
+            const row = { id: Math.random().toString(36).slice(2), label: pg.label, ok: false, error: pg.error }
+            const { canvas } = pg
+            if (canvas) {
+              try {
+                const g = canvas.getContext('2d', { willReadFrequently: true }), id = g.getImageData(0, 0, canvas.width, canvas.height)
+                const r = scanPage(id.data, canvas.width, canvas.height, layout)
+                const k = THUMB_W / canvas.width, t = document.createElement('canvas'); t.width = THUMB_W; t.height = Math.round(canvas.height * k)
+                t.getContext('2d').drawImage(canvas, 0, 0, t.width, t.height)
+                Object.assign(row, { ok: r.ok, error: r.error, thumb: t.toDataURL('image/jpeg', 0.7), k })
+                freeCanvas(t)
+                if (r.ok) Object.assign(row, { roll: r.roll, name: r.name, test: r.test, section: r.section, answers: Array.from({ length: total }, (_, i) => r.answers[i] || ''), faint: r.faint, flipped: r.flipped, T: r.T, fitError: r.fitError, layout })
+              } catch (e) { row.error = `This page could not be read (${e?.message || e}).` }
+              freeCanvas(canvas)
+            }
+            done++; if (row.ok) read++; else bad++
+            buf.push(row); if (buf.length >= 10) flush()
+          }
+        } catch (e) { buf.push({ id: Math.random().toString(36).slice(2), label: f.name, ok: false, error: e?.message || String(e) }); bad++ }
       }
     } catch (e) { setErr(e.message || String(e)) }
-    setRows(rs => [...rs, ...add]); setBusy('')
+    flush(); setBusy('')
+    if (done) setMsg?.(`${stopRef.current ? '⏹ Stopped — ' : '✅ '}${read} sheet${read === 1 ? '' : 's'} read${bad ? ` · ⚠ ${bad} page${bad === 1 ? '' : 's'} could not be read` : ''}`)
   }
 
   const patch = (id, p) => setRows(rs => rs.map(r => (r.id === id ? { ...r, ...p } : r)))
@@ -116,11 +141,12 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
   return (
     <div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
-        <input ref={input} type="file" accept="image/*,application/pdf,.pdf" multiple style={{ display: 'none' }} onChange={e => { const fs = e.target.files; if (fs?.length) run(fs); e.target.value = '' }} aria-label="Choose scanned answer sheets" />
+        <input ref={input} type="file" accept="image/*,application/pdf,.pdf" multiple style={{ display: 'none' }} onChange={e => { const fs = [...(e.target.files || [])]; if (fs.length) run(fs); e.target.value = '' }} aria-label="Choose scanned answer sheets" />
         <button type="button" className="px-btn gold" disabled={!!busy} onClick={() => input.current?.click()}>📄 Scan sheets (photos, scans or a PDF)</button>
-        {isMobile && <label className="px-btn ghost" style={{ cursor: 'pointer' }}>📷 Take a photo<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={e => { const fs = e.target.files; if (fs?.length) run(fs); e.target.value = '' }} /></label>}
+        {isMobile && <label className="px-btn ghost" style={{ cursor: 'pointer' }}>📷 Take a photo<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={e => { const fs = [...(e.target.files || [])]; if (fs.length) run(fs); e.target.value = '' }} /></label>}
         {rows.length > 0 && <button type="button" className="px-hbtn" onClick={() => { setRows([]); setOpen(null) }}>Clear</button>}
         {busy && <span style={{ fontSize: 13, color: PX.sub, fontWeight: 700 }}>⏳ {busy}</span>}
+        {busy && busy !== 'Preparing…' && <button type="button" className="px-hbtn" onClick={() => { stopRef.current = true }} title="Stop after this page; the sheets read so far are kept">⏹ Stop</button>}
       </div>
       <div style={{ fontSize: 12, color: PX.sub, lineHeight: 1.5, marginBottom: 8 }}>One sheet per page. A flat scan at 150–300 dpi works best; phone photos are fine if the whole page and all the black edge marks are in the picture and it is not in shadow. Upside-down pages are turned automatically. Pink printing is ignored, so only the pen marks are read.</div>
       {err && <div role="alert" style={{ color: '#b42318', fontSize: 13, marginBottom: 8 }}>❌ {err}</div>}
