@@ -80,8 +80,8 @@ const COVER_CSS = `
 /* theme B: the navy "complete study book" cover */
 .ibp-cover .face.b{background:#0a1230}
 .ibp-cover .face.b .gb{inset:0;width:100%;height:100%}
-.ibp-cover .b-all{left:calc(var(--u)*9);top:calc(var(--u)*21);z-index:2;font-size:calc(var(--u)*6.2);font-weight:900;letter-spacing:.04em;color:#ffd400}
-.ibp-cover .b-title{left:calc(var(--u)*8);top:calc(var(--u)*27);width:calc(var(--u)*54);height:calc(var(--u)*31);z-index:3}.ibp-cover .b-title svg{display:block;width:100%;height:100%;overflow:visible}
+.ibp-cover .b-all{left:calc(var(--u)*9);top:calc(var(--u)*19);z-index:2;font-size:calc(var(--u)*5.4);line-height:1;white-space:nowrap;font-weight:900;letter-spacing:.04em;color:#ffd400}
+.ibp-cover .b-title{left:calc(var(--u)*8);top:calc(var(--u)*29.5);width:calc(var(--u)*54);height:calc(var(--u)*30);z-index:3}.ibp-cover .b-title svg{display:block;width:100%;height:100%;overflow:visible}
 .ibp-cover .b-class{left:calc(var(--u)*9);top:calc(var(--u)*62);z-index:3;font-size:calc(var(--u)*7.4);font-weight:900;color:#ffd400;line-height:1}
 .ibp-cover .b-class small{font-size:calc(var(--u)*5.2);font-weight:900;color:#fff;margin-left:calc(var(--u)*1)}
 .ibp-cover .b-exam{left:calc(var(--u)*9);top:calc(var(--u)*71.5);z-index:3;font-size:calc(var(--u)*4.4);font-weight:900;color:#fff;line-height:1;white-space:nowrap}
@@ -104,6 +104,11 @@ const COVER_CSS = `
 .ibp-cover .b-strip b{display:block;font-size:calc(var(--u)*2.7);font-weight:900;line-height:1.1;color:#fff;margin-top:calc(var(--u)*1)}
 .ibp-cover .b-strip span{display:block;margin-top:calc(var(--u)*.5);font-size:calc(var(--u)*1.9);font-weight:600;line-height:1.25;color:#aab6d6}
 .ibp-cover .b-hint{left:calc(var(--u)*9);top:calc(var(--u)*112.5);z-index:4;font-family:'Segoe UI',Arial,sans-serif;font-size:calc(var(--u)*2.2);font-weight:800;letter-spacing:.14em;color:#ffd400;animation:ibp-pulse 2s ease-in-out infinite}
+.ibp-edit{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end;padding:10px 14px;background:#fff;border-bottom:1px solid #d8dde8;position:relative;z-index:2}
+.ibp-edit label{display:flex;flex-direction:column;gap:2px;font-size:11px;font-weight:700;color:#445;min-width:140px;flex:1 1 140px;max-width:220px}.ibp-edit label.w{flex-basis:300px;max-width:420px}
+.ibp-edit input{padding:5px 8px;border:1px solid #c5cbd9;border-radius:8px;font:inherit;font-weight:600;color:#111;background:#fff}
+.ibp-edit button{padding:6px 12px;border-radius:8px;border:1px solid #c5cbd9;background:#f4f6fb;font-weight:700;cursor:pointer}
+@media print{.ibp-edit{display:none!important}}
 @keyframes ibp-pulse{50%{opacity:.45}}
 .ibp-book{position:relative}
 .ibp-book.shut .ibp-sheet{display:none}
@@ -114,35 +119,49 @@ const COVER_CSS = `
 const LIMIT = 400
 const initialsOf = name => String(name || 'GN').replace(/[^A-Za-z& ]/g, ' ').split(/\s+/).filter(w => w && w !== '&').map(w => w[0]).slice(0, 2).join('').toUpperCase() || 'GN'
 
+// the lines of the cover the user can change, per cover style: [key, label, wide?]
+const COMMON_FIELDS = [['brandName', 'Institute name'], ['brandTag', 'Institute tagline'], ['name', 'Name under the photo'], ['role', 'Designation']]
+const FIELDS = {
+  book: [['top', 'Small top line'], ['t1', 'Big title – line 1'], ['t2', 'Big title – line 2'], ['cls', 'Class (yellow)'], ['cls2', 'Class (white)'], ['exam', 'Exam line'], ['banS', 'Banner – small'], ['banB', 'Banner – big'], ['based', 'Line under banner'], ['subs', 'Subjects line', 1], ['trust', 'Count label']],
+  blue: [['kicker', 'Top line', 1], ['t1', 'Big title'], ['t2', 'Yellow title'], ['badge', 'Red badge'], ['sylHead', 'Syllabus heading'], ['syl', 'Syllabus (comma separated)', 1], ['hexLabel', 'Count label']],
+}
+const coverDefaults = (theme, { who, institute, role, stat }) => {
+  const nm = institute || 'Guidance Navodaya & Sainik Institute', long = nm.length > 22
+  const base = { brandName: long ? 'GNSI' : nm, brandTag: long ? nm : 'Success begins here', name: who || 'Selected questions', role: who ? (role || 'Question setter') : 'A selection from the Question Bank' }
+  const subs = (stat.subjectNames || []).slice(0, 4)
+  return theme === 'book'
+    ? { ...base, top: 'ALL INDIA', t1: 'SAINIK', t2: 'SCHOOL', cls: 'CLASS VI', cls2: '& IX', exam: 'Entrance Exam 2027', banS: 'COMPLETE', banB: 'QUESTION BOOK', based: 'Questions set by the teacher', subs: subs.length ? subs.join(' | ') : 'Mathematics | Intelligence | English | General Knowledge', trust: "TEACHER'S SET" }
+    : { ...base, kicker: 'All India Sainik School Entrance Exam (AISSEE) & JNVST', t1: 'SAINIK SCHOOL', t2: 'ENTRANCE EXAM 2027', badge: 'Question Bank', sylHead: 'As per New Syllabus', syl: subs.length ? subs.join(', ') : 'Mathematics, Intelligence, English, General Knowledge', hexLabel: 'Questions' }
+}
+
 // the cover of the book: a bright "study guide" cover — big title, the staff member's portrait, a Question Bank badge, a syllabus box and the question count
-function Cover({ who, institute, photoName, role, rows, dates, subjects, hint, theme = 'book', stat = {} }) {
+function Cover({ who, photoName, rows, subjects, hint, theme = 'book', stat = {}, c, photo = '' }) {
   useStaffPhotos()
-  const url = who ? findStaffPhoto(photoName || who) : null
-  const name = institute || 'Guidance Navodaya & Sainik Institute'
+  const url = who ? (photo || findStaffPhoto(photoName || who)) : null
   if (theme === 'book') {
-    const subs = (stat.subjectNames || []).slice(0, 4)
-    return (
+        return (
       <>
         <svg className="gb" viewBox="0 0 100 139" preserveAspectRatio="none" aria-hidden="true">
           <defs><linearGradient id="gbb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#0f1b4a" /><stop offset=".6" stopColor="#0a1230" /><stop offset="1" stopColor="#070d24" /></linearGradient><radialGradient id="gbr" cx=".78" cy=".3" r=".6"><stop offset="0" stopColor="#2a4fb8" stopOpacity=".55" /><stop offset="1" stopColor="#2a4fb8" stopOpacity="0" /></radialGradient></defs>
           <rect width="100" height="139" fill="url(#gbb)" /><rect width="100" height="139" fill="url(#gbr)" />
           <polygon points="46,0 70,0 38,60 24,60" fill="#1b3a94" opacity=".35" /><polygon points="78,0 100,0 100,34 62,52" fill="#162f7d" opacity=".5" /><polygon points="0,30 18,0 30,0 0,58" fill="#22479f" opacity=".3" />
         </svg>
-        <span className="brand" style={{ top: 'calc(var(--u)*5)' }}><span className="logo"><img src="/gnsi-logo-top.webp" alt="" onError={e => { e.currentTarget.style.display = 'none' }} /></span><span className="bn"><b>{name.length > 22 ? 'GNSI' : name}</b><span>{name.length > 22 ? name : 'Success begins here'}</span></span></span>
-        <span className="b-all">ALL INDIA</span>
-        <span className="b-title" aria-label="Sainik School"><svg viewBox="0 0 62 36" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
-          <text x="0" y="16" textLength="61" lengthAdjust="spacingAndGlyphs" fontSize="18.5" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#000" opacity=".45" transform="translate(.6 .9)">SAINIK</text><text x="0" y="16" textLength="61" lengthAdjust="spacingAndGlyphs" fontSize="18.5" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#fff">SAINIK</text>
-          <text x="0" y="34" textLength="61" lengthAdjust="spacingAndGlyphs" fontSize="18.5" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#000" opacity=".45" transform="translate(.6 .9)">SCHOOL</text><text x="0" y="34" textLength="61" lengthAdjust="spacingAndGlyphs" fontSize="18.5" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#fff">SCHOOL</text>
+        <span className="brand" style={{ top: 'calc(var(--u)*5)' }}><span className="logo"><img src="/gnsi-logo-top.webp" alt="" onError={e => { e.currentTarget.style.display = 'none' }} /></span><span className="bn"><b>{c.brandName}</b><span>{c.brandTag}</span></span></span>
+        <span className="b-all">{c.top}</span>
+        <span className="b-title" aria-label={c.t1 + ' ' + c.t2}><svg viewBox="0 0 62 36" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
+          {[[c.t1, 16], [c.t2, 34]].map(([t, y]) => { const L = Math.min(61, Math.max(1, String(t).length) * 10.3); return (<g key={y}>
+            <text x="0" y={y} textLength={L} lengthAdjust="spacingAndGlyphs" fontSize="18.5" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#000" opacity=".45" transform="translate(.6 .9)">{t}</text>
+            <text x="0" y={y} textLength={L} lengthAdjust="spacingAndGlyphs" fontSize="18.5" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#fff">{t}</text></g>) })}
         </svg></span>
-        <span className="b-class">CLASS VI<small>&amp; IX</small></span>
-        <span className="b-exam">Entrance Exam 2027</span>
-        <span className="b-banner"><small>COMPLETE</small><b>QUESTION BOOK</b></span>
-        <span className="b-based">Questions set by the teacher<span>{subs.length ? subs.join(' | ') : 'Mathematics | Intelligence | English | General Knowledge'}</span></span>
+        <span className="b-class">{c.cls}{c.cls2 && <small>{c.cls2}</small>}</span>
+        <span className="b-exam">{c.exam}</span>
+        <span className="b-banner"><small>{c.banS}</small><b>{c.banB}</b></span>
+        <span className="b-based">{c.based}<span>{c.subs}</span></span>
         {who
           ? <><span className="b-photo"><span className="ph">{url ? <img src={url} alt={who} /> : <span aria-hidden="true">{initialsOf(who)}</span>}</span></span>
-            <span className="b-name"><h3>{who}</h3><span>{role || 'Question setter'}</span></span></>
-          : <span className="b-name" style={{ top: 'calc(var(--u)*60)' }}><h3>Selected questions</h3><span>A selection from the Question Bank</span></span>}
-        <span className="b-trust"><small>TEACHER&apos;S SET</small><b>{rows}</b><span>QUESTIONS</span></span>
+            <span className="b-name"><h3>{c.name}</h3><span>{c.role}</span></span></>
+          : <span className="b-name" style={{ top: 'calc(var(--u)*60)' }}><h3>{c.name}</h3><span>{c.role}</span></span>}
+        <span className="b-trust"><small>{c.trust}</small><b>{rows}</b><span>QUESTIONS</span></span>
         <span className="b-strip">
           <div><i style={{ color: '#ffd400' }}>1</i><span><b>Questions</b><span>{rows} set by {who ? 'the teacher' : 'the selection'}</span></span></div>
           <div><i style={{ color: '#3aa0ff' }}>2</i><span><b>{subjects} Subject{subjects === 1 ? '' : 's'}</b><span>{(stat.subjectNames || []).slice(0, 3).join(', ') || 'All subjects'}</span></span></div>
@@ -165,22 +184,22 @@ function Cover({ who, institute, photoName, role, rows, dates, subjects, hint, t
         <polygon points="100,98 100,139 60,139" fill="#fff" opacity=".96" /><polygon points="100,108 86,139 70,139" fill="#1b4fc0" opacity=".5" />
         <polygon points="68,86 100,70 100,100" fill="#fff" opacity=".9" />
       </svg>
-      <span className="brand"><span className="logo"><img src="/gnsi-logo-top.webp" alt="" onError={e => { e.currentTarget.style.display = 'none' }} /></span><span className="bn"><b>{name.length > 22 ? 'GNSI' : name}</b><span>{name.length > 22 ? name : 'Success begins here'}</span></span></span>
-      <span className="kick">All India Sainik School Entrance Exam (AISSEE) &amp; JNVST</span>
-      <span className="title" aria-label="Sainik School Entrance Exam 2027">
+      <span className="brand"><span className="logo"><img src="/gnsi-logo-top.webp" alt="" onError={e => { e.currentTarget.style.display = 'none' }} /></span><span className="bn"><b>{c.brandName}</b><span>{c.brandTag}</span></span></span>
+      <span className="kick">{c.kicker}</span>
+      <span className="title" aria-label={c.t1 + ' ' + c.t2}>
         <svg viewBox="0 0 100 27" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-          <text x="50" y="16" textAnchor="middle" textLength="92" lengthAdjust="spacingAndGlyphs" fontSize="17" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#06226e" transform="translate(.7 .9)">SAINIK SCHOOL</text>
-          <text x="50" y="16" textAnchor="middle" textLength="92" lengthAdjust="spacingAndGlyphs" fontSize="17" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#fff">SAINIK SCHOOL</text>
-          <text x="50" y="26" textAnchor="middle" textLength="78" lengthAdjust="spacingAndGlyphs" fontSize="8.6" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#ffd400">ENTRANCE EXAM 2027</text>
+          <text x="50" y="16" textAnchor="middle" textLength={Math.min(92, c.t1.length * 7.1)} lengthAdjust="spacingAndGlyphs" fontSize="17" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#06226e" transform="translate(.7 .9)">{c.t1}</text>
+          <text x="50" y="16" textAnchor="middle" textLength={Math.min(92, c.t1.length * 7.1)} lengthAdjust="spacingAndGlyphs" fontSize="17" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#fff">{c.t1}</text>
+          <text x="50" y="26" textAnchor="middle" textLength={Math.min(78, c.t2.length * 4.4)} lengthAdjust="spacingAndGlyphs" fontSize="8.6" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#ffd400">{c.t2}</text>
         </svg>
       </span>
       {who
         ? <><span className="portrait"><span className="ph">{url ? <img src={url} alt={who} /> : <span aria-hidden="true">{initialsOf(who)}</span>}</span></span>
-          <span className="plate"><h3>{who}</h3><span>{role || 'Question setter'}</span></span></>
-        : <span className="plate" style={{ top: 'calc(var(--u)*78)' }}><h3>Selected questions</h3><span>A selection from the Question Bank</span></span>}
-      <span className="badge" aria-hidden="true"><span className="ring" /><span className="red"><span>Question<br />Bank</span></span></span>
-      <span className="syl"><h4>As per New Syllabus</h4><ul><li>Mathematics</li><li>Intelligence</li><li>English</li><li>General Knowledge</li></ul></span>
-      <span className="hex"><svg viewBox="0 0 100 115" aria-hidden="true"><polygon points="50,3 96,29 96,86 50,112 4,86 4,29" fill="#0e47b8" stroke="#fff" strokeWidth="5" strokeLinejoin="round" /><polygon points="50,12 88,34 88,81 50,103 12,81 12,34" fill="none" stroke="#7bb4ff" strokeWidth="2" /></svg><div><span>Questions</span><b>{rows}</b></div></span>
+          <span className="plate"><h3>{c.name}</h3><span>{c.role}</span></span></>
+        : <span className="plate" style={{ top: 'calc(var(--u)*92)' }}><h3>{c.name}</h3><span>{c.role}</span></span>}
+      <span className="badge" aria-hidden="true"><span className="ring" /><span className="red"><span>{String(c.badge).split(' ').map((w, i) => <span key={i}>{i ? <br /> : null}{w}</span>)}</span></span></span>
+      <span className="syl"><h4>{c.sylHead}</h4><ul>{c.syl.split(/[,|\n]/).map(x => x.trim()).filter(Boolean).slice(0, 6).map(x => <li key={x}>{x}</li>)}</ul></span>
+      <span className="hex"><svg viewBox="0 0 100 115" aria-hidden="true"><polygon points="50,3 96,29 96,86 50,112 4,86 4,29" fill="#0e47b8" stroke="#fff" strokeWidth="5" strokeLinejoin="round" /><polygon points="50,12 88,34 88,81 50,103 12,81 12,34" fill="none" stroke="#7bb4ff" strokeWidth="2" /></svg><div><span>{c.hexLabel}</span><b>{rows}</b></div></span>
       {hint && <span className="hint">▸ Open the book</span>}
     </>
   )
@@ -188,6 +207,9 @@ function Cover({ who, institute, photoName, role, rows, dates, subjects, hint, t
 
 export default function MissionSainikBankPaper({ rows, who = '', photoName = '', role = '', institute = '', onClose }) {
   const [cover, setCover] = useState(true), [theme, setTheme] = useState('book'), [open, setOpen] = useState(false), [gone, setGone] = useState(false)
+  const storeKey = 'ibp_cover_v2_' + (who || 'selection')
+  const [edits, setEdits] = useState(() => { try { return JSON.parse(localStorage.getItem(storeKey)) || {} } catch { return {} } })
+  const [editing, setEditing] = useState(false), [photo, setPhoto] = useState('')
   const [showAns, setShowAns] = useState(true), [showExp, setShowExp] = useState(true), [twoCol, setTwoCol] = useState(true), [book, setBook] = useState(true), [pro, setPro] = useState(true), [zoom, setZoom] = useState(1), [byMix, setByMix] = useState(false)
   useEffect(() => { const k = e => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose])
   const shownRows = useMemo(() => rows.slice(0, LIMIT), [rows])
@@ -201,6 +223,11 @@ export default function MissionSainikBankPaper({ rows, who = '', photoName = '',
   const dates = useMemo(() => { const d = rows.map(r => String(r.created_at || '').slice(0, 10)).filter(Boolean).sort(); return d.length ? (d[0] === d[d.length - 1] ? d[0] : `${d[0]} to ${d[d.length - 1]}`) : '' }, [rows])
   const answersNote = showAns ? ' · with answers' : ''
   const stat = useMemo(() => ({ answered: rows.filter(r => /^[ABCD]$/.test(r.answer || '')).length, explained: rows.filter(r => String(r.explanation || '').trim()).length, subjectNames: [...new Set(rows.map(r => r.subject).filter(Boolean))] }), [rows])
+  const dflt = useMemo(() => coverDefaults(theme, { who, institute, role, stat }), [theme, who, institute, role, stat])
+  const cv = { ...dflt, ...(edits[theme] || {}) }
+  const setField = (k, v) => setEdits(o => { const nx = { ...o, [theme]: { ...(o[theme] || {}), [k]: v } }; try { localStorage.setItem(storeKey, JSON.stringify(nx)) } catch { /* storage blocked */ } return nx })
+  const resetCover = () => { setEdits(o => { const nx = { ...o, [theme]: {} }; try { localStorage.setItem(storeKey, JSON.stringify(nx)) } catch { /* storage blocked */ } return nx }); setPhoto('') }
+  const pickPhoto = f => { if (!f) return; const r = new FileReader(); r.onload = () => setPhoto(String(r.result)); r.readAsDataURL(f) }
   let n = 1
   return (
     <div className="ibp" role="dialog" aria-modal="true" aria-label="Question paper preview">
@@ -210,6 +237,7 @@ export default function MissionSainikBankPaper({ rows, who = '', photoName = '',
         <span style={{ display: 'inline-flex', gap: 12, flexWrap: 'wrap', marginLeft: 'auto', alignItems: 'center' }}>
           <label><input type="checkbox" checked={cover} onChange={e => { setCover(e.target.checked); setOpen(false); setGone(false) }} />Book cover</label>
           {cover && <label>Cover<select value={theme} onChange={e => { setTheme(e.target.value); setOpen(false); setGone(false) }} style={{ marginLeft: 6, padding: '3px 6px', borderRadius: 8, fontWeight: 700 }}><option value="book">Study book (navy)</option><option value="blue">Study guide (blue)</option></select></label>}
+          {cover && <button type="button" onClick={() => { setEditing(v => !v); setOpen(false); setGone(false) }}>{editing ? '✔ Done editing' : '✏ Edit cover'}</button>}
           {cover && open && <button type="button" onClick={() => { setOpen(false); setGone(false) }}>📕 Close book</button>}
           <label><input type="checkbox" checked={showAns} onChange={e => setShowAns(e.target.checked)} />Answers</label>
           <label><input type="checkbox" checked={showExp} onChange={e => setShowExp(e.target.checked)} />Explanations</label>
@@ -226,13 +254,20 @@ export default function MissionSainikBankPaper({ rows, who = '', photoName = '',
           <button type="button" onClick={onClose} aria-label="Close the preview">✕ Close</button>
         </span>
       </div>
+      {cover && editing && (
+        <div className="ibp-edit" role="group" aria-label="Edit the book cover">
+          {[...FIELDS[theme], ...COMMON_FIELDS].map(([k, label, wide]) => (
+            <label key={k} className={wide ? 'w' : ''}><span>{label}</span><input value={cv[k] ?? ''} onChange={e => setField(k, e.target.value)} /></label>))}
+          <label><span>Photo</span><input type="file" accept="image/*" onChange={e => pickPhoto(e.target.files?.[0])} /></label>
+          <button type="button" onClick={resetCover}>↺ Reset cover</button>
+        </div>)}
       <div className="ibp-desk">
         <div className={'ibp-stage' + (twoCol ? ' wide' : '') + (cover && !open ? ' shut' : '')}>
-          {cover && <div className="ibp-print-cover" aria-hidden="true"><div className="ibp-cover ibp-cover-static"><div className={"face" + (theme === "book" ? " b" : "")}><Cover theme={theme} stat={stat} who={who} institute={institute} photoName={photoName} role={role} rows={rows.length} dates={dates} subjects={new Set(rows.map(r => r.subject)).size} /></div></div></div>}
+          {cover && <div className="ibp-print-cover" aria-hidden="true"><div className="ibp-cover ibp-cover-static"><div className={"face" + (theme === "book" ? " b" : "")}><Cover theme={theme} stat={stat} who={who} photoName={photoName} c={cv} photo={photo} rows={rows.length} subjects={new Set(rows.map(r => r.subject)).size} /></div></div></div>}
           {cover && (
             <button type="button" className={'ibp-cover' + (open ? ' swing' : '') + (gone ? ' gone' : '')} aria-label={open ? 'Book cover' : `Open the book: ${who || 'selected questions'}`} aria-expanded={open} tabIndex={open ? -1 : 0}
               onClick={() => { if (open) return; setOpen(true); setTimeout(() => setGone(true), 1250) }}>
-              <span className={"face" + (theme === "book" ? " b" : "")}><Cover theme={theme} stat={stat} who={who} institute={institute} photoName={photoName} role={role} rows={rows.length} dates={dates} subjects={new Set(rows.map(r => r.subject)).size} hint /></span>
+              <span className={"face" + (theme === "book" ? " b" : "")}><Cover theme={theme} stat={stat} who={who} photoName={photoName} c={cv} photo={photo} rows={rows.length} subjects={new Set(rows.map(r => r.subject)).size} hint /></span>
               <span className="back" aria-hidden="true" />
             </button>)}
           <div className={'ibp-book' + (cover && !open ? ' shut' : '')}>
