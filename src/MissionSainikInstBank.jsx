@@ -299,7 +299,7 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, insti
             </div>)}
         </>
       )}
-      {paper && <MissionSainikBankPaper rows={ticked.length ? ticked : shown} who={teacher || (ticked.length ? 'selected questions' : '')} institute={institute?.name || ''} onClose={() => setPaper(false)} />}
+      {paper && <MissionSainikBankPaper rows={ticked.length ? ticked : shown} who={teacher}  photoName={teacher ? photoOf(teacher) : ''} institute={institute?.name || ''} onClose={() => setPaper(false)} />}
     </div>
   )
 }
