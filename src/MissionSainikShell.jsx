@@ -6,6 +6,7 @@ import { scrollToTop } from './lib/missionSainikScroll.js'
 import { useNoPullToRefresh } from './lib/useNoPullToRefresh'
 import { NAV_GROUPS } from './lib/missionSainikNav'
 import { Icon, hasIcon, Emblem } from './MissionSainikIcons'
+import MissionSainikFlashAd from './MissionSainikFlashAd'
 
 const BOTTOM = [['overview', 'Home'], ['mine', 'Tasks'], ['prebuilder', 'Build'], ['practicebuilder', 'Practice'], ['pyq', 'PYQs'], ['insights', 'Insights']]
 const ACTION_ICON = { 'Roll call': 'rollcall', 'Print notice': 'print', Refresh: 'refresh' }
@@ -541,6 +542,7 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
         </main>
       </div>
 
+      <MissionSainikFlashAd />
       <footer className="msx-foot">
         <div className="gold" />
         <div className="in">
