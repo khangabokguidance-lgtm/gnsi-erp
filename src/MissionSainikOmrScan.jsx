@@ -81,7 +81,7 @@ function readCanvas(canvas, layout, total, dark) {
   return out
 }
 
-export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport }) {
+export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport, groups = [], groupWord = 'Section', onFilter, onOkSave }) {
   const input = useRef(null)
   const [rows, setRows] = useState([]), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [open, setOpen] = useState(null)
   const find = useMemo(() => studentIndex(roster || []), [roster])
@@ -146,7 +146,8 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
   const seenIds = useMemo(() => [...new Set(good.map(r => student(r)).filter(Boolean).map(s => s.id))], [rows, find]) // eslint-disable-line react-hooks/exhaustive-deps
   const missing = useMemo(() => studentsWithoutSheet(roster || [], seenIds), [roster, seenIds])
   const unmatched = good.filter(r => !student(r)).length
-  const useAll = () => onUse(shownGood.map(r => { const st = student(r); return `${st ? `${st.name.replace(/[,:;\[\]]/g, ' ')} [${r.roll}]` : r.roll || r.label}: ${ansString(r.answers)}` }).join('\n'))
+  const lines = () => shownGood.map(r => { const st = student(r); return `${st ? `${st.name.replace(/[,:;\[\]]/g, ' ')} [${r.roll}]` : r.roll || r.label}: ${ansString(r.answers)}` }).join('\n')
+  const useAll = () => onUse(lines())
   const csv = () => downloadCsv(`OMR_scanned_${opts.title || 'sheets'}.csv`.replace(/[^\w.\-]+/g, '_'), [
     ['Source', 'Roll', 'Name on sheet', 'Matched student', 'GCC', 'Test no.', 'Section', ...Array.from({ length: total }, (_, i) => 'Q' + (i + 1))],
     ...shownGood.map(r => { const st = student(r); return [r.label, r.roll, r.name, st?.name || '', st?.gcc || '', r.test, r.section, ...r.answers] }),
@@ -193,6 +194,16 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
   const attention = r => attentionOf(r, r.ok ? ctxOf(r) : {})
   const idx = shown.findIndex(r => r.id === open)
   const go = d => { const n = shown[idx + d]; if (n) setOpen(n.id) }
+  const okOne = () => { patch(open, { confirmed: true }); nextCheck() }
+  // quick filter by the section (Sainik A–E) or batch / class bubble the sheet carries; counts are of every scanned sheet
+  const secCounts = useMemo(() => { const m = new Map(); rows.filter(r => r.ok).forEach(r => { const k = r.section || ''; m.set(k, (m.get(k) || 0) + 1) }); return m }, [rows])
+  const secNow = filter?.section || ''
+  const unchecked = useMemo(() => shownGood.filter(r => attention(r).length).length, [shownGood, find, dups, testNo]) // eslint-disable-line react-hooks/exhaustive-deps
+  const okAll = () => {
+    if (!shownGood.length) return
+    if (unchecked && !window.confirm(`${unchecked} sheet${unchecked === 1 ? ' still needs' : 's still need'} a look (shown in yellow). Check and save them anyway?`)) return
+    onOkSave?.(lines())
+  }
   const nextCheck = () => { for (let i = 1; i <= shown.length; i++) { const r = shown[(idx + i) % shown.length]; if (r.id !== open && attention(r).length) { setOpen(r.id); return } } setMsg?.('✅ Nothing else needs a look') }
   const needLook = useMemo(() => shown.filter(r => attention(r).length).length, [shown, find, dups, testNo]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -211,6 +222,11 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
 
       {rows.length > 0 && <>
         {shown.length === 0 && <div style={{ padding: 10, color: PX.sub, fontSize: 13 }}>No sheet matches the filter.</div>}
+        {onFilter && groups.length > 0 && <div role="group" aria-label={`Filter by ${groupWord.toLowerCase()}`} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+          <span style={{ fontSize: 12, fontWeight: 800, color: PX.sub }}>{groupWord}:</span>
+          {[['', 'All', rows.filter(r => r.ok).length], ...groups.map(g => [g, g, secCounts.get(g) || 0]), ['none', 'None marked', secCounts.get('') || 0]].filter(([k, , n]) => k !== 'none' || n > 0 || secNow === k).map(([k, l, n]) => (
+            <button key={k || 'all'} type="button" aria-pressed={secNow === k} onClick={() => onFilter({ section: secNow === k ? '' : k })} style={{ padding: '5px 12px', borderRadius: 99, border: `1.5px solid ${secNow === k ? PX.navy : PX.line}`, background: secNow === k ? PX.navy : '#fff', color: secNow === k ? '#fff' : PX.navy, fontWeight: 800, fontSize: 12.5, cursor: 'pointer' }}>{l} <span style={{ opacity: .7, fontWeight: 700 }}>{n}</span></button>))}
+        </div>}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
           <span style={{ fontSize: 12, fontWeight: 800, color: PX.sub }}>Turn all shown:</span>
           <button type="button" className="px-hbtn" disabled={!!busy} onClick={() => turnAll(-1)} title="A quarter turn to the left, then read again">⟲ 90°</button>
@@ -243,7 +259,7 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
                   {wrongTest && <span title={`The sheet has test ${r.test}`} style={{ color: '#b42318', fontWeight: 700 }}>⚠ test {r.test} </span>}
                   {dups.has(r.roll) && <span title="Another sheet has the same roll number" style={{ color: '#b42318', fontWeight: 700 }}>⚠ duplicate roll </span>}
                   {nameDiff(r) && <span title={`The name written on the sheet is ${r.name || '(blank)'}`} style={{ color: '#b42318', fontWeight: 700 }}>⚠ name differs </span>}
-                  {r.manual && <span style={{ color: '#8a5a00', fontWeight: 700 }}>✍ by hand </span>}
+                  {r.manual && !r.confirmed && <span style={{ color: '#8a5a00', fontWeight: 700 }}>✍ by hand </span>}{r.confirmed && <span style={{ color: '#0f7a4c', fontWeight: 700 }}>✔ checked </span>}
                   {r.faint.length > 0 && <span style={{ color: '#8a5a00' }}>{r.faint.length} to look at </span>}
                   <button type="button" className="px-hbtn" onClick={() => setOpen(r.id)}>🛠 Studio</button>
                 </td>
@@ -263,12 +279,13 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
             </div></>}
         </div>}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-          <button type="button" className="px-btn gold" disabled={!shownGood.length} onClick={useAll}>➜ Send {shownGood.length}{shown.length !== rows.length ? ' filtered' : ''} sheet{shownGood.length === 1 ? '' : 's'} to the checker below</button>
+          {onOkSave && <button type="button" className="px-btn gold" disabled={!shownGood.length || !!busy} onClick={okAll} title="Everything is right: check the sheets against the key and save the marks to Mock marks">✔ OK — check &amp; save to Mock marks</button>}
+          <button type="button" className="px-btn ghost" disabled={!shownGood.length} onClick={useAll}>➜ Send {shownGood.length}{shown.length !== rows.length ? ' filtered' : ''} sheet{shownGood.length === 1 ? '' : 's'} to the checker below</button>
           <button type="button" className="px-btn ghost" disabled={!shownGood.length} onClick={csv}>⬇ Download what was read (CSV)</button>
         </div>
       </>}
       {open && shown[idx] && <MissionSainikOmrStudio row={shown[idx]} index={idx} count={shown.length} cols={cols} total={total} roster={roster || []} student={student} score={scored} attention={attention} busy={busy} isMobile={isMobile}
-        onClose={() => setOpen(null)} onPrev={() => go(-1)} onNext={() => go(1)} onNextCheck={nextCheck} patch={patch} setOne={setOne} setAnswers={setAnswers} rotate={rotate} retry={retry} manual={manual} />}
+        onClose={() => setOpen(null)} onPrev={() => go(-1)} onNext={() => go(1)} onNextCheck={nextCheck} onOk={okOne} patch={patch} setOne={setOne} setAnswers={setAnswers} rotate={rotate} retry={retry} manual={manual} />}
     </div>
   )
 }

@@ -42,6 +42,7 @@ export function searchRoster(roster, q, limit = 8) {
 export function attentionOf(r, ctx = {}) {
   if (!r) return []
   if (!r.ok) return ['could not be read']
+  if (r.confirmed) return []                 // the person looked at it and pressed OK
   const why = []
   if (r.manual) why.push('typed by hand')
   if (/[?]/.test(r.roll || '') || !/^\d{4}$/.test(r.roll || '')) why.push('roll not fully read')

@@ -142,6 +142,32 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
     } catch (e) { setMsg?.('❌ ' + (e.message || e)) }
     setSaving(false)
   }
+  // ✔ OK on the scanned sheets: they go to the checker, the answer key is loaded from the question bank when none is typed, and the marks are saved to Mock marks
+  const [pendingSave, setPendingSave] = useState(false)
+  const okAndSave = async lines => {
+    setRespText(t => (t.trim() ? t.trim() + '\n' : '') + lines)
+    if (!canSaveMarks) { setMsg?.(`✅ Sent to the checker below — only an admin can save to ${P.noun === 'marks' ? 'Mock marks' : P.noun}`); return }
+    if (!keyCount) {
+      if (!canKey) { setMsg?.('🔒 The answer key is locked until the test date. Type it in the card below and press OK again.'); return }
+      try {
+        const { key: k } = await P.loadKey({ kind, test, sections, set: kSet, shuffleQ: kShufQ, shuffleOpts: kShufO })
+        if (!k.some(Boolean)) { setMsg?.('❌ No answer key yet: type it in the card below (or save the questions with answers) and press OK again.'); return }
+        setKeyText(keyToText(k))
+      } catch (e) { setMsg?.('❌ Could not load the answer key: ' + (e.message || e)); return }
+    }
+    setPendingSave(true)
+  }
+  useEffect(() => { if (pendingSave && keyCount && checked.length) { setPendingSave(false); saveMarks() } }, [pendingSave, keyCount, checked]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!pendingSave) return undefined; const t = setTimeout(() => setPendingSave(false), 8000); return () => clearTimeout(t) }, [pendingSave])
+  // auto detect: when (almost) every scanned sheet carries the same test number, switch to that test
+  useEffect(() => {
+    if (!scanMeta.size) return
+    const count = new Map(); scanMeta.forEach(m => { const t = Number(m.test); if (t) count.set(t, (count.get(t) || 0) + 1) })
+    const top = [...count].sort((a, b) => b[1] - a[1])[0]
+    if (!top || top[0] === test.no || !tests.some(x => x.no === top[0]) || top[1] < Math.ceil(scanMeta.size * 0.8)) return
+    const t = tests.find(x => x.no === top[0]); setTestNo(t.no)
+    setMsg?.(`🎯 ${top[1]} of ${scanMeta.size} sheets are for ${t.id}: switched to it${keyCount ? ' — check that the answer key below is for this test' : ''}`)
+  }, [scanMeta]) // eslint-disable-line react-hooks/exhaustive-deps
   const printKey = () => {
     if (!keyCount) return setMsg?.('Type the answer key first.')
     const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
@@ -213,7 +239,7 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
       </PremiumCard>
 
       <PremiumCard title="Scan answer sheets" subtitle="Read candidates’ filled sheets from photos, scans or a PDF — roll number, name and every answer">
-        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount}
+        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount} groups={P.groups} groupWord={P.groupWord} onFilter={patch => setFlt(f => ({ ...f, ...patch }))} onOkSave={okAndSave}
           onPrintStudents={list => print(list.map(s => { const p = placeOf ? placeOf(s.id) : null; return { name: s.name, gcc: s.gcc, section: P.autoGroup(s), ...(p ? { room: p.room, seat: p.seat } : {}) } }))}
           onUse={lines => { setRespText(t => (t.trim() ? t.trim() + '\n' : '') + lines); setMsg?.('✅ Sent to the checker below'); setTimeout(() => document.getElementById('omr-checker')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />
         {keyCount === 0 && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: type the answer key in the card below first and each sheet is scored as soon as it is read.</div>}
