@@ -36,6 +36,7 @@ import { bookCss as bookCssOf, previewCss as previewCssOf } from './lib/missionS
 import QuestionFilterBar from './QuestionFilterBar'
 import { EMPTY_FILTER, filterQuestions } from './lib/questionFilter'
 import MissionSainikStaffBoard from './MissionSainikStaffBoard'
+import { hasClearance, CLEARANCE_KEY } from './lib/missionSainikClearance'
 import { TESTS, MOCK_TESTS, SUBJECTS, PANEL, PRACTICE_PANEL, MOCK_SECTIONS, fullName, nameMatches, matchesOne, staffMatching, hasMsAdminRole } from './missionSainikData'
 
 const TABLE = 'mission_sainik_questions'
@@ -99,6 +100,9 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const isComputer = hasMsAdminRole(currentUser?.role) || isAdmin
   const [asSetter, setAsSetter] = useState('')
   const isMe = n => matchesOne(currentUser?.matchName || currentUser?.name, n, staffNames)   // a panel name counts only when it points at exactly one staff member
+  // Only admins and the staff the admin named (Admin → Paper access) may preview, print or export papers, keys, OMR sheets and the bank.
+  const cleared = hasClearance({ isAdmin, value: locks?.[CLEARANCE_KEY], isMe })
+  const noClearance = () => { setMsg?.('🔒 Printing and exporting papers is only for admins and staff the admin has cleared (Admin → Paper access).'); return false }
   const [qs, setQs] = useState([])
   const [setup, setSetup] = useState(false)
   const [testNo, setTestNo] = useState(() => startTest || (cfg.tests.find(t => (t.date || t.plan) && today && (t.date || t.plan) >= today)?.no ?? (today && cfg.tests.some(t => t.date || t.plan) ? cfg.tests[cfg.tests.length - 1].no : 1)))   // opens on the present test: the next one not yet held
@@ -446,6 +450,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   }
   // Backup: the whole bank of this series as CSV (answers included), formula-injection safe.
   const exportCsv = () => {
+    if (!cleared) return noClearance()
     const cell = v => { const t = String(v ?? ''); return '"' + (/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""') + '"' }
     const head = ['Series', 'Test', 'Section', 'Q no', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Topic', 'Level', 'Uploaded by', 'Verified by']
     const lines = [head.map(cell).join(',')]
@@ -753,14 +758,16 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
     return !empty.length || window.confirm(`${empty.join(', ')} ${empty.length > 1 ? 'have' : 'has'} no questions yet and will be left out of the printed paper. Print anyway?`)
   }
   const printDoc = (t, key) => {
+    if (!cleared) return noClearance()
     if (!ready0(t) || (!key && !okToPrint(t))) return
     audit(key ? 'print_key' : 'print_paper', `${series}:${t}`, { verified: live(t).every(x => signoff(t, x.label)), sets: ver.sets, shuffled: ver.shuffleQ || ver.shuffleOpts })
     const w = window.open('', '_blank'); if (!w) return setMsg('❌ Allow pop-ups to print')
     w.document.write(shell(allBodies(t, key), docTitle(t, key), true)); w.document.close()
   }
-  const previewDoc = (t, key) => { if (!ready0(t)) return; setPreview({ html: shell(allBodies(t, key), docTitle(t, key), false), title: docTitle(t, key), t, key }) }
+  const previewDoc = (t, key) => { if (!cleared) return noClearance(); if (!ready0(t)) return; setPreview({ html: shell(allBodies(t, key), docTitle(t, key), false), title: docTitle(t, key), t, key }) }
   // Word (.docx): the paper (or the answer key) as a real Word file — letterhead, sections, questions, figures, sets one after another.
   const exportWord = async (t, key, o = {}) => {
+    if (!cleared) return noClearance()
     if (!ready0(t)) return
     if (!key && !okToPrint(t)) return
     try {
@@ -790,6 +797,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
     } catch (e) { setMsg('❌ Could not make the Word file: ' + (e?.message || e)) }
   }
   const printOmr = (t, students = []) => {
+    if (!cleared) return noClearance()
     if (blocked(t)) return setMsg('🔒 Locked until the test date (embargo).')
     const w = window.open('', '_blank'); if (!w) return setMsg('❌ Allow pop-ups to print')
     const total = mergeNow ? assemble(t).reduce((n, x) => n + x.items.length, 0) || totalQ(t) : totalQ(t)   // a merged paper is longer than one set
@@ -811,6 +819,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
     return out
   }
   const exportBank = scope => {
+    if (!cleared) return noClearance()
     if (embargo && !isAdmin) return setMsg('🔒 Bank export is locked until the test dates (embargo).')
     if (!isAdmin && (scope !== 'section' || !canEdit(testNo, section))) return setMsg('🔒 Staff can export only their own section. Ask an admin for a full export.')
     const list = bankRows(scope)
@@ -1069,7 +1078,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               <span className="ch"><Icon name="practice" size={15} />{live(testNo).length} {cfg.noun === 'Set' ? 'subjects' : 'sections'}</span>
               {series === 'practice' && mySecs.length > 0 && <span className={'ch' + (myDoneN === cfg.tests.length ? '' : ' hot')} title="Practice teachers set questions for every test"><Icon name="check" size={15} stroke={2.4} />You: {myDoneN} of {cfg.tests.length} tests done</span>}
             </div>
-            <div className="acts">
+            {cleared && <div className="acts">
               {(!embargo || isAdmin) && <button type="button" onClick={exportCsv}><Icon name="upload" size={16} style={{ transform: 'rotate(180deg)' }} />Export bank</button>}
               <button type="button" onClick={() => previewDoc(testNo, false)} title="Preview the paper, edit it in the paper editor, then print or export"><Icon name="print" size={16} />Question paper</button>
               <button type="button" className="gold" onClick={() => previewDoc(testNo, true)} title="Preview the answer key, edit it in the paper editor, then print or export"><Icon name="certs" size={16} />Answer key</button>
@@ -1078,7 +1087,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                 <button type="button" onClick={() => exportWord(testNo, true)} title="The answer key as a Word (.docx) file"><Icon name="certs" size={16} />Key .docx</button>
                 <button type="button" onClick={() => exportWord(testNo, false, { answers: true })} title="Every question of this test with its answer, as a Word (.docx) file"><Icon name="upload" size={16} style={{ transform: 'rotate(180deg)' }} />Bank .docx</button>
               </>}
-            </div>
+            </div>}
           </div>
           <div className="r" role="img" aria-label={`${testCount(testNo)} of ${totalQ(testNo)} questions uploaded`}>
             {(() => { const n = testCount(testNo), tot = totalQ(testNo), pct = tot ? Math.min(100, (n / tot) * 100) : 0, R = 52, C = 2 * Math.PI * R; return (
@@ -1260,8 +1269,8 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
             <div style={{ marginTop: 14, padding: '12px 14px', borderRadius: 14, border: `1px solid ${PX.line}`, background: PX.tint }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <b style={{ fontSize: 13.5, color: PX.navy, flex: '1 1 220px' }}>Teachers' practice · {tid(testNo)} · {total} questions from {new Set(rowsM.flatMap(r => r.m.groups.map(g => g.by))).size} teachers</b>
-                <button className="px-hbtn" onClick={() => go(false)}>📚 Preview complete material</button>
-                <button className="px-hbtn" onClick={() => go(true)}>🔑 Merged key</button>
+                {cleared && <><button className="px-hbtn" onClick={() => go(false)}>📚 Preview complete material</button>
+                <button className="px-hbtn" onClick={() => go(true)}>🔑 Merged key</button></>}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(230px, 1fr))', gap: 6, marginTop: 8 }}>
                 {rowsM.map(({ s, m }) => (
@@ -1274,14 +1283,14 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               <div style={{ fontSize: 12, color: miss.length ? PX.bad : PX.ok, marginTop: 6, fontWeight: 700 }}>{miss.length ? `${miss.length} teacher set${miss.length === 1 ? ' is' : 's are'} missing or short: ${miss.map(x => `${fullName(x.name)} (${x.sec})`).join(', ')}` : 'Every allotted teacher has a full set in.'}</div>
             </div>)
         })()}
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
+        {cleared ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
           <button className="px-hbtn" onClick={() => previewDoc(testNo, false)}>👁 Preview paper</button>
           <button className="px-hbtn" onClick={() => previewDoc(testNo, true)}>👁 Preview key</button>
           <button className="px-hbtn" onClick={() => exportWord(testNo, false)}>📝 Word paper (.docx)</button>
           <button className="px-hbtn" onClick={() => exportWord(testNo, true)}>📝 Word key (.docx)</button>
           <button className="px-hbtn" onClick={() => printOmr(testNo)}>⭕ OMR sheet</button>
           <MissionSainikOmrStudents isMobile={isMobile} onPrint={students => printOmr(testNo, students)} />
-        </div>
+        </div> : <div style={{ marginTop: 14, fontSize: 12.5, color: PX.sub }}>🔒 Previewing, printing and exporting papers is for admins and staff the admin has cleared.</div>}
       </PremiumCard>}
 
       <div id="msb-editor" style={{ scrollMarginTop: 'calc(var(--app-bar, 56px) + var(--msx-top, 72px) + 12px)' }}>
@@ -1439,7 +1448,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               </label>)}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '0 0 12px', padding: '8px 10px', borderRadius: 12, background: '#faf8f3', border: `1px solid ${line}` }}>
               <b style={{ fontSize: 12.5 }}>📦 Question bank</b>
-              <button type="button" className="px-hbtn" onClick={() => exportBank('section')}>⬇ This section</button>
+              {cleared && <button type="button" className="px-hbtn" onClick={() => exportBank('section')}>⬇ This section</button>}
               {isAdmin && <button type="button" className="px-hbtn" onClick={() => exportBank('test')}>⬇ This {cfg.noun === 'Set' ? 'set' : 'test'}</button>}
               {isAdmin && <button type="button" className="px-hbtn" onClick={() => exportBank('all')}>⬇ Everything</button>}
               <label className="px-hbtn" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}>⬆ Import JSON<input type="file" accept=".json,application/json" aria-label="Import a question bank file" onChange={importBank} style={{ display: 'none' }} /></label>

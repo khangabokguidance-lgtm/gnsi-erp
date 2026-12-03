@@ -1,6 +1,7 @@
 // MissionSainikAdmin.jsx — admin toolkit shown in the Admin tab:
 // pinned announcement, approvals queue (bulk approve / send back), paper locks, reminder broadcast,
 // filterable audit log with CSV export, full backup export, and a guarded danger zone.
+import { parseClearance, serializeClearance, CLEARANCE_KEY } from './lib/missionSainikClearance'
 import { useState, useMemo } from 'react'
 import { supabase } from './supabase'
 import { PremiumCard, PX } from './premiumUI'
@@ -14,7 +15,7 @@ const csvCell = v => { const t = String(v ?? ''); return '"' + (/^[=+\-@\t\r]/.t
 const download = (name, blob) => { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url) }
 const taskLabel = r => `${r.kind === 'test' ? 'PMT-' + String(r.test_no).padStart(2, '0') : 'Practice'} · ${r.subject}`
 
-export default function MissionSainikAdmin({ rows, settings, putSetting, delSetting, reload, setMsg, audit, currentUser, today, auditRows, loadAudit, isMobile, dueFor }) {
+export default function MissionSainikAdmin({ rows, settings, putSetting, delSetting, reload, setMsg, audit, currentUser, today, auditRows, loadAudit, isMobile, dueFor, staffNames = [] }) {
   const [ann, setAnn] = useState(settings.announcement || '')
   const [picked, setPicked] = useState([])
   const [lockSel, setLockSel] = useState({ series: 'pre', test: 1 })
@@ -111,6 +112,22 @@ export default function MissionSainikAdmin({ rows, settings, putSetting, delSett
             <PersonCell name={r.setter} size={26}>{fullName(r.setter)}</PersonCell>
             <span style={{ fontSize: 12, color: PX.sub }}>verified {r.verified_on || ''}{r.verifier ? ' by ' + fullName(r.verifier) : ''}</span>
           </label>))}
+      </PremiumCard>
+
+      <PremiumCard title="Paper access" subtitle="Who may preview, print and export question papers, answer keys, OMR sheets and the question bank. Admins always can; every other staff member sees none of these buttons unless you tick them here.">
+        {!staffNames.length ? <div style={{ fontSize: 13, color: PX.sub }}>No staff list found.</div> : (
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(auto-fill, minmax(200px, 1fr))', gap: 6 }}>
+            {[...new Set([...staffNames, ...parseClearance(settings[CLEARANCE_KEY])])].sort((a, b) => a.localeCompare(b)).map(n => {
+              const on = parseClearance(settings[CLEARANCE_KEY]).includes(n)
+              return <label key={n} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 10, border: `1.5px solid ${on ? PX.gold : PX.line}`, background: on ? PX.goldBg : '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+                <input type="checkbox" checked={on} onChange={async e => {
+                  const next = serializeClearance(e.target.checked ? [...parseClearance(settings[CLEARANCE_KEY]), n] : parseClearance(settings[CLEARANCE_KEY]).filter(x => x !== n))
+                  if (next) await putSetting(CLEARANCE_KEY, next); else await delSetting(CLEARANCE_KEY)
+                  audit?.('paper_clearance', n, { on: e.target.checked })
+                }} />{n}</label>
+            })}
+          </div>)}
+        <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>{parseClearance(settings[CLEARANCE_KEY]).length ? `${parseClearance(settings[CLEARANCE_KEY]).length} staff cleared.` : 'No staff are cleared yet — only admins can print and export.'}</div>
       </PremiumCard>
 
       <PremiumCard title="Locked papers" subtitle="A locked paper cannot be changed by anyone except admins — use it once a paper is final">

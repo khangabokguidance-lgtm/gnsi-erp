@@ -7,7 +7,7 @@ const stamp = n => String(n.created_at || n.publish_date || '')
 // Published, already started, not expired, for this audience. Newest first (pinned notices first in the list).
 export function liveNotices(rows, today, audiences = SAINIK_AUDIENCES) {
   return (rows || [])
-    .filter(n => n && n.status === 'Published' && audiences.includes(n.audience) && (!n.publish_date || n.publish_date <= today) && (!n.expiry_date || n.expiry_date >= today))
+    .filter(n => n && n.status === 'Published' && audiences.includes(n.audience || 'All') && (!n.publish_date || n.publish_date <= today) && (!n.expiry_date || n.expiry_date >= today))
     .sort((a, b) => (Number(!!b.pinned) - Number(!!a.pinned)) || stamp(b).localeCompare(stamp(a)))
 }
 export const newestFirst = list => [...(list || [])].sort((a, b) => stamp(b).localeCompare(stamp(a)))

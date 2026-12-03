@@ -35,3 +35,7 @@ test('excerpt', () => {
   assert.equal(excerpt('x'.repeat(300), 50).length, 50)
   assert.equal(excerpt(null), '')
 })
+
+test('a notice without an audience column is for everyone', () => {
+  assert.deepEqual(liveNotices([{ id: 1, status: 'Published', created_at: '2026-12-01' }], '2026-12-05').map(x => x.id), [1])
+})

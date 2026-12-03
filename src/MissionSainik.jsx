@@ -704,7 +704,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
           <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Also run 20261208 (staff-only lockdown); it cannot be checked from here.</div>
         </PremiumCard>
         <MissionSainikControl rows={rows} settings={settings} putSetting={putSetting} delSetting={delSetting} auditRows={auditRows} today={today} setMsg={setMsg} isMobile={isMobile} dueFor={dueFor} staffDir={staffDir} />
-        <MissionSainikAdmin rows={rows} settings={settings} putSetting={putSetting} delSetting={delSetting} reload={load} setMsg={setMsg} audit={audit} currentUser={currentUser} today={today} auditRows={auditRows} loadAudit={loadAudit} isMobile={isMobile} dueFor={dueFor} />
+        <MissionSainikAdmin staffNames={staffDir.map(x => x.name)} rows={rows} settings={settings} putSetting={putSetting} delSetting={delSetting} reload={load} setMsg={setMsg} audit={audit} currentUser={currentUser} today={today} auditRows={auditRows} loadAudit={loadAudit} isMobile={isMobile} dueFor={dueFor} />
       </>
     )
   }

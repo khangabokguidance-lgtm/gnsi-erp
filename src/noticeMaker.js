@@ -9,8 +9,9 @@ import {
   ShadingType, Table, TableCell, TableRow, TextRun, VerticalAlign, WidthType,
 } from 'docx'
 
-const PURPLE = '3B2A55'
-const GOLD = 'B8913F'
+const BRAND = '3B2A55'                 // the letterhead banner stays in the institute colours in every style
+let PURPLE = '3B2A55'                  // headings and table heads: black in the government style (set while a Word file is built)
+let GOLD = 'B8913F'
 const RED = 'B42318'
 const INK = '1F2A44'
 
@@ -58,6 +59,7 @@ export const blankNotice = () => ({
   blocks: [{ id: bid(), type: 'para', text: '' }],
   closing: '', signBy: 'By Order', signTitle: 'Head of the Institute', signOrg: 'Guidance Navodaya & Sainik Institute',
   copyTo: [], ack: false,
+  style: 'govt', signName: '', stamp: '', sign: '', sd: false, copyHead: 'Copy to:-', copyNote: 'for information and necessary action.',
 })
 
 // ── Invigilators' duty notice: the formal one-page list (room → invigilator) with the Examination Controller's seal and signature ──
@@ -70,7 +72,16 @@ export const dutyNotice = (o = {}) => ({
     stamp: '', sign: '', sd: true, signTitle: 'Examination Controller', signOrg: 'Guidance Navodaya & Sainik Institute', place: 'Khangabok', ...o,
   },
 })
+const copyNoteOf = n => (n.copyNote === undefined ? 'for information and necessary action.' : n.copyNote)
+const copyHTML = n => (clean(n.copyTo).length
+  ? `<div class="gcc"><b>${esc(n.copyHead || 'Copy to:-')}</b><ol>${clean(n.copyTo).map(c => `<li>${esc(c)}</li>`).join('')}</ol>${copyNoteOf(n) ? `<div class="nt">${esc(copyNoteOf(n))}</div>` : ''}</div>` : '')
+const pic = u => (/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(u || '') ? u : '')
+// seal on the left, signature on the right: “By Order”, the signature picture, Sd/-, name, designation, institute
+const signHTML = n => `<div class="gsg"><div class="gst">${pic(n.stamp) ? `<img src="${esc(pic(n.stamp))}" alt="Seal">` : ''}</div><div class="gsr"><div class="by">${esc(n.signBy)}</div>${pic(n.sign) ? `<img src="${esc(pic(n.sign))}" alt="Signature">` : '<div class="ln"></div>'}${n.sd ? '<div class="sd">Sd/-</div>' : ''}${n.signName ? `<b>${esc(n.signName)}</b>` : ''}<b>${esc(n.signTitle)}</b><div>${esc(n.signOrg)}</div></div></div>`
 const dutyRows = n => (n.duty?.rows || []).filter(r => String(r.room ?? '').trim() || String(r.name ?? '').trim())
+
+// Suggestions for the “Copy to” list (the maker can still type any line)
+export const COPY_SUGGESTIONS = ['Notice Board.', 'Office copy.', 'File copy.', 'All Teaching Staff.', 'All Non-Teaching Staff.', 'Hostel Warden.', 'Accounts Section.', 'Examination Cell.', 'Reception.']
 
 export const BLOCK_LABEL = { para: 'Numbered paragraph', list: 'Paragraph with (a) (b) list', steps: 'Step boxes', table: 'Schedule table', box: 'Highlighted box' }
 export const newBlock = type => ({
@@ -161,7 +172,7 @@ export function noticeText(n) {
   }
   if (n.closing) out.push(plain(n.closing), '')
   out.push(n.signBy, n.signTitle, n.signOrg)
-  if (clean(n.copyTo).length) out.push('', 'Copy to:', ...clean(n.copyTo).map((c, i) => `${i + 1}. ${c}`))
+  if (clean(n.copyTo).length) out.push('', n.copyHead || 'Copy to:-', ...clean(n.copyTo).map((c, i) => `${i + 1}. ${c}`))
   return out.filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n').trim()
 }
 
@@ -183,6 +194,21 @@ table.t{width:100%;border-collapse:collapse;font-size:11.5px}table.t th{backgrou
 .np-bar{position:sticky;top:0;display:flex;justify-content:center;gap:8px;padding:8px;background:#${PURPLE};margin:-14px -14px 12px}.np-bar button{padding:8px 20px;border-radius:99px;border:none;font-weight:800;cursor:pointer;background:#e2c57e;color:#${PURPLE}}
 @media print{body{background:#fff;padding:0}.page{box-shadow:none;width:auto}.np-bar{display:none}}`
 
+const GOV_CSS = `.gov,.gov .gv{font-family:'Times New Roman',Times,serif}.gov .lh{border-bottom:4px double #${GOLD};padding-bottom:12px}
+.gv{padding:20px 36px 12px;color:#000;position:relative}.gv .gurg{position:absolute;right:36px;top:20px;border:2px solid #${RED};color:#${RED};font:800 11px Arial,sans-serif;letter-spacing:.22em;padding:3px 10px;transform:rotate(-4deg)}
+.gv .gt{text-align:center;margin:6px 0 14px}.gv .gt h1{font-size:20px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;text-decoration:underline;text-underline-offset:5px}.gv .gt p{font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin-top:6px}
+.gv .gr{display:flex;justify-content:space-between;font-size:13.5px;font-weight:700;border-top:1.2px solid #000;border-bottom:1.2px solid #000;padding:5px 2px;margin-bottom:14px}
+.gv .gto{font-size:13.5px;margin:0 0 12px;line-height:1.55}.gv .gto div{padding-left:28px;font-weight:700}.gv .gsub{font-size:13.5px;font-weight:700;margin:0 0 14px;line-height:1.55}.gv .gsub u{text-underline-offset:3px}
+.gov p.np{font-size:13px;line-height:1.75;text-align:justify;margin:0 0 9px}.gov p.np>b.n{color:#000;min-width:24px}.gov .li{font-size:13px;margin:2px 0 2px 38px;line-height:1.6}
+.gov .sec{border:0;padding:0;text-align:center;text-transform:uppercase;text-decoration:underline;text-underline-offset:3px;color:#000;letter-spacing:.12em;margin:16px 0 7px;font:700 12.5px 'Times New Roman',serif}.gov .note{color:#000}
+.gov table.t{border:1px solid #000}.gov table.t th{background:#ececec;color:#000;border:1px solid #000;font:700 12px 'Times New Roman',serif;text-transform:uppercase;letter-spacing:.04em}.gov table.t td{border:1px solid #000;padding:6px 8px;font-size:12.5px}.gov table.t tbody tr td{background:#fff}.gov table.t tbody tr.fin td{background:#f4f4f4;font-weight:700}
+.gov .steps{gap:0}.gov .step{background:#fff;border:1px solid #000;margin:-1px 0 0 -1px;font-size:12px}.gov .step .k{color:#000}
+.gov .box{background:#fff!important;color:#000;border:1.5px solid #000;border-left:1.5px solid #000;font-size:12.5px;line-height:1.6}.gov .box h4{color:#000;text-decoration:underline;font-family:inherit;letter-spacing:.1em}
+.gov .close{color:#000;font-size:13px;line-height:1.7;text-align:justify;margin:12px 0 4px}
+.gv .gsg{display:flex;justify-content:space-between;align-items:flex-end;margin-top:34px;break-inside:avoid;gap:20px}.gv .gst img{max-height:122px;max-width:176px;object-fit:contain}
+.gv .gsr{text-align:center;min-width:250px;font-size:13px;line-height:1.45}.gv .gsr img{display:block;max-height:74px;max-width:210px;margin:2px auto;object-fit:contain}.gv .gsr .by{font-style:italic;margin-bottom:4px}.gv .gsr .sd{font-weight:800}.gv .gsr b{display:block}.gv .gsr .ln{height:46px}
+.gv .gcc,.dty .gcc{margin-top:24px;font-size:12.5px;line-height:1.55;break-inside:avoid;text-align:left;font-family:'Times New Roman',Times,serif}.gcc ol{margin:3px 0 0 26px}.gcc .nt{font-style:italic;margin-top:4px}
+.gov .ack{font-family:'Times New Roman',Times,serif}`
 const DUTY_CSS = `.dty{padding:18px 42px 12px;text-align:center;font-family:'Times New Roman',Georgia,serif;color:#111}
 .dty .se{font-size:16.5px;font-weight:700;margin:24px 0 14px;line-height:1.35}.dty h1.tt{font-size:17px;font-weight:700;text-decoration:underline;margin:0 0 14px;letter-spacing:.01em}
 .dty .dl{font-size:13.5px;font-weight:700;margin:0 0 12px}.dty .sh{font-size:13.5px;font-weight:700;text-decoration:underline;margin:0 0 28px}
@@ -196,7 +222,7 @@ const dutyBody = n => {
   return `<div class="dty"><div class="se">${esc(d.series)}</div><h1 class="tt">${esc(n.heading)}</h1>${d.dateLine ? `<div class="dl">${esc(d.dateLine)}</div>` : ''}${d.shift ? `<div class="sh">${esc(d.shift)}</div>` : ''}
 <table class="dt"><thead><tr><th>${esc((d.head || [])[0] || 'Room No.')}</th><th>${esc((d.head || [])[1] || 'Invigilator’s Name')}</th></tr></thead><tbody>${dutyRows(n).map(r => `<tr><td class="r">${esc(r.room)}</td><td>${esc(r.name)}</td></tr>`).join('')}</tbody></table>
 ${d.note ? `<div class="nt">${richHTML(d.note)}</div>` : ''}
-<div class="dsg"><div class="dst">${/^data:image\//.test(d.stamp || '') ? `<img src="${esc(d.stamp)}" alt="Seal">` : ''}</div><div class="drt">${/^data:image\//.test(d.sign || '') ? `<img src="${esc(d.sign)}" alt="Signature">` : ''}${d.sd ? '<div class="sd">Sd/-</div>' : ''}<b>${esc(d.signTitle)}</b><div>${esc(d.signOrg)}</div>${d.place ? `<i>${esc(d.place)}</i>` : ''}</div></div></div>`
+<div class="dsg"><div class="dst">${/^data:image\//.test(d.stamp || '') ? `<img src="${esc(d.stamp)}" alt="Seal">` : ''}</div><div class="drt">${/^data:image\//.test(d.sign || '') ? `<img src="${esc(d.sign)}" alt="Signature">` : ''}${d.sd ? '<div class="sd">Sd/-</div>' : ''}<b>${esc(d.signTitle)}</b><div>${esc(d.signOrg)}</div>${d.place ? `<i>${esc(d.place)}</i>` : ''}</div></div>${copyHTML(n)}</div>`
 }
 
 export function noticeHTML(n, { toolbar = false } = {}) {
@@ -211,16 +237,23 @@ export function noticeHTML(n, { toolbar = false } = {}) {
     return ''
   }).join('')
   const cc = clean(n.copyTo)
-  const body = n.layout === 'duty' ? dutyBody(n) : `<div class="in"><div class="hd"><h1>${esc(n.heading)}</h1>${n.subtitle ? `<p>${esc(n.subtitle)}</p>` : ''}</div>
+  const gov = n.style !== 'modern'
+  const ackHTML = n.ack ? `<div class="ack"><div class="cut">✂ cut here and return to the Founder’s Office</div><h5>ACKNOWLEDGEMENT</h5><p>I have received and read Notice Ref. No. ${esc(n.ref || '____')} and will comply with it.</p><div class="f"><span>Name: _______________</span><span>Signature: _______________</span><span>Date: ________</span></div></div>` : ''
+  const govBody = `<div class="in gv">${n.urgent ? '<div class="gurg">URGENT</div>' : ''}<div class="gt"><h1>${esc(n.heading)}</h1>${n.subtitle ? `<p>${esc(n.subtitle)}</p>` : ''}</div>
+    <div class="gr"><span>No.: ${esc(n.ref || '____')}</span><span>Dated: ${esc(n.date)}</span></div>
+    ${String(n.to || '').trim() ? `<div class="gto"><b>To,</b>${String(n.to).split('\n').map(l => l.trim()).filter(Boolean).map(l => `<div>${esc(l)}</div>`).join('')}</div>` : ''}
+    ${n.subject ? `<div class="gsub">Subject:– <u>${esc(n.subject)}</u></div>` : ''}${blocks}
+    ${n.closing ? `<div class="close">${richHTML(n.closing)}</div>` : ''}${signHTML(n)}${copyHTML(n)}${ackHTML}</div>`
+  const body = n.layout === 'duty' ? dutyBody(n) : gov ? govBody : `<div class="in"><div class="hd"><h1>${esc(n.heading)}</h1>${n.subtitle ? `<p>${esc(n.subtitle)}</p>` : ''}</div>
     <div class="meta"><span><b>Ref. No.:</b> ${esc(n.ref || '____')}</span><span><b>Date:</b> ${esc(n.date)}</span></div>
     <div class="to"><span><b>To:</b> ${esc(n.to)}</span>${n.urgent ? '<span class="urg">URGENT</span>' : ''}</div>
     ${n.subject ? `<div class="sub">Subject: ${esc(n.subject)}</div>` : ''}${blocks}
     ${n.closing ? `<div class="close">${richHTML(n.closing)}</div>` : ''}
     <div class="sign"><div class="cc">${cc.length ? `<b>Copy to:</b><br>${cc.map((c, i) => `${i + 1}. ${esc(c)}`).join('<br>')}` : ''}</div>
       <div class="sg"><div class="by">${esc(n.signBy)}</div><div class="ln">${esc(n.signTitle)}</div><b>${esc(n.signOrg)}</b></div></div>
-    ${n.ack ? `<div class="ack"><div class="cut">✂ cut here and return to the Founder’s Office</div><h5>ACKNOWLEDGEMENT</h5><p>I have received and read Notice Ref. No. ${esc(n.ref || '____')} and will comply with it.</p><div class="f"><span>Name: _______________</span><span>Signature: _______________</span><span>Date: ________</span></div></div>` : ''}</div>`
+    ${ackHTML}</div>`
   const head = `<div class="lh">${lh.logoUrl ? `<img src="${esc(lh.logoUrl)}" alt="">` : ''}<div><h2>${esc(lh.name)}</h2>${lh.tagline ? `<div class="tag">${esc(lh.tagline)}</div>` : ''}${lh.address ? `<div class="adr">${esc(lh.address)}</div>` : ''}${lh.regd ? `<div class="reg">${esc(lh.regd)}</div>` : ''}</div></div>`
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(`${n.heading} ${n.ref || ''}`.trim())}</title><style>${CSS}${DUTY_CSS}@page{size:A4;margin:8mm}</style></head><body>${toolbar ? '<div class="np-bar"><button onclick="window.print()">🖨 Print / Save as PDF</button></div>' : ''}<div class="page"><table class="wrap"><thead><tr><td>${head}</td></tr></thead><tbody><tr><td>${body}</td></tr></tbody></table></div></body></html>`
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(`${n.heading} ${n.ref || ''}`.trim())}</title><style>${CSS}${GOV_CSS}${DUTY_CSS}@page{size:A4;margin:8mm${gov || n.layout === 'duty' ? ' 8mm 13mm;@bottom-center{content:"Page " counter(page) " of " counter(pages);font:9pt \'Times New Roman\',serif;color:#444}' : ''}}</style></head><body>${toolbar ? '<div class="np-bar"><button onclick="window.print()">🖨 Print / Save as PDF</button></div>' : ''}<div class="page${gov || n.layout === 'duty' ? ' gov' : ''}"><table class="wrap"><thead><tr><td>${head}</td></tr></thead><tbody><tr><td>${body}</td></tr></tbody></table></div></body></html>`
 }
 
 export function printNotice(n) {
@@ -233,7 +266,7 @@ export function printNotice(n) {
 // ── Word ────────────────────────────────────────────────────────────────────
 const NONE = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }
 const NO_BORDERS = { top: NONE, bottom: NONE, left: NONE, right: NONE }
-const FONT = 'Cambria'
+let FONT = 'Cambria'
 const run = (r, extra = {}) => new TextRun({ text: r.text, bold: r.bold || extra.bold, color: r.red ? RED : extra.color, font: FONT, size: extra.size ?? 22, italics: extra.italics })
 const runs = (s, extra) => runsOf(s).map(r => run(r, extra))
 const para = (children, o = {}) => new Paragraph({ children, spacing: { after: 100, line: 300 }, alignment: AlignmentType.JUSTIFIED, ...o })
@@ -286,32 +319,45 @@ async function dutyDocx(n) {
     new TableCell({ borders: nb, width: { size: 45, type: WidthType.PERCENTAGE }, children: [new Paragraph({ children: stamp ? [stamp] : [] })] }),
     new TableCell({ borders: nb, width: { size: 55, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.BOTTOM, children: right }),
   ] })] }))
+  const cc = clean(n.copyTo)
+  if (cc.length) {
+    out.push(new Paragraph({ spacing: { before: 280, after: 40 }, children: [new TextRun({ text: n.copyHead || 'Copy to:-', bold: true, font: 'Times New Roman', size: 22 })] }))
+    cc.forEach((c, i) => out.push(new Paragraph({ indent: { left: 360 }, spacing: { after: 20 }, children: [new TextRun({ text: `${i + 1}. ${c}`, font: 'Times New Roman', size: 22 })] })))
+  }
   return out
 }
 
 export async function buildNoticeDocx(n) {
+  const gov = n.style !== 'modern', saved = [PURPLE, GOLD, FONT]
+  if (gov) { PURPLE = '000000'; GOLD = '000000'; FONT = 'Times New Roman' }       // the government style is black on white, in Times
+  try { return await buildNoticeDocxInner(n, gov) } finally { [PURPLE, GOLD, FONT] = saved }
+}
+const GB = { style: BorderStyle.SINGLE, size: 6, color: '000000' }, GOVB = { top: GB, bottom: GB, left: GB, right: GB }
+async function buildNoticeDocxInner(n, gov) {
   const lh = n.letterhead
   const logo = await logoRun(lh.logoUrl)
   const ctr = (t, o) => new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 20 }, children: [new TextRun({ text: t, font: FONT, color: 'FFFFFF', ...o })] })
   const headText = [ctr(lh.name, { bold: true, size: 34 }), lh.tagline && ctr(lh.tagline, { italics: true, size: 20, color: 'E2C57E' }), lh.address && ctr(lh.address, { bold: true, size: 16, characterSpacing: 40 }), lh.regd && ctr(lh.regd, { size: 15, color: 'D8D0E6' })].filter(Boolean)
   const header = new Header({ children: [table([new TableRow({ children: [
-    ...(logo ? [cell([new Paragraph({ children: [logo], alignment: AlignmentType.CENTER })], PURPLE, { width: { size: 14, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.CENTER })] : []),
-    cell(headText, PURPLE, { verticalAlign: VerticalAlign.CENTER }),
+    ...(logo ? [cell([new Paragraph({ children: [logo], alignment: AlignmentType.CENTER })], BRAND, { width: { size: 14, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.CENTER })] : []),
+    cell(headText, BRAND, { verticalAlign: VerticalAlign.CENTER }),
   ] })], logo ? [14, 86] : [100])] })
 
   const stdBody = []
-  stdBody.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 200, after: 40 }, children: [new TextRun({ text: n.heading.split('').join(' '), bold: true, color: PURPLE, font: FONT, size: 40 })] }))
+  stdBody.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 200, after: 40 }, children: [new TextRun(gov ? { text: n.heading.toUpperCase(), bold: true, underline: {}, font: FONT, size: 32, characterSpacing: 30 } : { text: n.heading.split('').join(' '), bold: true, color: PURPLE, font: FONT, size: 40 })] }))
   if (n.subtitle) stdBody.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 160 }, children: [new TextRun({ text: n.subtitle, bold: true, color: GOLD, font: FONT, size: 18, characterSpacing: 30 })] }))
   stdBody.push(table([new TableRow({ children: [
-    cell([para([run({ text: 'Ref. No.: ', bold: true }), run({ text: n.ref || '____' })], { alignment: AlignmentType.LEFT })], undefined, { width: { size: 60, type: WidthType.PERCENTAGE } }),
-    cell([para([run({ text: 'Date: ', bold: true }), run({ text: n.date })], { alignment: AlignmentType.RIGHT })]),
+    cell([para([run({ text: gov ? 'No.: ' : 'Ref. No.: ', bold: true }), run({ text: n.ref || '____' })], { alignment: AlignmentType.LEFT })], undefined, { width: { size: 60, type: WidthType.PERCENTAGE } }),
+    cell([para([run({ text: gov ? 'Dated: ' : 'Date: ', bold: true }), run({ text: n.date })], { alignment: AlignmentType.RIGHT })]),
   ] })], [60, 40]))
-  stdBody.push(table([new TableRow({ children: [
+  if (gov) {
+    if (String(n.to || '').trim()) { stdBody.push(para([run({ text: 'To,', bold: true })], { alignment: AlignmentType.LEFT, spacing: { after: 20 } })); String(n.to).split('\n').map(l => l.trim()).filter(Boolean).forEach(l => stdBody.push(para([run({ text: l, bold: true })], { alignment: AlignmentType.LEFT, indent: { left: 560 }, spacing: { after: 20 } }))) }
+    if (n.urgent) stdBody.push(para([run({ text: 'URGENT', bold: true, color: RED }, { size: 20 })], { alignment: AlignmentType.RIGHT }))
+  } else stdBody.push(table([new TableRow({ children: [
     cell([para([run({ text: 'To: ', bold: true }), run({ text: n.to })], { alignment: AlignmentType.LEFT })], undefined, { width: { size: 80, type: WidthType.PERCENTAGE } }),
     cell(n.urgent ? [para([run({ text: 'URGENT', bold: true, color: 'FFFFFF' }, { size: 18 })], { alignment: AlignmentType.CENTER })] : [para([])], n.urgent ? RED : undefined),
   ] })], [80, 20]))
-  if (n.subject) stdBody.push(new Paragraph({ children: [run({ text: `Subject: ${n.subject}`, bold: true }, { color: PURPLE })], shading: { type: ShadingType.CLEAR, fill: 'F1E7CC', color: 'auto' }, border: { left: { style: BorderStyle.SINGLE, size: 24, color: GOLD, space: 6 } }, spacing: { before: 140, after: 180 } }))
-
+  if (n.subject) stdBody.push(gov ? new Paragraph({ children: [run({ text: 'Subject:– ', bold: true }), new TextRun({ text: n.subject, bold: true, underline: {}, font: FONT, size: 22 })], spacing: { before: 140, after: 180 } }) : new Paragraph({ children: [run({ text: `Subject: ${n.subject}`, bold: true }, { color: PURPLE })], shading: { type: ShadingType.CLEAR, fill: 'F1E7CC', color: 'auto' }, border: { left: { style: BorderStyle.SINGLE, size: 24, color: GOLD, space: 6 } }, spacing: { before: 140, after: 180 } }))
   let no = 0
   for (const b of n.blocks) {
     if (b.type === 'para') { if (b.text.trim()) stdBody.push(para([run({ text: `${++no}.  `, bold: true }, { color: PURPLE }), ...runs(b.text)])) }
@@ -327,27 +373,43 @@ export async function buildNoticeDocx(n) {
       stdBody.push(table(rows, [50, 50]))
     } else if (b.type === 'table') {
       stdBody.push(section(b.heading))
-      const th = (t, w) => cell([para([run({ text: t, bold: true, color: 'FFFFFF' }, { size: 20 })], { alignment: AlignmentType.LEFT })], PURPLE, { width: { size: w, type: WidthType.PERCENTAGE } })
+      const th = (t, w) => cell([para([run({ text: t, bold: true, color: gov ? undefined : 'FFFFFF' }, { size: 20 })], { alignment: AlignmentType.LEFT })], gov ? 'ECECEC' : PURPLE, { width: { size: w, type: WidthType.PERCENTAGE }, ...(gov ? { borders: GOVB } : {}) })
       const rows = [new TableRow({ tableHeader: true, children: [th(b.head[0], 8), th(b.head[1], 30), th(b.head[2], 62)] })]
       b.rows.forEach((r, i) => {
-        const fill = r.final ? 'FDECEC' : i % 2 ? 'F7F4FB' : undefined
+        const fill = gov ? (r.final ? 'F4F4F4' : undefined) : (r.final ? 'FDECEC' : i % 2 ? 'F7F4FB' : undefined), gb = gov ? { borders: GOVB } : undefined
         const x = { size: 20, bold: r.final, color: r.final ? RED : undefined }
-        rows.push(new TableRow({ cantSplit: true, children: [cell([para([run({ text: String(i + 1) }, x)], { alignment: AlignmentType.LEFT })], fill), cell([para(runs(r.a, x), { alignment: AlignmentType.LEFT })], fill), cell([para(runs(r.b, x), { alignment: AlignmentType.LEFT })], fill)] }))
+        rows.push(new TableRow({ cantSplit: true, children: [cell([para([run({ text: String(i + 1) }, x)], { alignment: AlignmentType.LEFT })], fill, gb), cell([para(runs(r.a, x), { alignment: AlignmentType.LEFT })], fill, gb), cell([para(runs(r.b, x), { alignment: AlignmentType.LEFT })], fill, gb)] }))
       })
       stdBody.push(table(rows, [8, 30, 62]))
     } else if (b.type === 'box') {
       const tone = { red: ['FDECEC', RED], blue: ['EEF2FB', '1D3A78'], grey: ['F3F3F3', '777777'] }[b.tone] || ['FDECEC', RED]
+      if (gov) { tone[0] = 'FFFFFF'; tone[1] = '000000' }
       const inner = [b.heading && new Paragraph({ children: [new TextRun({ text: b.heading, bold: true, color: tone[1], font: FONT, size: 20, characterSpacing: 30 })], spacing: { after: 60 } }), para(runs(b.text), { alignment: AlignmentType.LEFT })].filter(Boolean)
       stdBody.push(new Paragraph({ spacing: { before: 120 }, children: [] }))
-      stdBody.push(table([new TableRow({ cantSplit: true, children: [cell(inner, tone[0], { borders: { ...NO_BORDERS, left: { style: BorderStyle.SINGLE, size: 24, color: tone[1] } } })] })], [100]))
+      stdBody.push(table([new TableRow({ cantSplit: true, children: [cell(inner, tone[0], { borders: gov ? GOVB : { ...NO_BORDERS, left: { style: BorderStyle.SINGLE, size: 24, color: tone[1] } } })] })], [100]))
     }
   }
   if (n.closing) stdBody.push(new Paragraph({ children: runs(n.closing, { bold: true, color: PURPLE }), spacing: { before: 200, after: 120 }, alignment: AlignmentType.JUSTIFIED }))
   const cc = clean(n.copyTo)
+  if (gov) {
+    const stampP = await pictureRun(n.stamp, 110), signP = await pictureRun(n.sign, 70)
+    const R = (t, o = {}) => new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 20 }, children: [new TextRun({ text: t, font: FONT, size: 22, ...o })] })
+    stdBody.push(table([new TableRow({ cantSplit: true, children: [
+      cell([new Paragraph({ children: stampP ? [stampP] : [] })], undefined, { width: { size: 50, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.BOTTOM }),
+      cell([R(n.signBy, { italics: true }), ...(signP ? [new Paragraph({ alignment: AlignmentType.CENTER, children: [signP] })] : [R('', { size: 40 })]), ...(n.sd ? [R('Sd/-', { bold: true })] : []), ...(n.signName ? [R(n.signName, { bold: true })] : []), R(n.signTitle, { bold: true }), R(n.signOrg)], undefined, { width: { size: 50, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.BOTTOM }),
+    ] })], [50, 50]))
+    if (cc.length) {
+      stdBody.push(new Paragraph({ spacing: { before: 280, after: 40 }, children: [new TextRun({ text: n.copyHead || 'Copy to:-', bold: true, font: FONT, size: 22 })] }))
+      cc.forEach((c, i) => stdBody.push(new Paragraph({ indent: { left: 360 }, spacing: { after: 20 }, children: [new TextRun({ text: `${i + 1}. ${c}`, font: FONT, size: 22 })] })))
+      const nt = n.copyNote === undefined ? 'for information and necessary action.' : n.copyNote
+      if (nt) stdBody.push(new Paragraph({ spacing: { before: 60 }, children: [new TextRun({ text: nt, italics: true, font: FONT, size: 22 })] }))
+    }
+  } else {
   stdBody.push(table([new TableRow({ cantSplit: true, children: [
     cell(cc.length ? [para([run({ text: 'Copy to:', bold: true }, { size: 19 })], { alignment: AlignmentType.LEFT, spacing: { after: 20 } }), ...cc.map((c, i) => para([run({ text: `${i + 1}. ${c}` }, { size: 19 })], { alignment: AlignmentType.LEFT, spacing: { after: 10 } }))] : [para([])], undefined, { width: { size: 55, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.BOTTOM }),
     cell([para([run({ text: n.signBy, bold: true }, { size: 20 })], { alignment: AlignmentType.RIGHT, spacing: { before: 200, after: 500 } }), new Paragraph({ alignment: AlignmentType.CENTER, border: { top: { style: BorderStyle.SINGLE, size: 6, color: INK, space: 2 } }, children: [new TextRun({ text: n.signTitle, italics: true, font: FONT, size: 20 })] }), new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: n.signOrg, bold: true, color: PURPLE, font: FONT, size: 20 })] })], undefined, { width: { size: 45, type: WidthType.PERCENTAGE } }),
   ] })], [55, 45]))
+  }
   if (n.ack) {
     stdBody.push(new Paragraph({ spacing: { before: 280, after: 60 }, border: { top: { style: BorderStyle.DASHED, size: 8, color: '888888', space: 6 } }, children: [new TextRun({ text: '✂  cut here and return to the Founder’s Office', italics: true, font: FONT, size: 18, color: '666666' })] }))
     stdBody.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 60 }, children: [new TextRun({ text: 'A C K N O W L E D G E M E N T', bold: true, color: PURPLE, font: FONT, size: 20 })] }))
