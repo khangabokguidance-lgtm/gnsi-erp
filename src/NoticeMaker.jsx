@@ -125,7 +125,7 @@ export default function NoticeMaker({ onPost, mobile }) {
     fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 520 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); (top ? set : setDuty)({ [key]: c.toDataURL('image/png') }) }; im.onerror = () => flash('That file is not a picture.'); im.src = fr.result }
     fr.readAsDataURL(file)
   }
-  const picField = (label, key, top = false) => { const val = top ? n[key] : val, put = top ? set : setDuty; return (
+  const picField = (label, key, top = false) => { const val = top ? n[key] : n.duty[key], put = top ? set : setDuty; return (
     <Field label={label}>
       <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         {val && <img src={val} alt="" style={{ height: 52, maxWidth: 110, objectFit: 'contain', border: '1px solid #e2e8f0', borderRadius: 6, background: '#fff' }} />}
