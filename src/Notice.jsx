@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useCallback } from 'react'
 import { supabase } from './supabase'
 import { PremiumStyles, PremiumHero } from './premiumUI'
 import NoticeMaker from './NoticeMaker'
+import { insertDroppingMissing } from './lib/noticeInsert'
 import { noticeFromBoard, noticeText, printNotice, noticesCSV, addDays } from './noticeMaker'
 
 // ─── Mobile hook ──────────────────────────────────────────────────────────────
@@ -203,7 +204,7 @@ function Notice({ perms }) {
 
   // From the Notice Maker: returns an error message, or '' when posted.
   const postFromMaker = async payload => {
-    const { error } = await supabase.from('notices').insert([payload])
+    const { error } = await insertDroppingMissing(row => supabase.from('notices').insert([row]), payload)
     if (!error) fetchNotices()
     return error ? error.message : ''
   }

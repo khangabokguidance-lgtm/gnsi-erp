@@ -3,6 +3,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { PremiumCard, PX } from './premiumUI'
+import { insertDroppingMissing } from './lib/noticeInsert'
 import { liveNotices, newestFirst, unseenOf, seenKey, readSeen, writeSeen, excerpt } from './lib/missionSainikNotices'
 
 const NoticeMaker = lazy(() => import('./NoticeMaker.jsx'))   // the maker brings the Word library with it: loaded only when opened
@@ -62,8 +63,8 @@ export default function MissionSainikNotices({ notices, isAdmin, currentUser, is
   const allIds = useRef([]); allIds.current = list.map(n => n.id)
   useEffect(() => { if (list.length) markSeen(allIds.current) }, [list]) // eslint-disable-line react-hooks/exhaustive-deps   // looking at the list = read
   const post = async payload => {
-    const { error } = await supabase.from('notices').insert([{ ...payload, created_by: currentUser?.name || '' }])
-    if (!error) { reload(); setMsg?.('✅ Notice posted — staff see it as soon as they open Mission Sainik') }
+    const { error, dropped } = await insertDroppingMissing(row => supabase.from('notices').insert([row]), { ...payload, created_by: currentUser?.name || '' })
+    if (!error) { reload(); setMsg?.(dropped.length ? `✅ Notice posted (the database has no “${dropped.join('”, “')}” column yet — run migration 20270108_notices_columns.sql)` : '✅ Notice posted — staff see it as soon as they open Mission Sainik') }
     return error ? error.message : ''
   }
   const printOne = async n => {
