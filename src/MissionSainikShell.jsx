@@ -297,28 +297,6 @@ html{scroll-behavior:smooth}
 .msx-bi{min-width:0;font-size:10.5px;letter-spacing:.01em;white-space:nowrap}.msx-bi .msx-pill{width:44px;border-radius:99px;transition:background .15s,color .15s}
 .msx-bi.on{border-top-color:transparent}.msx-bi.on .msx-pill{background:var(--navy);color:#f1dca0;box-shadow:0 6px 14px -8px rgba(19,42,79,.9)}
 /* ── All sections (above the footer, every page) ── */
-.msx-all{margin-top:28px;background:radial-gradient(800px 300px at 100% 0%,rgba(230,195,94,.14),transparent 60%),linear-gradient(180deg,#0f2448,#0b1c36);color:#dfe6f3;border-top:3px solid transparent;border-image:var(--goldgrad) 1}
-.msx-all .in{max-width:1440px;margin:0 auto;padding:28px 24px 26px}
-.msx-all .hd{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
-.msx-all .hd .k{font-size:11px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#e6c35e}
-.msx-all .hd h3{margin:4px 0 0;font-family:var(--serif);font-size:24px;font-weight:600;color:#fff}
-.msx-all .hd small{color:#9fb0cf;font-size:12.5px}
-.msx-all .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));align-items:start}
-.msx-all .grp{min-width:0;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(230,195,94,.22);padding:12px 10px 10px}
-.msx-all .grp h4{display:flex;align-items:center;gap:8px;margin:0 6px 8px;font-size:11.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#f1dca0}
-.msx-all .grp h4 i{flex:1;height:1px;background:linear-gradient(90deg,rgba(230,195,94,.5),transparent)}
-.msx-all .it{min-width:0;display:flex;align-items:center;gap:10px;width:100%;padding:8px 8px;border:0;border-radius:10px;background:none;color:#e8eef9;text-align:left;cursor:pointer;font-size:14px;font-weight:700}
-.msx-all .it .ic{position:relative;overflow:hidden;width:32px;height:32px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(145deg,var(--g1,#2f6fe0),var(--g2,#173c8a));box-shadow:0 6px 12px -6px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.35)}.msx-all .it .ic::before{content:'';position:absolute;left:-20%;right:-20%;top:-60%;height:85%;border-radius:50%;background:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0))}.msx-all .it .ic svg{position:relative}
-.msx-all .it small{display:block;font-size:11.5px;font-weight:500;color:#9fb0cf;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.msx-all .it>span:last-child{min-width:0}
-.msx-all .it:hover,.msx-all .it:focus-visible{background:rgba(255,255,255,.08)}
-.msx-all .it.on{background:linear-gradient(90deg,rgba(230,195,94,.22),rgba(230,195,94,.06));box-shadow:inset 3px 0 0 #e6c35e}
-.msx-all .it.on .ic{box-shadow:0 0 0 2px #0f2448,0 0 0 3.5px #e6c35e}
-.msx-all .it .bd{margin-left:auto;flex:none;min-width:20px;padding:1px 6px;border-radius:99px;background:#b42318;color:#fff;font-size:11px;font-weight:800;text-align:center}
-@media (max-width:899px){.msx-all{margin-top:18px}.msx-all .in{padding:22px 14px 20px}.msx-all .hd h3{font-size:21px}.msx-all .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.msx-all .it{padding:7px 6px;font-size:13px;gap:8px}.msx-all .it .ic{width:28px;height:28px}.msx-all .it small{display:none}}
-.msx-all{max-width:100%;overflow:hidden}
-@media (max-width:420px){.msx-all .grid{grid-template-columns:minmax(0,1fr)}.msx-all .it small{display:block}}
-@media print{.msx-all{display:none!important}}
 .msx-disp{border-radius:14px}
 @media (max-width:899px){.msx-brand h1{font-size:21px}.msx-brand small{font-size:10px;letter-spacing:.08em}.msx-ph h2{font-size:26px}.msx-main .px-card{border-radius:14px}.msx-main .px-card-t{font-size:17px}}
 
@@ -562,27 +540,6 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
           {children}
         </main>
       </div>
-
-      <nav className="msx-all" aria-label="All sections" data-ti-skip>
-        <div className="in">
-          <div className="hd">
-            <div><div className="k">Mission Sainik 2027</div><h3>All sections</h3></div>
-            <small>{groups.reduce((n, g) => n + g.items.length, 0)} sections · tap one to open it</small>
-          </div>
-          <div className="grid">
-            {groups.map(g => (
-              <section key={g.title} className="grp" aria-label={g.title}>
-                <h4>{g.title}<i aria-hidden="true" /></h4>
-                {g.items.map(([id, ic, label]) => (
-                  <button key={id} type="button" className={'it' + (active === id ? ' on' : '')} aria-current={active === id ? 'page' : undefined} onClick={() => go(id)} data-ti-skip>
-                    <span className="ic" style={toneStyle(GROUP_TONE[g.title])}><Ico id={id} fallback={ic} size={17} /></span>
-                    <span>{label}{HINTS[id] && <small>{HINTS[id]}</small>}</span>
-                    {badges[id] ? <span className="bd">{badges[id]}</span> : null}
-                  </button>))}
-              </section>))}
-          </div>
-        </div>
-      </nav>
 
       <footer className="msx-foot">
         <div className="gold" />
