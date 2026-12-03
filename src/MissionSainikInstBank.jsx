@@ -6,7 +6,7 @@ import { PremiumCard, PX } from './premiumUI'
 import { fetchAll } from './lib/missionSainikQuestions'
 import { BANK_TABLE, filterBank, subjectCounts, teacherCounts, liveToBank, withKey, bankToJson, bankCsv, markDuplicates, sortBank, SORTS, teacherSubjectMatrix, teacherReportCsv, questionText } from './lib/instBank'
 import { downloadCsv } from './lib/missionSainikExport'
-import { mathToHtml } from './lib/mathText'
+import { mathToHtml, MATH_CSS } from './lib/mathText'
 import { Avatar } from './MissionSainikUI'
 
 export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, institute, isMobile, setMsg, audit = () => {} }) {
@@ -14,7 +14,7 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, insti
   // remembered between visits (per browser): the filters, the sort and the compact view
   const saved = (() => { try { return JSON.parse(localStorage.getItem('ms-instbank-view') || '{}') } catch { return {} } })()
   const [sort, setSort] = useState(saved.sort || 'new'), [difficulty, setDifficulty] = useState(saved.difficulty || ''), [from, setFrom] = useState(saved.from || ''), [to, setTo] = useState(saved.to || '')
-  const [noAnswer, setNoAnswer] = useState(!!saved.noAnswer), [dupOnly, setDupOnly] = useState(!!saved.dupOnly), [compact, setCompact] = useState(!!saved.compact), [view, setView] = useState(saved.view || 'folders'), [summary, setSummary] = useState(false)
+  const [noAnswer, setNoAnswer] = useState(!!saved.noAnswer), [dupOnly, setDupOnly] = useState(!!saved.dupOnly), [compact, setCompact] = useState(saved.compact !== false), [openIds, setOpenIds] = useState(() => new Set()), [view, setView] = useState(saved.view || 'folders'), [summary, setSummary] = useState(false)
   useEffect(() => { try { localStorage.setItem('ms-instbank-view', JSON.stringify({ sort, difficulty, from, to, noAnswer, dupOnly, compact, view })) } catch { /* private mode */ } }, [sort, difficulty, from, to, noAnswer, dupOnly, compact, view])
   const [subject, setSubject] = useState(''), [teacher, setTeacher] = useState(''), [source, setSource] = useState(''), [q, setQ] = useState(''), [minPyq, setMinPyq] = useState(0), [picked, setPicked] = useState(() => new Set()), [lim, setLim] = useState(40)
   const load = useCallback(async () => {
@@ -112,7 +112,7 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, insti
           <input type="date" className="px-input" style={{ width: 'auto' }} value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} aria-label="From date" />–<input type="date" className="px-input" style={{ width: 'auto' }} value={to} min={from || undefined} onChange={e => setTo(e.target.value)} aria-label="To date" /></label>
         <label style={{ fontSize: 12.5, fontWeight: 700, color: PX.sub, display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={noAnswer} onChange={e => setNoAnswer(e.target.checked)} />No answer key</label>
         <label style={{ fontSize: 12.5, fontWeight: 700, color: PX.sub, display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={dupOnly} onChange={e => setDupOnly(e.target.checked)} />Duplicates only ({dupCount})</label>
-        <label style={{ fontSize: 12.5, fontWeight: 700, color: PX.sub, display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={compact} onChange={e => setCompact(e.target.checked)} />Compact</label>
+        <label style={{ fontSize: 12.5, fontWeight: 700, color: PX.sub, display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={compact} onChange={e => setCompact(e.target.checked)} />Collapsed rows</label>
         <button type="button" className="px-hbtn" onClick={() => setSummary(v => !v)}>{summary ? 'Hide' : 'Show'} teacher summary</button>
         <label style={{ fontSize: 12.5, fontWeight: 700, color: PX.sub, display: 'flex', alignItems: 'center', gap: 6 }}>Teacher
           <select className="px-input" style={{ width: 'auto' }} value={teacher} onChange={e => { setTeacher(e.target.value); setLim(40) }}><option value="">all teachers</option>{teachers.map(([t, n]) => <option key={t} value={t}>{t} ({n})</option>)}</select></label>
@@ -134,22 +134,39 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, insti
         </div>)}
       {rows === null ? <div style={{ color: PX.sub }}>Loading…</div> : !shown.length ? <div style={{ color: PX.sub, padding: 8 }}>{rows.length ? 'No question matches.' : 'The bank is empty. Extra questions from practice uploads appear here.'}</div> : (
         <div style={{ display: 'grid', gap: 8 }}>
-          {shown.slice(0, lim).map(r => (
-            <label key={r.key} style={{ display: 'grid', gridTemplateColumns: '24px 1fr', gap: 8, border: `1.5px solid ${picked.has(r.key) ? PX.gold : PX.line}`, borderRadius: 12, padding: '10px 12px', background: picked.has(r.key) ? PX.goldBg : '#fff', cursor: 'pointer' }}>
-              <input type="checkbox" checked={picked.has(r.key)} onChange={() => toggle(r.key)} aria-label={`Question ${r.id}`} style={{ marginTop: 3 }} />
-              <span>
-                <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'baseline', fontSize: 11.5, color: PX.sub, marginBottom: 3 }}>
-                  <b style={{ color: PX.navy }}>{r.subject}</b><span>· {r.source}</span>{r.test_no ? <span>· set {r.test_no}</span> : null}<span>· {r.uploaded_by || '—'}</span>{r.difficulty ? <span>· {r.difficulty}</span> : null}{!/^[ABCD]$/.test(r.answer || '') && <span style={{ color: '#b42318', fontWeight: 800 }}>· no answer</span>}{r.dup ? <span style={{ color: '#8a5a00', fontWeight: 800 }}>· duplicate ×{r.dup}</span> : null}<span>· {String(r.created_at || '').slice(0, 10)}</span>
-                  {r.pyq_score != null && <span style={{ fontWeight: 800, color: r.pyq_score >= 60 ? '#0f7a4c' : r.pyq_score >= 35 ? '#8a5a00' : PX.sub }}>· PYQ {r.pyq_score}%{r.pyq_ref ? ` (${r.pyq_ref})` : ''}</span>}
-                </span>
-                <span style={{ display: 'block', fontSize: 14, color: '#14284a', lineHeight: 1.5 }} dangerouslySetInnerHTML={{ __html: mathToHtml(r.question) }} />
-                {!compact && <span style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '2px 14px', marginTop: 5, fontSize: 13 }}>
-                  {['A', 'B', 'C', 'D'].map(l => <span key={l} style={{ fontWeight: r.answer === l ? 800 : 500, color: r.answer === l ? '#0f7a4c' : '#26354f' }}>({l}) <span dangerouslySetInnerHTML={{ __html: mathToHtml(r['option_' + l.toLowerCase()] || '') }} /></span>)}
-                </span>}
-                <button type="button" className="px-hbtn" style={{ marginTop: 6, fontSize: 12 }} onClick={e => { e.preventDefault(); copyQ(r) }}>⧉ Copy</button>
-                {!compact && (r.topic || r.explanation) && <span style={{ display: 'block', fontSize: 12, color: PX.sub, marginTop: 4 }}>{r.topic ? `Topic: ${r.topic}. ` : ''}{r.explanation ? `Exp: ${String(r.explanation).slice(0, 160)}` : ''}</span>}
-              </span>
-            </label>))}
+          <style>{MATH_CSS + `.ib-q{border-radius:10px;padding:8px 6px;transition:background .15s}.ib-q:hover{background:#f6f9fe}.ib-q .no{display:inline-flex;align-items:center;justify-content:center;min-width:38px;margin-right:8px;padding:2px 8px;border-radius:7px;background:#e6edf9;color:#10305f;font-size:12px;font-weight:800}.ib-q img.fig{max-width:100%;max-height:220px;border-radius:8px;border:1px solid #e2e7f0;margin:6px 0}.ib-q .pass{margin:6px 0;padding:8px 10px;border-left:3px solid #b8923a;background:#faf6ea;border-radius:0 8px 8px 0;font-size:13px;line-height:1.55}`}</style>
+          {shown.slice(0, lim).map((r, i) => {
+            const isOpen = !compact || openIds.has(r.key), no = i + 1, fig = r.image_data || ''
+            return (
+              <div key={r.key} className="ib-q" style={{ borderTop: i ? `1px solid ${PX.line}` : 'none', background: picked.has(r.key) ? PX.goldBg : undefined }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: isMobile ? 'center' : 'flex-start', flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
+                  <input type="checkbox" checked={picked.has(r.key)} onChange={() => toggle(r.key)} aria-label={`Select question ${no}`} style={{ marginTop: 6 }} />
+                  <button type="button" aria-expanded={isOpen} onClick={() => setOpenIds(o => { const n = new Set(o); if (n.has(r.key)) n.delete(r.key); else n.add(r.key); return n })}
+                    style={{ all: 'unset', cursor: 'pointer', flex: isMobile ? '1 1 calc(100% - 36px)' : 1, fontSize: isMobile ? 14.5 : 13.5, lineHeight: 1.45 }}>
+                    <b className="no">Q{no}</b>{r.passage ? <span title="Has a reading passage">📖 </span> : null}{fig ? <span title="Has a figure">🖼 </span> : null}
+                    <span dangerouslySetInnerHTML={{ __html: mathToHtml(r.question) }} />
+                  </button>
+                  <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    <span title={r.uploaded_by ? `Set by ${r.uploaded_by}` : ''} style={{ fontSize: 11, color: PX.sub, whiteSpace: 'nowrap' }}>{r.uploaded_by || ''}</span>
+                    <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 99, whiteSpace: 'nowrap', background: '#f1f3f7', color: PX.navy }}>{r.subject}</span>
+                    <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 99, whiteSpace: 'nowrap', background: r.live ? '#e6f5ec' : '#fff4dc', color: r.live ? '#0f7a4c' : '#8a5a00' }}>{r.source}{r.test_no ? ` · ${r.series === 'mega' ? 'MMT' : r.series === 'pre' ? 'PMT' : 'Set'}-${String(r.test_no).padStart(2, '0')}` : ''}</span>
+                    {r.difficulty && <span style={{ fontSize: 11, color: PX.sub }}>{r.difficulty}</span>}
+                    {r.pyq_score != null && <span style={{ fontSize: 11, fontWeight: 800, color: r.pyq_score >= 60 ? '#0f7a4c' : r.pyq_score >= 35 ? '#8a5a00' : PX.sub }}>PYQ {r.pyq_score}%</span>}
+                    {r.dup ? <span style={{ fontSize: 11, fontWeight: 800, color: '#8a5a00' }}>duplicate ×{r.dup}</span> : null}
+                    {!/^[ABCD]$/.test(r.answer || '') && <span style={{ fontSize: 11, fontWeight: 800, color: '#b42318' }}>no answer</span>}
+                    <button type="button" className="px-hbtn" style={{ height: 32, minHeight: 32, padding: '0 10px' }} onClick={() => copyQ(r)} aria-label="Copy question" title="Copy this question">⧉</button>
+                  </span>
+                </div>
+                {isOpen && (
+                  <div style={{ marginTop: 6, marginLeft: 18, fontSize: 13, lineHeight: 1.55 }}>
+                    {r.passage && <div className="pass" dangerouslySetInnerHTML={{ __html: mathToHtml(r.passage) }} />}
+                    {fig && <img className="fig" src={fig} alt="Figure" loading="lazy" />}
+                    {['A', 'B', 'C', 'D'].map(k => <div key={k} style={{ fontWeight: r.answer === k ? 700 : 400, color: r.answer === k ? PX.ok : undefined }}>({k}) <span dangerouslySetInnerHTML={{ __html: mathToHtml(r['option_' + k.toLowerCase()]) }} />{r.answer === k ? ' ✓' : ''}</div>)}
+                    {r.explanation && <div style={{ color: PX.sub }}>Exp: <span dangerouslySetInnerHTML={{ __html: mathToHtml(r.explanation) }} /></div>}
+                    <div style={{ color: PX.sub, fontSize: 12 }}>{[r.topic, r.uploaded_by, String(r.created_at || '').slice(0, 10), r.pyq_ref].filter(Boolean).join(' · ')}</div>
+                  </div>)}
+              </div>)
+          })}
           {shown.length > lim && <button type="button" className="px-hbtn" onClick={() => setLim(l => l + 40)}>Show more ({shown.length - lim} left)</button>}
         </div>)}
       </>}
