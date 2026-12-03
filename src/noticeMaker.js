@@ -327,10 +327,15 @@ async function dutyDocx(n) {
   return out
 }
 
-export async function buildNoticeDocx(n) {
-  const gov = n.style !== 'modern', saved = [PURPLE, GOLD, FONT]
-  if (gov) { PURPLE = '000000'; GOLD = '000000'; FONT = 'Times New Roman' }       // the government style is black on white, in Times
-  try { return await buildNoticeDocxInner(n, gov) } finally { [PURPLE, GOLD, FONT] = saved }
+let docxQueue = Promise.resolve()          // the colours and font are shared while a file is built, so two files are never built at the same moment
+export function buildNoticeDocx(n) {
+  const job = docxQueue.then(async () => {
+    const gov = n.style !== 'modern', saved = [PURPLE, GOLD, FONT]
+    if (gov) { PURPLE = '000000'; GOLD = '000000'; FONT = 'Times New Roman' }       // the government style is black on white, in Times
+    try { return await buildNoticeDocxInner(n, gov) } finally { [PURPLE, GOLD, FONT] = saved }
+  })
+  docxQueue = job.catch(() => {})
+  return job
 }
 const GB = { style: BorderStyle.SINGLE, size: 6, color: '000000' }, GOVB = { top: GB, bottom: GB, left: GB, right: GB }
 async function buildNoticeDocxInner(n, gov) {

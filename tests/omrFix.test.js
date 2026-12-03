@@ -49,3 +49,12 @@ test('a sheet the person pressed OK on no longer asks for a look (unless it coul
   assert.deepEqual(attentionOf({ ...r, confirmed: false }, {}), ['typed by hand', 'roll not fully read', '1 faint mark', 'page not flat'])
   assert.deepEqual(attentionOf({ ok: false, confirmed: true, error: 'x' }), ['could not be read'])
 })
+
+test('sending the same student again replaces the earlier line', async () => {
+  const { mergeSheetLines } = await import('../src/lib/omrFix.js')
+  const old = 'AARAV SINGH [0732]: ABCD\nDANIEL [0764]: AAAA'
+  assert.equal(mergeSheetLines(old, 'AARAV SINGH [0732]: BBBB\nNEW STUDENT [0801]: CCCC'), 'DANIEL [0764]: AAAA\nAARAV SINGH [0732]: BBBB\nNEW STUDENT [0801]: CCCC')
+  assert.equal(mergeSheetLines('', 'X [0001]: A'), 'X [0001]: A')
+  assert.equal(mergeSheetLines('0732: ABCD', '0732: BBBB'), '0732: BBBB')
+  assert.equal(mergeSheetLines('scan1.png: AB', 'scan1.png: CD\nscan2.png: EF'), 'scan1.png: CD\nscan2.png: EF')
+})

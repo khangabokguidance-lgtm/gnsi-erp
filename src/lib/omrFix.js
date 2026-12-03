@@ -54,3 +54,13 @@ export function attentionOf(r, ctx = {}) {
   if (r.fitError > 0.25) why.push('page not flat')
   return why
 }
+
+// Sheets sent to the checker are lines like  "NAME [0732]: ABCD…"  or  "0732: ABCD…". Sending the same student again replaces the earlier line instead of adding a second one
+// (a second sheet for one student would be refused when the marks are saved).
+const keyOfLine = l => { const m = /\[(\d{4})\]\s*:/.exec(l) || /^\s*(\d{4})\s*:/.exec(l); return m ? m[1] : String(l).split(':')[0].trim().toLowerCase() }
+export function mergeSheetLines(oldText, newText) {
+  const fresh = String(newText || '').split('\n').map(l => l.trim()).filter(Boolean)
+  const keys = new Set(fresh.map(keyOfLine))
+  const kept = String(oldText || '').split('\n').map(l => l.trim()).filter(l => l && !keys.has(keyOfLine(l)))
+  return [...kept, ...fresh].join('\n')
+}

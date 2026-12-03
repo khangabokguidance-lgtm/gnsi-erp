@@ -64,7 +64,7 @@ export default function MissionSainikNotices({ notices, isAdmin, currentUser, is
   useEffect(() => { if (list.length) markSeen(allIds.current) }, [list]) // eslint-disable-line react-hooks/exhaustive-deps   // looking at the list = read
   const post = async payload => {
     const { error, dropped } = await insertDroppingMissing(row => supabase.from('notices').insert([row]), { ...payload, created_by: currentUser?.name || '' })
-    if (!error) { reload(); setMsg?.(dropped.length ? `✅ Notice posted (the database has no “${dropped.join('”, “')}” column yet — run migration 20270108_notices_columns.sql)` : '✅ Notice posted — staff see it as soon as they open Mission Sainik') }
+    if (!error) { reload(); setMsg?.(dropped.length ? `✅ Notice posted${dropped.includes('audience') ? ', but the database has no audience column, so it is visible to everyone' : ''} (missing column${dropped.length === 1 ? '' : 's'}: ${dropped.join(', ')} — run migration 20270108_notices_columns.sql)` : '✅ Notice posted — staff see it as soon as they open Mission Sainik') }
     return error ? error.message : ''
   }
   const printOne = async n => {

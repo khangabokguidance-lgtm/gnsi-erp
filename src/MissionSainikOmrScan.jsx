@@ -125,10 +125,11 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
     if (done) setMsg?.(`${stopRef.current ? '⏹ Stopped — ' : '✅ '}${read} sheet${read === 1 ? '' : 's'} read${bad ? ` · ⚠ ${bad} page${bad === 1 ? '' : 's'} could not be read` : ''}`)
   }
 
-  const patch = (id, p) => setRows(rs => rs.map(r => (r.id === id ? { ...r, ...p } : r)))
+  // an edit after “OK” takes the OK back: the person has to look again
+  const patch = (id, p) => setRows(rs => rs.map(r => (r.id === id ? { ...r, ...p, ...('confirmed' in p ? {} : { confirmed: false }) } : r)))
   const setAnswers = (id, text) => patch(id, { answers: parseResponses(text, total) })
   // click a bubble to correct one answer (click the same letter again to clear it; “2” marks a double mark)
-  const setOne = (id, q, v) => setRows(rs => rs.map(r => (r.id === id ? { ...r, answers: r.answers.map((a, i) => (i === q - 1 ? (a === v ? '' : v) : a)) } : r)))
+  const setOne = (id, q, v) => setRows(rs => rs.map(r => (r.id === id ? { ...r, answers: r.answers.map((a, i) => (i === q - 1 ? (a === v ? '' : v) : a)), confirmed: false } : r)))
   const cols = useMemo(() => omrColumns(sections), [sections])
   const student = r => (r.roll && /^\d{4}$/.test(r.roll) ? find(r.roll) : null)
   const scored = r => (r.ok && keyArr.some(Boolean) ? scoreSheet(r.answers, keyArr, sections, marks) : null)
@@ -194,6 +195,9 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
   const attention = r => attentionOf(r, r.ok ? ctxOf(r) : {})
   const idx = shown.findIndex(r => r.id === open)
   const go = d => { const n = shown[idx + d]; if (n) setOpen(n.id) }
+  // the best guess for an unmatched sheet, kept per roll and name so typing in one row does not search the register again for every other row
+  const sugCache = useMemo(() => new Map(), [roster])
+  const sugOf = r => { const k = r.roll + '|' + r.name; if (!sugCache.has(k)) sugCache.set(k, suggestStudents(roster || [], { roll: r.roll, name: r.name }, 1)[0] || null); return sugCache.get(k) }
   const okOne = () => { patch(open, { confirmed: true }); nextCheck() }
   // quick filter by the section (Sainik A–E) or batch / class bubble the sheet carries; counts are of every scanned sheet
   const secCounts = useMemo(() => { const m = new Map(); rows.filter(r => r.ok).forEach(r => { const k = r.section || ''; m.set(k, (m.get(k) || 0) + 1) }); return m }, [rows])
@@ -244,7 +248,7 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
                 <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>{r.src && <><button type="button" className="px-hbtn" disabled={!!busy} onClick={() => rotate(r.id, 1)} title="Turn it a quarter turn to the right and read it again">⟳</button> </>}<button type="button" className="px-btn gold" onClick={() => setOpen(r.id)}>Fix in studio</button></td>
               </tr>
               const st = student(r), c = counts(r), sc = scored(r), why = attention(r), wrongTest = r.test && testNo && Number(r.test) !== Number(testNo)
-              const sg = !st ? suggestStudents(roster || [], { roll: r.roll, name: r.name }, 1)[0] : null
+              const sg = !st ? sugOf(r) : null
               return <tr key={r.id} style={{ borderTop: `1px solid ${PX.line}`, background: why.length ? '#fffdf5' : undefined }}>
                 <td style={{ padding: '4px 8px', fontWeight: 700 }}>{r.label}{r.flipped ? <span title="Scanned upside down — turned automatically"> ↻</span> : null}{r.turns ? <span title="Turned (by itself or by hand)"> ⟳</span> : null}</td>
                 <td style={{ padding: '4px 8px' }}><input className="px-input" style={{ width: 70, fontWeight: 800 }} value={r.roll} onChange={e => patch(r.id, { roll: e.target.value.replace(/[^0-9?]/g, '').slice(0, 4) })} aria-label="Roll number" /></td>
