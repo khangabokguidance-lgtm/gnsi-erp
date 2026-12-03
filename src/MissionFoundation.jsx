@@ -5,6 +5,8 @@
 // who sets and who checks it, its progress (Pending → Submitted → Checked → Approved), marks and ranked results.
 // Tables: migration 20261216_mission_foundation.sql. Defaults and pure logic: missionFoundationData.js.
 import MissionSainikBoundary from './MissionSainikBoundary'
+import MissionSainikInstBank from './MissionSainikInstBank'
+import MissionSainikFlashAd from './MissionSainikFlashAd'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useNoPullToRefresh } from './lib/useNoPullToRefresh'
 import { supabase } from './supabase'
@@ -271,6 +273,7 @@ function MissionFoundationInner({ currentUser }) {
     { label: 'Team', color: '#0e7490', tabs: [
       { id: 'guide', label: 'How to use', icon: PIcon.file, hint: 'What every tab is for, step by step' },
       { id: 'chat', label: 'Group chat', icon: PIcon.whatsapp, hint: 'Messages and files for all teachers' },
+      ...(isAdmin ? [{ id: 'instbank', label: 'Question bank', icon: PIcon.folder, hint: 'Every question each teacher made, top contributors (admin)' }] : []),
       ...(isAdmin ? [{ id: 'audit', label: 'Audit log', icon: PIcon.shield, hint: 'Who changed what, and when (admin)' }] : []),
     ] },
   ]
@@ -292,6 +295,7 @@ function MissionFoundationInner({ currentUser }) {
 
         {msg && <div role="status" style={{ position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 90, maxWidth: 'calc(100vw - 32px)', padding: '12px 18px', borderRadius: 14, fontWeight: 700, color: '#fff', background: msg.bad ? PX.bad : PX.ok, boxShadow: '0 12px 30px -10px rgba(0,0,0,.45)' }}>{msg.text}</div>}
 
+        <MissionSainikFlashAd id="foundation" count={stats.mine} onGo={() => setTab('mine')} />
         {setupNeeded ? (
           <PremiumCard title="One-time database setup needed" subtitle="The Mission Foundation tables are not in the database yet.">
             <p style={{ margin: 0, lineHeight: 1.6 }}>An admin needs to open the Supabase dashboard → <b>SQL Editor</b>, paste the contents of <code>{SQL_FILE}</code> from the ERP code, and press <b>Run</b>. Then press Refresh above.</p>
@@ -323,6 +327,7 @@ function MissionFoundationInner({ currentUser }) {
               {tab === 'analyser' && <AnalyserTab {...{ tests, papersByTest, allMarks, today }} />}
               {tab === 'material' && <MaterialTab {...{ tests, me, isAdmin, flash }} />}
               {tab === 'chat' && <ChatTab {...{ me, isAdmin, flash }} />}
+              {tab === 'instbank' && isAdmin && <MissionSainikInstBank foundation isAdmin={isAdmin} photoOf={photoOf} staffDir={staffDir} institute={getInstitute()} setMsg={flash} />}
               {tab === 'audit' && isAdmin && <AuditTab {...{ flash }} />}
             </>}
           </>

@@ -2,7 +2,7 @@
 // Shown once per browser tab session, and only when the teacher really has open tasks (count > 0); "Go to my tasks" opens the Tasks screen.
 import { useEffect, useState } from 'react'
 
-const KEY = 'ms-flash-ad-seen'
+const keyOf = id => 'ms-flash-ad-seen-' + id
 
 const CSS = `
 .fad-scrim{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;padding:16px;background:rgba(5,12,30,.6);animation:fad-in .25s ease both}
@@ -27,7 +27,8 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.fad,.fad::before,.fad .flash,.fad-scrim{animation:none}}
 `
 
-export default function MissionSainikFlashAd({ count = 0, onGo }) {
+export default function MissionSainikFlashAd({ count = 0, onGo, id = 'sainik' }) {
+  const KEY = keyOf(id)
   const [seen, setSeen] = useState(() => { try { return sessionStorage.getItem(KEY) === '1' } catch { return false } })
   const open = !seen && count > 0
   const close = () => { setSeen(true); try { sessionStorage.setItem(KEY, '1') } catch { /* private mode */ } }
@@ -35,6 +36,7 @@ export default function MissionSainikFlashAd({ count = 0, onGo }) {
     if (!open) return
     const k = e => { if (e.key === 'Escape') close() }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
   if (!open) return null
   return (

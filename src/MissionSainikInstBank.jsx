@@ -154,7 +154,7 @@ function Laurel() {
 }
 const SPARKS = [[8, 18, 0], [20, 62, 1.1], [34, 12, 2.2], [66, 16, .6], [82, 58, 1.7], [92, 20, 2.6], [50, 8, 1.4], [14, 40, 3]]
 
-export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, staffDir = [], institute, setMsg, audit = () => {} }) {
+export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, staffDir = [], institute, setMsg, audit = () => {}, foundation = false }) {
   const [rows, setRows] = useState(null), [err, setErr] = useState('')
   // remembered between visits (per browser): the filters, the sort and the compact view
   const saved = (() => { try { return JSON.parse(localStorage.getItem('ms-instbank-view') || '{}') } catch { return {} } })()
@@ -163,6 +163,18 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, staff
   useEffect(() => { try { localStorage.setItem('ms-instbank-view', JSON.stringify({ sort, difficulty, from, to, noAnswer, dupOnly, compact, view })) } catch { /* private mode */ } }, [sort, difficulty, from, to, noAnswer, dupOnly, compact, view])
   const [subject, setSubject] = useState(''), [teacher, setTeacher] = useState(''), [source, setSource] = useState(''), [q, setQ] = useState(''), [minPyq, setMinPyq] = useState(0), [picked, setPicked] = useState(() => new Set()), [lim, setLim] = useState(40)
   const load = useCallback(async () => {
+    if (foundation) {
+      // Mission Foundation: every question the teachers made in Question maker, with the test it belongs to
+      const [qs, ts] = await Promise.all([
+        fetchAll(() => supabase.from('mission_foundation_questions').select('*').order('created_at', { ascending: false })),
+        supabase.from('mission_foundation_tests').select('id, title'),
+      ])
+      if (qs.error) { setErr(qs.error.message); setRows([]); return }
+      const title = Object.fromEntries((ts.data || []).map(t => [t.id, t.title]))
+      setErr('')
+      setRows(markDuplicates((qs.data || []).map(r => ({ ...r, key: 'f' + r.id, live: true, source: title[r.test_id] || 'Foundation test', series: 'foundation', pyq_score: null, pyq_ref: null }))))
+      return
+    }
     // every question each teacher uploaded (live table) + the extras kept in the bank table; the extras table may not exist yet, the live one is what matters
     const [live, extra] = await Promise.all([
       fetchAll(() => supabase.from('mission_sainik_questions').select('*').order('id', { ascending: false })),
@@ -171,7 +183,7 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, staff
     if (live.error) { setErr(live.error.message); setRows([]); return }
     setErr(extra.error ? 'The extra-questions table could not be read (' + extra.error.message + ') — showing the uploaded questions only.' : '')
     setRows(markDuplicates([...liveToBank(live.data), ...withKey(extra.error ? [] : extra.data)]))
-  }, [])
+  }, [foundation])
   useEffect(() => { if (isAdmin) load() }, [isAdmin, load])
   const counts = useMemo(() => subjectCounts(rows), [rows])
   const teachers = useMemo(() => teacherCounts(rows), [rows])
@@ -227,7 +239,7 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, staff
       <section className="ib-hero" aria-label="Institute Question bank">
         <div className="kick">🏛 Institute <span className="lock">🔒 Admin only</span></div>
         <h2>Question Bank</h2>
-        <p>Every question each teacher has uploaded — Pre, Mega, Daily and Practice — plus the extras kept over a practice limit, for every subject.</p>
+        <p>{foundation ? 'Every question each teacher made in Question maker, for every test and subject.' : 'Every question each teacher has uploaded — Pre, Mega, Daily and Practice — plus the extras kept over a practice limit, for every subject.'}</p>
         <div className="ib-stats">
           <div className="ib-stat"><b>{rows ? total : '–'}</b><span>Questions</span></div>
           <div className="ib-stat"><b>{rows ? teachers.length : '–'}</b><span>Teachers</span></div>
