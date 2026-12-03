@@ -55,3 +55,21 @@ test('cue words, summary text and a bad file', async () => {
   assert.match(figureSummary({ questions: 3, withFigure: 1, optionPictures: 0, needFigure: [2], lost: 0, extraInStem: 0 }), /Q2 mentions a figure but has none/)
   await assert.rejects(() => extractDocx(new Uint8Array([1, 2, 3])))
 })
+
+const run = (t, sup = false, sub = false) => `<w:r><w:rPr>${sup ? '<w:vertAlign w:val="superscript"/>' : ''}${sub ? '<w:vertAlign w:val="subscript"/>' : ''}</w:rPr><w:t>${t}</w:t></w:r>`
+
+test('typed fractions (superscript / slash / subscript) and powers keep their meaning instead of being flattened', async () => {
+  const body = `<w:p>${run('1.  Simplify:  3')}${run('1', true)}${run('⁄')}${run('2', false, true)}${run(' + 2')}${run('3', true)}${run('⁄')}${run('4', false, true)}${run(' and x')}${run('2', true)}</w:p>`
+  const d = await extractDocx(await makeDocx(body))
+  assert.equal(d.lines[0], '1. Simplify: 3\\frac{1}{2} + 2\\frac{3}{4} and x^{2}')
+})
+
+test('a question paper whose answer lines read “Answer: (C) 16 | Solution: …” is read in full, with the solutions', async () => {
+  const q = n => p(`${n}.  Simplify:  ${n} + 1`) + ['A', 'B', 'C', 'D'].map((l, i) => p(`(${l}) ${n + i}`)).join('') + p(`Answer: (B) ${n + 1}   |   Solution: ${n} + 1 = ${n + 1}.`)
+  const d = await extractDocx(await makeDocx(p('PRACTICE QUESTIONS &amp; SOLUTIONS') + q(1) + q(2) + q(3)))
+  const { applyAnswerKey } = await import('../src/lib/questionPaste.js')
+  const parsed = parseQuestions(applyAnswerKey(docxText(d.lines))).questions
+  assert.equal(parsed.length, 3)
+  assert.deepEqual(parsed.map(x => x.answer), ['B', 'B', 'B'])
+  assert.equal(parsed[1].explanation, '2 + 1 = 3.')
+})
