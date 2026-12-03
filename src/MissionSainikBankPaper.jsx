@@ -35,41 +35,75 @@ const COVER_CSS = `
 .ibp-stage{margin:0 auto;perspective:2600px;position:relative;max-width:794px}.ibp-stage.wide{max-width:900px}
 .ibp-stage.shut{display:flex;justify-content:center;align-items:flex-start;padding-top:6px}
 .ibp-cover{all:unset;box-sizing:border-box;display:block;position:relative;cursor:pointer;transform-origin:left center;transform-style:preserve-3d;transition:transform 1.1s cubic-bezier(.5,.05,.2,1),width .9s ease,box-shadow .9s;
-  width:min(100%,calc((100vh - 150px) * .74));height:min(1000px,calc(100vh - 150px));box-shadow:0 30px 60px -20px rgba(11,28,54,.75),0 0 0 1px rgba(0,0,0,.25),-10px 0 0 -4px #0a1730,-16px 0 0 -8px #0a1730;border-radius:4px 10px 10px 4px}
+  width:min(100%,calc((100vh - 150px) * .72));height:min(1000px,calc(100vh - 150px));box-shadow:0 30px 60px -20px rgba(11,28,54,.75),0 0 0 1px rgba(0,0,0,.25),-10px 0 0 -4px #0a1730,-16px 0 0 -8px #0a1730;border-radius:4px 10px 10px 4px}
 .ibp-cover:focus-visible{outline:3px solid #f1d98a;outline-offset:4px}
 .ibp-cover.swing{position:absolute;left:0;top:0;width:100%;transform:rotateY(-178deg);box-shadow:0 30px 60px -20px rgba(11,28,54,.3);pointer-events:none}
 .ibp-cover.gone{display:none}
 .ibp-cover .face,.ibp-cover .back{position:absolute;inset:0;border-radius:inherit;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden}
 .ibp-cover .back{transform:rotateY(180deg);background:linear-gradient(90deg,#e9dfc2,#f7f1e0 14%);box-shadow:inset 10px 0 18px -10px rgba(0,0,0,.35)}
 .ibp-cover{container-type:size}
-.ibp-cover .face{display:flex;flex-direction:column;align-items:center;text-align:center;padding:5.2cqw 7cqw 4.4cqw 11cqw;color:#f1d98a;font-family:'Source Serif 4','Noto Serif',Georgia,'Times New Roman',serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;
-  background:radial-gradient(90% 55% at 50% 0%,#244f97 0%,rgba(36,79,151,0) 70%),radial-gradient(120% 80% at 100% 100%,#16336a 0%,rgba(22,51,106,0) 60%),linear-gradient(165deg,#0f2650,#0a1a38 55%,#07122a)}
-.ibp-cover .face::before{content:'';position:absolute;left:0;top:0;bottom:0;width:6.5cqw;background:linear-gradient(90deg,rgba(0,0,0,.55),rgba(255,255,255,.08) 55%,rgba(0,0,0,.25));border-right:1px solid rgba(0,0,0,.4)}
-.ibp-cover .face::after{content:'';position:absolute;inset:2.4cqw 2.6cqw 2.4cqw 8.6cqw;border:1px solid #b8923a;box-shadow:inset 0 0 0 .7cqw #0b1c36,inset 0 0 0 .85cqw #b8923a;pointer-events:none}
-.ibp-cover .crest{display:flex;align-items:center;justify-content:center;gap:4cqw;width:100%}
-.ibp-cover .crest svg{width:13cqw;height:13cqw;flex:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
-.ibp-cover .logo{width:17cqw;height:17cqw;border-radius:50%;background:#fff;padding:.9cqw;box-shadow:0 0 0 .6cqw #b8923a,0 6px 14px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.ibp-cover .face{--u:min(1cqw,.72cqh);display:block;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#fff;font-family:Impact,'Arial Narrow','Helvetica Neue',Arial,sans-serif;background:#1747b8}
+.ibp-cover .face>*{position:absolute}
+.ibp-cover .face::before{content:'';position:absolute;left:0;top:0;bottom:0;width:calc(var(--u)*5.5);z-index:5;background:linear-gradient(90deg,rgba(0,0,0,.55),rgba(255,255,255,.1) 55%,rgba(0,0,0,.25));border-right:1px solid rgba(0,0,0,.35)}
+.ibp-cover .geo{inset:0;width:100%;height:100%}
+.ibp-cover .brand{left:calc(var(--u)*9);top:calc(var(--u)*5);display:flex;align-items:center;gap:calc(var(--u)*2.2);text-align:left;z-index:2}
+.ibp-cover .logo{width:calc(var(--u)*13);height:calc(var(--u)*13);border-radius:50%;background:#fff;padding:calc(var(--u)*.8);box-shadow:0 0 0 calc(var(--u)*.6) #ffd400,0 6px 14px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
 .ibp-cover .logo img{width:100%;height:100%;object-fit:contain}
-.ibp-cover .inst{margin-top:2.4cqw;font-size:2.6cqw;letter-spacing:.22em;text-transform:uppercase;color:#e9d9a4}
-.ibp-cover .t1{margin-top:3.4cqw;font-size:11.6cqw;line-height:.92;font-weight:800;letter-spacing:.02em;color:#f6e6b0;text-shadow:0 .5cqw 1.4cqw rgba(0,0,0,.55),0 0 0 #000}
-.ibp-cover .t2{margin-top:1.2cqw;font-size:6.2cqw;line-height:1;font-weight:700;letter-spacing:.06em;color:#fff}
-.ibp-cover .t2 i{font-style:normal;color:#f1d98a}
-.ibp-cover .rib{position:relative;margin:2.8cqw -3cqw 0;padding:1.5cqw 6cqw;background:linear-gradient(90deg,#6e1414,#b91c1c 20%,#c42424 50%,#b91c1c 80%,#6e1414);color:#fff;font-size:3cqw;font-weight:700;letter-spacing:.34em;text-transform:uppercase;box-shadow:0 .8cqw 1.6cqw -.6cqw rgba(0,0,0,.6);-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.ibp-cover .rib::before,.ibp-cover .rib::after{content:'';position:absolute;top:100%;border:1.1cqw solid transparent}
-.ibp-cover .rib::before{left:0;border-top-color:#3d0a0a;border-right-color:#3d0a0a}.ibp-cover .rib::after{right:0;border-top-color:#3d0a0a;border-left-color:#3d0a0a}
-.ibp-cover .exam{margin-top:2.6cqw;font-size:2.7cqw;letter-spacing:.16em;color:#c9d6ee}
-.ibp-cover .exam b{color:#f1d98a;font-weight:700}
-.ibp-cover .portrait{position:relative;margin-top:3.6cqw;width:30cqw;aspect-ratio:4/5;padding:.7cqw;border-radius:1.4cqw;background:linear-gradient(135deg,#f1d98a,#a8812b 55%,#e2c06a);box-shadow:0 1.4cqw 2.8cqw -.6cqw rgba(0,0,0,.65)}
-.ibp-cover .portrait .ph{position:absolute;inset:.7cqw;border-radius:1cqw;overflow:hidden;background:linear-gradient(160deg,#254a8a,#0f2650);display:flex;align-items:center;justify-content:center;font-size:11cqw;font-weight:700;color:#f1d98a}
+.ibp-cover .bn{font-family:'Segoe UI',Arial,sans-serif;line-height:1.1;text-shadow:0 1px 4px rgba(0,0,0,.4)}
+.ibp-cover .bn b{display:block;font-size:calc(var(--u)*4.4);font-weight:900;letter-spacing:.01em;text-transform:uppercase}
+.ibp-cover .bn span{display:block;margin-top:calc(var(--u)*.7);font-size:calc(var(--u)*2.3);font-weight:600;letter-spacing:.04em;color:#cfe0ff;text-transform:uppercase}
+.ibp-cover .kick{left:calc(var(--u)*8);right:calc(var(--u)*3);top:calc(var(--u)*23.5);text-align:center;white-space:nowrap;font-family:'Segoe UI',Arial,sans-serif;font-weight:800;font-size:calc(var(--u)*3.1);text-shadow:0 1px 4px rgba(0,0,0,.45);z-index:2}
+.ibp-cover .title{left:calc(var(--u)*7);right:calc(var(--u)*2);top:calc(var(--u)*27);height:calc(var(--u)*26);z-index:2}
+.ibp-cover .title svg{display:block;width:100%;height:100%;overflow:visible}
+.ibp-cover .portrait{left:calc(var(--u)*27);top:calc(var(--u)*59);width:calc(var(--u)*50);height:calc(var(--u)*52);padding:calc(var(--u)*.9);border-radius:calc(var(--u)*3.4);background:#fff;box-shadow:0 calc(var(--u)*1.6) calc(var(--u)*3.2) calc(var(--u)*-.4) rgba(0,10,50,.7);z-index:2}
+.ibp-cover .portrait .ph{position:absolute;inset:calc(var(--u)*.9);border-radius:calc(var(--u)*2.6);overflow:hidden;background:linear-gradient(160deg,#3a7ae0,#0f3a9a);display:flex;align-items:center;justify-content:center;font-size:calc(var(--u)*16);font-weight:900;color:#ffd400}
 .ibp-cover .portrait img{width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
-.ibp-cover .plate{margin-top:-2.2cqw;position:relative;z-index:1;padding:1.5cqw 5cqw 1.4cqw;border-radius:.8cqw;background:linear-gradient(180deg,#fdf6dc,#ecd999);color:#0b1c36;box-shadow:0 1cqw 2cqw -.6cqw rgba(0,0,0,.6),0 0 0 1px #a8812b;max-width:100%}
-.ibp-cover .plate h3{margin:0;font-size:4.6cqw;line-height:1.15;font-weight:800;letter-spacing:.02em;color:#0b1c36}
-.ibp-cover .plate span{display:block;margin-top:.5cqw;font-size:2.3cqw;font-style:italic;color:#5b4a14}
-.ibp-cover .stats{display:flex;gap:6cqw;justify-content:center;margin-top:auto;padding-top:3cqw}
-.ibp-cover .stats b{display:block;font-size:6.4cqw;line-height:1.1;color:#f6e6b0;font-variant-numeric:tabular-nums}.ibp-cover .stats span{font-size:2.1cqw;letter-spacing:.24em;text-transform:uppercase;color:#a9b8d4}
-.ibp-cover .when{margin-top:2.2cqw;font-size:2.2cqw;letter-spacing:.2em;text-transform:uppercase;color:#8fa3c6}
-.ibp-cover .place{margin-top:1.2cqw;font-size:2.2cqw;letter-spacing:.16em;color:#b8923a}
-.ibp-cover .hint{margin-top:2cqw;font-size:2.6cqw;letter-spacing:.14em;color:#f1d98a;animation:ibp-pulse 2s ease-in-out infinite}
+.ibp-cover .plate{left:calc(var(--u)*27);top:calc(var(--u)*99.5);width:calc(var(--u)*50);padding:calc(var(--u)*1.6) calc(var(--u)*2);box-sizing:border-box;text-align:center;border-radius:0 0 calc(var(--u)*2.6) calc(var(--u)*2.6);background:linear-gradient(180deg,rgba(7,28,92,.55),rgba(7,28,92,.95) 40%);z-index:3;font-family:'Segoe UI',Arial,sans-serif}
+.ibp-cover .plate h3{margin:0;font-size:calc(var(--u)*4.6);line-height:1.1;font-weight:900;color:#fff;letter-spacing:.01em}
+.ibp-cover .plate span{display:block;margin-top:calc(var(--u)*.6);font-size:calc(var(--u)*2.4);font-weight:700;color:#ffd400;letter-spacing:.03em}
+.ibp-cover .badge{left:calc(var(--u)*68);top:calc(var(--u)*62);width:calc(var(--u)*26);height:calc(var(--u)*26);z-index:4;transform:rotate(-9deg);filter:drop-shadow(0 4px 6px rgba(0,0,0,.4))}
+.ibp-cover .badge .ring{position:absolute;inset:calc(var(--u)*.4);border:calc(var(--u)*1.1) solid #f0b92a;border-radius:calc(var(--u)*6);transform:rotate(22deg);background:transparent}
+.ibp-cover .badge .red{position:absolute;inset:calc(var(--u)*2.4);border-radius:calc(var(--u)*5.2);background:linear-gradient(145deg,#f03a3a,#c8121b);display:flex;align-items:center;justify-content:center;text-align:center;font-family:'Segoe UI',Arial,sans-serif;font-weight:900;font-size:calc(var(--u)*4.7);line-height:1.02;color:#fff}
+.ibp-cover .syl{left:calc(var(--u)*9);top:calc(var(--u)*113);width:calc(var(--u)*38);background:#fff;border-radius:calc(var(--u)*2.2);box-shadow:0 calc(var(--u)*1) calc(var(--u)*2) rgba(0,10,50,.45);overflow:hidden;z-index:4;color:#0b2260;font-family:'Segoe UI',Arial,sans-serif}
+.ibp-cover .syl h4{margin:0;padding:calc(var(--u)*.8) calc(var(--u)*2);background:#0e2a78;color:#fff;font-size:calc(var(--u)*2.7);font-style:italic;font-weight:800}
+.ibp-cover .syl ul{margin:0;padding:calc(var(--u)*.8) calc(var(--u)*2);list-style:none}
+.ibp-cover .syl li{font-size:calc(var(--u)*2.5);font-weight:800;line-height:1.3}
+.ibp-cover .syl li::before{content:'›';color:#d81b25;font-weight:900;margin-right:calc(var(--u)*1.2)}
+.ibp-cover .pts{left:calc(var(--u)*9);top:calc(var(--u)*125);width:calc(var(--u)*50);z-index:4;font-family:'Segoe UI',Arial,sans-serif;font-weight:800;font-size:calc(var(--u)*2.6);line-height:1.5;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.45)}
+.ibp-cover .pts div::before{content:'';display:inline-block;width:calc(var(--u)*1.2);height:calc(var(--u)*1.2);border-radius:50%;background:#4cc3ff;margin-right:calc(var(--u)*1.2);vertical-align:middle}
+.ibp-cover .hex{left:calc(var(--u)*74);top:calc(var(--u)*111);width:calc(var(--u)*21);height:calc(var(--u)*24);z-index:4;font-family:'Segoe UI',Arial,sans-serif;text-align:center}
+.ibp-cover .hex svg{position:absolute;inset:0;width:100%;height:100%}
+.ibp-cover .hex div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;line-height:1}
+.ibp-cover .hex b{font-size:calc(var(--u)*9.5);font-weight:900}.ibp-cover .hex span{font-size:calc(var(--u)*2.6);font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin-top:calc(var(--u)*.4)}
+.ibp-cover .place{left:calc(var(--u)*9);right:calc(var(--u)*3);top:calc(var(--u)*134);text-align:center;font-family:'Segoe UI',Arial,sans-serif;font-size:calc(var(--u)*2.1);letter-spacing:.16em;text-transform:uppercase;color:#cfe0ff;z-index:4}
+.ibp-cover .hint{left:calc(var(--u)*27);top:calc(var(--u)*54.5);width:calc(var(--u)*50);text-align:center;z-index:4;font-family:'Segoe UI',Arial,sans-serif;font-size:calc(var(--u)*2.3);font-weight:800;letter-spacing:.14em;color:#ffd400;animation:ibp-pulse 2s ease-in-out infinite}
+/* theme B: the navy "complete study book" cover */
+.ibp-cover .face.b{background:#0a1230}
+.ibp-cover .face.b .gb{inset:0;width:100%;height:100%}
+.ibp-cover .b-all{left:calc(var(--u)*9);top:calc(var(--u)*21);z-index:2;font-size:calc(var(--u)*6.2);font-weight:900;letter-spacing:.04em;color:#ffd400}
+.ibp-cover .b-title{left:calc(var(--u)*8);top:calc(var(--u)*27);width:calc(var(--u)*54);height:calc(var(--u)*31);z-index:3}.ibp-cover .b-title svg{display:block;width:100%;height:100%;overflow:visible}
+.ibp-cover .b-class{left:calc(var(--u)*9);top:calc(var(--u)*62);z-index:3;font-size:calc(var(--u)*7.4);font-weight:900;color:#ffd400;line-height:1}
+.ibp-cover .b-class small{font-size:calc(var(--u)*5.2);font-weight:900;color:#fff;margin-left:calc(var(--u)*1)}
+.ibp-cover .b-exam{left:calc(var(--u)*9);top:calc(var(--u)*71.5);z-index:3;font-size:calc(var(--u)*4.4);font-weight:900;color:#fff;line-height:1;white-space:nowrap}
+.ibp-cover .b-banner{left:calc(var(--u)*5.5);top:calc(var(--u)*82);width:calc(var(--u)*62);height:calc(var(--u)*19);z-index:3;background:linear-gradient(180deg,#ffe14a,#ffc400);clip-path:polygon(0 0,100% 0,93% 100%,0 100%);padding:calc(var(--u)*2.6) 0 0 calc(var(--u)*4);box-sizing:border-box;color:#0a1230}
+.ibp-cover .b-banner small{display:block;font-size:calc(var(--u)*3.8);font-weight:900;letter-spacing:.08em;line-height:1}
+.ibp-cover .b-banner b{display:block;margin-top:calc(var(--u)*.6);font-size:calc(var(--u)*6.6);font-weight:900;line-height:.95;letter-spacing:.01em;white-space:nowrap}
+.ibp-cover .b-based{left:calc(var(--u)*9);top:calc(var(--u)*103.5);width:calc(var(--u)*54);z-index:3;font-family:'Segoe UI',Arial,sans-serif;font-weight:800;font-size:calc(var(--u)*2.7);line-height:1.2}
+.ibp-cover .b-based span{display:block;margin-top:calc(var(--u)*.7);font-weight:600;font-size:calc(var(--u)*2.4);color:#b9c6e8;letter-spacing:.02em}
+.ibp-cover .b-photo{left:calc(var(--u)*64);top:calc(var(--u)*36);width:calc(var(--u)*32);height:calc(var(--u)*46);padding:calc(var(--u)*.8);border-radius:calc(var(--u)*3);background:linear-gradient(145deg,#ffe14a,#c99700);box-shadow:0 calc(var(--u)*1.4) calc(var(--u)*3) rgba(0,0,0,.6);z-index:2}
+.ibp-cover .b-photo .ph{position:absolute;inset:calc(var(--u)*.8);border-radius:calc(var(--u)*2.3);overflow:hidden;background:linear-gradient(160deg,#2a4fa8,#0d1f55);display:flex;align-items:center;justify-content:center;font-size:calc(var(--u)*14);font-weight:900;color:#ffd400}
+.ibp-cover .b-photo img{width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
+.ibp-cover .b-name{left:calc(var(--u)*64);top:calc(var(--u)*79);width:calc(var(--u)*32);box-sizing:border-box;padding:calc(var(--u)*1.2) calc(var(--u)*1.2);text-align:center;border-radius:0 0 calc(var(--u)*2.4) calc(var(--u)*2.4);background:linear-gradient(180deg,rgba(10,18,48,.4),rgba(10,18,48,.96) 45%);z-index:3;font-family:'Segoe UI',Arial,sans-serif;margin-top:calc(var(--u)*-6)}
+.ibp-cover .b-name h3{margin:0;font-size:calc(var(--u)*3.9);font-weight:900;line-height:1.1;color:#fff}
+.ibp-cover .b-name span{display:block;margin-top:calc(var(--u)*.5);font-size:calc(var(--u)*2.1);font-weight:700;color:#ffd400}
+.ibp-cover .b-trust{left:calc(var(--u)*67);top:calc(var(--u)*92);width:calc(var(--u)*29);box-sizing:border-box;padding:calc(var(--u)*1.4) calc(var(--u)*1.6);text-align:center;border-radius:calc(var(--u)*2.2);background:#0d1c57;border:calc(var(--u)*.7) solid #ffd400;z-index:3;font-family:'Segoe UI',Arial,sans-serif;transform:rotate(-2.5deg);box-shadow:0 calc(var(--u)*1) calc(var(--u)*2) rgba(0,0,0,.55)}
+.ibp-cover .b-trust small{display:block;font-size:calc(var(--u)*2.1);font-weight:800;letter-spacing:.06em;color:#ffd400}.ibp-cover .b-trust b{display:block;font-size:calc(var(--u)*5.2);font-weight:900;line-height:1.05;color:#fff}.ibp-cover .b-trust span{display:block;font-size:calc(var(--u)*2.1);font-weight:700;color:#cfe0ff}
+.ibp-cover .b-strip{left:0;right:0;top:calc(var(--u)*118);height:calc(var(--u)*21);background:#04081a;border-top:calc(var(--u)*.7) solid #ffd400;z-index:3;display:flex;padding:calc(var(--u)*1.4) calc(var(--u)*2) 0 calc(var(--u)*7.5);gap:calc(var(--u)*1.2);box-sizing:border-box}
+.ibp-cover .b-strip>div{flex:1;min-width:0;display:flex;gap:calc(var(--u)*.8);align-items:flex-start;font-family:'Segoe UI',Arial,sans-serif}
+.ibp-cover .b-strip i{font-family:Impact,'Arial Narrow',Arial,sans-serif;font-style:normal;font-weight:900;font-size:calc(var(--u)*13);line-height:.9}
+.ibp-cover .b-strip b{display:block;font-size:calc(var(--u)*2.7);font-weight:900;line-height:1.1;color:#fff;margin-top:calc(var(--u)*1)}
+.ibp-cover .b-strip span{display:block;margin-top:calc(var(--u)*.5);font-size:calc(var(--u)*1.9);font-weight:600;line-height:1.25;color:#aab6d6}
+.ibp-cover .b-hint{left:calc(var(--u)*9);top:calc(var(--u)*112.5);z-index:4;font-family:'Segoe UI',Arial,sans-serif;font-size:calc(var(--u)*2.2);font-weight:800;letter-spacing:.14em;color:#ffd400;animation:ibp-pulse 2s ease-in-out infinite}
 @keyframes ibp-pulse{50%{opacity:.45}}
 .ibp-book{position:relative}
 .ibp-book.shut .ibp-sheet{display:none}
@@ -80,38 +114,80 @@ const COVER_CSS = `
 const LIMIT = 400
 const initialsOf = name => String(name || 'GN').replace(/[^A-Za-z& ]/g, ' ').split(/\s+/).filter(w => w && w !== '&').map(w => w[0]).slice(0, 2).join('').toUpperCase() || 'GN'
 
-// the cover of the book: a Sainik & Navodaya study-guide cover with the staff member's portrait on a gold-framed nameplate
-const SainikShield = () => (
-  <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3l17 6.5v13c0 10.5-7 18-17 22.5C14 40.5 7 33 7 22.5v-13z" fill="#0b2a55" stroke="#e2c06a" strokeWidth="2" strokeLinejoin="round" /><path d="M24 3l17 6.5v13c0 10.5-7 18-17 22.5z" fill="#16407f" /><polygon points="24,12.5 26.6,19.2 33.8,19.5 28.2,24 30.1,31 24,27 17.9,31 19.8,24 14.2,19.5 21.4,19.2" fill="#f1d98a" stroke="#b8923a" strokeWidth="1" strokeLinejoin="round" /></svg>
-)
-const NavodayaCrest = () => (
-  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#0b2a55" stroke="#e2c06a" strokeWidth="2" /><g stroke="#f1d98a" strokeWidth="1.6" strokeLinecap="round"><path d="M24 7v4M12 12l3 3M36 12l-3 3M7 24h4M41 24h-4" /></g><circle cx="24" cy="20" r="5" fill="#f1d98a" /><path d="M9 33c5-3 10-3 15 0 5-3 10-3 15 0v5c-5-3-10-3-15 0-5-3-10-3-15 0z" fill="#fff" stroke="#b8923a" strokeWidth="1" strokeLinejoin="round" /><path d="M24 33v5" stroke="#b8923a" strokeWidth="1" /></svg>
-)
-function Cover({ who, institute, photoName, role, rows, dates, subjects, hint }) {
+// the cover of the book: a bright "study guide" cover — big title, the staff member's portrait, a Question Bank badge, a syllabus box and the question count
+function Cover({ who, institute, photoName, role, rows, dates, subjects, hint, theme = 'book', stat = {} }) {
   useStaffPhotos()
   const url = who ? findStaffPhoto(photoName || who) : null
+  const name = institute || 'Guidance Navodaya & Sainik Institute'
+  if (theme === 'book') {
+    const subs = (stat.subjectNames || []).slice(0, 4)
+    return (
+      <>
+        <svg className="gb" viewBox="0 0 100 139" preserveAspectRatio="none" aria-hidden="true">
+          <defs><linearGradient id="gbb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#0f1b4a" /><stop offset=".6" stopColor="#0a1230" /><stop offset="1" stopColor="#070d24" /></linearGradient><radialGradient id="gbr" cx=".78" cy=".3" r=".6"><stop offset="0" stopColor="#2a4fb8" stopOpacity=".55" /><stop offset="1" stopColor="#2a4fb8" stopOpacity="0" /></radialGradient></defs>
+          <rect width="100" height="139" fill="url(#gbb)" /><rect width="100" height="139" fill="url(#gbr)" />
+          <polygon points="46,0 70,0 38,60 24,60" fill="#1b3a94" opacity=".35" /><polygon points="78,0 100,0 100,34 62,52" fill="#162f7d" opacity=".5" /><polygon points="0,30 18,0 30,0 0,58" fill="#22479f" opacity=".3" />
+        </svg>
+        <span className="brand" style={{ top: 'calc(var(--u)*5)' }}><span className="logo"><img src="/gnsi-logo-top.webp" alt="" onError={e => { e.currentTarget.style.display = 'none' }} /></span><span className="bn"><b>{name.length > 22 ? 'GNSI' : name}</b><span>{name.length > 22 ? name : 'Success begins here'}</span></span></span>
+        <span className="b-all">ALL INDIA</span>
+        <span className="b-title" aria-label="Sainik School"><svg viewBox="0 0 62 36" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
+          <text x="0" y="16" textLength="61" lengthAdjust="spacingAndGlyphs" fontSize="18.5" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#000" opacity=".45" transform="translate(.6 .9)">SAINIK</text><text x="0" y="16" textLength="61" lengthAdjust="spacingAndGlyphs" fontSize="18.5" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#fff">SAINIK</text>
+          <text x="0" y="34" textLength="61" lengthAdjust="spacingAndGlyphs" fontSize="18.5" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#000" opacity=".45" transform="translate(.6 .9)">SCHOOL</text><text x="0" y="34" textLength="61" lengthAdjust="spacingAndGlyphs" fontSize="18.5" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#fff">SCHOOL</text>
+        </svg></span>
+        <span className="b-class">CLASS VI<small>&amp; IX</small></span>
+        <span className="b-exam">Entrance Exam 2027</span>
+        <span className="b-banner"><small>COMPLETE</small><b>QUESTION BOOK</b></span>
+        <span className="b-based">Questions set by the teacher<span>{subs.length ? subs.join(' | ') : 'Mathematics | Intelligence | English | General Knowledge'}</span></span>
+        {who
+          ? <><span className="b-photo"><span className="ph">{url ? <img src={url} alt={who} /> : <span aria-hidden="true">{initialsOf(who)}</span>}</span></span>
+            <span className="b-name"><h3>{who}</h3><span>{role || 'Question setter'}</span></span></>
+          : <span className="b-name" style={{ top: 'calc(var(--u)*60)' }}><h3>Selected questions</h3><span>A selection from the Question Bank</span></span>}
+        <span className="b-trust"><small>TEACHER&apos;S SET</small><b>{rows}</b><span>QUESTIONS</span></span>
+        <span className="b-strip">
+          <div><i style={{ color: '#ffd400' }}>1</i><span><b>Questions</b><span>{rows} set by {who ? 'the teacher' : 'the selection'}</span></span></div>
+          <div><i style={{ color: '#3aa0ff' }}>2</i><span><b>{subjects} Subject{subjects === 1 ? '' : 's'}</b><span>{(stat.subjectNames || []).slice(0, 3).join(', ') || 'All subjects'}</span></span></div>
+          <div><i style={{ color: '#ff4d4d' }}>3</i><span><b>Answers</b><span>{stat.answered ?? rows} with answer key</span></span></div>
+          <div><i style={{ color: '#3ddc84' }}>4</i><span><b>Solutions</b><span>{stat.explained ?? 0} explained</span></span></div>
+        </span>
+        {hint && <span className="b-hint">▸ Open the book</span>}
+      </>
+    )
+  }
   return (
     <>
-      <span className="crest"><SainikShield /><span className="logo"><img src="/gnsi-logo-top.webp" alt="" onError={e => { e.currentTarget.style.display = 'none' }} /></span><NavodayaCrest /></span>
-      <span className="inst">{institute || 'Guidance Navodaya & Sainik Institute'}</span>
-      <span className="t1">SAINIK</span>
-      <span className="t2">&amp; <i>NAVODAYA</i> STUDY</span>
-      <span className="rib">Question Bank</span>
-      <span className="exam"><b>AISSEE 2027</b> &nbsp;·&nbsp; <b>JNVST</b> &nbsp;·&nbsp; Class VI &amp; IX Entrance</span>
+      <svg className="geo" viewBox="0 0 100 139" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="gb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#1d5be0" /><stop offset=".55" stopColor="#1442ad" /><stop offset="1" stopColor="#0c2f86" /></linearGradient></defs>
+        <rect width="100" height="139" fill="url(#gb)" />
+        <polygon points="0,0 46,0 0,48" fill="#2b6fe8" opacity=".55" /><polygon points="46,0 100,0 100,38 70,30" fill="#0f378f" opacity=".7" />
+        <polygon points="64,2 88,36 40,36" fill="#3f93e2" opacity=".95" /><polygon points="52,2 62,2 57,12" fill="#fff" />
+        <polygon points="0,52 30,40 36,70 0,86" fill="#2a63d6" opacity=".6" /><polygon points="100,44 100,92 72,70" fill="#2458c9" opacity=".6" />
+        <polygon points="0,92 22,78 38,139 0,139" fill="#fff" opacity=".96" /><polygon points="10,139 30,98 52,139" fill="#2d6ee6" opacity=".55" />
+        <polygon points="100,98 100,139 60,139" fill="#fff" opacity=".96" /><polygon points="100,108 86,139 70,139" fill="#1b4fc0" opacity=".5" />
+        <polygon points="68,86 100,70 100,100" fill="#fff" opacity=".9" />
+      </svg>
+      <span className="brand"><span className="logo"><img src="/gnsi-logo-top.webp" alt="" onError={e => { e.currentTarget.style.display = 'none' }} /></span><span className="bn"><b>{name.length > 22 ? 'GNSI' : name}</b><span>{name.length > 22 ? name : 'Success begins here'}</span></span></span>
+      <span className="kick">All India Sainik School Entrance Exam (AISSEE) &amp; JNVST</span>
+      <span className="title" aria-label="Sainik School Entrance Exam 2027">
+        <svg viewBox="0 0 100 27" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <text x="50" y="16" textAnchor="middle" textLength="92" lengthAdjust="spacingAndGlyphs" fontSize="17" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#06226e" transform="translate(.7 .9)">SAINIK SCHOOL</text>
+          <text x="50" y="16" textAnchor="middle" textLength="92" lengthAdjust="spacingAndGlyphs" fontSize="17" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#fff">SAINIK SCHOOL</text>
+          <text x="50" y="26" textAnchor="middle" textLength="78" lengthAdjust="spacingAndGlyphs" fontSize="8.6" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#ffd400">ENTRANCE EXAM 2027</text>
+        </svg>
+      </span>
       {who
         ? <><span className="portrait"><span className="ph">{url ? <img src={url} alt={who} /> : <span aria-hidden="true">{initialsOf(who)}</span>}</span></span>
           <span className="plate"><h3>{who}</h3><span>{role || 'Question setter'}</span></span></>
-        : <span className="plate" style={{ marginTop: '4cqw' }}><h3>Selected questions</h3><span>A selection from the Question Bank</span></span>}
-      <span className="stats"><span><b>{rows}</b>Questions</span><span><b>{subjects}</b>Subject{subjects === 1 ? '' : 's'}</span></span>
-      {dates && <span className="when">{dates}</span>}
-      <span className="place">Khangabok · Thoubal · Manipur</span>
+        : <span className="plate" style={{ top: 'calc(var(--u)*78)' }}><h3>Selected questions</h3><span>A selection from the Question Bank</span></span>}
+      <span className="badge" aria-hidden="true"><span className="ring" /><span className="red"><span>Question<br />Bank</span></span></span>
+      <span className="syl"><h4>As per New Syllabus</h4><ul><li>Mathematics</li><li>Intelligence</li><li>English</li><li>General Knowledge</li></ul></span>
+      <span className="hex"><svg viewBox="0 0 100 115" aria-hidden="true"><polygon points="50,3 96,29 96,86 50,112 4,86 4,29" fill="#0e47b8" stroke="#fff" strokeWidth="5" strokeLinejoin="round" /><polygon points="50,12 88,34 88,81 50,103 12,81 12,34" fill="none" stroke="#7bb4ff" strokeWidth="2" /></svg><div><span>Questions</span><b>{rows}</b></div></span>
       {hint && <span className="hint">▸ Open the book</span>}
     </>
   )
 }
 
 export default function MissionSainikBankPaper({ rows, who = '', photoName = '', role = '', institute = '', onClose }) {
-  const [cover, setCover] = useState(true), [open, setOpen] = useState(false), [gone, setGone] = useState(false)
+  const [cover, setCover] = useState(true), [theme, setTheme] = useState('book'), [open, setOpen] = useState(false), [gone, setGone] = useState(false)
   const [showAns, setShowAns] = useState(true), [showExp, setShowExp] = useState(true), [twoCol, setTwoCol] = useState(true), [book, setBook] = useState(true), [pro, setPro] = useState(true), [zoom, setZoom] = useState(1), [byMix, setByMix] = useState(false)
   useEffect(() => { const k = e => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose])
   const shownRows = useMemo(() => rows.slice(0, LIMIT), [rows])
@@ -124,6 +200,7 @@ export default function MissionSainikBankPaper({ rows, who = '', photoName = '',
   }, [shownRows, byMix])
   const dates = useMemo(() => { const d = rows.map(r => String(r.created_at || '').slice(0, 10)).filter(Boolean).sort(); return d.length ? (d[0] === d[d.length - 1] ? d[0] : `${d[0]} to ${d[d.length - 1]}`) : '' }, [rows])
   const answersNote = showAns ? ' · with answers' : ''
+  const stat = useMemo(() => ({ answered: rows.filter(r => /^[ABCD]$/.test(r.answer || '')).length, explained: rows.filter(r => String(r.explanation || '').trim()).length, subjectNames: [...new Set(rows.map(r => r.subject).filter(Boolean))] }), [rows])
   let n = 1
   return (
     <div className="ibp" role="dialog" aria-modal="true" aria-label="Question paper preview">
@@ -132,6 +209,7 @@ export default function MissionSainikBankPaper({ rows, who = '', photoName = '',
         <b>📄 Question paper preview</b><small>{rows.length} question{rows.length === 1 ? '' : 's'}{who ? ` · ${who}` : ''}</small>
         <span style={{ display: 'inline-flex', gap: 12, flexWrap: 'wrap', marginLeft: 'auto', alignItems: 'center' }}>
           <label><input type="checkbox" checked={cover} onChange={e => { setCover(e.target.checked); setOpen(false); setGone(false) }} />Book cover</label>
+          {cover && <label>Cover<select value={theme} onChange={e => { setTheme(e.target.value); setOpen(false); setGone(false) }} style={{ marginLeft: 6, padding: '3px 6px', borderRadius: 8, fontWeight: 700 }}><option value="book">Study book (navy)</option><option value="blue">Study guide (blue)</option></select></label>}
           {cover && open && <button type="button" onClick={() => { setOpen(false); setGone(false) }}>📕 Close book</button>}
           <label><input type="checkbox" checked={showAns} onChange={e => setShowAns(e.target.checked)} />Answers</label>
           <label><input type="checkbox" checked={showExp} onChange={e => setShowExp(e.target.checked)} />Explanations</label>
@@ -150,11 +228,11 @@ export default function MissionSainikBankPaper({ rows, who = '', photoName = '',
       </div>
       <div className="ibp-desk">
         <div className={'ibp-stage' + (twoCol ? ' wide' : '') + (cover && !open ? ' shut' : '')}>
-          {cover && <div className="ibp-print-cover" aria-hidden="true"><div className="ibp-cover ibp-cover-static"><div className="face"><Cover who={who} institute={institute} photoName={photoName} role={role} rows={rows.length} dates={dates} subjects={new Set(rows.map(r => r.subject)).size} /></div></div></div>}
+          {cover && <div className="ibp-print-cover" aria-hidden="true"><div className="ibp-cover ibp-cover-static"><div className={"face" + (theme === "book" ? " b" : "")}><Cover theme={theme} stat={stat} who={who} institute={institute} photoName={photoName} role={role} rows={rows.length} dates={dates} subjects={new Set(rows.map(r => r.subject)).size} /></div></div></div>}
           {cover && (
             <button type="button" className={'ibp-cover' + (open ? ' swing' : '') + (gone ? ' gone' : '')} aria-label={open ? 'Book cover' : `Open the book: ${who || 'selected questions'}`} aria-expanded={open} tabIndex={open ? -1 : 0}
               onClick={() => { if (open) return; setOpen(true); setTimeout(() => setGone(true), 1250) }}>
-              <span className="face"><Cover who={who} institute={institute} photoName={photoName} role={role} rows={rows.length} dates={dates} subjects={new Set(rows.map(r => r.subject)).size} hint /></span>
+              <span className={"face" + (theme === "book" ? " b" : "")}><Cover theme={theme} stat={stat} who={who} institute={institute} photoName={photoName} role={role} rows={rows.length} dates={dates} subjects={new Set(rows.map(r => r.subject)).size} hint /></span>
               <span className="back" aria-hidden="true" />
             </button>)}
           <div className={'ibp-book' + (cover && !open ? ' shut' : '')}>
