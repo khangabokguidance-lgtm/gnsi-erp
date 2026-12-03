@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { kindOf, detectTarget, isKeyOnly, assembleText, figureNeeds, giveFigures, shiftMarkers, pdfLines, shapesFromOps, dropRunningHeads, smartReport } from '../src/lib/smartUpload.js'
+import { kindOf, detectTarget, isKeyOnly, assembleText, figureNeeds, giveFigures, shiftMarkers, pdfLines, shapesFromOps, dropRunningHeads, smartReport, KIND_HELP, readErrorText, MAX_UPLOAD_BYTES } from '../src/lib/smartUpload.js'
 import { parseQuestions } from '../src/lib/missionSainikQuestions.js'
 import { applyAnswerKey } from '../src/lib/questionPaste.js'
 
@@ -108,4 +108,20 @@ test('PDF: a drawn root sign makes \\sqrt, with its index and nested roots', () 
   const line = pdfLines(items, shapes)[0]
   assert.match(line, /\\sqrt\{30 \+ \\sqrt\{30 \+ \\sqrt\{36\}\}\}/)
   assert.match(line, /\\sqrt\[3\]\{729\}/)
+})
+
+test('unsupported files are recognised and each has its own advice', () => {
+  const k = n => kindOf({ name: n, type: '' })
+  const cases = { 'q.xlsx': 'sheet', 'q.XLS': 'sheet', 'q.pptx': 'slides', 'q.rtf': 'otherdoc', 'q.odt': 'otherdoc', 'p.heic': 'otherimage', 'p.svg': 'otherimage', 'a.zip': 'archive', 'q.html': 'html', 'v.mp4': 'media', 'x.abc': 'unknown', 'q.doc': 'olddoc' }
+  for (const [name, kind] of Object.entries(cases)) { assert.equal(k(name), kind, name); assert.ok(KIND_HELP[kind], kind) }
+  assert.match(KIND_HELP.sheet, /CSV/); assert.match(KIND_HELP.archive, /unzip/)
+  assert.equal(kindOf({ name: 'p', type: 'image/heic' }), 'otherimage')
+  assert.equal(kindOf({ name: 'q.txt', type: '' }), 'text')
+})
+
+test('reader errors become plain advice', () => {
+  assert.match(readErrorText({ name: 'PasswordException', message: 'No password given' }), /password/)
+  assert.match(readErrorText(new Error('Invalid PDF structure.')), /damaged/)
+  assert.match(readErrorText(new Error("Can't find end of central directory : is this a zip file ?")), /damaged/)
+  assert.equal(MAX_UPLOAD_BYTES, 30 * 1024 * 1024)
 })

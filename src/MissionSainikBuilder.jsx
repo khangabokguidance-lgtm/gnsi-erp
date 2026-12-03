@@ -22,7 +22,7 @@ import { splitStatementLines } from './lib/statementQuestions'
 import { parseQuestions, fetchAll, dupKey } from './lib/missionSainikQuestions'
 import { detectQuestions } from './lib/detectQuestions'
 import { extractDocx, docxText, attachFigures, figureSummary, IMG_MARK } from './lib/docxQuestions'
-import { kindOf, KIND_HELP, detectTarget, isKeyOnly, assembleText, giveFigures, shiftMarkers, pdfLines, shapesFromOps, dropRunningHeads, tidyPdfOptions, smartReport } from './lib/smartUpload'
+import { kindOf, KIND_HELP, MAX_UPLOAD_BYTES, readErrorText, detectTarget, isKeyOnly, assembleText, giveFigures, shiftMarkers, pdfLines, shapesFromOps, dropRunningHeads, tidyPdfOptions, smartReport } from './lib/smartUpload'
 import { applyAnswerKey } from './lib/questionPaste'
 import { mathPasteText } from './lib/wordMath'
 import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
@@ -532,7 +532,10 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     const texts = [], keys = [], loose = [], skipped = []; let urls = []
     try {
       for (const f of files) {
+       try {                                                                    // one bad file is reported and skipped; the others still load
         const k = kindOf(f)
+        if (!f.size) { skipped.push(f.name + ' (the file is empty)'); continue }
+        if (f.size > MAX_UPLOAD_BYTES) { skipped.push(f.name + ' (over 30 MB — too big)'); continue }
         if (k === 'docx') {
           const d = await extractDocx(await f.arrayBuffer()), off = urls.length
           for (const im of d.images) { try { if (!im.supported) throw new Error('x'); urls[off + im.id - 1] = await figFromFile(new File([im.bytes], im.name, { type: im.mime })) } catch { urls[off + im.id - 1] = null } }
@@ -551,7 +554,8 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
         } else if (k === 'text' || k === 'csv') {
           const raw = await f.text(), t = k === 'csv' ? csvToQuestionText(raw) : raw; (isKeyOnly(t) ? keys : texts).push(t)
         } else if (k === 'image') { try { loose.push(await figFromFile(f)) } catch (er) { skipped.push(f.name + ' (' + er.message.slice(0, 40) + ')') } }
-        else skipped.push(f.name + ' — ' + KIND_HELP[k])
+        else skipped.push(f.name + ' — ' + (KIND_HELP[k] || KIND_HELP.unknown))
+       } catch (er) { skipped.push(f.name + ' (' + readErrorText(er) + ')') }
       }
       let t = applyAnswerKey(assembleText(texts, keys))
       const first = urls.length; urls = [...urls, ...loose]

@@ -10,13 +10,41 @@ export function kindOf(file) {
   if (/\.pdf$/.test(n) || t === 'application/pdf') return 'pdf'
   if (/\.json$/.test(n) || t === 'application/json') return 'json'
   if (/\.csv$/.test(n)) return 'csv'
-  if (/\.(txt|text|md)$/.test(n) || t.startsWith('text/')) return 'text'
+  if (/\.(txt|text|md)$/.test(n) || t === 'text/plain' || t === 'text/markdown') return 'text'
   if (/\.(png|jpe?g|gif|webp|bmp)$/.test(n) || /^image\/(png|jpe?g|gif|webp|bmp)$/.test(t)) return 'image'
   if (/\.(wmf|emf)$/.test(n)) return 'wmf'
   if (/\.doc$/.test(n)) return 'olddoc'
+  if (/\.(xlsx|xls|xlsm|ods)$/.test(n)) return 'sheet'
+  if (/\.(pptx|ppt|odp)$/.test(n)) return 'slides'
+  if (/\.(rtf|odt|pages)$/.test(n)) return 'otherdoc'
+  if (/\.(heic|heif|tiff?|svg|avif)$/.test(n) || /^image\//.test(t)) return 'otherimage'
+  if (/\.(zip|rar|7z|tar|gz)$/.test(n)) return 'archive'
+  if (/\.(html?|xml)$/.test(n) || t === 'text/html') return 'html'
+  if (/^(video|audio)\//.test(t) || /\.(mp4|mov|avi|mkv|mp3|wav|m4a)$/.test(n)) return 'media'
   return 'unknown'
 }
-export const KIND_HELP = { wmf: 'Word WMF/EMF pictures cannot be opened — save as PNG.', olddoc: 'Old .doc files cannot be read — open in Word and Save As .docx.', unknown: 'This kind of file is not supported.' }
+export const KIND_HELP = {
+  wmf: 'Word WMF/EMF pictures cannot be opened — save as PNG.',
+  olddoc: 'Old .doc files cannot be read — open in Word and Save As .docx.',
+  sheet: 'Excel files cannot be read here — in Excel use Save As → CSV, or copy the questions into Word.',
+  slides: 'PowerPoint files cannot be read — copy the questions into Word and save as .docx, or export the slides as PDF.',
+  otherdoc: 'This document type cannot be read — open it in Word and Save As .docx, or save it as PDF.',
+  otherimage: 'This picture type cannot be used — save it as PNG or JPG.',
+  archive: 'A zip / archive cannot be opened here — unzip it and choose the files inside.',
+  html: 'Web pages cannot be read — open it, copy the questions into Word and save as .docx.',
+  media: 'Video and audio files cannot hold questions.',
+  unknown: 'This kind of file is not supported. Use .docx, .pdf, .txt, .csv, .json or a picture.',
+}
+export const MAX_UPLOAD_BYTES = 30 * 1024 * 1024
+// A reader's error → a sentence a teacher can act on (pdf.js, JSZip and the browser each word these differently).
+export function readErrorText(e) {
+  const m = String(e?.message || e || ''), n = String(e?.name || '')
+  if (/password/i.test(n + m)) return 'it is password-protected — remove the password and try again'
+  if (/invalid pdf|missing pdf|pdf header|unexpected server response/i.test(m + n)) return 'this PDF is damaged or not a real PDF'
+  if (/zip|central directory|end of data|corrupt|not a valid|can't find end/i.test(m)) return 'this file is damaged or not a real Word file — open it in Word and save it again as .docx'
+  if (/out of memory|allocation/i.test(m)) return 'the file is too big for this browser'
+  return m.slice(0, 80) || 'could not be read'
+}
 
 // ── which test and section is this for? ──
 const SECTION_WORDS = { maths: /\b(?:mathematics|maths?|arithmetic)\b/i, reasoning: /\b(?:reasoning|intelligence|mental ability|logical)\b/i, science: /\bscience\b/i, gk: /\b(?:general knowledge|general studies|gk)\b/i, grammar: /\b(?:grammar)\b/i, vocab: /\b(?:vocabulary|vocab)\b/i }
