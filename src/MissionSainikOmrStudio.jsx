@@ -13,7 +13,7 @@ const lab = { display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub, ma
 const chip = { display: 'inline-block', padding: '2px 9px', borderRadius: 99, fontSize: 12, fontWeight: 700, background: '#fff3d6', color: '#8a5a00', border: '1px solid #f1d98a' }
 
 export default function MissionSainikOmrStudio({ row: r, index, count, cols, total, roster, student, score, attention, busy, isMobile,
-  onClose, onPrev, onNext, onNextCheck, patch, setOne, setAnswers, rotate, retry, manual }) {
+  onClose, onPrev, onNext, onNextCheck, onOk, patch, setOne, setAnswers, rotate, retry, manual }) {
   const cv = useRef(null)
   const [zoom, setZoom] = useState(1)
   const [q, setQ] = useState('')
@@ -70,6 +70,7 @@ export default function MissionSainikOmrStudio({ row: r, index, count, cols, tot
           <span style={{ marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button {...btn} disabled={index <= 0} onClick={onPrev} aria-label="Previous sheet">‹ Prev</button>
             <button {...btn} disabled={index >= count - 1} onClick={onNext} aria-label="Next sheet">Next ›</button>
+            {r.ok && <button type="button" className="px-btn gold" onClick={onOk} title="This sheet is right: mark it checked and go to the next one that needs a look">{r.confirmed ? '✔ Checked' : '✔ OK — next'}</button>}
             <button {...btn} onClick={onNextCheck} title="Jump to the next sheet that needs a look">⏭ Next to check</button>
             <button type="button" className="px-btn gold" onClick={onClose}>Done ✕</button>
           </span>

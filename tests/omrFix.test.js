@@ -42,3 +42,10 @@ test('attentionOf: what still needs a look', () => {
   assert.deepEqual(attentionOf({ ok: true, roll: '732?', faint: [3], fitError: 0.4, manual: true }, {}), ['typed by hand', 'roll not fully read', '1 faint mark', 'page not flat'])
   assert.deepEqual(attentionOf({ ok: true, roll: '0999', faint: [] }, { dup: true, nameDiff: true, wrongTest: true }), ['no student with this roll', 'duplicate roll', 'name differs', 'other test'])
 })
+
+test('a sheet the person pressed OK on no longer asks for a look (unless it could not be read)', () => {
+  const r = { ok: true, roll: '732?', faint: [3], fitError: 0.4, manual: true, confirmed: true }
+  assert.deepEqual(attentionOf(r, {}), [])
+  assert.deepEqual(attentionOf({ ...r, confirmed: false }, {}), ['typed by hand', 'roll not fully read', '1 faint mark', 'page not flat'])
+  assert.deepEqual(attentionOf({ ok: false, confirmed: true, error: 'x' }), ['could not be read'])
+})
