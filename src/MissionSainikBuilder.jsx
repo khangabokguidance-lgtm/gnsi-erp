@@ -322,7 +322,8 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     const other = chapterRule ? await otherSeriesTexts(testNo, section) : { rows: [], texts: new Set() }
     if (chapterRule) {
       const clash = list.filter(q => other.texts.has(dupKey(q)))
-      if (clash.length) { setMsg(`❌ ${clash.length} question${clash.length === 1 ? ' is' : 's are'} already in the ${otherName} for ${tid(testNo)} · ${section}, e.g. “${clash[0].question.slice(0, 50)}”. The practice set must not repeat the paper.`); return false }
+      // Allowed on purpose (admin decision): the same question may sit in both the paper and the practice set. Just ask first.
+      if (clash.length && !window.confirm(`${clash.length} question${clash.length === 1 ? ' is' : 's are'} already in the ${otherName} for ${tid(testNo)} · ${section}, e.g. “${clash[0].question.slice(0, 50)}”.\n\nUpload anyway? (The practice set will then repeat the paper.)`)) return false
     }
     // The same question REWORDED (same options and answer, similar wording) in this section or in the matching practice set / paper: ask first.
     const near = findNear(list, [...ownOf(get(testNo, section)), ...other.rows])
