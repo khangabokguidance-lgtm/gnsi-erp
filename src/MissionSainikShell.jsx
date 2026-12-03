@@ -331,7 +331,8 @@ html{scroll-behavior:smooth}
 .msx-mb.cur>button{color:#fff;border-bottom-color:var(--gold);font-weight:700}
 .msx-mb .car{transition:transform .2s;opacity:.8}.msx-mb.open .car{transform:rotate(180deg)}
 .msx-mb .dot{min-width:17px;height:17px;border-radius:9px;background:var(--bad);color:#fff;font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;padding:0 4px}
-.msx-dd{position:absolute;left:0;top:100%;z-index:60;min-width:340px;padding:8px;background:#fff;border:1px solid var(--line);border-top:3px solid var(--gold);border-radius:0 0 14px 14px;box-shadow:0 24px 48px -16px rgba(11,28,54,.5);animation:msx-fade .15s both}
+.msx-dd{position:absolute;left:0;top:100%;z-index:60;min-width:340px;padding:8px;max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:var(--gold) transparent;background:#fff;border:1px solid var(--line);border-top:3px solid var(--gold);border-radius:0 0 14px 14px;box-shadow:0 24px 48px -16px rgba(11,28,54,.5);animation:msx-fade .15s both}
+.msx-dd::-webkit-scrollbar{width:8px}.msx-dd::-webkit-scrollbar-thumb{background:var(--gold);border-radius:8px}
 .msx-dd button{display:flex;align-items:center;gap:13px;width:100%;padding:10px 12px;border-radius:10px;text-align:left;color:var(--ink)}
 .msx-dd button:hover{background:#f3f6fb}.msx-dd button.on{background:var(--tint);box-shadow:inset 3px 0 0 var(--gold)}
 .msx-dd .i{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#eaf0fa,#dde7f6);color:var(--navy);display:flex;align-items:center;justify-content:center;flex:none}
