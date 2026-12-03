@@ -13,6 +13,9 @@ class CrossModuleSync {
   }
 
   init() {
+    // Safe to call more than once (the constructor calls it, and so does the app on every login): the handlers are registered only once,
+    // otherwise every event (salary paid, attendance, tasks…) would run twice and update the database twice.
+    if (this.unsubscribers.length) return
     // 1. When attendance is marked → Update staff scoring (p1_attendance)
     this.unsubscribers.push(
       EventBus.on(GNSI_EVENTS.ATTENDANCE_MARKED, async ({ staffId, date, status }) => {
