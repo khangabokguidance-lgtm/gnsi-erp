@@ -556,7 +556,9 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       setDocxImgs(urls); setText(t)
       const tg = detectTarget(t, files[0].name, { tests: cfg.tests, sections: cfg.sections.map(x => x.label) }), tl = tg.test ? tid(tg.test) : ''
       const differs = (tg.test && tg.test !== testNo) || (tg.section && tg.section !== section)
-      setMsg('✅ ' + smartReport({ files, questions: det.questions, withAnswers: det.withAnswers, figures: urls.filter(Boolean).length, given: g.given, left: g.left, unmatched: g.unmatched, target: differs ? { testLabel: tl, section: tg.section } : null, skipped }))
+      const wrongSeries = tg.series && (series === 'pre' || series === 'mega') && tg.series !== series
+      setMsg('✅ ' + smartReport({ files, questions: det.questions, withAnswers: det.withAnswers, figures: urls.filter(Boolean).length, given: g.given, left: g.left, unmatched: g.unmatched, target: differs ? { testLabel: tl, section: tg.section } : null, skipped })
+        + (wrongSeries ? ` · ⚠ the file name says ${tg.series === 'mega' ? 'MEGA' : 'PRE'} Mock Test, but this is the ${series === 'mega' ? 'Mega' : 'Pre'} Mock builder` : ''))
       if (differs) {
         const nt = tg.test || testNo, ns = tg.section || section
         if (canUpload(nt, ns) && window.confirm(`These files look meant for ${tid(nt)} · ${ns}.\n\nSwitch there now?`)) { setTestNo(nt); setSection(ns) }

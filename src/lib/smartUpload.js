@@ -22,9 +22,13 @@ export const KIND_HELP = { wmf: 'Word WMF/EMF pictures cannot be opened — save
 const SECTION_WORDS = { maths: /\b(?:mathematics|maths?|arithmetic)\b/i, reasoning: /\b(?:reasoning|intelligence|mental ability|logical)\b/i, science: /\bscience\b/i, gk: /\b(?:general knowledge|general studies|gk)\b/i, grammar: /\b(?:grammar)\b/i, vocab: /\b(?:vocabulary|vocab)\b/i }
 const keysOfLabel = label => Object.keys(SECTION_WORDS).filter(k => SECTION_WORDS[k].test(label))
 export function detectTarget(text, filename, { tests = [], sections = [] } = {}) {
-  const head = (String(filename || '') + '\n' + String(text || '').slice(0, 600)).replace(/_/g, ' '), out = { test: null, section: null }
-  let m = /\b(?:PMT|PB|MT|T|Test|Mock(?:\s*Test)?|Set)\s*[-#.:]?\s*0*(\d{1,2})\b/i.exec(head)
+  const head = (String(filename || '') + '\n' + String(text || '').slice(0, 600)).replace(/_/g, ' '), out = { test: null, section: null, series: null }
+  // "Mock Test 3", "PMT-03", … or the ordinal before the name: "3RD MEGA MOCK TEST", "13th Pre Mock" (also the typo "3TH")
+  let m = /\b(?:PMT|PB|MT|T|Test|Mock(?:\s*Test)?|Set)\s*[-#.:]?\s*0*(\d{1,2})\b/i.exec(head) || /\b0*(\d{1,2})\s*(?:st|nd|rd|th)\s+(?:(?:mega|pre)\s+)?mock\b/i.exec(head)
   if (m && tests.some(t => String(t.no) === String(Number(m[1])))) out.test = Number(m[1])
+  // which series the file says it is for (the builder it is uploaded into may be the other one)
+  const isMega = /\bmega\s*mock\b/i.test(head), isPre = /\bpre\s*mock\b|\bPMT\b/i.test(head)
+  if (isMega !== isPre) out.series = isMega ? 'mega' : 'pre'
   const found = Object.keys(SECTION_WORDS).filter(k => SECTION_WORDS[k].test(head))
   if (found.length) {
     const exact = sections.filter(s => { const ks = keysOfLabel(s); return ks.length === found.length && found.every(k => ks.includes(k)) })
@@ -67,7 +71,10 @@ export const shiftMarkers = (text, by) => (by ? String(text || '').replace(/⟦I
 //    ("2" over "3" used to come out as "2 … 3" on two lines); they are joined back into \frac{2}{3}
 //  · columns — a 2- or 3-column page is read column by column, not straight across
 const MATHY = /^(?=.*\d)[\s\d.,+\-−×÷*()²³√π%]{1,12}$|^\s*[a-zA-Z]\s*$/   // a number or a tiny expression (or one letter, like x)
-const P = it => ({ s: String(it.str || ''), x: it.transform?.[4] ?? 0, y: it.transform?.[5] ?? 0, w: it.width || 0, h: Math.abs(it.height || it.transform?.[3] || 0) || 10 })
+// Some fonts (e.g. Cambria Math in WPS PDFs) have no text mapping for some maths glyphs, and pdf.js gives stray characters instead:
+// two (U+1D400 U+27000) for the multiplication sign, and a lone U+1D400 for the variable x
+const fixGlyphs = s => String(s || '').replace(/\u{1D400}\u{27000}/gu, '×').replace(/\u{1D400}/gu, 'x')
+const P = it => ({ s: fixGlyphs(it.str), x: it.transform?.[4] ?? 0, y: it.transform?.[5] ?? 0, w: it.width || 0, h: Math.abs(it.height || it.transform?.[3] || 0) || 10 })
 
 function joinFractions(ps) {
   // pieces that belong to a line: anything that is not a candidate numerator / denominator
@@ -136,7 +143,7 @@ export function dropRunningHeads(pages) {
   if (pages.length < 2) return pages.flat()
   const key = l => l.replace(/\d+/g, '#').replace(/\s+/g, ' ').trim().toLowerCase(), seen = new Map()
   pages.forEach(ls => new Set(ls.filter(l => l.length <= 40).map(key)).forEach(k => seen.set(k, (seen.get(k) || 0) + 1)))
-  const head = k => (seen.get(k) || 0) >= Math.max(2, Math.ceil(pages.length / 2)) && !/^(q?#[.)]|\(?[a-d]\))/i.test(k) && /[a-z]{3,}/.test(k.replace(/\\[a-z]+/g, ''))
+  const head = k => (seen.get(k) || 0) >= Math.max(2, Math.ceil(pages.length / 2)) && !/^(q?#[.)]|\(?[a-d]\)|(answer|ans|key|solution|sol)\b)/i.test(k) && /[a-z]{3,}/.test(k.replace(/\\[a-z]+/g, ''))
   return pages.flatMap(ls => ls.filter(l => !(l.length <= 40 && head(key(l)))))
 }
 

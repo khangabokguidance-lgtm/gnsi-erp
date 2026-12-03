@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { kindOf, detectTarget, isKeyOnly, assembleText, figureNeeds, giveFigures, shiftMarkers, pdfLines, smartReport } from '../src/lib/smartUpload.js'
+import { kindOf, detectTarget, isKeyOnly, assembleText, figureNeeds, giveFigures, shiftMarkers, pdfLines, dropRunningHeads, smartReport } from '../src/lib/smartUpload.js'
 import { parseQuestions } from '../src/lib/missionSainikQuestions.js'
 import { applyAnswerKey } from '../src/lib/questionPaste.js'
 
@@ -14,8 +14,8 @@ test('file kinds', () => {
 })
 
 test('target: test number and section from the heading or file name', () => {
-  assert.deepEqual(detectTarget('PMT-05 Mathematics\n1. What', '', { tests: TESTS, sections: SEC }), { test: 5, section: 'Mathematics' })
-  assert.deepEqual(detectTarget('1. What is', 'Test_07_reasoning.docx', { tests: TESTS, sections: SEC }), { test: 7, section: 'Reasoning' })
+  assert.deepEqual(detectTarget('PMT-05 Mathematics\n1. What', '', { tests: TESTS, sections: SEC }), { test: 5, section: 'Mathematics', series: 'pre' })
+  assert.deepEqual(detectTarget('1. What is', 'Test_07_reasoning.docx', { tests: TESTS, sections: SEC }), { test: 7, section: 'Reasoning', series: null })
   assert.equal(detectTarget('hello', 'x.txt', { tests: TESTS, sections: SEC }).test, null)
   assert.equal(detectTarget('MT-30 Maths', '', { tests: TESTS, sections: SEC }).test, null)   // no such test
   assert.equal(detectTarget('Grammar + Vocabulary paper', '', { tests: TESTS, sections: MEGA }).section, 'Grammar + Vocabulary')
@@ -60,4 +60,27 @@ test('pdf: stacked fractions are joined back, mixed numbers kept, columns read i
   assert.deepEqual(pdfLines([it('15', 40, 700), it('29', 40, 682)]), ['15', '29'])
   assert.deepEqual(tidyPdfOptions(['(a ) 6 (b) 7 (c)', '8 (d) 9', '5. Next']), ['(a) 6', '(b) 7', '(c) 8', '(d) 9', '5. Next'])
   assert.deepEqual(dropRunningHeads([['FRACTIONS [ 1 ]', '1. a', '\\frac{1}{2}'], ['FRACTIONS [ 2 ]', '2. b', '\\frac{3}{4}']]), ['1. a', '\\frac{1}{2}', '2. b', '\\frac{3}{4}'])
+})
+
+test('PDF: "Answer: (B) 5" lines repeat on every page but are answers, not running heads', () => {
+  const page = n => [`${n}. Simplify: 2 + 3`, '(a) 4', '(b) 5', '(c) 6', '(d) 7', 'Answer: (B) 5', `${n + 1}. Simplify: 4 + 3`, '(a) 4', '(b) 7', '(c) 6', '(d) 8', 'Answer: (B) 7']
+  const out = dropRunningHeads([page(1), page(3), page(5), page(7)])
+  assert.equal(out.filter(l => /^Answer:/.test(l)).length, 8)
+  // a real running head is still dropped
+  const heads = [1, 2, 3].map(n => ['FRACTIONS [ ' + n + ' ]', `${n}. Simplify: 1 + 1`, '(a) 2', '(b) 3'])
+  assert.ok(!dropRunningHeads(heads).some(l => /FRACTIONS/.test(l)))
+})
+
+test('PDF: unmapped maths glyphs from WPS/Cambria Math become × and x', () => {
+  const item = (str, x, y = 700) => ({ str, transform: [10, 0, 0, 10, x, y], width: str.length * 5, height: 10 })
+  const lines = pdfLines([item('7. Simplify: 4 ', 10), item('\u{1D400}\u{27000}', 80), item(' 2 + ', 95), item('\u{1D400}', 130), item(' = 5', 140)])
+  assert.match(lines[0], /4\s*×\s*2 \+\s*x\s*= 5/)
+})
+
+test('target: "3RD MEGA MOCK TEST" file names give the test number and the series', () => {
+  const tests = Array.from({ length: 20 }, (_, i) => ({ no: i + 1 }))
+  assert.deepEqual(detectTarget('1. Simplify: 2 + 2', '3TH_MEGA_MOCK_TEST_SAINIK_CLASS_6.pdf', { tests, sections: [] }), { test: 3, section: null, series: 'mega' })
+  assert.equal(detectTarget('', '13th Pre Mock Maths.docx', { tests, sections: [] }).test, 13)
+  assert.equal(detectTarget('', 'PMT-05 Maths.docx', { tests, sections: [] }).series, 'pre')
+  assert.equal(detectTarget('', 'questions.docx', { tests, sections: [] }).series, null)
 })
