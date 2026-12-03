@@ -113,5 +113,5 @@ export function mathToHtml(text) {
   return out + ts2(src.slice(last))
 }
 
-export const MATH_CSS = `.fr{display:inline-block;vertical-align:middle;text-align:center;line-height:1.15;margin:0 1px}.fr>span{display:block;padding:0 2px}.fr>span:first-child{border-bottom:1px solid currentColor}
+export const MATH_CSS = `.fr{display:inline-block;text-indent:0;vertical-align:middle;text-align:center;line-height:1.15;margin:0 1px}.fr>span{display:block;padding:0 2px}.fr>span:first-child{border-bottom:1px solid currentColor}
 .rt{border-top:1px solid currentColor;padding:0 1px;margin-left:1px}.ix{font-size:60%;margin-right:-1px}.ov{border-top:1px solid currentColor}.ul{border-bottom:1px solid currentColor}.vc,.ht{display:inline-block;position:relative}.vc::before{content:'→';position:absolute;top:-.8em;left:0;right:0;text-align:center;font-size:.7em;line-height:1}.ht::before{content:'^';position:absolute;top:-.55em;left:0;right:0;text-align:center;font-size:.8em;line-height:1}sup,sub{line-height:0;font-size:72%}img.oi{max-height:24mm;max-width:100%;vertical-align:middle;display:inline-block}`

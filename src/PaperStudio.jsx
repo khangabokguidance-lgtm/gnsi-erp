@@ -30,7 +30,7 @@ export function editorCss(o) {
   if (o.wmText) r.push(`body::before{content:"${cs(o.wmText)}";position:fixed;left:0;right:0;top:40%;text-align:center;font:800 88pt sans-serif;color:rgba(170,0,0,.09);transform:rotate(-28deg);pointer-events:none;z-index:0}`)
   if (o.opts !== 'auto') {
     const n = { four: 4, two: 2, one: 1 }[o.opts] || 2
-    r.push(`.o,.op{display:grid!important;grid-template-columns:repeat(${n},minmax(0,1fr))!important;gap:.4mm 3mm!important}.o span,.op span{white-space:normal!important}`)
+    r.push(`.o,.op{display:grid!important;grid-template-columns:repeat(${n},minmax(0,1fr))!important;gap:.4mm 3mm!important}.o>span,.op>span{white-space:normal!important}`)
   }
   if (o.gap) r.push(`.q{margin-bottom:${o.gap}mm!important}`)
   if (!o.banner) r.push('.banner,.hd{display:none!important}')
@@ -67,7 +67,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const [zoom, setZoom] = useState(0)                 // 0 = fit width
   const [fit, setFit] = useState({ w: PAPER_W, h: 600 })
   const [docH, setDocH] = useState(1123)
-  const [ribbon, setRibbon] = useState(true)
+  const [ribbon, setRibbon] = useState(() => typeof window === 'undefined' || window.innerHeight >= 760)   // short screens start with the ribbon folded; a tab click opens it
   const [mini, setMini] = useState(null)
   const [tell, setTell] = useState('')
   const [para, setPara] = useState({})
@@ -135,7 +135,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const apply = () => {
     const d = doc(); if (!d?.head) return
     let st = d.getElementById('pe-style'); if (!st) { st = d.createElement('style'); st.id = 'pe-style'; d.head.appendChild(st) }
-    const css = editorCss(o) + '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}.pe-cmt{background:#fff3a3;border-bottom:2px solid #f5b400;cursor:help}.pe-fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 2px}.pe-fr>span{display:block;padding:0 3px;line-height:1.25}.pe-fr>span:first-child{border-bottom:.8pt solid currentColor}.pe-rt{border-top:.8pt solid currentColor;padding:0 2px}.q:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);column-gap:0;padding-left:0!important;text-indent:0!important}.q:has(>b:first-child)>b{grid-column:1;width:auto!important;display:block!important;text-indent:0}.q:has(>b:first-child)>*:not(b){grid-column:2;min-width:0}.q:has(>b:first-child) .o,.q:has(>b:first-child) .op{padding-left:var(--oind,0em)!important;margin-left:0!important}.o span,.op span{display:flex!important;gap:.4em;padding-left:0!important;text-indent:0!important;min-width:0;overflow-wrap:break-word}.o span>i,.op span>i{flex:none;min-width:1.9em}.sol:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);padding-left:0!important;text-indent:0!important}.sol:has(>b:first-child)>b{width:auto!important;display:block!important}.o.pic{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:1.5mm 2.5mm!important}.o.pic span{flex-direction:column-reverse;align-items:center;text-align:center}.o.pic span>i{text-transform:uppercase;font-size:.85em}.o.pic img.oi{width:100%;height:auto;max-height:30mm;object-fit:contain;border:.6pt solid #333;background:#fff}.pe-lock{outline:1px dotted #888}@media print{.pe-lock{outline:none!important}}.pe-tb{border:1pt solid #444;padding:3mm;margin:2mm 0;resize:both;overflow:auto;min-height:14mm}.pe-lines{margin:1.5mm 0}.pe-lines i{display:block;border-bottom:.7pt dotted #666;height:6.5mm}'
+    const css = editorCss(o) + '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}.pe-cmt{background:#fff3a3;border-bottom:2px solid #f5b400;cursor:help}.pe-fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 2px}.pe-fr>span{display:block;padding:0 3px;line-height:1.25}.pe-fr>span:first-child{border-bottom:.8pt solid currentColor}.pe-rt{border-top:.8pt solid currentColor;padding:0 2px}.q:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);column-gap:0;padding-left:0!important;text-indent:0!important}.q:has(>b:first-child)>b{grid-column:1;width:auto!important;display:block!important;text-indent:0}.q:has(>b:first-child)>*:not(b){grid-column:2;min-width:0}.q:has(>b:first-child) .o,.q:has(>b:first-child) .op{padding-left:var(--oind,0em)!important;margin-left:0!important}.o>span,.op>span{display:flex!important;gap:.4em;padding-left:0!important;text-indent:0!important;min-width:0;overflow-wrap:break-word}.o>span>i,.op>span>i{flex:none;min-width:1.9em}.sol:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);padding-left:0!important;text-indent:0!important}.sol:has(>b:first-child)>b{width:auto!important;display:block!important}.o.pic{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:1.5mm 2.5mm!important}.o.pic>span{flex-direction:column-reverse;align-items:center;text-align:center}.o.pic>span>i{text-transform:uppercase;font-size:.85em}.o.pic img.oi{width:100%;height:auto;max-height:30mm;object-fit:contain;border:.6pt solid #333;background:#fff}.pe-lock{outline:1px dotted #888}@media print{.pe-lock{outline:none!important}}.pe-tb{border:1pt solid #444;padding:3mm;margin:2mm 0;resize:both;overflow:auto;min-height:14mm}.pe-lines{margin:1.5mm 0}.pe-lines i{display:block;border-bottom:.7pt dotted #666;height:6.5mm}'
     if (st.textContent !== css) st.textContent = css
     if (d.designMode !== 'on') d.designMode = 'on'
     if (d.body && d.body.spellcheck !== spell) d.body.spellcheck = spell
@@ -561,15 +561,16 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
       <style>{`
 .wd{position:fixed;inset:0;z-index:2000;display:flex;flex-direction:column;background:#e6e6e6;font-family:"Segoe UI",system-ui,Arial,sans-serif;color:#1f2937;font-size:12.5px}
 .wd *{box-sizing:border-box}
-.wd-title{display:flex;align-items:center;gap:6px;background:#2b579a;color:#fff;padding:0 6px 0 10px;height:38px}
-.wd-title b{flex:1;text-align:center;font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wd-qa{height:28px;min-width:30px;border:0;border-radius:4px;background:transparent;color:#fff;font-size:15px;cursor:pointer}.wd-qa:hover{background:rgba(255,255,255,.18)}
-.wd-tabs{display:flex;background:#2b579a;padding:0 8px;gap:2px;overflow-x:auto}
-.wd-tab{border:0;background:transparent;color:#fff;padding:7px 15px 6px;font-size:13px;cursor:pointer;border-radius:5px 5px 0 0}.wd-tab:hover{background:rgba(255,255,255,.14)}.wd-tab.on{background:#f3f3f3;color:#2b579a;font-weight:600}.wd-tab.file{background:#1e3f73;font-weight:600}
-.wd-rib{background:#f3f3f3;border-bottom:1px solid #d0d0d0;display:flex;align-items:stretch;min-height:92px;padding:4px 6px 0;overflow-x:auto;gap:0}
-.wd-g{display:flex;flex-direction:column;justify-content:space-between;padding:0 8px;border-right:1px solid #d9d9d9;flex:none}.wd-gi{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:center;gap:3px;padding-top:2px;max-width:340px}.wd-gn{text-align:center;font-size:11px;color:#555;padding:2px 0 3px}
+.wd{--wd-h:34px}
+.wd-title{display:flex;align-items:center;gap:6px;background:#2b579a;color:#fff;padding:0 6px 0 8px;height:var(--wd-h)}
+.wd-title b{flex:none;max-width:26vw;text-align:center;font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wd-qa{height:26px;min-width:28px;border:0;border-radius:4px;background:transparent;color:#fff;font-size:15px;cursor:pointer}.wd-qa:hover{background:rgba(255,255,255,.18)}
+.wd-tabs{display:flex;flex:1;min-width:0;align-self:stretch;align-items:flex-end;padding:0;gap:2px;overflow-x:auto;scrollbar-width:none}.wd-tabs::-webkit-scrollbar{display:none}
+.wd-tab{flex:none;border:0;background:transparent;color:#fff;padding:5px 12px 5px;font-size:13px;cursor:pointer;border-radius:5px 5px 0 0}.wd-tab:hover{background:rgba(255,255,255,.14)}.wd-tab.on{background:#f3f3f3;color:#2b579a;font-weight:600}.wd-tab.file{background:#1e3f73;font-weight:600}
+.wd-rib{background:#f3f3f3;border-bottom:1px solid #d0d0d0;display:flex;align-items:stretch;min-height:72px;padding:2px 6px 0;overflow-x:auto;gap:0}
+.wd-g{display:flex;flex-direction:column;justify-content:space-between;padding:0 8px;border-right:1px solid #d9d9d9;flex:none}.wd-gi{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:center;gap:3px;padding-top:2px;max-width:340px}.wd-gn{text-align:center;font-size:10.5px;color:#555;padding:1px 0 2px}
 .wd-b{min-width:28px;height:28px;padding:0 6px;border:1px solid transparent;border-radius:4px;background:transparent;font-size:13px;cursor:pointer;color:#1f2937}.wd-b:hover:not(:disabled){background:#e1e5ec;border-color:#c5cbd6}.wd-b.on{background:#cfd9ec;border-color:#9bb0d4}.wd-b:disabled{opacity:.4}.wd-b.wide{padding:0 10px}
-.wd-big{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:56px;padding:4px 6px;border:1px solid transparent;border-radius:4px;background:transparent;cursor:pointer;font-size:11.5px;color:#1f2937}.wd-big span{font-size:22px;line-height:26px}.wd-big:hover:not(:disabled){background:#e1e5ec;border-color:#c5cbd6}.wd-big:disabled{opacity:.4}
+.wd-big{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:52px;padding:2px 5px;border:1px solid transparent;border-radius:4px;background:transparent;cursor:pointer;font-size:11px;color:#1f2937}.wd-big span{font-size:18px;line-height:22px}.wd-big:hover:not(:disabled){background:#e1e5ec;border-color:#c5cbd6}.wd-big:disabled{opacity:.4}
 .wd-sel{height:26px;border:1px solid #c5cbd6;border-radius:3px;background:#fff;font-size:12.5px;padding:0 4px}
 .wd-col{display:inline-flex;align-items:center;justify-content:center;width:30px;height:28px;border-radius:4px;cursor:pointer;position:relative;font-weight:700}.wd-col:hover{background:#e1e5ec}.wd-col input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
 .wd-work{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -578,8 +579,9 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
 .wd-page{margin:0 auto;position:relative;box-shadow:0 1px 4px rgba(0,0,0,.35),0 6px 24px rgba(0,0,0,.18);background:#fff}
 .wd-status{display:flex;align-items:center;gap:16px;height:26px;background:#2b579a;color:#fff;padding:0 12px;font-size:12px}.wd-status input[type=range]{width:130px}
 .wd-note{background:#dcfce7;color:#166534;border-radius:999px;padding:1px 10px;font-weight:600}
-.wd-file{position:absolute;left:0;top:76px;bottom:26px;width:270px;background:#1e3f73;z-index:5;padding:14px 0;box-shadow:6px 0 24px rgba(0,0,0,.3)}.wd-file button{display:block;width:100%;text-align:left;background:transparent;border:0;color:#fff;padding:12px 22px;font-size:13.5px;cursor:pointer}.wd-file button:hover{background:rgba(255,255,255,.14)}.wd-file h5{margin:6px 22px 4px;color:#a9c2ea;font-size:11px;letter-spacing:.1em;text-transform:uppercase}
-.wd-find{position:absolute;right:22px;top:112px;z-index:6;width:300px;background:#fff;border:1px solid #c5cbd6;border-radius:8px;box-shadow:0 12px 34px rgba(0,0,0,.28);padding:12px;display:grid;gap:8px}.wd-find input{height:30px;border:1px solid #c5cbd6;border-radius:5px;padding:0 8px;font-size:13px;width:100%}
+.wd-file{position:absolute;left:0;top:var(--wd-h);bottom:26px;width:270px;background:#1e3f73;z-index:5;padding:14px 0;box-shadow:6px 0 24px rgba(0,0,0,.3)}.wd-file button{display:block;width:100%;text-align:left;background:transparent;border:0;color:#fff;padding:12px 22px;font-size:13.5px;cursor:pointer}.wd-file button:hover{background:rgba(255,255,255,.14)}.wd-file h5{margin:6px 22px 4px;color:#a9c2ea;font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+.wd-find{position:absolute;right:22px;top:calc(var(--wd-h) + 44px);z-index:6;width:300px;background:#fff;border:1px solid #c5cbd6;border-radius:8px;box-shadow:0 12px 34px rgba(0,0,0,.28);padding:12px;display:grid;gap:8px}.wd-find input{height:30px;border:1px solid #c5cbd6;border-radius:5px;padding:0 8px;font-size:13px;width:100%}
+@media (max-width:1100px){.wd-title b{display:none}}@media (max-width:800px){.wd-tell{display:none}}
 .wd-pn{display:grid;grid-template-columns:1fr 1fr;gap:6px}.wd-pn button{height:30px;border:1px solid #c5cbd6;border-radius:5px;background:#f6f8fb;cursor:pointer;font-weight:600;font-size:12px}.wd-pn button:hover{background:#e5ebf4}
 `}</style>
 
@@ -587,8 +589,13 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
         <button className="wd-qa" onClick={doPrint} title="Print (Ctrl+P)">🖨</button>
         <button className="wd-qa" onClick={doUndo} title="Undo (Ctrl+Z)">↶</button>
         <button className="wd-qa" onClick={doRedo} title="Redo (Ctrl+Y)">↷</button>
+        <div className="wd-tabs" role="tablist">
+        <button className="wd-tab file" onClick={() => setFileMenu(v => !v)}>File</button>
+        <button type="button" className="wd-tab" style={{ marginLeft: 'auto', order: 9 }} title="Collapse / expand the ribbon (Ctrl+F1)" onClick={() => setRibbon(v => !v)}>{ribbon ? '⌃' : '⌄'}</button>
+        <Tab id="home">Home</Tab><Tab id="insert">Insert</Tab><Tab id="layout">Layout</Tab><Tab id="review">Review</Tab><Tab id="paper">Paper</Tab><Tab id="view">View</Tab>{inTable && <button type="button" className={'wd-tab' + (tab === 'table' ? ' on' : '')} style={tab === 'table' ? undefined : { background: '#217346' }} onClick={() => setTab('table')}>Table tools</button>}
+      </div>
         <b>{title} — Paper editor</b>
-        <div style={{ position: 'relative' }}>
+        <div className="wd-tell" style={{ position: 'relative' }}>
           <input value={tell} onChange={e => setTell(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && tellHits[0]) { tellHits[0][1](); setTell('') } if (e.key === 'Escape') { e.stopPropagation(); setTell('') } }} placeholder="💡 Tell me what you want to do…" aria-label="Tell me what you want to do" style={{ height: 26, width: 230, borderRadius: 4, border: 0, padding: '0 10px', fontSize: 12.5 }} />
           {tellHits.length > 0 && <div style={{ position: 'absolute', right: 0, top: 30, width: 260, background: '#fff', color: '#111', borderRadius: 6, boxShadow: '0 10px 30px rgba(0,0,0,.35)', zIndex: 20, overflow: 'hidden' }}>
             {tellHits.map(([n, f]) => <button key={n} onMouseDown={e => e.preventDefault()} onClick={() => { f(); setTell('') }} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 12px', border: 0, background: 'none', cursor: 'pointer', fontSize: 13 }}>{n}</button>)}
@@ -597,12 +604,6 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
         <button className="wd-qa" onClick={() => setFind(f => f || { q: '', r: '' })} title="Find & replace (Ctrl+F)">🔍</button>
         <button className="wd-qa" style={{ fontSize: 18, padding: '0 12px' }} onClick={onClose} title="Close (Esc)">✕</button>
       </div>
-      <div className="wd-tabs" role="tablist">
-        <button className="wd-tab file" onClick={() => setFileMenu(v => !v)}>File</button>
-        <button type="button" className="wd-tab" style={{ marginLeft: 'auto', order: 9 }} title="Collapse / expand the ribbon (Ctrl+F1)" onClick={() => setRibbon(v => !v)}>{ribbon ? '⌃' : '⌄'}</button>
-        <Tab id="home">Home</Tab><Tab id="insert">Insert</Tab><Tab id="layout">Layout</Tab><Tab id="review">Review</Tab><Tab id="paper">Paper</Tab><Tab id="view">View</Tab>{inTable && <button type="button" className={'wd-tab' + (tab === 'table' ? ' on' : '')} style={tab === 'table' ? undefined : { background: '#217346' }} onClick={() => setTab('table')}>Table tools</button>}
-      </div>
-
       {ribbon && <div className="wd-rib" onMouseDown={e => { if (!/^(SELECT|INPUT|OPTION)$/.test(e.target.tagName)) e.preventDefault() }}>
         {tab === 'home' && <>
           <Group name="Clipboard">

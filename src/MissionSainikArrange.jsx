@@ -14,14 +14,13 @@ const short = n => String(n || '').split(/\s+/).map((w, i, a) => (i === 0 || i =
 const LEVEL = { ok: ['#e6f5ec', '#0f7a4c', '✅'], info: ['#eef4ff', '#1d4ed8', 'ℹ️'], warn: ['#fff6dc', '#8a5a00', '⚠️'], bad: ['#fdeaea', '#b42318', '⛔'] }
 
 // Header / footer / signature settings for every printout (saved with the plan)
-const PRINT_DEFAULTS = { title: '', subtitle: '', headerNote: '', footerText: '', accent: '#132a4f', logo: '', pageNo: true, stamp: true, sigOn: true, sigs: 'Invigilator, Centre Superintendent', watermark: '', instructions: '', showGcc: true, showBatch: true, big: true, orient: 'portrait', paper: 'A4' }
+const PRINT_DEFAULTS = { title: '', subtitle: '', headerNote: '', footerText: '', accent: '#132a4f', logo: '', pageNo: true, stamp: true, sigOn: true, sigs: 'Invigilator, Centre Superintendent', coordinator: '', coordSig: '', dutyNote: '', watermark: '', instructions: '', showGcc: true, showBatch: true, big: true, orient: 'portrait', paper: 'A4' }
 const BATCH_PAL = [['#e8f1ff', '#a9c6f5'], ['#fff1e0', '#f3c58f'], ['#e8f7ec', '#a5d9b5'], ['#fdeaf3', '#efb3d1'], ['#f1ecff', '#c6b5f2'], ['#e6f8f8', '#9bd8d8'], ['#fff8d6', '#e6d27a'], ['#eeeeee', '#c4c4c4']]
 const headerCss = pr => `.hd{display:flex;align-items:center;gap:14px;border-top:5px solid ${pr.accent};border-bottom:1.5px solid ${pr.accent};padding:8px 4px 8px;margin-bottom:8px}.hd .logo{height:52px;max-width:90px;object-fit:contain}.hd .ti{flex:1;min-width:0}.hd .in{font-size:19px;font-weight:800;color:${pr.accent};line-height:1.15}.hd .ex{font-size:13px;font-weight:700;color:#222;margin-top:2px}.hd .dt{font-size:11.5px;color:#555;margin-top:1px}.hd .rb{background:${pr.accent};color:#fff;border-radius:10px;padding:7px 14px;text-align:center;font-weight:800;font-size:16px;line-height:1.1}.hd .rb small{display:block;font-size:9.5px;font-weight:600;letter-spacing:.1em;opacity:.85}.hn{font-size:11.5px;color:#444;background:#f5f7fb;border-left:3px solid ${pr.accent};padding:5px 9px;margin:0 0 8px}`
-function printHtml(title, body, pr = PRINT_DEFAULTS, stampText = '') {
-  const w = window.open('', '_blank'); if (!w) return false
+function docHtml(title, body, pr = PRINT_DEFAULTS, stampText = '', { preview = false } = {}) {
   const cs = v => String(v ?? '').replace(/[\\"]/g, m => '\\' + m).replace(/[\r\n]+/g, ' ')
   const foot = [pr.footerText && `content:"${cs(pr.footerText)}"`].filter(Boolean)[0] || 'content:""'
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(pr.title || title)}</title><style>
+  return (`<!doctype html><html><head><meta charset="utf-8"><title>${esc(pr.title || title)}</title><style>
     @page{size:${pr.paper || 'A4'} ${pr.orient || 'portrait'};margin:12mm 11mm 15mm;
       @bottom-left{${foot};font:600 8pt Arial;color:#555}
       @bottom-center{content:"${pr.stamp ? cs(stampText) : ''}";font:8pt Arial;color:#777}
@@ -43,8 +42,12 @@ function printHtml(title, body, pr = PRINT_DEFAULTS, stampText = '') {
     .sigs{display:flex;gap:26px;margin-top:22px}.sigs div{flex:1;border-top:1.3px solid #222;padding-top:3px;font-size:10.5px;text-align:center;color:#333}
     .wm{position:fixed;left:0;right:0;top:42%;text-align:center;font:800 90px Arial;color:rgba(120,120,120,.09);transform:rotate(-28deg);pointer-events:none;z-index:0}
     ${headerCss(pr)}
-    @media print{body{margin:0}}</style></head><body>${pr.watermark ? `<div class="wm">${esc(pr.watermark)}</div>` : ''}${body}<script>window.onload=function(){setTimeout(function(){window.print()},350)}</script></body></html>`)
-  w.document.close(); return true
+    @media print{body{margin:0}}
+    ${preview ? '@media screen{body{background:#e6eaf2;padding:18px 0}.paper{position:relative;width:210mm;max-width:100%;margin:0 auto;background:#fff;padding:12mm 11mm 15mm;box-shadow:0 2px 6px rgba(15,30,60,.18),0 18px 40px -18px rgba(15,30,60,.35);box-sizing:border-box;min-height:290mm}}@media screen and (max-width:820px){.paper{padding:6mm 5mm;min-height:0}}' : ''}</style></head><body>${preview ? '<div class="paper">' : ''}${pr.watermark ? `<div class="wm">${esc(pr.watermark)}</div>` : ''}${body}${preview ? '</div>' : '<script>window.onload=function(){setTimeout(function(){window.print()},350)}</script>'}</body></html>`)
+}
+function printHtml(title, body, pr = PRINT_DEFAULTS, stampText = '') {
+  const w = window.open('', '_blank'); if (!w) return false
+  w.document.write(docHtml(title, body, pr, stampText)); w.document.close(); return true
 }
 
 // A classroom bench seats a fixed number of desks per row (default 2). A row is a run of benches with an aisle between them.
@@ -203,6 +206,8 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   const onlyRoom = useRef(null)                                      // one-off room choice for the "Print this room" button
   const [hiBatch, setHiBatch] = useState('')                          // batch highlighted on the seat map
   const [dense, setDense] = useState(false)
+  const [prev, setPrev] = useState(null)                               // the premium preview of a printout: { title, html }
+  const prevFrame = useRef(null)
   const seatedAll = everyone.filter(s => plan.assign[s.id])
   const batchColor = useMemo(() => { const m = new Map(); [...new Set(seatedAll.map(s => s.batch).filter(Boolean))].sort().forEach((b, i) => m.set(b, BATCH_PAL[i % BATCH_PAL.length])); return m }, [seatedAll.length, everyone]) // eslint-disable-line react-hooks/exhaustive-deps
   const kindName = EXAM_KINDS[kind]?.label || EXAM_KINDS[kind]?.name || ''
@@ -214,6 +219,22 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   const roomsOut = () => { const sel = onlyRoom.current || printSel; return plan.rooms.filter(r => seated(r).length && (!sel.size || sel.has(r.id))) }
   const go = (title, body) => { if (!printHtml(title, body, pr, stampText())) setMsg?.('❌ Allow pop-ups to print') }
   const legendHtml = list => { const bs = [...new Set(list.map(s => s.batch).filter(Boolean))].sort(); return bs.length > 1 ? `<div class="legend">${bs.map(b => `<span><i style="background:${(batchColor.get(b) || BATCH_PAL[0])[0]}"></i>${esc(b)}</span>`).join('')}</div>` : '' }
+  // The invigilator duty chart: a premium page with ONE signature, the Exam Coordinator's.
+  const dutyBody = () => {
+    const A = pr.accent, rooms = plan.rooms
+    const css = `<style>.dt-t{text-align:center;margin:10px 0 14px}.dt-t h1{margin:0;font:800 23px Georgia,'Times New Roman',serif;letter-spacing:.16em;color:${A};text-transform:uppercase}.dt-t .rl{height:3px;width:110px;margin:9px auto 7px;border-radius:3px;background:linear-gradient(90deg,transparent,#b8923a,transparent)}.dt-t p{margin:0;font-size:12.5px;color:#444}
+.dt-tab{width:100%;border-collapse:separate;border-spacing:0;border:1.2px solid ${A};border-radius:9px;overflow:hidden;font-size:13px}.dt-tab th{background:${A};color:#fff;padding:9px 10px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;border:0;text-align:left}
+.dt-tab td{padding:12px 10px;border:0;border-bottom:1px solid #dde3ee;vertical-align:middle}.dt-tab tr:last-child td{border-bottom:0}.dt-tab tbody tr:nth-child(even) td{background:#f6f8fc}.dt-tab .no{width:34px;text-align:center;font-weight:800;color:${A}}.dt-tab th.no{color:#fff}.dt-tab .rm{font-weight:800;font-size:14.5px;white-space:nowrap}.dt-tab .ct{text-align:center;width:70px}
+.dt-tab .iv span{display:inline-block;background:#eef2fa;border:1px solid #c9d3e8;border-radius:99px;padding:2px 11px;margin:2px 5px 2px 0;font-weight:700}.dt-tab .iv em{color:#999;font-style:normal}.dt-tab td.sg{width:26%}
+.dt-nt{margin:18px 0 6px;padding:9px 14px;border-left:4px solid #b8923a;background:#fbf7ec;font-size:12px;line-height:1.5;white-space:pre-line}
+.dt-sig{display:flex;justify-content:flex-end;margin-top:38px;break-inside:avoid}.dt-sig>div{width:250px;text-align:center}.dt-sig img{display:block;max-height:74px;max-width:210px;margin:0 auto 3px;object-fit:contain}.dt-sig .sp{height:54px}.dt-sig .ln{border-top:1.5px solid #222;padding-top:5px;font-weight:800;font-size:13.5px;color:${A}}.dt-sig .nm{font-size:12.5px;font-weight:700;margin-top:2px}.dt-sig .or{font-size:11px;color:#555;margin-top:1px}</style>`
+    const rows = rooms.map((r, i) => { const names = (plan.duty[r.id] || []).filter(Boolean); return `<tr><td class="no">${i + 1}</td><td class="rm">${esc(r.name)}</td><td class="ct">${seated(r).length}</td><td class="iv">${names.length ? names.map(x => `<span>${esc(x)}</span>`).join('') : '<em>— not assigned —</em>'}</td><td class="sg"></td></tr>` }).join('')
+    const note = pr.dutyNote || 'All invigilators are requested to report 15 minutes prior to the scheduled examination time. Collect the question papers and OMR sheets from the Exam Coordinator.'
+    return `${hdr('<small>DUTY</small>Invigilators')}${css}<div class="dt-t"><h1>Invigilators’ Duty</h1><div class="rl"></div><p>${rooms.length} room${rooms.length === 1 ? '' : 's'} · ${rooms.reduce((a, r) => a + seated(r).length, 0)} students · ${new Set(rooms.flatMap(r => (plan.duty[r.id] || []).filter(Boolean))).size} invigilators</p></div>
+<table class="dt-tab"><thead><tr><th class="no" style="text-align:center">Sl.</th><th>Room</th><th class="ct" style="text-align:center">Students</th><th>Invigilators</th><th>Signature</th></tr></thead><tbody>${rows}</tbody></table>
+<div class="dt-nt">${esc(note)}</div>
+<div class="dt-sig"><div>${pr.coordSig ? `<img src="${esc(pr.coordSig)}" alt="Signature">` : '<div class="sp"></div>'}<div class="ln">Exam Coordinator</div>${pr.coordinator ? `<div class="nm">${esc(pr.coordinator)}</div>` : ''}<div class="or">${esc(instName)}</div></div></div>`
+  }
   const out = {
     plan: () => go('Seating plan', roomsOut().map(r => {
       const list = seated(r), at = new Map(list.map(s => [plan.assign[s.id].seat, s]))
@@ -231,13 +252,26 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
     attend: () => go('Attendance sheets', roomsOut().map(r => `<div class="pg">${hdr(`<small>ATTENDANCE</small>${esc(r.name)}`)}<div class="sub">Invigilators: <b>${esc(dutyOf(r))}</b></div><table><thead><tr><th>Seat</th><th>Name</th><th>GCC</th><th>Batch</th><th>Present</th><th>Signature</th></tr></thead><tbody>${seated(r).map(s => `<tr class="sig"><td>${esc(plan.assign[s.id].seat)}</td><td>${esc(s.name)}</td><td>${esc(s.gcc)}</td><td>${esc(s.batch)}</td><td></td><td></td></tr>`).join('')}</tbody></table><p class="sub" style="margin-top:10px">Present ____ · Absent ____ · Malpractice cases ____ · Answer sheets collected ____</p>${sigsHtml()}</div>`).join('') || '<p>No seats allotted yet.</p>'),
     slips: () => go('Seat slips', `<div>${[...seatedAll].sort((a, b) => a.name.localeCompare(b.name)).map(s => { const q = roomOfStudent(plan, s.id), c = batchColor.get(s.batch)
       return `<div style="display:inline-block;width:47%;margin:1%;border:1.2px dashed #444;border-radius:8px;vertical-align:top;font-size:12px;page-break-inside:avoid;overflow:hidden"><div style="background:${pr.accent};color:#fff;padding:6px 10px;display:flex;align-items:center;gap:8px">${pr.logo ? `<img src="${esc(pr.logo)}" style="height:26px;max-width:46px;object-fit:contain;background:#fff;border-radius:4px;padding:2px" alt="">` : ''}<div style="flex:1"><b>${esc(instName)}</b><div style="font-size:10px;opacity:.9">${esc(pr.title || test.id)} · ${esc(fmtDay(test.date))}${plan.time ? ' · ' + esc(plan.time) : ''}</div></div></div><div style="padding:8px 10px"><div style="font-size:15px"><b>${esc(s.name)}</b></div><div style="color:#444">GCC ${esc(s.gcc)}${s.batch ? ' · ' + esc(s.batch) : ''}</div><div style="margin-top:6px;padding:5px 8px;border-radius:6px;font-size:17px;background:${c ? c[0] : '#f1f5f9'}"><b>${esc(q?.room)} · Seat ${esc(q?.seat)}</b></div>${pr.footerText ? `<div style="font-size:9.5px;color:#666;margin-top:5px">${esc(pr.footerText)}</div>` : ''}</div></div>` }).join('')}</div>`),
-    duty: () => go('Invigilator duty', `<div>${hdr('<small>DUTY</small>Invigilators')}<h2>Invigilator duty chart</h2><table><thead><tr><th>Room</th><th>Students</th><th>Invigilators</th><th>Signature</th></tr></thead><tbody>${plan.rooms.map(r => `<tr class="sig"><td>${esc(r.name)}</td><td>${seated(r).length}</td><td>${esc(dutyOf(r))}</td><td></td></tr>`).join('')}</tbody></table>${sigsHtml()}</div>`),
+    duty: () => setPrev({ title: 'Invigilator duty chart', html: docHtml('Invigilator duty', dutyBody(), pr, stampText(), { preview: true }) }),
     csv: () => { const url = URL.createObjectURL(new Blob([planToCsv(plan, everyone)], { type: 'text/csv' })); const a = document.createElement('a'); a.href = url; a.download = `Seating_${test.id}.csv`.replace(/\s+/g, '_'); a.click(); URL.revokeObjectURL(url) },
   }
-  const pickLogo = file => {
+  const pickImage = (file, field, max = 220) => {
     if (!file) return; const fr = new FileReader()
-    fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 220 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); setPrint({ logo: c.toDataURL('image/png') }) }; im.src = fr.result }
+    fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); setPrint({ [field]: c.toDataURL('image/png') }) }; im.src = fr.result }
     fr.readAsDataURL(file)
+  }
+  const pickLogo = file => pickImage(file, 'logo', 220)
+  // hand the duty list to the Notice Maker (Notices → Notice maker), where it becomes the formal “Invigilators’ Duty” notice
+  const makeDutyNotice = async () => {
+    try {
+      const [{ PRESETS, setInstitute }, { getInstitute }] = await Promise.all([import('./noticeMaker.js'), import('./systemSettings')])
+      setInstitute(getInstitute())
+      const n = PRESETS['Invigilators’ Duty'](), rooms = plan.rooms
+      n.duty = { ...n.duty, series: String(pr.title || `${kindName ? kindName + ' — ' : ''}${test.id}`).toUpperCase(), dateLine: `Date: ${fmtDay(test.date)}`, shift: plan.time ? `Time: ${plan.time}` : '',
+        rows: rooms.map(r => ({ room: String(r.name).replace(/^room\s*/i, ''), name: (plan.duty[r.id] || []).filter(Boolean).join(', ') })), stamp: '', sign: pr.coordSig || '' }
+      localStorage.setItem('gnsi:notice-maker-current', JSON.stringify(n))
+      setMsg?.('✅ Duty notice prepared — open Notices → Notice maker to check, print or download it')
+    } catch { setMsg?.('❌ Could not prepare the notice') }
   }
 
   const chip = on => ({ padding: '6px 13px', borderRadius: 99, border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? PX.navy : '#fff', color: on ? '#fff' : PX.navy, fontWeight: 800, fontSize: 13, cursor: 'pointer' })
@@ -398,6 +432,9 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
           <label style={lab}>Watermark<input className="px-input" disabled={!editable} placeholder="e.g. CONFIDENTIAL" value={pr.watermark} onChange={e => setPrint({ watermark: e.target.value })} /></label>
           <label style={{ ...lab, gridColumn: isMobile ? undefined : 'span 2' }}>Instructions to candidates (printed under the seating plan and door list)<textarea className="px-input" rows={2} disabled={!editable} placeholder={smart.instructions} value={own.instructions || ''} onChange={e => setPrint({ instructions: e.target.value })} /></label>
           <label style={lab}>Signature lines (comma separated)<input className="px-input" disabled={!editable} value={pr.sigs} onChange={e => setPrint({ sigs: e.target.value })} /></label>
+          <label style={lab}>Exam Coordinator (name on the duty chart)<input className="px-input" disabled={!editable} placeholder="e.g. Sir ____" value={pr.coordinator} onChange={e => setPrint({ coordinator: e.target.value })} /></label>
+          <label style={lab}>Coordinator signature picture<span style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 3 }}><input type="file" accept="image/*" disabled={!editable} onChange={e => { pickImage(e.target.files?.[0], 'coordSig', 420); e.target.value = '' }} />{pr.coordSig && <><img src={pr.coordSig} alt="Signature" style={{ height: 30 }} /><button type="button" className="px-hbtn" disabled={!editable} onClick={() => setPrint({ coordSig: '' })}>Remove</button></>}</span></label>
+          <label style={{ ...lab, gridColumn: isMobile ? undefined : 'span 2' }}>Note on the duty chart<textarea className="px-input" rows={2} disabled={!editable} placeholder="All invigilators are requested to report 15 minutes prior to the scheduled examination time." value={pr.dutyNote} onChange={e => setPrint({ dutyNote: e.target.value })} /></label>
         </div>
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', marginTop: 10, fontSize: 13, fontWeight: 700 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>Colour <input type="color" disabled={!editable} value={pr.accent} onChange={e => setPrint({ accent: e.target.value })} /></label>
@@ -427,11 +464,25 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.door}>🚪 Door list (A–Z)</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.slips}>🎫 Seat slips</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.attend}>📋 Attendance sheets</button>
-          <button type="button" className="px-btn ghost" onClick={out.duty}>🧑‍🏫 Duty chart</button>
+          <button type="button" className="px-btn gold" onClick={out.duty}>🧑‍🏫 Duty chart (preview)</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.csv}>⬇ CSV</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={copyMessage}>📱 Copy as message</button>
         </div>
       </PremiumCard>
+      {prev && (
+        <div role="dialog" aria-modal="true" aria-label={prev.title} style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(14,32,63,.62)', display: 'flex', alignItems: 'stretch', justifyContent: 'center', padding: isMobile ? 0 : 14 }} onClick={() => setPrev(null)}>
+          <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 1000, background: '#fff', borderRadius: isMobile ? 0 : 14, display: 'flex', flexDirection: 'column', overflow: 'hidden', maxHeight: '100dvh', height: '100%' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '10px 14px', borderBottom: `1px solid ${PX.line}`, background: '#f2f5fa' }}>
+              <b style={{ color: PX.navy, fontSize: 14 }}>👁 Preview · {prev.title}</b>
+              <span style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="px-btn ghost" onClick={makeDutyNotice} title="Open this duty list as a formal notice on the letterhead (Notice Maker)">📄 Make a notice</button>
+                <button type="button" className="px-btn gold" onClick={() => { try { prevFrame.current?.contentWindow?.focus(); prevFrame.current?.contentWindow?.print() } catch { setMsg?.('❌ Could not open the print dialog') } }}>🖨 Print / Save PDF</button>
+                <button type="button" className="px-hbtn" onClick={() => setPrev(null)}>Close ✕</button>
+              </span>
+            </div>
+            <iframe ref={prevFrame} title={prev.title} srcDoc={prev.html} style={{ flex: 1, minHeight: 0, width: '100%', border: 0, background: '#e6eaf2' }} />
+          </div>
+        </div>)}
     </>
   )
 }

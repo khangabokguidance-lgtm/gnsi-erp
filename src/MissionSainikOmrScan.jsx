@@ -10,6 +10,8 @@ import { downloadCsv } from './lib/missionSainikExport'
 import { studentIndex, studentsWithoutSheet, nameMatchesSheet, duplicateRolls } from './lib/omrMarks'
 import { filterItems, isActive, scanFacts } from './lib/omrFilter'
 import { omrColumns } from './lib/omrSheet'
+import { attentionOf, suggestStudents } from './lib/omrFix'
+import MissionSainikOmrStudio from './MissionSainikOmrStudio'
 
 const MAX_W = 2200                                             // pixels across: about 10 per mm, plenty for 3 mm bubbles
 const THUMB_W = 760
@@ -49,12 +51,42 @@ const freeCanvas = c => { if (c) { c.width = 0; c.height = 0 } }     // hand the
 
 const ansString = a => a.map(x => x || '-').join('')
 
+// ── keeping the page, turning it, reading it again ──
+const toBlob = c => new Promise(res => { try { c.toBlob(b => res(b), 'image/jpeg', 0.85) } catch { res(null) } })   // the page is kept (as a JPEG) so it can be turned and read again
+function turnCanvas(src, turns) {                                    // a quarter turn per step, clockwise
+  const t = ((turns % 4) + 4) % 4; if (!t) return src
+  const c = document.createElement('canvas'), odd = t % 2 === 1; c.width = odd ? src.height : src.width; c.height = odd ? src.width : src.height
+  const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height)
+  g.translate(c.width / 2, c.height / 2); g.rotate(t * Math.PI / 2); g.drawImage(src, -src.width / 2, -src.height / 2)
+  return c
+}
+async function canvasOfBlob(blob) {
+  const url = URL.createObjectURL(blob)
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('The saved page could not be opened.')); i.src = url })
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight
+    const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0)
+    return c
+  } finally { URL.revokeObjectURL(url) }
+}
+// read one canvas → the fields of a row. dark: how dark the black edge marks must be (a higher number accepts paler marks)
+function readCanvas(canvas, layout, total, dark) {
+  const g = canvas.getContext('2d', { willReadFrequently: true }), id = g.getImageData(0, 0, canvas.width, canvas.height)
+  const r = scanPage(id.data, canvas.width, canvas.height, layout, dark ? { dark } : {})
+  const k = THUMB_W / canvas.width, t = document.createElement('canvas'); t.width = THUMB_W; t.height = Math.round(canvas.height * k)
+  t.getContext('2d').drawImage(canvas, 0, 0, t.width, t.height)
+  const out = { ok: r.ok, error: r.error || '', thumb: t.toDataURL('image/jpeg', 0.7), k, fw: canvas.width, manual: false }
+  freeCanvas(t)
+  if (r.ok) Object.assign(out, { roll: r.roll, name: r.name, test: r.test, section: r.section, answers: Array.from({ length: total }, (_, i) => r.answers[i] || ''), faint: r.faint, flipped: r.flipped, T: r.T, fitError: r.fitError, layout })
+  return out
+}
+
 export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport }) {
   const input = useRef(null)
   const [rows, setRows] = useState([]), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [open, setOpen] = useState(null)
   const find = useMemo(() => studentIndex(roster || []), [roster])
 
-  const stopRef = useRef(false)
+  const stopRef = useRef(false), layoutRef = useRef(null)
   const run = async files => {
     const list = [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))   // a copy: the input is cleared straight after
     if (!list.length) return
@@ -62,7 +94,7 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
     let done = 0, read = 0, bad = 0, buf = []
     const flush = () => { if (buf.length) { const add = buf; buf = []; setRows(rs => [...rs, ...add]) } }   // results appear as they are read
     try {
-      setBusy('Preparing…'); const layout = await measureOmrLayout(opts)
+      setBusy('Preparing…'); const layout = layoutRef.current = await measureOmrLayout(opts)
       for (const f of list) {
         if (stopRef.current) break
         try {
@@ -73,13 +105,13 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
             const { canvas } = pg
             if (canvas) {
               try {
-                const g = canvas.getContext('2d', { willReadFrequently: true }), id = g.getImageData(0, 0, canvas.width, canvas.height)
-                const r = scanPage(id.data, canvas.width, canvas.height, layout)
-                const k = THUMB_W / canvas.width, t = document.createElement('canvas'); t.width = THUMB_W; t.height = Math.round(canvas.height * k)
-                t.getContext('2d').drawImage(canvas, 0, 0, t.width, t.height)
-                Object.assign(row, { ok: r.ok, error: r.error, thumb: t.toDataURL('image/jpeg', 0.7), k })
-                freeCanvas(t)
-                if (r.ok) Object.assign(row, { roll: r.roll, name: r.name, test: r.test, section: r.section, answers: Array.from({ length: total }, (_, i) => r.answers[i] || ''), faint: r.faint, flipped: r.flipped, T: r.T, fitError: r.fitError, layout })
+                row.src = await toBlob(canvas); row.turns = 0
+                let res = readCanvas(canvas, layout, total)
+                if (!res.ok) for (const t of [1, 3]) {          // a sideways page: try the quarter turns before giving up (upside down is already handled)
+                  const tc = turnCanvas(canvas, t), r2 = readCanvas(tc, layout, total); freeCanvas(tc)
+                  if (r2.ok) { res = r2; row.turns = t; break }
+                }
+                Object.assign(row, res)
               } catch (e) { row.error = `This page could not be read (${e?.message || e}).` }
               freeCanvas(canvas)
             }
@@ -120,23 +152,49 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
     ...shownGood.map(r => { const st = student(r); return [r.label, r.roll, r.name, st?.name || '', st?.gcc || '', r.test, r.section, ...r.answers] }),
   ])
 
-  // the preview of one page: the picture with a ring round every bubble that was read as marked
-  const overlay = useRef(null)
-  useEffect(() => {
-    const r = rows.find(x => x.id === open); const cv = overlay.current
-    if (!r || !cv || !r.ok) return
-    const img = new Image(); img.onload = () => {
-      cv.width = img.width; cv.height = img.height; const g = cv.getContext('2d'); g.drawImage(img, 0, 0)
-      const s = scaleOf(r.T) * r.k
-      for (const b of r.layout.bubbles) {
-        let on = false, kind = 'ok'
-        if (b.k === 'a') { const a = r.answers[b.q - 1]; on = a === b.v || a === '*'; if (a === '*') kind = 'multi'; else if (r.faint.includes(b.q)) kind = 'faint' }
-        else if (b.k === 'r') on = r.roll[b.c] === b.v
-        if (!on) continue
-        const [u, v] = apply(r.T, b.x, b.y); g.beginPath(); g.arc(u * r.k, v * r.k, 2.2 * s, 0, Math.PI * 2); g.lineWidth = 2; g.strokeStyle = kind === 'multi' ? '#dc2626' : kind === 'faint' ? '#f59e0b' : '#16a34a'; g.stroke()
-      }
-    }; img.src = r.thumb
-  }, [open, rows])
+  // ── the studio: turn a page and read it again, read it with other contrast, or fill it in by hand ──
+  const reread = async (id, { turns, dark } = {}) => {
+    const r = rows.find(x => x.id === id); if (!r?.src) return false
+    const t = turns ?? r.turns ?? 0
+    try {
+      const layout = layoutRef.current || (layoutRef.current = await measureOmrLayout(opts))
+      const base = await canvasOfBlob(r.src), canvas = turnCanvas(base, t)
+      const res = readCanvas(canvas, layout, total, dark)
+      if (canvas !== base) freeCanvas(canvas); freeCanvas(base)
+      setRows(rs => rs.map(x => (x.id === id ? { id: x.id, label: x.label, src: x.src, turns: t, ...res } : x)))
+      return res.ok
+    } catch (e) { setRows(rs => rs.map(x => (x.id === id ? { ...x, ok: false, error: `This page could not be read (${e?.message || e}).` } : x))); return false }
+  }
+  const rotateIds = async (ids, step) => {
+    let n = 0, okN = 0
+    for (const id of ids) {
+      const r = rowsRef.current.find(x => x.id === id); if (!r?.src) continue
+      setBusy(`Turning sheet ${++n} of ${ids.length}…`); await new Promise(res => setTimeout(res, 0))
+      if (await reread(id, { turns: (r.turns || 0) + step })) okN++
+    }
+    setBusy(''); setMsg?.(`↻ ${n} sheet${n === 1 ? '' : 's'} turned and read again · ${okN} read`)
+  }
+  const rotate = (id, step) => rotateIds([id], step)
+  const retry = async id => {
+    setBusy('Reading again…'); let ok = false
+    for (const d of [150, 100, 180, 90]) { if (await reread(id, { dark: d })) { ok = true; break } }
+    setBusy(''); setMsg?.(ok ? '✅ Read — please check the details' : '⚠ Still could not be read. Turn the page or fill it in by hand.')
+  }
+  // the bypass: no automatic reading; the details and answers are typed with the page beside them
+  const manual = id => patch(id, { ok: true, manual: true, error: '', roll: '????', name: '', test: testNo ? String(testNo) : '', section: '', answers: Array.from({ length: total }, () => ''), faint: [], flipped: false, T: null, layout: null, fitError: 0 })
+  const rowsRef = useRef(rows); rowsRef.current = rows
+  const turnAll = async step => {
+    const ids = shown.filter(r => r.src).map(r => r.id)
+    if (!ids.length) return
+    if (ids.length > 1 && !window.confirm(`Turn ${ids.length} sheet${ids.length === 1 ? '' : 's'} ${step === 2 ? 'upside down' : step > 0 ? 'a quarter turn to the right' : 'a quarter turn to the left'} and read them again? What you corrected by hand on them is replaced.`)) return
+    await rotateIds(ids, step)
+  }
+  const ctxOf = r => ({ student: student(r), dup: dups.has(r.roll), nameDiff: nameDiff(r), wrongTest: !!(r.test && testNo && Number(r.test) !== Number(testNo)) })
+  const attention = r => attentionOf(r, r.ok ? ctxOf(r) : {})
+  const idx = shown.findIndex(r => r.id === open)
+  const go = d => { const n = shown[idx + d]; if (n) setOpen(n.id) }
+  const nextCheck = () => { for (let i = 1; i <= shown.length; i++) { const r = shown[(idx + i) % shown.length]; if (r.id !== open && attention(r).length) { setOpen(r.id); return } } setMsg?.('✅ Nothing else needs a look') }
+  const needLook = useMemo(() => shown.filter(r => attention(r).length).length, [shown, find, dups, testNo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div>
@@ -148,57 +206,48 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
         {busy && <span style={{ fontSize: 13, color: PX.sub, fontWeight: 700 }}>⏳ {busy}</span>}
         {busy && busy !== 'Preparing…' && <button type="button" className="px-hbtn" onClick={() => { stopRef.current = true }} title="Stop after this page; the sheets read so far are kept">⏹ Stop</button>}
       </div>
-      <div style={{ fontSize: 12, color: PX.sub, lineHeight: 1.5, marginBottom: 8 }}>One sheet per page. A flat scan at 150–300 dpi works best; phone photos are fine if the whole page and all the black edge marks are in the picture and it is not in shadow. Upside-down pages are turned automatically. Pink printing is ignored, so only the pen marks are read.</div>
+      <div style={{ fontSize: 12, color: PX.sub, lineHeight: 1.5, marginBottom: 8 }}>One sheet per page. A flat scan at 150–300 dpi works best; phone photos are fine if the whole page and all the black edge marks are in the picture and it is not in shadow. Upside-down and sideways pages are turned automatically; open 🛠 Studio to turn a page by hand, correct who it belongs to, fix any answer, or fill in a page that cannot be read. Pink printing is ignored, so only the pen marks are read.</div>
       {err && <div role="alert" style={{ color: '#b42318', fontSize: 13, marginBottom: 8 }}>❌ {err}</div>}
 
       {rows.length > 0 && <>
         {shown.length === 0 && <div style={{ padding: 10, color: PX.sub, fontSize: 13 }}>No sheet matches the filter.</div>}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+          <span style={{ fontSize: 12, fontWeight: 800, color: PX.sub }}>Turn all shown:</span>
+          <button type="button" className="px-hbtn" disabled={!!busy} onClick={() => turnAll(-1)} title="A quarter turn to the left, then read again">⟲ 90°</button>
+          <button type="button" className="px-hbtn" disabled={!!busy} onClick={() => turnAll(1)} title="A quarter turn to the right, then read again">⟳ 90°</button>
+          <button type="button" className="px-hbtn" disabled={!!busy} onClick={() => turnAll(2)} title="Upside down, then read again">↻ 180°</button>
+          {needLook > 0 && <button type="button" className="px-btn ghost" onClick={() => { const r = shown.find(x => attention(x).length); if (r) setOpen(r.id) }}>🛠 Open the studio at the first of {needLook} sheet{needLook === 1 ? '' : 's'} to check</button>}
+        </div>
         <div style={{ overflowX: 'auto', border: `1px solid ${PX.line}`, borderRadius: 10 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-            <thead><tr style={{ background: '#f2f5fa', textAlign: 'left' }}><th style={{ padding: '6px 8px' }}>Sheet</th><th style={{ padding: '6px 8px' }}>Roll</th><th style={{ padding: '6px 8px' }}>Student</th><th style={{ padding: '6px 8px' }}>Read</th>{keyArr.some(Boolean) && <th style={{ padding: '6px 8px' }}>Score</th>}<th style={{ padding: '6px 8px' }}>Check</th></tr></thead>
+            <thead><tr style={{ background: '#f2f5fa', textAlign: 'left' }}>{['Sheet', 'Roll', 'GCC no.', 'Candidate', 'Name on sheet', 'Read'].concat(keyArr.some(Boolean) ? ['Score'] : [], ['']).map((h, i) => <th key={i} style={{ padding: '6px 8px' }}>{h}</th>)}</tr></thead>
             <tbody>{shown.map(r => {
-              if (!r.ok) return <tr key={r.id} style={{ borderTop: `1px solid ${PX.line}`, background: '#fff5f5' }}><td style={{ padding: '6px 8px', fontWeight: 700 }}>{r.label}</td><td colSpan={5} style={{ padding: '6px 8px', color: '#b42318' }}>⚠ {r.error}</td></tr>
-              const st = student(r), c = counts(r), sc = scored(r), wrongTest = r.test && testNo && Number(r.test) !== Number(testNo)
-              return <Fragment key={r.id}>
-                <tr style={{ borderTop: `1px solid ${PX.line}` }}>
-                  <td style={{ padding: '4px 8px', fontWeight: 700 }}>{r.label}{r.flipped ? <span title="Scanned upside down — turned automatically"> ↻</span> : null}</td>
-                  <td style={{ padding: '4px 8px' }}><input className="px-input" style={{ width: 70, fontWeight: 800 }} value={r.roll} onChange={e => patch(r.id, { roll: e.target.value.replace(/[^0-9?]/g, '').slice(0, 4) })} aria-label="Roll number" /></td>
-                  <td style={{ padding: '4px 8px' }}>{st ? <span style={{ color: '#0f7a4c', fontWeight: 700 }}>✓ {st.name}</span> : <span style={{ color: '#8a5a00' }}>{r.name || '—'} <small>(no student with this roll)</small></span>}{r.section && <small style={{ color: PX.sub }}> · sec {r.section}</small>}</td>
-                  <td style={{ padding: '4px 8px', color: PX.sub }}>{total - c.blank - c.multi} answered{c.blank ? ` · ${c.blank} blank` : ''}{c.multi ? <b style={{ color: '#b42318' }}> · {c.multi} double</b> : ''}</td>
-                  {keyArr.some(Boolean) && <td style={{ padding: '4px 8px', fontWeight: 900, color: PX.navy }}>{sc ? sc.score : '—'}{sc && <small style={{ fontWeight: 500, color: PX.sub }}> ({sc.right}✓ {sc.wrong}✗)</small>}</td>}
-                  <td style={{ padding: '4px 8px' }}>
-                    {wrongTest && <span title={`The sheet has test ${r.test}`} style={{ color: '#b42318', fontWeight: 700 }}>⚠ test {r.test} </span>}
-                    {dups.has(r.roll) && <span title="Another sheet has the same roll number" style={{ color: '#b42318', fontWeight: 700 }}>⚠ duplicate roll </span>}
-                    {nameDiff(r) && <span title={`The name written on the sheet is ${r.name || '(blank)'}`} style={{ color: '#b42318', fontWeight: 700 }}>⚠ name differs </span>}
-                    {r.faint.length > 0 && <span style={{ color: '#8a5a00' }}>{r.faint.length} to look at </span>}
-                    <button type="button" className="px-hbtn" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Hide' : 'View / fix'}</button>
-                  </td>
-                </tr>
-                {open === r.id && <tr><td colSpan={6} style={{ padding: 10, background: '#fbfcfe' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(260px, 1fr) minmax(0, 1.2fr)', gap: 14 }}>
-                    <div><canvas ref={overlay} style={{ width: '100%', border: `1px solid ${PX.line}`, borderRadius: 6 }} /><div style={{ fontSize: 11.5, color: PX.sub, marginTop: 4 }}>Rings: <b style={{ color: '#16a34a' }}>green</b> read, <b style={{ color: '#dc2626' }}>red</b> two bubbles, <b style={{ color: '#f59e0b' }}>amber</b> a faint mark.</div></div>
-                    <div>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: PX.sub, marginBottom: 4 }}>Click a bubble to correct an answer</div>
-                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', maxHeight: 330, overflow: 'auto', padding: 4, border: `1px solid ${PX.line}`, borderRadius: 8, background: '#fff' }}>
-                        {cols.map(c => <div key={c.from} style={{ minWidth: 150 }}>
-                          <div style={{ fontSize: 10.5, fontWeight: 800, color: PX.navy, textTransform: 'uppercase', letterSpacing: '.04em', marginBottom: 2 }}>{c.label}</div>
-                          {Array.from({ length: c.count }, (_, i) => { const q = c.from + i, a = r.answers[q - 1] || '', weak = r.faint.includes(q)
-                            return <div key={q} style={{ display: 'flex', alignItems: 'center', gap: 2, marginBottom: 1, background: weak ? '#fff8e1' : undefined, borderRadius: 4 }}>
-                              <span style={{ width: 24, textAlign: 'right', fontSize: 11, color: PX.sub, marginRight: 2 }}>{q}</span>
-                              {['A', 'B', 'C', 'D'].map(l => <button key={l} type="button" onClick={() => setOne(r.id, q, l)} aria-label={`Question ${q} ${l}`} aria-pressed={a === l} style={{ width: 20, height: 20, borderRadius: '50%', border: `1.3px solid ${a === l ? '#111' : '#e6007e'}`, background: a === l ? '#111' : '#fff', color: a === l ? '#fff' : '#e6007e', fontSize: 9.5, fontWeight: 700, cursor: 'pointer', padding: 0 }}>{l}</button>)}
-                              <button type="button" onClick={() => setOne(r.id, q, '*')} title="Two bubbles marked" aria-label={`Question ${q} two bubbles`} aria-pressed={a === '*'} style={{ width: 18, height: 18, borderRadius: 4, border: `1.3px solid ${a === '*' ? '#b91c1c' : '#cbd5e1'}`, background: a === '*' ? '#b91c1c' : '#fff', color: a === '*' ? '#fff' : '#94a3b8', fontSize: 9, fontWeight: 800, cursor: 'pointer', padding: 0 }}>2</button>
-                            </div> })}
-                        </div>)}
-                      </div>
-                      <label style={{ fontSize: 12, fontWeight: 700, color: PX.sub, display: 'block', marginTop: 8 }}>Or type all {total} answers ( - blank, * two bubbles):
-                        <textarea className="px-input" rows={4} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace', letterSpacing: '.06em' }} value={ansString(r.answers)} onChange={e => setAnswers(r.id, e.target.value)} />
-                      </label>
-                      {r.faint.length > 0 && <div style={{ fontSize: 12.5, color: '#8a5a00', marginTop: 6 }}>Look at question{r.faint.length > 1 ? 's' : ''}: {r.faint.join(', ')}</div>}
-                      <div style={{ fontSize: 12, color: PX.sub, marginTop: 6 }}>Name on the sheet: <b>{r.name || '—'}</b> · test {r.test || '—'}{r.fitError > 0.25 ? ' · the page is not flat, read carefully' : ''}</div>
-                    </div>
-                  </div>
-                </td></tr>}
-              </Fragment>
+              if (!r.ok) return <tr key={r.id} style={{ borderTop: `1px solid ${PX.line}`, background: '#fff5f5' }}>
+                <td style={{ padding: '6px 8px', fontWeight: 700 }}>{r.label}</td>
+                <td colSpan={keyArr.some(Boolean) ? 6 : 5} style={{ padding: '6px 8px', color: '#b42318' }}>⚠ {r.error}</td>
+                <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>{r.src && <><button type="button" className="px-hbtn" disabled={!!busy} onClick={() => rotate(r.id, 1)} title="Turn it a quarter turn to the right and read it again">⟳</button> </>}<button type="button" className="px-btn gold" onClick={() => setOpen(r.id)}>Fix in studio</button></td>
+              </tr>
+              const st = student(r), c = counts(r), sc = scored(r), why = attention(r), wrongTest = r.test && testNo && Number(r.test) !== Number(testNo)
+              const sg = !st ? suggestStudents(roster || [], { roll: r.roll, name: r.name }, 1)[0] : null
+              return <tr key={r.id} style={{ borderTop: `1px solid ${PX.line}`, background: why.length ? '#fffdf5' : undefined }}>
+                <td style={{ padding: '4px 8px', fontWeight: 700 }}>{r.label}{r.flipped ? <span title="Scanned upside down — turned automatically"> ↻</span> : null}{r.turns ? <span title="Turned (by itself or by hand)"> ⟳</span> : null}</td>
+                <td style={{ padding: '4px 8px' }}><input className="px-input" style={{ width: 70, fontWeight: 800 }} value={r.roll} onChange={e => patch(r.id, { roll: e.target.value.replace(/[^0-9?]/g, '').slice(0, 4) })} aria-label="Roll number" /></td>
+                <td style={{ padding: '4px 8px', fontWeight: 700, whiteSpace: 'nowrap' }}>{st ? (st.gcc || <span style={{ color: PX.sub }}>—</span>) : <span style={{ color: PX.sub }}>—</span>}</td>
+                <td style={{ padding: '4px 8px' }}>{st
+                  ? <span style={{ color: '#0f7a4c', fontWeight: 700 }}>✓ {st.name}{st.batch && <small style={{ color: PX.sub, fontWeight: 600 }}> · {st.batch}</small>}</span>
+                  : <span style={{ color: '#8a5a00' }}>no student with this roll{sg && <> · <button type="button" className="px-hbtn" title={`Fits the ${sg.why}`} onClick={() => { patch(r.id, { roll: sg.roll }) }}>Is it {sg.s.name} ({sg.roll})?</button></>}</span>}{r.section && <small style={{ color: PX.sub }}> · sec {r.section}</small>}</td>
+                <td style={{ padding: '4px 8px', color: PX.sub }}>{r.name || '—'}</td>
+                <td style={{ padding: '4px 8px', color: PX.sub }}>{total - c.blank - c.multi} answered{c.blank ? ` · ${c.blank} blank` : ''}{c.multi ? <b style={{ color: '#b42318' }}> · {c.multi} double</b> : ''}</td>
+                {keyArr.some(Boolean) && <td style={{ padding: '4px 8px', fontWeight: 900, color: PX.navy }}>{sc ? sc.score : '—'}{sc && <small style={{ fontWeight: 500, color: PX.sub }}> ({sc.right}✓ {sc.wrong}✗)</small>}</td>}
+                <td style={{ padding: '4px 8px', whiteSpace: 'nowrap' }}>
+                  {wrongTest && <span title={`The sheet has test ${r.test}`} style={{ color: '#b42318', fontWeight: 700 }}>⚠ test {r.test} </span>}
+                  {dups.has(r.roll) && <span title="Another sheet has the same roll number" style={{ color: '#b42318', fontWeight: 700 }}>⚠ duplicate roll </span>}
+                  {nameDiff(r) && <span title={`The name written on the sheet is ${r.name || '(blank)'}`} style={{ color: '#b42318', fontWeight: 700 }}>⚠ name differs </span>}
+                  {r.manual && <span style={{ color: '#8a5a00', fontWeight: 700 }}>✍ by hand </span>}
+                  {r.faint.length > 0 && <span style={{ color: '#8a5a00' }}>{r.faint.length} to look at </span>}
+                  <button type="button" className="px-hbtn" onClick={() => setOpen(r.id)}>🛠 Studio</button>
+                </td>
+              </tr>
             })}</tbody>
           </table>
         </div>
@@ -218,6 +267,8 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
           <button type="button" className="px-btn ghost" disabled={!shownGood.length} onClick={csv}>⬇ Download what was read (CSV)</button>
         </div>
       </>}
+      {open && shown[idx] && <MissionSainikOmrStudio row={shown[idx]} index={idx} count={shown.length} cols={cols} total={total} roster={roster || []} student={student} score={scored} attention={attention} busy={busy} isMobile={isMobile}
+        onClose={() => setOpen(null)} onPrev={() => go(-1)} onNext={() => go(1)} onNextCheck={nextCheck} patch={patch} setOne={setOne} setAnswers={setAnswers} rotate={rotate} retry={retry} manual={manual} />}
     </div>
   )
 }

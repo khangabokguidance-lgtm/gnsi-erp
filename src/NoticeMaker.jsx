@@ -30,6 +30,7 @@ export default function NoticeMaker({ onPost, mobile }) {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [view, setView] = useState('edit')
+  const [paste, setPaste] = useState('')   // names pasted for the duty list
   const [post, setPost] = useState({ category: 'General', audience: 'Staff', status: 'Published', expiry_date: '' })
 
   const set = patch => setN(v => ({ ...v, ...patch }))
@@ -102,6 +103,29 @@ export default function NoticeMaker({ onPost, mobile }) {
     flash(err ? 'Could not post: ' + err : 'Posted to the Notice Board (internal, not public).')
   }
 
+  // ── the invigilators' duty notice ──
+  const setDuty = patch => setN(v => ({ ...v, duty: { ...v.duty, ...patch } }))
+  const setRow = (i, patch) => setDuty({ rows: n.duty.rows.map((r, k) => (k === i ? { ...r, ...patch } : r)) })
+  const rowsFromText = () => {
+    const rows = paste.split('\n').map(l => l.trim()).filter(Boolean).map((l, i) => { const m = /^(\d+)\s*[.:)\-–]?\s+(.*)$/.exec(l); return m ? { room: m[1], name: m[2] } : { room: String(i + 1), name: l } })
+    if (!rows.length) return flash('Paste one invigilator per line first.')
+    setDuty({ rows }); setPaste(''); flash(`${rows.length} room${rows.length === 1 ? '' : 's'} filled in.`)
+  }
+  const pickPic = (file, key) => {             // a seal or signature picture, kept small inside the notice
+    if (!file) return
+    const fr = new FileReader()
+    fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 520 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); setDuty({ [key]: c.toDataURL('image/png') }) }; im.onerror = () => flash('That file is not a picture.'); im.src = fr.result }
+    fr.readAsDataURL(file)
+  }
+  const picField = (label, key) => (
+    <Field label={label}>
+      <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        {n.duty[key] && <img src={n.duty[key]} alt="" style={{ height: 52, maxWidth: 110, objectFit: 'contain', border: '1px solid #e2e8f0', borderRadius: 6, background: '#fff' }} />}
+        <label style={{ ...btn, display: 'inline-block' }}>{n.duty[key] ? 'Change' : 'Upload picture'}<input type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { pickPic(e.target.files?.[0], key); e.target.value = '' }} /></label>
+        {n.duty[key] && <button style={{ ...btn, color: '#dc2626' }} onClick={() => setDuty({ [key]: '' })}>Remove</button>}
+      </span>
+    </Field>
+  )
   const addBlock = type => set({ blocks: [...n.blocks, newBlock(type)] })
   const delBlock = id => set({ blocks: n.blocks.filter(b => b.id !== id) })
   const rowBtn = { ...btn, padding: '4px 8px' }
@@ -198,6 +222,44 @@ export default function NoticeMaker({ onPost, mobile }) {
         {drafts.length > 0 && <button style={{ ...btn, marginTop: 8, color: '#dc2626' }} onClick={() => { const id = window.prompt('Type the exact name of the draft to delete'); if (id) setDrafts(d => d.filter(x => x.name !== id)) }}>🗑 Delete a draft</button>}
       </div>
 
+      {n.layout === 'duty' ? (<>
+        <div style={card}>
+          <b style={{ fontSize: 13, color: '#1e3a5f' }}>Invigilators’ duty</b>
+          <Field label="Examination line (top, bold)" style={{ marginTop: 8 }}><textarea style={{ ...inp, minHeight: 50 }} value={n.duty.series} onChange={e => setDuty({ series: e.target.value })} /></Field>
+          <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : '1fr 1fr', gap: 8, marginTop: 8 }}>
+            <Field label="Title"><input style={inp} value={n.heading} onChange={e => set({ heading: e.target.value })} /></Field>
+            <Field label="Date line"><input style={inp} value={n.duty.dateLine} onChange={e => setDuty({ dateLine: e.target.value })} placeholder="Date: 2nd December, 2026 (Wednesday)" /></Field>
+            <Field label="Shift / time line"><input style={inp} value={n.duty.shift} onChange={e => setDuty({ shift: e.target.value })} /></Field>
+            <Field label="Column titles"><span style={{ display: 'flex', gap: 6 }}>{[0, 1].map(k => <input key={k} style={inp} aria-label={`Column ${k + 1} title`} value={n.duty.head[k]} onChange={e => setDuty({ head: n.duty.head.map((h, m) => (m === k ? e.target.value : h)) })} />)}</span></Field>
+          </div>
+          <div style={{ marginTop: 12, fontSize: 12, fontWeight: 700, color: '#374151' }}>Rooms and invigilators</div>
+          {n.duty.rows.map((r, i) => (
+            <div key={i} style={{ display: 'grid', gridTemplateColumns: '70px 1fr auto', gap: 6, marginTop: 6 }}>
+              <input style={inp} aria-label={`Room ${i + 1} number`} value={r.room} onChange={e => setRow(i, { room: e.target.value })} />
+              <input style={inp} aria-label={`Room ${i + 1} invigilator`} value={r.name} placeholder="e.g. Sir Umesh" onChange={e => setRow(i, { name: e.target.value })} />
+              <button style={rowBtn} onClick={() => setDuty({ rows: n.duty.rows.filter((_, k) => k !== i) })} aria-label="Remove room">✕</button>
+            </div>
+          ))}
+          <button style={{ ...btn, marginTop: 8 }} onClick={() => setDuty({ rows: [...n.duty.rows, { room: String(n.duty.rows.length + 1), name: '' }] })}>＋ Add room</button>
+          <details style={{ marginTop: 10 }}>
+            <summary style={{ cursor: 'pointer', fontSize: 12, fontWeight: 700, color: '#1e3a5f' }}>Paste a list of names</summary>
+            <textarea style={{ ...inp, minHeight: 90, marginTop: 6 }} value={paste} onChange={e => setPaste(e.target.value)} placeholder={'One per line. Rooms are numbered 1, 2, 3… unless a line starts with its own number:\nSir Umesh\n2 Sir Bidyachandra\nMiss Divya'} />
+            <button style={{ ...btn, marginTop: 6 }} onClick={rowsFromText}>Replace the rooms with this list</button>
+          </details>
+          <Field label="Note under the table" style={{ marginTop: 10 }}><textarea style={{ ...inp, minHeight: 56 }} value={n.duty.note} onChange={e => setDuty({ note: e.target.value })} /></Field>
+        </div>
+        <div style={card}>
+          <b style={{ fontSize: 13, color: '#1e3a5f' }}>Seal and signature</b>
+          <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : '1fr 1fr', gap: 8, marginTop: 8 }}>
+            {picField('Institute seal (stamp)', 'stamp')}
+            {picField('Signature picture', 'sign')}
+            <Field label="Designation"><input style={inp} value={n.duty.signTitle} onChange={e => setDuty({ signTitle: e.target.value })} /></Field>
+            <Field label="Institute"><input style={inp} value={n.duty.signOrg} onChange={e => setDuty({ signOrg: e.target.value })} /></Field>
+            <Field label="Place"><input style={inp} value={n.duty.place} onChange={e => setDuty({ place: e.target.value })} /></Field>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, alignSelf: 'end', paddingBottom: 8 }}><input type="checkbox" checked={!!n.duty.sd} onChange={e => setDuty({ sd: e.target.checked })} /> Print “Sd/-” above the designation</label>
+          </div>
+        </div>
+      </>) : (<>
       <div style={card}>
         <b style={{ fontSize: 13, color: '#1e3a5f' }}>Heading and addressee</b>
         <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : '1fr 1fr', gap: 8, marginTop: 8 }}>
@@ -234,6 +296,8 @@ export default function NoticeMaker({ onPost, mobile }) {
         <Field label="Copy to (one per line)" style={{ marginTop: 8 }}><textarea style={{ ...inp, minHeight: 60 }} value={n.copyTo.join('\n')} onChange={e => set({ copyTo: e.target.value.split('\n') })} /></Field>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8, fontSize: 13 }}><input type="checkbox" checked={n.ack} onChange={e => set({ ack: e.target.checked })} /> Add a tear-off acknowledgement slip</label>
       </div>
+
+      </>)}
 
       <details style={card}>
         <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: 13, color: '#1e3a5f' }}>Letterhead</summary>
