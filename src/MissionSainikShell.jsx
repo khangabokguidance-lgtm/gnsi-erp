@@ -338,7 +338,8 @@ html{scroll-behavior:smooth}
 .msx-dd .i{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#eaf0fa,#dde7f6);color:var(--navy);display:flex;align-items:center;justify-content:center;flex:none}
 .msx-dd b{display:block;font-size:14px}.msx-dd small{display:block;font-size:12px;color:var(--sub);margin-top:1px;line-height:1.35}
 .msx-dd .msx-badge{position:static;margin-left:auto}
-@media (min-width:900px){.msx-menubar{display:flex}}
+/* Desktop: the title header scrolls away; only the menu bar stays pinned, so a big block no longer hovers over the page while scrolling. */
+@media (min-width:900px){.msx-menubar{display:flex;position:sticky;top:var(--app-bar,0px);z-index:30}.msx-stickytop{display:contents}}
 @media print{.msx-menubar{display:none!important}}
 
 /* ── Search inside the menu bar (the side menu is gone) ── */
@@ -378,9 +379,11 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
   const topRef = useRef(null), mbRef = useRef(null)
   // Keep the side menu's sticky offset equal to the real height of the header + menu bar.
   useEffect(() => {
-    const el = topRef.current, root = rootRef.current; if (!el || !root || typeof ResizeObserver === 'undefined') return undefined
-    const ro = new ResizeObserver(() => root.style.setProperty('--msx-top', el.offsetHeight + 'px')); ro.observe(el)
-    return () => ro.disconnect()
+    const el = topRef.current, bar = mbRef.current, root = rootRef.current; if (!el || !root || typeof ResizeObserver === 'undefined') return undefined
+    // desktop: only the menu bar is pinned; mobile: the whole header block is
+    const measure = () => root.style.setProperty('--msx-top', ((window.matchMedia?.('(min-width:900px)').matches && bar ? bar : el).offsetHeight) + 'px')
+    const ro = new ResizeObserver(measure); ro.observe(el); if (bar) ro.observe(bar); window.addEventListener('resize', measure); measure()
+    return () => { ro.disconnect(); window.removeEventListener('resize', measure) }
   }, [])
   // Keyboard use of the top menu: ← → move between groups, ↓ opens a group and moves down its list, ↑ moves up, Home/End jump, Esc closes and returns to the group.
   const onMenuKey = e => {
