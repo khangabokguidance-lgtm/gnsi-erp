@@ -6,7 +6,7 @@ import { Pill } from './MissionSainikUI'
 import { loadAll } from './lib/mockTestStore'
 import { downloadCsv } from './lib/missionSainikExport'
 import { printPremium } from './lib/printPremium'
-import { EXAM_KINDS, rankResults, withOnlyOmr } from './lib/missionSainikExam'
+import { EXAM_KINDS, rankResults, withOnlyOmr, keyOf } from './lib/missionSainikExam'
 import { downloadSainikCertificates, ordinal } from './lib/missionSainikCerts'
 import { takeHandoff, handOff } from './lib/omrSync'
 
@@ -36,12 +36,21 @@ export default function MissionSainikCertificates({ institute, setMsg, isMobile,
   const chip = on => ({ padding: '7px 14px', borderRadius: 99, border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? PX.navy : '#fff', color: on ? '#fff' : PX.navy, fontWeight: 800, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' })
   const lab = { fontSize: 12, fontWeight: 700, color: PX.sub, display: 'block' }
 
-  const certs = async list => {
+  // per-subject marks of each winner (summed over the tests shown), for the marks strip on the certificate
+  const withSubjects = list => list.map(w => {
+    const mine = rows.filter(r => keyOf(r) === w.key && (!batch || r.batch === batch) && (!testNo || Number(r.test_no) === testNo))
+    const by = new Map()
+    for (const r of mine) for (const [k, v] of Object.entries(r.marks || {})) { const e = by.get(k) || { label: k, mark: 0, max: 0 }; e.mark += Number(v) || 0; e.max += Number(r.max_marks?.[k]) || 0; by.set(k, e) }
+    return { ...w, count: ranked.length, subjects: [...by.values()] }
+  })
+  const certs = list => {
     if (!list.length) return setMsg?.('❌ No results to make certificates from.')
     setBusy('Making…')
-    try { await downloadSainikCertificates(list, label, `Mission_Sainik_${testLabel.replace(/\W+/g, '_')}_certificates.pdf`, (i, n) => setBusy(`Making ${i} of ${n}…`)); setMsg?.(`✅ ${list.length} certificate${list.length === 1 ? '' : 's'} downloaded.`) }
-    catch (e) { setMsg?.('❌ Could not make certificates: ' + (e?.message || e)) }
-    setBusy('')
+    // called straight from the click: the print window must open before anything is awaited
+    downloadSainikCertificates(withSubjects(list), label, `Mission_Sainik_${testLabel.replace(/\W+/g, '_')}_certificates.pdf`, (i, n) => setBusy(`Making ${i} of ${n}…`), { series: current, addr: institute?.address || '', sealYear: String(new Date().getFullYear() + (new Date().getMonth() > 5 ? 1 : 0)) })
+      .then(() => setMsg?.(`✅ ${list.length} certificate${list.length === 1 ? '' : 's'} ready — choose “Save as PDF” in the print window.`))
+      .catch(e => setMsg?.('❌ Could not make certificates: ' + (e?.message || e)))
+      .finally(() => setBusy(''))
   }
   const csv = () => downloadCsv(`Mission_Sainik_result_${testLabel.replace(/\W+/g, '_')}.csv`, [['Rank', 'Student', 'GCC', 'Batch', 'Total', 'Out of', '%', 'Tests'], ...ranked.map(r => [r.rank, r.name, r.gcc, r.batch, r.total, r.max, r.pct, r.tests])])
   const print = () => {
