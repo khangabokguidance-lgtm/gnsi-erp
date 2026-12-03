@@ -832,19 +832,31 @@ function AppInner() {
   // top — an override replaces the role's access for that module until it
   // expires. The overrides table is optional: if it can't be read the role
   // permissions stand alone.
+  // After login the whole app waits on this ("Loading your workspace…"). It must always finish: a request that fails or never answers used to
+  // leave that splash on screen for ever. Now each lookup has a time limit, a failure keeps access closed (nothing is granted), and the
+  // screen is always released.
+  const permCall = useRef(0)
+  const withLimit = (p, ms) => Promise.race([Promise.resolve(p), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))])
   const loadPermissions = async (role, userId = currentUser?.id) => {
     if (isAdminRole(role)) { setPermMap({}); return }
+    const call = ++permCall.current
     setPermLoading(true)
-    const [{ data }, ov] = await Promise.all([
-      supabase.from('role_permissions').select('module_key, allowed, can_read, can_add, can_edit, can_delete').eq('role', role),
-      userId != null && userId !== 'admin'
-        ? supabase.from('user_module_overrides').select('module_key, allowed, can_read, can_add, can_edit, can_delete, expires_at').eq('user_id', userId)
-        : Promise.resolve({ data: [] }),
-    ])
-    const now = Date.now()
-    const live = (ov?.data || []).filter(o => !o.expires_at || new Date(o.expires_at).getTime() > now)
-    setPermMap({ ...buildPermMap(data), ...buildPermMap(live) })
-    setPermLoading(false)
+    try {
+      const [{ data }, ov] = await withLimit(Promise.all([
+        supabase.from('role_permissions').select('module_key, allowed, can_read, can_add, can_edit, can_delete').eq('role', role),
+        userId != null && userId !== 'admin'
+          ? supabase.from('user_module_overrides').select('module_key, allowed, can_read, can_add, can_edit, can_delete, expires_at').eq('user_id', userId)
+          : Promise.resolve({ data: [] }),
+      ]), 15000)
+      if (call !== permCall.current) return                       // a newer load is in charge
+      const now = Date.now()
+      const live = (ov?.data || []).filter(o => !o.expires_at || new Date(o.expires_at).getTime() > now)
+      setPermMap({ ...buildPermMap(data), ...buildPermMap(live) })
+    } catch (e) {
+      if (call === permCall.current) console.warn('Could not load permissions:', e?.message || e)
+    } finally {
+      if (call === permCall.current) setPermLoading(false)
+    }
   }
 
   const handleLogin = async (user) => {
@@ -860,12 +872,16 @@ function AppInner() {
     // lookup for real numeric-id logins that didn't already resolve one.
     let staffProfileId = user.staff_profile_id ?? null
     if (staffProfileId == null && typeof user.id === 'number') {
-      const { data } = await supabase.from('portal_users').select('staff_profile_id').eq('id', user.id).maybeSingle()
-      staffProfileId = data?.staff_profile_id ?? null
+      // best effort, with a time limit: a slow or failing lookup must never stop a successful login from opening the app
+      try {
+        const { data } = await withLimit(supabase.from('portal_users').select('staff_profile_id').eq('id', user.id).maybeSingle(), 6000)
+        staffProfileId = data?.staff_profile_id ?? null
+      } catch (e) { console.warn('Could not look up the staff profile:', e?.message || e) }
     }
     const enriched = { ...user, staff_profile_id: staffProfileId }
     localStorage.setItem('gnsi_session', JSON.stringify({ user: enriched, expiry: Date.now() + SESSION_MAX_MS, loginAt: Date.now() }))
-    setCurrentUser(enriched); setActive(ledgerGccFromUrl() ? 'studentfeeledger' : 'dashboard'); loadPermissions(user.role, enriched.id)
+    if (!isAdminRole(user.role)) setPermLoading(true)          // show the loading screen from the first frame; the effect below clears it
+    setCurrentUser(enriched); setActive(ledgerGccFromUrl() ? 'studentfeeledger' : 'dashboard')   // permissions load from the effect on currentUser
   }
 
   const handleLogout = () => {
