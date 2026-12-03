@@ -7,6 +7,7 @@ import { supabase } from './supabase'
 import { isAdminRole } from './roles'
 import { PremiumCard, PX } from './premiumUI'
 import MissionSainikQuickAdd from './MissionSainikQuickAdd'
+import MissionSainikFileViewer from './MissionSainikFileViewer'
 import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems, PastePreview, MATH_TOOLS } from './MultiQuestionAdder'
 import EquationEditor from './EquationEditor'
 import { figFromFile } from './lib/figImage'
@@ -142,6 +143,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const [scanEdit, setScanEdit] = useState(false)
   const [studio, setStudio] = useState(null)   // id of the question open in the full-screen editor
   const [ver, setVer] = useState({ sets: 1, shuffleQ: false, shuffleOpts: false, layout: 'book' })   // paper versions (Set A, B, C…)
+  const [viewFiles, setViewFiles] = useState(null)   // the files just loaded, shown in the file viewer
   const [preview, setPreview] = useState(null)   // { html, title }
   const LS_PC = 'ms_paper_cfg_' + series
   const [pc, setPc] = useState(() => { try { return mergePaperConfig(cfg.sections, JSON.parse(localStorage.getItem(LS_PC) || 'null')) } catch { return mergePaperConfig(cfg.sections, null) } })
@@ -513,7 +515,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
         try { if (!im.supported) throw new Error('unsupported'); urls[im.id - 1] = await figFromFile(new File([im.bytes], im.name, { type: im.mime })) } catch { urls[im.id - 1] = null; unusable++ }
       }
       const t = docxText(d.lines)
-      setDocxImgs(urls); setText(t)
+      setDocxImgs(urls); setText(t); setViewFiles([f])
       const det = detectQuestions(t.replace(IMG_MARK, ' '))
       if (!det.questions) { setBusy(false); return setMsg('⚠ ' + (det.kind === 'empty' ? 'The Word file has no text.' : det.text + ' Nothing to upload from this file. Questions need numbering (1.) and options (A) B) C) D)) and “Ans: B”.')) }
       const rep = attachFigures(parseQuestions(t, { needAnswer }).questions, urls).report
@@ -563,7 +565,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       const g = giveFigures(t, loose.length, first + 1); t = g.text
       const det = detectQuestions(t.replace(IMG_MARK, ' '))
       if (!det.questions) { setBusy(false); return setMsg('⚠ ' + (det.kind === 'empty' ? 'Nothing readable in these files.' : det.text + ' Nothing to upload.') + (skipped.length ? ' Skipped: ' + skipped.join('; ') : '')) }
-      setDocxImgs(urls); setText(t)
+      setDocxImgs(urls); setText(t); setViewFiles(files.filter(x => ['pdf', 'docx', 'image', 'text', 'csv'].includes(kindOf(x))))
       const tg = detectTarget(t, files[0].name, { tests: cfg.tests, sections: cfg.sections.map(x => x.label) }), tl = tg.test ? tid(tg.test) : ''
       const differs = (tg.test && tg.test !== testNo) || (tg.section && tg.section !== section)
       const wrongSeries = tg.series && (series === 'pre' || series === 'mega') && tg.series !== series
@@ -583,7 +585,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     const r = new FileReader()
     r.onload = () => {
       const t = isCsv ? csvToQuestionText(String(r.result || '')) : String(r.result || '')
-      setText(t)
+      setText(t); setViewFiles([f])
       const det = detectQuestions(t)   // tell the teacher straight away whether the file really holds questions
       setMsg(det.questions ? '✅ ' + det.text : '⚠ ' + (det.kind === 'empty' ? 'The file is empty.' : det.text + ' Nothing to upload from this file.'))
     }
@@ -1424,6 +1426,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               <input type="file" multiple aria-label="Smart upload: choose files" accept=".docx,.pdf,.txt,.csv,.json,image/*" style={{ display: 'none' }} onChange={e => { const f = [...(e.target.files || [])]; if (f.length) smartLoad(f); e.target.value = '' }} />
               <span className="px-hbtn">Choose files</span>
             </label>
+            {viewFiles?.length > 0 && <MissionSainikFileViewer key={viewFiles.map(x => x.name + x.size).join('|')} files={viewFiles} isMobile={isMobile} onClose={() => setViewFiles(null)} />}
             <div role="toolbar" aria-label="Maths formulae" style={{ display: 'flex', alignItems: 'center', gap: 4, overflowX: 'auto', margin: '0 0 6px', padding: '6px 8px', borderRadius: 12, background: '#fffaf0', border: '1px solid #ead9a8' }}>
               <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: '#8a6118', flexShrink: 0, marginRight: 4 }}>Formula</span>
               <button type="button" data-ti-skip title="Formula editor: fractions, roots, powers, sets, geometry, formulas" onMouseDown={e => e.preventDefault()} onClick={() => { const el = pasteBox.current, st = el?.selectionStart ?? 0, en = el?.selectionEnd ?? st; setPasteEq({ text: st !== en ? (el?.value || '').slice(st, en) : '' }) }}
