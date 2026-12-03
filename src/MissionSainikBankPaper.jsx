@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PaperPreview, questionsToCards } from './MultiQuestionAdder'
 import { PX } from './premiumUI'
-import { Avatar } from './MissionSainikUI'
+import { useStaffPhotos, findStaffPhoto } from './staffPhotos'
 
 const CSS = `
 .ibp{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;background:#d9dee8}
@@ -41,22 +41,35 @@ const COVER_CSS = `
 .ibp-cover.gone{display:none}
 .ibp-cover .face,.ibp-cover .back{position:absolute;inset:0;border-radius:inherit;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden}
 .ibp-cover .back{transform:rotateY(180deg);background:linear-gradient(90deg,#e9dfc2,#f7f1e0 14%);box-shadow:inset 10px 0 18px -10px rgba(0,0,0,.35)}
-.ibp-cover .face{display:flex;flex-direction:column;align-items:center;text-align:center;padding:9% 9% 7%;color:#f1d98a;font-family:'Source Serif 4','Noto Serif',Georgia,'Times New Roman',serif;
-  background:radial-gradient(120% 90% at 30% 10%,#1d3f7a 0%,rgba(29,63,122,0) 60%),linear-gradient(160deg,#0f2650,#0a1a38 60%,#07122a)}
-.ibp-cover .face::before{content:'';position:absolute;left:0;top:0;bottom:0;width:7%;background:linear-gradient(90deg,rgba(0,0,0,.55),rgba(255,255,255,.07) 55%,rgba(0,0,0,.25));border-right:1px solid rgba(0,0,0,.4)}
-.ibp-cover .face::after{content:'';position:absolute;inset:3.2% 4% 3.2% 10%;border:1px solid #b8923a;box-shadow:inset 0 0 0 4px #0b1c36,inset 0 0 0 5px #b8923a;pointer-events:none}
-.ibp-cover .mono{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;letter-spacing:.04em;color:#f1d98a;border:2px solid #b8923a;box-shadow:0 0 0 4px #0b1c36,0 0 0 5px #b8923a;margin:2% 0 4%}
-.ibp-cover .kick{font-size:11px;letter-spacing:.4em;text-transform:uppercase;color:#d5b45a}
-.ibp-cover .inst{margin-top:6px;font-size:13px;letter-spacing:.14em;font-variant:small-caps;color:#e9d9a4}
-.ibp-cover .rule{width:46%;height:5px;margin:4.5% 0;border-top:1px solid #b8923a;border-bottom:1px solid #b8923a}
-.ibp-cover .photo{margin:0 0 5%;padding:5px;border-radius:50%;background:linear-gradient(135deg,#f1d98a,#a8812b)}
-.ibp-cover .photo>*{display:block}
-.ibp-cover h3{margin:0;font-size:clamp(22px,3.1vw,34px);line-height:1.15;font-weight:700;letter-spacing:.03em;color:#f6e6b0;text-shadow:0 2px 8px rgba(0,0,0,.5)}
-.ibp-cover .sub{margin-top:8px;font-style:italic;font-size:13.5px;color:#c9d6ee}
-.ibp-cover .stats{display:flex;gap:22px;justify-content:center;margin-top:auto;padding-top:6%}
-.ibp-cover .stats b{display:block;font-size:26px;color:#f6e6b0;font-variant-numeric:tabular-nums}.ibp-cover .stats span{font-size:9.5px;letter-spacing:.22em;text-transform:uppercase;color:#a9b8d4}
-.ibp-cover .when{margin-top:6%;font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:#8fa3c6}
-.ibp-cover .hint{margin-top:5%;font-size:11.5px;letter-spacing:.12em;color:#f1d98a;animation:ibp-pulse 2s ease-in-out infinite}
+.ibp-cover{container-type:size}
+.ibp-cover .face{display:flex;flex-direction:column;align-items:center;text-align:center;padding:5.2cqw 7cqw 4.4cqw 11cqw;color:#f1d98a;font-family:'Source Serif 4','Noto Serif',Georgia,'Times New Roman',serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;
+  background:radial-gradient(90% 55% at 50% 0%,#244f97 0%,rgba(36,79,151,0) 70%),radial-gradient(120% 80% at 100% 100%,#16336a 0%,rgba(22,51,106,0) 60%),linear-gradient(165deg,#0f2650,#0a1a38 55%,#07122a)}
+.ibp-cover .face::before{content:'';position:absolute;left:0;top:0;bottom:0;width:6.5cqw;background:linear-gradient(90deg,rgba(0,0,0,.55),rgba(255,255,255,.08) 55%,rgba(0,0,0,.25));border-right:1px solid rgba(0,0,0,.4)}
+.ibp-cover .face::after{content:'';position:absolute;inset:2.4cqw 2.6cqw 2.4cqw 8.6cqw;border:1px solid #b8923a;box-shadow:inset 0 0 0 .7cqw #0b1c36,inset 0 0 0 .85cqw #b8923a;pointer-events:none}
+.ibp-cover .crest{display:flex;align-items:center;justify-content:center;gap:4cqw;width:100%}
+.ibp-cover .crest svg{width:13cqw;height:13cqw;flex:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
+.ibp-cover .logo{width:17cqw;height:17cqw;border-radius:50%;background:#fff;padding:.9cqw;box-shadow:0 0 0 .6cqw #b8923a,0 6px 14px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.ibp-cover .logo img{width:100%;height:100%;object-fit:contain}
+.ibp-cover .inst{margin-top:2.4cqw;font-size:2.6cqw;letter-spacing:.22em;text-transform:uppercase;color:#e9d9a4}
+.ibp-cover .t1{margin-top:3.4cqw;font-size:11.6cqw;line-height:.92;font-weight:800;letter-spacing:.02em;color:#f6e6b0;text-shadow:0 .5cqw 1.4cqw rgba(0,0,0,.55),0 0 0 #000}
+.ibp-cover .t2{margin-top:1.2cqw;font-size:6.2cqw;line-height:1;font-weight:700;letter-spacing:.06em;color:#fff}
+.ibp-cover .t2 i{font-style:normal;color:#f1d98a}
+.ibp-cover .rib{position:relative;margin:2.8cqw -3cqw 0;padding:1.5cqw 6cqw;background:linear-gradient(90deg,#6e1414,#b91c1c 20%,#c42424 50%,#b91c1c 80%,#6e1414);color:#fff;font-size:3cqw;font-weight:700;letter-spacing:.34em;text-transform:uppercase;box-shadow:0 .8cqw 1.6cqw -.6cqw rgba(0,0,0,.6);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.ibp-cover .rib::before,.ibp-cover .rib::after{content:'';position:absolute;top:100%;border:1.1cqw solid transparent}
+.ibp-cover .rib::before{left:0;border-top-color:#3d0a0a;border-right-color:#3d0a0a}.ibp-cover .rib::after{right:0;border-top-color:#3d0a0a;border-left-color:#3d0a0a}
+.ibp-cover .exam{margin-top:2.6cqw;font-size:2.7cqw;letter-spacing:.16em;color:#c9d6ee}
+.ibp-cover .exam b{color:#f1d98a;font-weight:700}
+.ibp-cover .portrait{position:relative;margin-top:3.6cqw;width:30cqw;aspect-ratio:4/5;padding:.7cqw;border-radius:1.4cqw;background:linear-gradient(135deg,#f1d98a,#a8812b 55%,#e2c06a);box-shadow:0 1.4cqw 2.8cqw -.6cqw rgba(0,0,0,.65)}
+.ibp-cover .portrait .ph{position:absolute;inset:.7cqw;border-radius:1cqw;overflow:hidden;background:linear-gradient(160deg,#254a8a,#0f2650);display:flex;align-items:center;justify-content:center;font-size:11cqw;font-weight:700;color:#f1d98a}
+.ibp-cover .portrait img{width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
+.ibp-cover .plate{margin-top:-2.2cqw;position:relative;z-index:1;padding:1.5cqw 5cqw 1.4cqw;border-radius:.8cqw;background:linear-gradient(180deg,#fdf6dc,#ecd999);color:#0b1c36;box-shadow:0 1cqw 2cqw -.6cqw rgba(0,0,0,.6),0 0 0 1px #a8812b;max-width:100%}
+.ibp-cover .plate h3{margin:0;font-size:4.6cqw;line-height:1.15;font-weight:800;letter-spacing:.02em;color:#0b1c36}
+.ibp-cover .plate span{display:block;margin-top:.5cqw;font-size:2.3cqw;font-style:italic;color:#5b4a14}
+.ibp-cover .stats{display:flex;gap:6cqw;justify-content:center;margin-top:auto;padding-top:3cqw}
+.ibp-cover .stats b{display:block;font-size:6.4cqw;line-height:1.1;color:#f6e6b0;font-variant-numeric:tabular-nums}.ibp-cover .stats span{font-size:2.1cqw;letter-spacing:.24em;text-transform:uppercase;color:#a9b8d4}
+.ibp-cover .when{margin-top:2.2cqw;font-size:2.2cqw;letter-spacing:.2em;text-transform:uppercase;color:#8fa3c6}
+.ibp-cover .place{margin-top:1.2cqw;font-size:2.2cqw;letter-spacing:.16em;color:#b8923a}
+.ibp-cover .hint{margin-top:2cqw;font-size:2.6cqw;letter-spacing:.14em;color:#f1d98a;animation:ibp-pulse 2s ease-in-out infinite}
 @keyframes ibp-pulse{50%{opacity:.45}}
 .ibp-book{position:relative}
 .ibp-book.shut .ibp-sheet{display:none}
@@ -67,25 +80,37 @@ const COVER_CSS = `
 const LIMIT = 400
 const initialsOf = name => String(name || 'GN').replace(/[^A-Za-z& ]/g, ' ').split(/\s+/).filter(w => w && w !== '&').map(w => w[0]).slice(0, 2).join('').toUpperCase() || 'GN'
 
-// the cover of the book: the teacher's photo and name in gold on navy
-function Cover({ who, institute, photoName, rows, dates, subjects, hint }) {
+// the cover of the book: a Sainik & Navodaya study-guide cover with the staff member's portrait on a gold-framed nameplate
+const SainikShield = () => (
+  <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3l17 6.5v13c0 10.5-7 18-17 22.5C14 40.5 7 33 7 22.5v-13z" fill="#0b2a55" stroke="#e2c06a" strokeWidth="2" strokeLinejoin="round" /><path d="M24 3l17 6.5v13c0 10.5-7 18-17 22.5z" fill="#16407f" /><polygon points="24,12.5 26.6,19.2 33.8,19.5 28.2,24 30.1,31 24,27 17.9,31 19.8,24 14.2,19.5 21.4,19.2" fill="#f1d98a" stroke="#b8923a" strokeWidth="1" strokeLinejoin="round" /></svg>
+)
+const NavodayaCrest = () => (
+  <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#0b2a55" stroke="#e2c06a" strokeWidth="2" /><g stroke="#f1d98a" strokeWidth="1.6" strokeLinecap="round"><path d="M24 7v4M12 12l3 3M36 12l-3 3M7 24h4M41 24h-4" /></g><circle cx="24" cy="20" r="5" fill="#f1d98a" /><path d="M9 33c5-3 10-3 15 0 5-3 10-3 15 0v5c-5-3-10-3-15 0-5-3-10-3-15 0z" fill="#fff" stroke="#b8923a" strokeWidth="1" strokeLinejoin="round" /><path d="M24 33v5" stroke="#b8923a" strokeWidth="1" /></svg>
+)
+function Cover({ who, institute, photoName, role, rows, dates, subjects, hint }) {
+  useStaffPhotos()
+  const url = who ? findStaffPhoto(photoName || who) : null
   return (
     <>
-      <span className="mono" aria-hidden="true">{initialsOf(institute)}</span>
-      <span className="kick">Question Book</span>
-      <span className="inst">{institute || 'Question bank'}</span>
-      <span className="rule" aria-hidden="true" />
-      {who ? <span className="photo"><Avatar name={who} photoName={photoName} size={118} /></span> : <span style={{ fontSize: 64, margin: '2% 0 4%' }} aria-hidden="true">📚</span>}
-      <h3>{who || 'Selected questions'}</h3>
-      <span className="sub">{who ? 'Questions set for the Institute Question Bank' : 'A selection from the Institute Question Bank'}</span>
+      <span className="crest"><SainikShield /><span className="logo"><img src="/gnsi-logo-top.webp" alt="" onError={e => { e.currentTarget.style.display = 'none' }} /></span><NavodayaCrest /></span>
+      <span className="inst">{institute || 'Guidance Navodaya & Sainik Institute'}</span>
+      <span className="t1">SAINIK</span>
+      <span className="t2">&amp; <i>NAVODAYA</i> STUDY</span>
+      <span className="rib">Question Bank</span>
+      <span className="exam"><b>AISSEE 2027</b> &nbsp;·&nbsp; <b>JNVST</b> &nbsp;·&nbsp; Class VI &amp; IX Entrance</span>
+      {who
+        ? <><span className="portrait"><span className="ph">{url ? <img src={url} alt={who} /> : <span aria-hidden="true">{initialsOf(who)}</span>}</span></span>
+          <span className="plate"><h3>{who}</h3><span>{role || 'Question setter'}</span></span></>
+        : <span className="plate" style={{ marginTop: '4cqw' }}><h3>Selected questions</h3><span>A selection from the Question Bank</span></span>}
       <span className="stats"><span><b>{rows}</b>Questions</span><span><b>{subjects}</b>Subject{subjects === 1 ? '' : 's'}</span></span>
       {dates && <span className="when">{dates}</span>}
+      <span className="place">Khangabok · Thoubal · Manipur</span>
       {hint && <span className="hint">▸ Open the book</span>}
     </>
   )
 }
 
-export default function MissionSainikBankPaper({ rows, who = '', photoName = '', institute = '', onClose }) {
+export default function MissionSainikBankPaper({ rows, who = '', photoName = '', role = '', institute = '', onClose }) {
   const [cover, setCover] = useState(true), [open, setOpen] = useState(false), [gone, setGone] = useState(false)
   const [showAns, setShowAns] = useState(true), [showExp, setShowExp] = useState(true), [twoCol, setTwoCol] = useState(true), [book, setBook] = useState(true), [pro, setPro] = useState(true), [zoom, setZoom] = useState(1), [byMix, setByMix] = useState(false)
   useEffect(() => { const k = e => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose])
@@ -125,11 +150,11 @@ export default function MissionSainikBankPaper({ rows, who = '', photoName = '',
       </div>
       <div className="ibp-desk">
         <div className={'ibp-stage' + (twoCol ? ' wide' : '') + (cover && !open ? ' shut' : '')}>
-          {cover && <div className="ibp-print-cover" aria-hidden="true"><div className="ibp-cover ibp-cover-static"><div className="face"><Cover who={who} institute={institute} photoName={photoName} rows={rows.length} dates={dates} subjects={new Set(rows.map(r => r.subject)).size} /></div></div></div>}
+          {cover && <div className="ibp-print-cover" aria-hidden="true"><div className="ibp-cover ibp-cover-static"><div className="face"><Cover who={who} institute={institute} photoName={photoName} role={role} rows={rows.length} dates={dates} subjects={new Set(rows.map(r => r.subject)).size} /></div></div></div>}
           {cover && (
             <button type="button" className={'ibp-cover' + (open ? ' swing' : '') + (gone ? ' gone' : '')} aria-label={open ? 'Book cover' : `Open the book: ${who || 'selected questions'}`} aria-expanded={open} tabIndex={open ? -1 : 0}
               onClick={() => { if (open) return; setOpen(true); setTimeout(() => setGone(true), 1250) }}>
-              <span className="face"><Cover who={who} institute={institute} photoName={photoName} rows={rows.length} dates={dates} subjects={new Set(rows.map(r => r.subject)).size} hint /></span>
+              <span className="face"><Cover who={who} institute={institute} photoName={photoName} role={role} rows={rows.length} dates={dates} subjects={new Set(rows.map(r => r.subject)).size} hint /></span>
               <span className="back" aria-hidden="true" />
             </button>)}
           <div className={'ibp-book' + (cover && !open ? ' shut' : '')}>

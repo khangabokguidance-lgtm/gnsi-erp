@@ -98,7 +98,7 @@ const CSS = MATH_CSS + `
 const ACC = { 'Pre Mock': '#2563eb', 'Mega Mock': '#7c3aed', 'Daily practice': '#0d9488', 'Practice': '#16a34a', 'Extra (over the limit)': '#d97706' }
 const accOf = r => ACC[r.source] || '#64748b'
 
-export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, institute, setMsg, audit = () => {} }) {
+export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, staffDir = [], institute, setMsg, audit = () => {} }) {
   const [rows, setRows] = useState(null), [err, setErr] = useState('')
   // remembered between visits (per browser): the filters, the sort and the compact view
   const saved = (() => { try { return JSON.parse(localStorage.getItem('ms-instbank-view') || '{}') } catch { return {} } })()
@@ -299,7 +299,7 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, insti
             </div>)}
         </>
       )}
-      {paper && <MissionSainikBankPaper rows={ticked.length ? ticked : shown} who={teacher}  photoName={teacher ? photoOf(teacher) : ''} institute={institute?.name || ''} onClose={() => setPaper(false)} />}
+      {paper && <MissionSainikBankPaper rows={ticked.length ? ticked : shown} who={teacher}  photoName={teacher ? photoOf(teacher) : ''} role={(() => { const f = teacher ? staffDir.find(x => x.name === photoOf(teacher)) : null; return f ? [f.designation, f.department].filter(Boolean).join(' · ') : '' })()} institute={institute?.name || ''} onClose={() => setPaper(false)} />}
     </div>
   )
 }
