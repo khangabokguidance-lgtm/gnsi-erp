@@ -898,8 +898,9 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
       const other = await otherSeriesTexts(tt, ss), clash = rowsSel.filter(q => other.texts.has(dupKey(q)))
       if (clash.length) return setMsg(`❌ ${clash.length} of these ${clash.length === 1 ? 'is' : 'are'} already in the ${otherName} for ${tid(tt)} · ${ss}.`)
     }
-    const haveTxt = new Set(get(tt, ss).map(x => normQ(x.question)))
-    const dup = rowsSel.filter(q => haveTxt.has(normQ(q.question)))
+    const nq = x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim()
+    const haveTxt = new Set(get(tt, ss).map(x => nq(x.question)))
+    const dup = rowsSel.filter(q => haveTxt.has(nq(q.question)))
     if (dup.length) return setMsg(`❌ ${dup.length} of these ${dup.length === 1 ? 'is' : 'are'} already in ${tid(tt)} · ${ss}, e.g. “${dup[0].question.slice(0, 50)}”. Untick ${dup.length === 1 ? 'it' : 'them'} first.`)
     if (!window.confirm(`${copy ? 'Copy' : 'Move'} ${rowsSel.length} question(s) to ${tid(tt)} · ${ss}?`)) return
     let error
