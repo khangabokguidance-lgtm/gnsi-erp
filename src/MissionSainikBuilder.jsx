@@ -36,6 +36,10 @@ import { bookCss as bookCssOf, previewCss as previewCssOf } from './lib/missionS
 import QuestionFilterBar from './QuestionFilterBar'
 import { EMPTY_FILTER, filterQuestions } from './lib/questionFilter'
 import MissionSainikStaffBoard from './MissionSainikStaffBoard'
+import MissionSainikSmartPick from './MissionSainikSmartPick'
+import { getPyqIndex } from './lib/pyqIndex'
+import { rankByPyq } from './lib/pyqMatch'
+import { bankRows, BANK_TABLE } from './lib/instBank'
 import { hasClearance, CLEARANCE_KEY } from './lib/missionSainikClearance'
 import { TESTS, MOCK_TESTS, SUBJECTS, PANEL, PRACTICE_PANEL, MOCK_SECTIONS, fullName, nameMatches, matchesOne, staffMatching, hasMsAdminRole } from './missionSainikData'
 
@@ -105,6 +109,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const noClearance = () => { setMsg?.('🔒 Printing and exporting papers is only for admins and staff the admin has cleared (Admin → Paper access).'); return false }
   const [qs, setQs] = useState([])
   const [setup, setSetup] = useState(false)
+  const [smart, setSmart] = useState(null)   // the Smart filter window (Practice Maker): { items, max, hasPyq, resolve }
   const [testNo, setTestNo] = useState(() => startTest || (cfg.tests.find(t => (t.date || t.plan) && today && (t.date || t.plan) >= today)?.no ?? (today && cfg.tests.some(t => t.date || t.plan) ? cfg.tests[cfg.tests.length - 1].no : 1)))   // opens on the present test: the next one not yet held
   const [showAll, setShowAll] = useState(false)
   const [showNotes, setShowNotes] = useState(false)   // review notes stay folded unless there are open notes
@@ -322,6 +327,25 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     // The same question REWORDED (same options and answer, similar wording) in this section or in the matching practice set / paper: ask first.
     const near = findNear(list, [...ownOf(get(testNo, section)), ...other.rows])
     if (near.length && !window.confirm(`${near.length} of these ${near.length === 1 ? 'looks' : 'look'} like ${near.length === 1 ? 'a question' : 'questions'} already set for ${tid(testNo)} · ${section} (${near[0].why}):\n\n“${near[0].q.question.slice(0, 70)}”\n≈ “${String(near[0].like.question).slice(0, 70)}”\n\nUpload anyway?`)) return false
+    // Practice Maker: only the limit the admin set goes into the practice set. The questions that match previous-year questions best are chosen (the teacher can change that);
+    // the rest go to the Institute Question bank, which only admins can see.
+    let bankItems = [], bankSaved = 0
+    const room = Math.max(0, sec.q - have)
+    if (isPractice && list.length > room) {
+      let index = null; try { index = await getPyqIndex() } catch { /* the PYQ list could not be loaded: the upload order is used */ }
+      const items = rankByPyq(list, index)
+      const pick = await new Promise(resolve => setSmart({ items, max: room, hasPyq: !!index, resolve }))
+      if (!pick) return false
+      list = items.filter(x => pick.has(x.i)).map(x => x.q); bankItems = items.filter(x => !pick.has(x.i))
+    }
+    if (bankItems.length) {
+      const { error: be } = await supabase.from(BANK_TABLE).insert(bankRows(bankItems, { section, sectionKey: sec.key, testNo, uploadedBy: upName }))
+      if (be) {
+        if (!window.confirm(`The Institute Question bank could not be saved (${be.message}${/relation|does not exist|schema cache/i.test(be.message) ? ' — run supabase/migrations/20270109_institute_question_bank.sql' : ''}).\n\nUpload the ${list.length} chosen question${list.length === 1 ? '' : 's'} to the set anyway and leave the other ${bankItems.length} out?`)) return false
+      } else bankSaved = bankItems.length
+    }
+    const bankTxt = bankSaved ? ` · ${bankSaved} more saved to the Institute Question bank (admins only)` : ''
+    if (!list.length) { if (clear) { setText(''); setDocxImgs([]); setCards([blankCard()]) } setMsg(`✅ ${tid(testNo)} · ${section} already has its ${sec.q} — all ${bankSaved} went to the Institute Question bank (admins only)`); audit('upload_questions', `${series}:${testNo}:${section}`, { count: 0, to_institute_bank: bankSaved }); return true }
     const chs = chaptersOf(testNo, section), defTopic = chs.includes(chapterPick) ? chapterPick : chs.length === 1 ? chs[0] : ''   // a question without a topic gets the planned chapter
     let paperList = list.map(q => ({ ...q, topic: q.topic || defTopic || q.topic })), extra = []
     if (chapterRule && planState(chs) === 'multi') { setMsg(`❌ ${tid(testNo)} · ${section} has ${chs.length} chapters in the Syllabus Plan. Every teacher must set the one same chapter, so an admin must keep just one (Mission Sainik → Syllabus).`); return false }
@@ -342,9 +366,9 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     if (clear) { setText(''); setDocxImgs([]); setCards([blankCard()]) }
     const xTxt = xrows.length ? `${xrows.length === 1 ? '1 question' : xrows.length + ' questions'} saved to the practice set for ${tid(testNo)} (${section}${xrows[0].topic ? ' · ' + xrows[0].topic : ''})` : ''
     setMsg(rows.length ? (isPractice
-      ? `✅ ${rows.length === 1 ? 'Question' : rows.length + ' questions'} added to ${tid(testNo)} · ${section} · ${have + rows.length} set (at least ${sec.q})${have + rows.length > sec.q ? ' — add more only if they are quality questions: correct key, clear wording, exam level.' : ''}`
+      ? `✅ ${rows.length === 1 ? 'Question' : rows.length + ' questions'} added to ${tid(testNo)} · ${section} · ${have + rows.length} of ${sec.q} (the admin's limit)${bankTxt}`
       : `✅ ${rows.length === 1 ? 'Question' : rows.length + ' questions'} added to ${tid(testNo)} · ${section} · ${Math.min(have + rows.length, sec.q)} of ${sec.q}${xTxt ? ' — ' + xTxt : ''}`) : `✅ ${tid(testNo)} · ${section} is full (${sec.q}). ${xTxt}`)
-    audit('upload_questions', `${series}:${testNo}:${section}`, { count: rows.length, ...(forSetter ? { on_behalf_of: upName } : {}), ...(xrows.length ? { to_practice: xrows.length, practice_test: testNo } : {}) })
+    audit('upload_questions', `${series}:${testNo}:${section}`, { count: rows.length, ...(bankSaved ? { to_institute_bank: bankSaved } : {}), ...(forSetter ? { on_behalf_of: upName } : {}), ...(xrows.length ? { to_practice: xrows.length, practice_test: testNo } : {}) })
     await clearSignoff(testNo, section)
     // Add just the new rows to the screen. Re-downloading the whole question bank after every save is slow once thousands of questions exist.
     if (Array.isArray(inserted) && inserted.length === rows.length + xrows.length) { const mine = inserted.filter(r => r.series === series); if (mine.length) setQs(prev => [...prev, ...mine]) } else await load()
@@ -1065,6 +1089,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
   const nextMine = (() => { for (const t of cfg.tests) for (const s of live(t.no)) if (mineAt(t.no, s) && get(t.no, s.label).length < s.q) return { t: t.no, s }; return null })()
   return (
     <div className="msb">
+      {smart && <MissionSainikSmartPick items={smart.items} max={smart.max} hasPyq={smart.hasPyq} label={`${tid(testNo)} · ${section}`} isMobile={isMobile} onConfirm={sel => { smart.resolve(sel); setSmart(null) }} onCancel={() => { smart.resolve(null); setSmart(null) }} />}
       <style>{msbCss}</style>
       {setup && <div style={{ padding: 12, marginBottom: 12, borderRadius: 12, background: PX.warnBg, color: PX.warn, fontSize: 13 }}>Run <b>supabase/migrations/20261206_mission_sainik_questions.sql</b> in Supabase to enable the builders.</div>}
       <div className="msb-wrap">
