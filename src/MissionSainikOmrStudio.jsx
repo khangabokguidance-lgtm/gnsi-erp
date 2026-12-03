@@ -23,7 +23,21 @@ export default function MissionSainikOmrStudio({ row: r, index, count, cols, tot
   const why = attention(r)
 
   useEffect(() => { setQ('') }, [r.id])
-  useEffect(() => { const k = e => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose])
+  // keyboard: Esc closes · Ctrl+Enter = OK, next · Alt+←/→ = previous / next sheet · Alt+N = next to check · Alt+[ / ] = turn left / right
+  const keys = useRef({}); keys.current = { onClose, onOk, onPrev, onNext, onNextCheck, rotate, r }
+  useEffect(() => {
+    const k = e => {
+      const h = keys.current, typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')
+      if (e.key === 'Escape') h.onClose()
+      else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && h.r.ok) { e.preventDefault(); h.onOk() }
+      else if (e.altKey && !typing && e.key === 'ArrowRight') { e.preventDefault(); h.onNext() }
+      else if (e.altKey && !typing && e.key === 'ArrowLeft') { e.preventDefault(); h.onPrev() }
+      else if (e.altKey && !typing && (e.key === 'n' || e.key === 'N')) { e.preventDefault(); h.onNextCheck() }
+      else if (e.altKey && !typing && h.r.src && e.key === '[') { e.preventDefault(); h.rotate(h.r.id, -1) }
+      else if (e.altKey && !typing && h.r.src && e.key === ']') { e.preventDefault(); h.rotate(h.r.id, 1) }
+    }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  }, [])
   useEffect(() => { const o = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = o } }, [])
 
   // the page: drawn from the saved picture (turned as chosen), with a ring round every bubble that was read as marked
@@ -67,7 +81,7 @@ export default function MissionSainikOmrStudio({ row: r, index, count, cols, tot
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 12px', borderBottom: `1px solid ${PX.line}`, background: '#f2f5fa' }}>
           <b style={{ color: PX.navy, fontSize: 14 }}>🛠 Correction studio</b>
           <span style={{ fontSize: 12.5, color: PX.sub, fontWeight: 700, maxWidth: isMobile ? 150 : 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.label}</span>
-          <span style={{ fontSize: 12, color: PX.sub }}>{index + 1} of {count}</span>
+          <span style={{ fontSize: 12, color: PX.sub }}>{index + 1} of {count}</span><span title="Ctrl+Enter: OK and next · Alt+← / →: previous / next sheet · Alt+N: next to check · Alt+[ / ]: turn the page" style={{ fontSize: 11, color: PX.sub, border: `1px dashed ${PX.line}`, borderRadius: 6, padding: '1px 6px' }}>⌨ Ctrl+Enter = OK</span>
           <span style={{ marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button {...btn} disabled={index <= 0} onClick={onPrev} aria-label="Previous sheet">‹ Prev</button>
             <button {...btn} disabled={index >= count - 1} onClick={onNext} aria-label="Next sheet">Next ›</button>

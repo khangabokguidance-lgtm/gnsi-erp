@@ -7,6 +7,7 @@ import { omrSheetsHtml, rollFromGcc } from './lib/omrSheet'
 import { OmrStudentsPanel } from './MissionSainikOmrStudents'
 import MissionSainikOmrScan from './MissionSainikOmrScan'
 import MissionSainikOmrResults from './MissionSainikOmrResults'
+import MissionSainikOmrCompare from './MissionSainikOmrCompare'
 import MissionSainikOmrFilter from './MissionSainikOmrFilter'
 import { emptyFilter, isActive, filterItems, checkedFacts } from './lib/omrFilter'
 import { buildReports, reportCardsHtml, classSummaryHtml, meritListHtml, sectionMax } from './lib/omrReport'
@@ -343,6 +344,8 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
             </table></div>}
         </>}
       </PremiumCard>
+
+      {keyCount > 0 && checked.length >= 2 && <MissionSainikOmrCompare checked={checked} scanMeta={scanMeta} find={find} maxBy={maxBy} groupWord={P.groupWord} test={test} institute={institute} isMobile={isMobile} />}
 
       <PremiumCard title="Answer similarity" subtitle="Pairs of students who chose the same WRONG answers on many questions — an indicator to look at, never proof"
         right={sim ? <span style={{ display: 'flex', gap: 6 }}><button type="button" className="px-hbtn" onClick={() => { const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print'); w.document.write(similarityHtml(sim, { title: `${opts.title || ''} · answer similarity`, institute: institute?.name || '' })); w.document.close() }}>🖨 Print</button><button type="button" className="px-hbtn" onClick={() => downloadCsv(`Answer_similarity_${test.id}.csv`.replace(/\s+/g, '_'), similarityMatrix(sim))}>⬇ CSV</button></span> : null}>

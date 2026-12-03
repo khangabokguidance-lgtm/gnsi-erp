@@ -64,3 +64,19 @@ export function mergeSheetLines(oldText, newText) {
   const kept = String(oldText || '').split('\n').map(l => l.trim()).filter(l => l && !keys.has(keyOfLine(l)))
   return [...kept, ...fresh].join('\n')
 }
+
+// Unmatched sheets that can safely be matched by name: the best suggestion fits roll AND name, or the name alone with two or more whole words in common and no rival;
+// one student is never given to two sheets. rows: scanned rows · studentOf(row) → the student already matched, or null.
+export function autoMatches(rows, roster, { studentOf, minShare = 2 } = {}) {
+  const taken = new Set((rows || []).map(r => (r.ok ? studentOf(r) : null)).filter(Boolean).map(s => String(s.id))), out = []
+  for (const r of rows || []) {
+    if (!r.ok || studentOf(r)) continue
+    const sg = suggestStudents(roster, { roll: r.roll, name: r.name }, 3), top = sg[0]
+    if (!top) continue
+    const rival = sg[1] && sg[1].rank === top.rank && sg[1].share >= top.share
+    const good = !rival && (top.why === 'roll and name' || (top.why === 'name' && top.share >= minShare))
+    if (!good || taken.has(String(top.s.id))) continue
+    taken.add(String(top.s.id)); out.push({ id: r.id, roll: top.roll, student: top.s })
+  }
+  return out
+}

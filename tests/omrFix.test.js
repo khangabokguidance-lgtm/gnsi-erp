@@ -58,3 +58,18 @@ test('sending the same student again replaces the earlier line', async () => {
   assert.equal(mergeSheetLines('0732: ABCD', '0732: BBBB'), '0732: BBBB')
   assert.equal(mergeSheetLines('scan1.png: AB', 'scan1.png: CD\nscan2.png: EF'), 'scan1.png: CD\nscan2.png: EF')
 })
+
+test('autoMatches: only sure matches, never one student twice', async () => {
+  const { autoMatches } = await import('../src/lib/omrFix.js')
+  const ros = [{ id: 1, name: 'YUMNAM DANIEL SINGH', gcc: '764' }, { id: 2, name: 'K LOYUMBA SINGH', gcc: '7321' }, { id: 3, name: 'W LAMNGANBA MEITEI', gcc: '800' }, { id: 4, name: 'OTHER SINGH', gcc: '5000' }]
+  const rows = [
+    { id: 'a', ok: true, roll: '732?', name: 'K LOYUMBA SINGH' },        // roll fits and name fits
+    { id: 'b', ok: true, roll: '????', name: 'YUMNAM DANIEL' },          // two whole words in common, nobody else
+    { id: 'c', ok: true, roll: '????', name: 'SINGH' },                  // one common word fits several: not sure
+    { id: 'd', ok: true, roll: '0764', name: 'YUMNAM DANIEL SINGH' },    // already matched
+    { id: 'e', ok: true, roll: '????', name: 'YUMNAM DANIEL SINGH' },    // that student is taken by d
+  ]
+  const studentOf = r => (r.id === 'd' ? ros[0] : null)
+  const out = autoMatches(rows, ros, { studentOf })
+  assert.deepEqual(out.map(x => [x.id, x.roll]), [['a', '7321']])
+})

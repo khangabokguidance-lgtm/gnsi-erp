@@ -10,7 +10,7 @@ import { downloadCsv } from './lib/missionSainikExport'
 import { studentIndex, studentsWithoutSheet, nameMatchesSheet, duplicateRolls } from './lib/omrMarks'
 import { filterItems, isActive, scanFacts } from './lib/omrFilter'
 import { omrColumns } from './lib/omrSheet'
-import { attentionOf, suggestStudents } from './lib/omrFix'
+import { attentionOf, suggestStudents, autoMatches } from './lib/omrFix'
 import MissionSainikOmrStudio from './MissionSainikOmrStudio'
 
 const MAX_W = 2200                                             // pixels across: about 10 per mm, plenty for 3 mm bubbles
@@ -221,6 +221,17 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
   // the best guess for an unmatched sheet, kept per roll and name so typing in one row does not search the register again for every other row
   const sugCache = useMemo(() => new Map(), [roster])
   const sugOf = r => { const k = r.roll + '|' + r.name; if (!sugCache.has(k)) sugCache.set(k, suggestStudents(roster || [], { roll: r.roll, name: r.name }, 1)[0] || null); return sugCache.get(k) }
+  // match the unmatched sheets by name in one go (only the sure ones), and a list of every sheet that still has something to look at
+  const unmatchedN = good.filter(r => !student(r)).length
+  const matchByName = () => {
+    const list = autoMatches(rows, roster || [], { studentOf: student })
+    if (!list.length) return setMsg?.(`No sheet can be matched safely by name${unmatchedN ? ` — ${unmatchedN} still need a person to choose` : ''}`)
+    if (!window.confirm(`Match ${list.length} sheet${list.length === 1 ? '' : 's'} to the student whose name (and roll digits) fit?\n\n${list.slice(0, 8).map(x => `${rows.find(r => r.id === x.id)?.name || '?'} → ${x.student.name} (${x.roll})`).join('\n')}${list.length > 8 ? '\n…' : ''}`)) return
+    setRows(rs => rs.map(r => { const m = list.find(x => x.id === r.id); return m ? { ...r, roll: m.roll, confirmed: false } : r }))
+    setMsg?.(`✅ ${list.length} sheet${list.length === 1 ? '' : 's'} matched by name${unmatchedN > list.length ? ` · ${unmatchedN - list.length} still need a look` : ''}`)
+  }
+  const exceptionsCsv = () => downloadCsv(`OMR_to_check_${opts.title || 'sheets'}.csv`.replace(/[^\w.\-]+/g, '_'), [['Sheet', 'Roll', 'Name on sheet', 'Matched student', 'GCC', 'Problems', 'Faint questions'],
+    ...shown.filter(r => attention(r).length).map(r => { const st = r.ok ? student(r) : null; return [r.label, r.roll || '', r.name || '', st?.name || '', st?.gcc || '', attention(r).join('; '), (r.faint || []).join(' ')] })])
   const okOne = () => { patch(open, { confirmed: true }); nextCheck() }
   // quick filter by the section (Sainik A–E) or batch / class bubble the sheet carries; counts are of every scanned sheet
   const secCounts = useMemo(() => { const m = new Map(); rows.filter(r => r.ok).forEach(r => { const k = r.section || ''; m.set(k, (m.get(k) || 0) + 1) }); return m }, [rows])
@@ -251,6 +262,9 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
 
       {rows.length > 0 && <>
         {shown.length === 0 && <div style={{ padding: 10, color: PX.sub, fontSize: 13 }}>No sheet matches the filter.</div>}
+        <div aria-label="Scan summary" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8, fontSize: 12 }}>
+          {[[`${good.length} read`, '#0f7a4c'], rows.length - good.length ? [`${rows.length - good.length} not read`, '#b42318'] : null, rows.filter(r => r.turns).length ? [`${rows.filter(r => r.turns).length} turned`, PX.sub] : null, good.filter(r => r.confirmed).length ? [`${good.filter(r => r.confirmed).length} checked ✔`, '#0f7a4c'] : null, needLook ? [`${needLook} to look at`, '#8a5a00'] : null, dups.size ? [`${dups.size} duplicate roll${dups.size === 1 ? '' : 's'}`, '#b42318'] : null, unmatchedN ? [`${unmatchedN} unmatched`, '#8a5a00'] : null].filter(Boolean).map(([t, c]) => <span key={t} style={{ padding: '3px 10px', borderRadius: 99, background: '#f4f6fb', border: `1px solid ${PX.line}`, color: c, fontWeight: 800 }}>{t}</span>)}
+        </div>
         {onFilter && groups.length > 0 && <div role="group" aria-label={`Filter by ${groupWord.toLowerCase()}`} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
           <span style={{ fontSize: 12, fontWeight: 800, color: PX.sub }}>{groupWord}:</span>
           {[['', 'All', rows.filter(r => r.ok).length], ...groups.map(g => [g, g, secCounts.get(g) || 0]), ['none', 'None marked', secCounts.get('') || 0]].filter(([k, , n]) => k !== 'none' || n > 0 || secNow === k).map(([k, l, n]) => (
@@ -258,6 +272,8 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
         </div>}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
           <span style={{ fontSize: 12, fontWeight: 800, color: PX.sub }}>Turn all shown:</span>
+          {unmatchedN > 0 && <button type="button" className="px-btn ghost" disabled={!!busy} onClick={matchByName} title="Match the unmatched sheets to the student whose name and roll digits fit (only the sure ones)">✨ Match by name ({unmatchedN})</button>}
+          {needLook > 0 && <button type="button" className="px-hbtn" onClick={exceptionsCsv} title="A list of every sheet that still has something to look at">⬇ To-check list</button>}
           <button type="button" className="px-hbtn" disabled={!!busy} onClick={() => turnAll(-1)} title="A quarter turn to the left, then read again">⟲ 90°</button>
           <button type="button" className="px-hbtn" disabled={!!busy} onClick={() => turnAll(1)} title="A quarter turn to the right, then read again">⟳ 90°</button>
           <button type="button" className="px-hbtn" disabled={!!busy} onClick={() => turnAll(2)} title="Upside down, then read again">↻ 180°</button>
