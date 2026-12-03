@@ -502,7 +502,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   // ── actions ────────────────────────────────────────────────────────────
   const allowedStatuses = task => {
     const s = task.status
-    if (isAdmin) return STATUS_FLOW.filter(x => x !== s)
+    if (isRealAdmin) return STATUS_FLOW.filter(x => x !== s)
     if (!canEdit) return []
     const out = []
     if (setsIt(task)) { if (s === 'Pending') out.push('Submitted'); if (s === 'Submitted') out.push('Pending') }
@@ -770,7 +770,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
           </div>
         </PremiumCard>
 
-        {isAdmin && total < seedCount && (
+        {isRealAdmin && total < seedCount && (
           <PremiumCard title="Create allotment" subtitle={`${total} of ${seedCount} rows exist`} style={{ marginTop: 14 }}>
             <div style={{ fontSize: 13, color: PX.sub, marginBottom: 10 }}>Creates the 20 tests × 6 sections and the 13 practice teacher assignments (each covers all 20 tests) from the Office Order. Existing rows are left as they are.</div>
             <button className="px-btn gold" disabled={busy} onClick={createAllotment}>{busy ? 'Creating…' : 'Create allotment'}</button>
@@ -1060,7 +1060,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             </tbody>
           </table>
         </div>
-        {!rows.length && <div style={{ padding: 20, color: PX.sub, fontSize: 13 }}>No allotment yet. {isAdmin ? 'Use “Create allotment” on the Overview tab.' : 'Ask the Principal to create it.'}</div>}
+        {!rows.length && <div style={{ padding: 20, color: PX.sub, fontSize: 13 }}>No allotment yet. {isRealAdmin ? 'Use “Create allotment” on the Overview tab.' : 'Ask the Principal to create it.'}</div>}
       </PremiumCard>
       </>
     )
@@ -1199,7 +1199,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const Practice = () => (
     <PremiumCard title="Practice question bank" subtitle="Latest pattern · verified by another teacher of the subject · issued to students by 15 Dec" right={<button className="px-btn gold" onClick={() => setAddTask(newTaskForm('practice'))}>＋ Add practice set</button>} bodyStyle={{ padding: 0 }}>
       {practiceSets()}
-      {practice.length === 0 && <div style={{ padding: 20, color: PX.sub, fontSize: 13 }}>No practice teachers yet. {isAdmin ? 'Use “Create allotment” on the Overview tab.' : ''}</div>}
+      {practice.length === 0 && <div style={{ padding: 20, color: PX.sub, fontSize: 13 }}>No practice teachers yet. {isRealAdmin ? 'Use “Create allotment” on the Overview tab.' : ''}</div>}
       {practice.map(r => <Fragment key={r.id}>{TaskRow({ r })}</Fragment>)}
       {practice.length > 0 && (
         <div style={{ padding: '12px 16px', fontSize: 13, color: PX.sub }}>
