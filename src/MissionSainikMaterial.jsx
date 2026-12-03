@@ -200,7 +200,7 @@ export default function MissionSainikMaterial({ mats, matSetup, draft, setDraft,
   const insertAt = (txt, caret) => edit((v, a, b) => ({ text: v.slice(0, a) + txt + v.slice(b), start: a + (caret ?? txt.length) }))
   const insertBlock = txt => edit((v, a) => { const pre = a > 0 && v[a - 1] !== '\n' ? '\n' : ''; return { text: v.slice(0, a) + pre + txt + '\n' + v.slice(a), start: a + pre.length + txt.length + 1 } })
   const addFigure = async file => { setFigErr(''); try { insertBlock(figureLine(await figFromFile(file, { maxW: 720, quality: 0.8, cap: 220000 }), 'Figure')) } catch (e) { setFigErr(e.message) } }
-  const useTemplate = name => { if (draft.body.trim() && !window.confirm('Replace what you have typed with this template?')) return; set({ body: TEMPLATES[name] }) }
+  const applyTemplate = name => { if (draft.body.trim() && !window.confirm('Replace what you have typed with this template?')) return; set({ body: TEMPLATES[name] }) }
   const heads = useMemo(() => outline(draft.body), [draft.body])
   const jumpTo = idx => {
     const el = ta.current; if (!el || idx < 0) return
@@ -405,7 +405,7 @@ export default function MissionSainikMaterial({ mats, matSetup, draft, setDraft,
                   {figErr && <div role="alert" style={{ margin: '0 0 8px', padding: '7px 11px', borderRadius: 10, background: '#fdecea', color: '#8f1d14', fontSize: 13 }}>❌ {figErr}</div>}
                   <div className="msm-strip" style={{ alignItems: 'center', marginBottom: 8 }}>
                     <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: PX.sub, flexShrink: 0 }}>Start from</span>
-                    {Object.keys(TEMPLATES).map(n => <button key={n} type="button" style={chip(false)} onClick={() => useTemplate(n)}>{n}</button>)}
+                    {Object.keys(TEMPLATES).map(n => <button key={n} type="button" style={chip(false)} onClick={() => applyTemplate(n)}>{n}</button>)}
                     {heads.length > 1 && <select aria-label="Jump to heading" className="msm-in" style={{ ...inp, width: 'auto', padding: '5px 10px', fontSize: 12.5, marginLeft: 'auto', flexShrink: 0 }} value="" onChange={e => { if (e.target.value !== '') jumpTo(Number(e.target.value)) }}><option value="">↳ Jump to heading</option>{heads.map((h, i) => <option key={h.id} value={i}>{'\u00A0\u00A0'.repeat(h.level - 1)}{h.text}</option>)}</select>}
                   </div>
                   {smart.bar}
