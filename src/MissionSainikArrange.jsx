@@ -6,7 +6,7 @@ import { PremiumCard, PX } from './premiumUI'
 import { useSainikRoster } from './useSainikRoster'
 import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
 import { EXAM_KINDS } from './lib/missionSainikExam'
-import { MODES, readPlan, newRoom, capacityOf, totalCapacity, allocate, moveStudent, autoDuty, checkPlan, planToCsv, seatsOf, parseSeat, seatLabel, roomOfStudent, blockKey, attendanceSummary, copyPlan } from './lib/missionSainikSeating'
+import { MODES, readPlan, newRoom, capacityOf, totalCapacity, allocate, moveStudent, autoDuty, checkPlan, planToCsv, seatsOf, parseSeat, seatPos, seatLabel, roomOfStudent, blockKey, attendanceSummary, copyPlan } from './lib/missionSainikSeating'
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '—')
@@ -214,7 +214,7 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   const stampText = () => `Printed ${new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`
   const hdr = (right = '') => `<div class="hd">${pr.logo ? `<img class="logo" src="${esc(pr.logo)}" alt="">` : ''}<div class="ti"><div class="in">${esc(instName)}</div><div class="ex">${esc(pr.title || `${kindName ? kindName + ' · ' : ''}${test.id}`)}${pr.subtitle ? ' — ' + esc(pr.subtitle) : ''}</div><div class="dt">${esc(fmtDay(test.date))}${plan.time ? ' · ' + esc(plan.time) : ''}</div></div>${right ? `<div class="rb">${right}</div>` : ''}</div>${pr.headerNote ? `<div class="hn">${esc(pr.headerNote)}</div>` : ''}`
   const sigsHtml = () => (pr.sigOn ? `<div class="sigs">${String(pr.sigs || '').split(',').map(x => x.trim()).filter(Boolean).map(x => `<div>${esc(x)}</div>`).join('')}</div>` : '')
-  const seated = r => everyone.filter(s => plan.assign[s.id]?.room === r.id).sort((a, b) => { const x = parseSeat(plan.assign[a.id].seat), y = parseSeat(plan.assign[b.id].seat); return (x.row - y.row) || (x.col - y.col) })
+  const seated = r => everyone.filter(s => plan.assign[s.id]?.room === r.id).sort((a, b) => { const x = seatPos(plan.assign[a.id].seat), y = seatPos(plan.assign[b.id].seat); return (x.row - y.row) || (x.col - y.col) })
   const dutyOf = r => (plan.duty[r.id] || []).filter(Boolean).join(', ') || '—'
   const roomsOut = () => { const sel = onlyRoom.current || printSel; return plan.rooms.filter(r => seated(r).length && (!sel.size || sel.has(r.id))) }
   const go = (title, body) => { if (!printHtml(title, body, pr, stampText())) setMsg?.('❌ Allow pop-ups to print') }
@@ -416,7 +416,7 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
 
       <PremiumCard title="Exam-day attendance" subtitle={(() => { const a = attendanceSummary(plan, everyone); return a.total ? `${a.present} present · ${a.absent} absent of ${a.total}` : 'Seat students first' })()}>
         {!canEdit && <div style={{ color: PX.sub, fontSize: 13 }}>Only the exam team can mark attendance.</div>}
-        {plan.rooms.map(r => { const list = everyone.filter(s => plan.assign[s.id]?.room === r.id).sort((a, b) => { const x = parseSeat(plan.assign[a.id].seat), y = parseSeat(plan.assign[b.id].seat); return (x.row - y.row) || (x.col - y.col) }); if (!list.length) return null
+        {plan.rooms.map(r => { const list = everyone.filter(s => plan.assign[s.id]?.room === r.id).sort((a, b) => { const x = seatPos(plan.assign[a.id].seat), y = seatPos(plan.assign[b.id].seat); return (x.row - y.row) || (x.col - y.col) }); if (!list.length) return null
           const ab = list.filter(s => (plan.absent || []).map(String).includes(String(s.id))).length
           return <details key={r.id} style={{ marginBottom: 8 }}><summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 13.5 }}>{r.name} · {list.length - ab} present · {ab} absent</summary>
             <div style={{ display: 'grid', gap: 4, marginTop: 6, gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill,minmax(240px,1fr))' }}>{list.map(s => { const off = (plan.absent || []).map(String).includes(String(s.id)); return <label key={s.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 10px', borderRadius: 10, border: `1px solid ${off ? '#f1c9c4' : '#bfe3cc'}`, background: off ? '#fdeaea' : '#f3fbf6', fontSize: 13 }}><input type="checkbox" disabled={!canEdit} checked={!off} onChange={e => setAbsent(s.id, !e.target.checked)} /><small style={{ color: PX.sub, minWidth: 28 }}>{plan.assign[s.id].seat}</small>{s.name}</label> })}</div></details> })}
