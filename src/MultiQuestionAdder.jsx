@@ -14,6 +14,7 @@ import EquationEditor from './EquationEditor'
 import { expandPdfs } from './lib/pdfPages'
 import { solveFractionQuestion, answerNote } from './lib/fractionSolver'
 import { mathPasteText } from './lib/wordMath'
+import { buildItems, previewStats, filterItems, answerKeyLine, nextProblem, plainText, MODES } from './lib/previewTools'
 const spliceAt = (el, ins) => { const v = el.value || '', st = el.selectionStart ?? v.length, en = el.selectionEnd ?? st; return v.slice(0, st) + ins + v.slice(en) }
 import WordPreview from './WordPreview'
 import ChartMaker from './ChartMaker'
@@ -79,36 +80,77 @@ export const questionsToCards = qs => (qs || []).map(q => ({ ...blankCard(), que
 // What pasted text will look like once uploaded: the printed paper layout, numbered where the questions will land,
 // with the same warnings the cards give (missing option / answer / duplicate answer letter).
 export function PastePreview({ questions, startNo = 1, title = 'Section', errors = [], needAnswer = true }) {
-  const [showAns, setShowAns] = useState(true)
+  const [showAns, setShowAns] = useState(true), [showExp, setShowExp] = useState(true), [mode, setMode] = useState('all'), [find, setFind] = useState(''), [zoom, setZoom] = useState(1)
+  const [twoCol, setTwoCol] = useState(false), [full, setFull] = useState(false), [jump, setJump] = useState(''), [note, setNote] = useState('')
   const cards = useMemo(() => questionsToCards(questions), [questions])
-  const flagged = useMemo(() => cards.map((c, i) => ({ n: startNo + i, why: missingOf(c, needAnswer) })).filter(x => x.why && x.why.length), [cards, startNo, needAnswer])
+  const items = useMemo(() => buildItems(cards, startNo, c => missingOf(c, needAnswer)), [cards, startNo, needAnswer])
+  const flagged = useMemo(() => items.filter(x => x.why && x.why.length).map(x => ({ n: x.n, why: x.why })), [items])
   const stm = useMemo(() => statementReport(questions), [questions])
+  const stats = useMemo(() => previewStats(items), [items])
+  const shownItems = useMemo(() => filterItems(items, { mode, q: find }), [items, mode, find])
+  useEffect(() => { if (!full) return undefined; const k = e => { if (e.key === 'Escape') setFull(false) }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [full])
+  useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(''), 2500); return () => clearTimeout(t) }, [note])
   if (!cards.length && !errors.length) return null
+  const goTo = n => { const el = document.getElementById('pq-' + n); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.style.outline = '3px solid #b8923a'; setTimeout(() => { el.style.outline = '' }, 1600) } else setNote(`Q${n} is not in the list shown`) }
+  const copy = text => navigator.clipboard?.writeText(text).then(() => setNote('✅ Copied'), () => setNote('❌ Copy failed'))
+  const download = () => { const url = URL.createObjectURL(new Blob([plainText(shownItems, { showAns })], { type: 'text/plain' })); const a = document.createElement('a'); a.href = url; a.download = 'preview_questions.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 4000) }
+  const pill = on => ({ padding: '4px 11px', borderRadius: 99, border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? PX.navy : '#fff', color: on ? '#fff' : PX.navy, fontWeight: 800, fontSize: 12, cursor: 'pointer' })
+  const nBad = stats.problems + stats.dups
+  const wrap = full ? { position: 'fixed', inset: 0, zIndex: 90, background: '#eef1f6', padding: 14, overflow: 'auto' } : { marginTop: 10 }
   return (
-    <div style={{ marginTop: 10 }}>
+    <div style={wrap} role={full ? 'dialog' : undefined} aria-label={full ? 'Preview, full screen' : undefined}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
         <b style={{ fontSize: 13 }}>Preview</b><span style={{ fontSize: 12, color: PX.sub }}>as it will print · Q{startNo}{cards.length > 1 ? `–Q${startNo + cards.length - 1}` : ''}</span>
         <label style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={showAns} onChange={e => setShowAns(e.target.checked)} /> Show answers</label>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={showExp} onChange={e => setShowExp(e.target.checked)} /> Explanations</label>
       </div>
+      {cards.length > 0 && (
+        <div role="group" aria-label="Preview tools" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+          <span style={{ fontSize: 12, color: PX.sub }} title="From the file">{stats.total} questions · {stats.answered} with answer{stats.noAnswer ? ` · ${stats.noAnswer} without` : ''}{stats.figures ? ` · ${stats.figures} figure${stats.figures === 1 ? '' : 's'}` : ''}{stats.passages ? ` · ${stats.passages} passage${stats.passages === 1 ? '' : 's'}` : ''}{stats.withExp ? ` · ${stats.withExp} explained` : ''}{(stats.levels.Easy || stats.levels.Medium || stats.levels.Hard) ? ` · E${stats.levels.Easy} M${stats.levels.Medium} H${stats.levels.Hard}` : ''}</span>
+          {MODES.map(([k, l]) => <button key={k} type="button" style={pill(mode === k)} onClick={() => setMode(k)} aria-pressed={mode === k}>{l}{k === 'problems' && stats.problems ? ` ${stats.problems}` : k === 'dup' && stats.dups ? ` ${stats.dups}` : k === 'noans' && stats.noAnswer ? ` ${stats.noAnswer}` : ''}</button>)}
+          <input className="px-input" style={{ width: 170 }} placeholder="Search these questions…" aria-label="Search the preview" value={find} onChange={e => setFind(e.target.value)} />
+          <input className="px-input" style={{ width: 84 }} inputMode="numeric" placeholder="Go to Q…" aria-label="Go to question number" value={jump} onChange={e => setJump(e.target.value.replace(/\D/g, ''))} onKeyDown={e => { if (e.key === 'Enter' && jump) goTo(Number(jump)) }} />
+          <button type="button" className="px-hbtn" disabled={!nBad} onClick={() => { const x = nextProblem(items, Number(jump) || 0); if (x) { setMode('all'); setFind(''); setJump(String(x.n)); setTimeout(() => goTo(x.n), 60) } }} title="Jump to the next question that needs a fix">{nBad ? `⚠ Next problem (${nBad})` : '✓ No problems'}</button>
+          <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+            <button type="button" className="px-hbtn" aria-label="Smaller text" disabled={zoom <= 0.8} onClick={() => setZoom(z => Math.max(0.8, +(z - 0.1).toFixed(1)))}>A−</button>
+            <span style={{ fontSize: 12, color: PX.sub, minWidth: 34, textAlign: 'center' }}>{Math.round(zoom * 100)}%</span>
+            <button type="button" className="px-hbtn" aria-label="Larger text" disabled={zoom >= 1.6} onClick={() => setZoom(z => Math.min(1.6, +(z + 0.1).toFixed(1)))}>A+</button>
+          </span>
+          <button type="button" className="px-hbtn" aria-pressed={twoCol} onClick={() => setTwoCol(v => !v)} title="Two columns, like a printed page">{twoCol ? '▮ One column' : '▮▮ Two columns'}</button>
+          <button type="button" className="px-hbtn" onClick={() => setFull(v => !v)}>{full ? '✕ Close full screen' : '⛶ Full screen'}</button>
+          <button type="button" className="px-hbtn" onClick={() => copy(plainText(shownItems, { showAns }))} title="Copy the shown questions as plain text">⧉ Copy text</button>
+          <button type="button" className="px-hbtn" onClick={download} title="Save the shown questions as a .txt file">⬇ .txt</button>
+          {note && <span role="status" style={{ fontSize: 12, fontWeight: 700, color: PX.sub }}>{note}</span>}
+        </div>)}
+      {cards.length > 0 && showAns && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '6px 10px', marginBottom: 8, borderRadius: 10, background: '#f3f8ff', border: '1px solid #c9dcf7', fontSize: 12, color: '#26354f' }}>
+          <span style={{ flex: 1, lineHeight: 1.6, wordBreak: 'break-word' }}><b>Answer key:</b> {answerKeyLine(items)}</span>
+          <button type="button" className="px-hbtn" onClick={() => copy(answerKeyLine(items))}>⧉ Copy key</button>
+        </div>)}
       {stm.total > 0 && <div role="status" aria-label="Statement questions" style={{ padding: '8px 12px', borderRadius: 10, background: stm.problems.length ? '#fff7e6' : '#eef7f1', border: `1px solid ${stm.problems.length ? '#f1d9a8' : '#bfe0cb'}`, fontSize: 12.5, fontWeight: 700, color: stm.problems.length ? '#92400e' : '#0f7a4c', marginBottom: 8 }}>🧩 {stm.total} statement question{stm.total === 1 ? '' : 's'} detected{[['numbered', 'numbered'], ['labelled', 'Statement I/II'], ['assertion', 'Assertion–Reason']].filter(([k]) => stm.byKind[k]).map(([k, l]) => ` · ${stm.byKind[k]} ${l}`).join('')}{stm.problems.length > 0 && <span> — check: {stm.problems.slice(0, 4).map(x => `Q${startNo + x.no - 1} ${x.why}`).join(' · ')}{stm.problems.length > 4 ? ` · and ${stm.problems.length - 4} more` : ''}</span>}</div>}
+      {stats.dups > 0 && <div role="status" style={{ padding: '8px 12px', borderRadius: 10, background: '#fff7e6', border: '1px solid #f1d9a8', fontSize: 12.5, fontWeight: 700, color: '#92400e', marginBottom: 8 }}>Same question twice in this file: {items.filter(x => x.dup).slice(0, 8).map(x => `Q${x.n} = Q${x.dup}`).join(', ')}{stats.dups > 8 ? ` and ${stats.dups - 8} more` : ''}</div>}
       {flagged.length > 0 && <div role="status" style={{ padding: '8px 12px', borderRadius: 10, background: '#fff7e6', border: '1px solid #f1d9a8', fontSize: 12.5, fontWeight: 700, color: '#92400e', marginBottom: 8 }}>Check before uploading: {flagged.slice(0, 6).map(x => `Q${x.n} — ${x.why.join(', ')} missing`).join(' · ')}{flagged.length > 6 ? ` · and ${flagged.length - 6} more` : ''}</div>}
       {errors.length > 0 && <div role="alert" style={{ padding: '8px 12px', borderRadius: 10, background: '#fdecea', fontSize: 12.5, fontWeight: 700, color: PX.bad, marginBottom: 8 }}>Not in the preview until fixed: {errors.slice(0, 4).join(' · ')}{errors.length > 4 ? ` · and ${errors.length - 4} more` : ''}</div>}
-      {cards.length > 0 && <div style={{ maxHeight: 520, overflow: 'auto', borderRadius: 8 }}><PaperPreview cards={cards} startNo={startNo} title={title} showAns={showAns} /></div>}
+      {cards.length > 0 && (shownItems.length
+        ? <div style={{ maxHeight: full ? 'none' : 520, overflow: full ? 'visible' : 'auto', borderRadius: 8 }}><PaperPreview cards={shownItems.map(x => x.c)} numbers={shownItems.map(x => x.n)} startNo={startNo} title={title} showAns={showAns} showExp={showExp} zoom={zoom} twoCol={twoCol} /></div>
+        : <div style={{ padding: 16, color: PX.sub, fontSize: 13, textAlign: 'center' }}>No question matches this filter.</div>)}
     </div>
   )
 }
 
 // Paper-style rendering of the cards (same option layout rule as the printed paper).
-export function PaperPreview({ cards, startNo, title, showAns }) {
+export function PaperPreview({ cards, startNo, title, showAns, numbers, zoom = 1, showExp = true, twoCol = false }) {
   const list = cards.filter(c => !isEmptyCard(c))
   let last = ''
   const serif = "Arial,Helvetica,sans-serif"
   return (
-    <div style={{ background: '#fff', border: `1px solid ${PX.line}`, borderRadius: 6, padding: '22px 24px', fontFamily: serif, color: '#111', fontSize: 12, fontStyle: 'normal', fontWeight: 400, lineHeight: 1.5, boxShadow: '0 4px 18px rgba(15,27,46,.12)' }}>
+    <div style={{ background: '#fff', border: `1px solid ${PX.line}`, borderRadius: 6, padding: '22px 24px', fontFamily: serif, color: '#111', fontSize: 12, fontStyle: 'normal', fontWeight: 400, lineHeight: 1.5, boxShadow: '0 4px 18px rgba(15,27,46,.12)', zoom: zoom !== 1 ? zoom : undefined }}>
       <style>{`.pq-pic{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px 10px!important}.pq-pic>span{display:flex;flex-direction:column-reverse;align-items:center;gap:3px;text-align:center}.pq-pic img.oi{width:100%;height:auto;max-height:90px;object-fit:contain;border:1px solid #333;background:#fff}`}</style>
       <div style={{ border: '1px solid #111', background: '#e4e5e9', textAlign: 'center', fontVariant: 'small-caps', fontWeight: 800, letterSpacing: '.03em', padding: '3px 6px', marginBottom: 10 }}>{title}</div>
       {list.length === 0 && <div style={{ textAlign: 'center', color: '#8a93a6', fontStyle: 'italic', padding: '24px 0' }}>Start typing a question — it appears here exactly as it will print.</div>}
+      <div style={twoCol ? { columnCount: 2, columnGap: 28, columnRule: '1px solid #d9dee8' } : undefined}>
       {list.map((c, i) => {
+        const no = numbers ? numbers[i] : startNo + i
         const p = c.passage.trim(); const showP = p && p !== last; last = p
         const opts = ['a', 'b', 'c', 'd'].map(k => ({ k, text: c[k].trim() }))
         const len = Math.max(...opts.map(o => mathPlain(o.text).length))
@@ -116,9 +158,9 @@ export function PaperPreview({ cards, startNo, title, showAns }) {
         const cls = hasPic ? 'pic' : len <= 11 ? 'four' : len <= 27 ? 'two' : 'one'
         const ok = c.question.trim() && opts.every(o => o.text) && c.ans
         return (
-          <div key={c.id} style={{ marginBottom: 12, breakInside: 'avoid' }}>
+          <div key={c.id} id={'pq-' + no} style={{ marginBottom: 12, breakInside: 'avoid', scrollMarginTop: 8 }}>
             {(showP || (c.type === 'passage' && c.image && !p)) && <><div style={{ fontStyle: 'italic', fontWeight: 700 }}>Read the following passage and answer the questions:</div>{p && <div style={{ textAlign: 'justify', margin: '2px 0 6px', textIndent: 18 }} dangerouslySetInnerHTML={{ __html: mathToHtml(p) }} />}</>}
-            <div style={{ display: 'flex', gap: 8 }}><b style={{ minWidth: 26 }}>{startNo + i}.</b>{c.question.trim() ? <span dangerouslySetInnerHTML={{ __html: mathToHtml(splitStatementLines(c.question.trim())) }} /> : <i style={{ color: '#b45309' }}>(question missing)</i>}</div>
+            <div style={{ display: 'flex', gap: 8 }}><b style={{ minWidth: 26 }}>{no}.</b>{c.question.trim() ? <span dangerouslySetInnerHTML={{ __html: mathToHtml(splitStatementLines(c.question.trim())) }} /> : <i style={{ color: '#b45309' }}>(question missing)</i>}</div>
             {c.type !== 'normal' && (c.image ? <div style={{ textAlign: 'center', margin: '4px 0' }}><img src={c.image} alt={c.type === 'passage' ? 'Passage' : 'Figure'} style={{ maxWidth: '100%', maxHeight: 190 }} /></div> : <div style={{ margin: '3px 0 0 26px', fontSize: 11.5, color: '#b45309', fontFamily: 'system-ui,sans-serif' }}>⚠ {c.type === 'venn' ? 'Venn diagram not added yet' : c.type === 'nonverbal' ? (allOptionPictures(c) ? '' : 'Figure not added yet') : c.type === 'figure' ? 'Figure picture not added yet' : ''}</div>)}
             <div className={cls === 'pic' ? 'pq-pic' : undefined} style={{ margin: '3px 0 0 26px', display: cls === 'two' ? 'grid' : 'flex', gridTemplateColumns: '1fr 1fr', flexDirection: cls === 'one' ? 'column' : undefined, gap: cls === 'four' ? 14 : '2px 14px', flexWrap: 'wrap' }}>
               {opts.map(o => {
@@ -126,11 +168,12 @@ export function PaperPreview({ cards, startNo, title, showAns }) {
                 return <span key={o.k} style={{ fontWeight: right ? 800 : 400, color: right ? '#15803d' : undefined, background: right ? '#dcfce7' : undefined, borderRadius: 4, padding: right ? '0 4px' : 0 }}>({o.k}) {o.text ? <span dangerouslySetInnerHTML={{ __html: mathToHtml(o.text) }} /> : <i style={{ color: '#b45309' }}>(missing)</i>}{right ? ' ✓' : ''}</span>
               })}
             </div>
-            {showAns && (c.exp.trim() || c.topic.trim() || c.level) && <div style={{ margin: '4px 0 0 26px', fontSize: 12, fontFamily: 'system-ui,sans-serif', color: '#5d6b82' }}>{[c.level, c.topic.trim()].filter(Boolean).join(' · ')}{c.exp.trim() ? <span> — <span dangerouslySetInnerHTML={{ __html: mathToHtml(c.exp.trim()) }} /></span> : null}</div>}
+            {showAns && showExp && (c.exp.trim() || c.topic.trim() || c.level) && <div style={{ margin: '4px 0 0 26px', fontSize: 12, fontFamily: 'system-ui,sans-serif', color: '#5d6b82' }}>{[c.level, c.topic.trim()].filter(Boolean).join(' · ')}{c.exp.trim() ? <span> — <span dangerouslySetInnerHTML={{ __html: mathToHtml(c.exp.trim()) }} /></span> : null}</div>}
             {!ok && <div style={{ margin: '3px 0 0 26px', fontSize: 11.5, color: '#b45309', fontFamily: 'system-ui,sans-serif' }}>⚠ Incomplete — won't upload until fixed</div>}
           </div>
         )
       })}
+      </div>
     </div>
   )
 }
