@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { kindOf, detectTarget, isKeyOnly, assembleText, figureNeeds, giveFigures, shiftMarkers, pdfLines, dropRunningHeads, smartReport } from '../src/lib/smartUpload.js'
+import { kindOf, detectTarget, isKeyOnly, assembleText, figureNeeds, giveFigures, shiftMarkers, pdfLines, shapesFromOps, dropRunningHeads, smartReport } from '../src/lib/smartUpload.js'
 import { parseQuestions } from '../src/lib/missionSainikQuestions.js'
 import { applyAnswerKey } from '../src/lib/questionPaste.js'
 
@@ -83,4 +83,29 @@ test('target: "3RD MEGA MOCK TEST" file names give the test number and the serie
   assert.equal(detectTarget('', '13th Pre Mock Maths.docx', { tests, sections: [] }).test, 13)
   assert.equal(detectTarget('', 'PMT-05 Maths.docx', { tests, sections: [] }).series, 'pre')
   assert.equal(detectTarget('', 'questions.docx', { tests, sections: [] }).series, null)
+})
+
+// pdf.js operator codes (only the ones the reader looks at)
+const OPS = { save: 10, restore: 11, transform: 12, constructPath: 91, moveTo: 13, lineTo: 14, curveTo: 15, curveTo2: 16, curveTo3: 17, closePath: 18, rectangle: 19 }
+const item = (str, x, y, w = 6, h = 10) => ({ str, transform: [h, 0, 0, h, x, y], width: w, height: h })
+const draw = (...paths) => ({ fn: paths.map(() => OPS.constructPath), args: paths.map(([ops, co]) => [ops, co, []]) })
+
+test('PDF: a drawn fraction bar makes \\frac, nested ones nest (1 + 1/(1 + 1/2))', () => {
+  const items = [item('8.', 36, 114.2, 9), item('Simplify:', 48, 114.2, 42), item('1 +', 92.5, 114.4, 18), item('1', 118.6, 121.4, 4.7, 7), item('1+', 113.5, 107, 11, 8), item('1', 124.6, 111.9, 3.8, 7), item('2', 124.6, 102.6, 3.8, 7)]
+  const d = draw([[OPS.moveTo, OPS.lineTo], [113.5, 117.7, 128.4, 117.7]], [[OPS.moveTo, OPS.lineTo], [124.6, 109.3, 128.4, 109.3]])
+  const shapes = shapesFromOps(d.fn, d.args, OPS)
+  assert.equal(shapes.bars.length, 2)
+  assert.match(pdfLines(items, shapes)[0], /8\. Simplify: 1 \+\s*\\frac\{1\}\{1\+\s*\\frac\{1\}\{2\}\s*\}/)
+})
+
+test('PDF: a drawn root sign makes \\sqrt, with its index and nested roots', () => {
+  // the sign: a tick, then a long top edge (a closed outline); sqrt(30 + sqrt(36)) and a cube root of 729
+  const sign = (x0, bar1, bar2, yb) => [[OPS.moveTo, ...Array(13).fill(OPS.lineTo)], [x0 + 1.5, yb + 5, x0 + 3.5, yb + 1, x0 + 6.4, yb + 12, bar2, yb + 12, bar2, yb + 11.2, x0 + 8, yb + 11.2, x0 + 8, yb + 11.2, x0 + 7, yb + 11.2, x0 + 3.7, yb - 1.5, x0 + 3.1, yb - 1.5, x0 + 0.8, yb + 4, x0 - 0.2, yb + 3.6, x0 - 0.3, yb + 4, x0 + 1.5, yb + 5]]
+  const d = draw(sign(100, 106.4, 202, 700), sign(140, 146.4, 202, 700), sign(180, 186.4, 202, 700), sign(215, 221.4, 245, 700))
+  const shapes = shapesFromOps(d.fn, d.args, OPS)
+  assert.equal(shapes.roots.length, 4)
+  const items = [item('25. Simplify:', 40, 702, 55), item('30 +', 108, 702, 24), item('30 +', 148, 702, 24), item('36', 188, 702, 13), item('3', 210, 710, 4, 6), item('729', 223, 702, 20)]
+  const line = pdfLines(items, shapes)[0]
+  assert.match(line, /\\sqrt\{30 \+ \\sqrt\{30 \+ \\sqrt\{36\}\}\}/)
+  assert.match(line, /\\sqrt\[3\]\{729\}/)
 })
