@@ -21,3 +21,13 @@ test('filter by subject, words and the PYQ match; counts per subject', () => {
   assert.equal(filterBank(rows, { minPyq: 50 }).length, 1)
   assert.deepEqual(subjectCounts(rows), [['Mathematics', 2], ['General Knowledge', 1]])
 })
+
+import { liveToBank, withKey, teacherCounts, filterBank as fb } from '../src/lib/instBank.js'
+test('live questions join the bank: keyed, read-only, deleted ones left out, filter by teacher and source', () => {
+  const live = liveToBank([{ id: 1, series: 'pre', section: 'Maths', uploaded_by: 'Asha', question: 'q1' }, { id: 2, series: 'practice', section: 'GK', uploaded_by: 'Bina', question: 'q2' }, { id: 3, series: 'pre', section: 'GK', uploaded_by: 'Asha', question: 'q3', deleted_at: '2026-01-01' }])
+  assert.equal(live.length, 2); assert.ok(live.every(r => r.live)); assert.equal(live[0].source, 'Pre Mock'); assert.equal(live[0].subject, 'Maths')
+  const all = [...live, ...withKey([{ id: 1, subject: 'Maths', uploaded_by: 'Asha', question: 'x' }])]
+  assert.deepEqual(new Set(all.map(r => r.key)).size, 3)            // an id shared by the two tables never collides
+  assert.deepEqual(teacherCounts(all), [['Asha', 2], ['Bina', 1]])
+  assert.equal(fb(all, { teacher: 'Asha' }).length, 2); assert.equal(fb(all, { source: 'Practice' }).length, 1)
+})
