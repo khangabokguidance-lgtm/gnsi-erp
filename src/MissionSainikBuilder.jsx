@@ -37,7 +37,7 @@ import QuestionFilterBar from './QuestionFilterBar'
 import { EMPTY_FILTER, filterQuestions } from './lib/questionFilter'
 import MissionSainikStaffBoard from './MissionSainikStaffBoard'
 import MissionSainikSmartPick from './MissionSainikSmartPick'
-import { getPyqIndex } from './lib/pyqIndex'
+import { getPyqIndex, PYQ_SUBJECT } from './lib/pyqIndex'
 import { rankByPyq } from './lib/pyqMatch'
 import { bankRows, BANK_TABLE } from './lib/instBank'
 import { hasClearance, CLEARANCE_KEY } from './lib/missionSainikClearance'
@@ -333,7 +333,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     const room = Math.max(0, sec.q - have)
     if (isPractice && list.length > room) {
       let index = null; try { index = await getPyqIndex() } catch { /* the PYQ list could not be loaded: the upload order is used */ }
-      const items = rankByPyq(list, index)
+      const items = rankByPyq(list, index, { sid: PYQ_SUBJECT[sec.key] || '', chapters: chaptersOf(testNo, section) })   // PYQs of the same subject only; the planned chapter counts
       const pick = await new Promise(resolve => setSmart({ items, max: room, hasPyq: !!index, resolve }))
       if (!pick) return false
       list = items.filter(x => pick.has(x.i)).map(x => x.q); bankItems = items.filter(x => !pick.has(x.i))
