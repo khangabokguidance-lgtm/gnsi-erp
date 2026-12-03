@@ -6,7 +6,7 @@ import { Pill } from './MissionSainikUI'
 import { loadAll } from './lib/mockTestStore'
 import { downloadCsv } from './lib/missionSainikExport'
 import { printPremium } from './lib/printPremium'
-import { EXAM_KINDS, rankResults } from './lib/missionSainikExam'
+import { EXAM_KINDS, rankResults, withOnlyOmr } from './lib/missionSainikExam'
 import { downloadSainikCertificates, ordinal } from './lib/missionSainikCerts'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -19,7 +19,7 @@ export default function MissionSainikCertificates({ institute, setMsg, isMobile 
   const [top, setTop] = useState(10)
   const [batch, setBatch] = useState('')
   const [busy, setBusy] = useState('')
-  useEffect(() => { loadAll().then(setStored).catch(e => { setStored({ rows: [], mode: 'cloud' }); setMsg?.('❌ Could not load results: ' + (e.message || e)) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadAll().then(r => setStored(withOnlyOmr(r))).catch(e => { setStored({ rows: [], mode: 'cloud' }); setMsg?.('❌ Could not load results: ' + (e.message || e)) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const inKind = n => (kind === 'mega') === /mega/i.test(n || '')
   const seriesList = useMemo(() => [...new Set((stored?.rows || []).map(r => r.series).filter(inKind))].sort(), [stored, kind]) // eslint-disable-line react-hooks/exhaustive-deps

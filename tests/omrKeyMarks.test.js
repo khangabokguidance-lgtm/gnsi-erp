@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { answerKeyFromBank, keyToText } from '../src/lib/omrKey.js'
+import { OMR_SOURCE, onlyOmr } from '../src/lib/missionSainikExam.js'
 import { planMockSave, studentIndex, studentsWithoutSheet } from '../src/lib/omrMarks.js'
 import { scoreSheet } from '../src/lib/omrCheck.js'
 import { SUBJECTS } from '../src/missionSainikData.js'
@@ -83,4 +84,12 @@ test('students of the scanned batches with no sheet are listed (other batches ar
   const miss = studentsWithoutSheet(roster, [1])
   assert.deepEqual(miss.map(s => s.name), ['Brandon Thokchom', 'Calyx Singh'])
   assert.deepEqual(studentsWithoutSheet(roster, []), [])
+})
+
+test('scanned students are tagged as OMR; marks carried over keep their own source, and Results see only the OMR rows', () => {
+  const existing = [{ series: 'Pre Mock Test 2027', test_no: 1, batch: 'Achiever', gcc_no: '761', student_name: 'Calyx Singh', marks: { Mathematics: 40 }, total: 40, source_file: 'Mission Sainik marks entry' }]
+  const b = planMockSave({ kind: 'pre', series: 'Pre Mock Test 2027', test: TEST, roster, existing, results: [{ who: '1114', result: res([30]) }] }).batches[0]
+  assert.equal(b.rows.find(r => r.student_name === 'Abhinav Laishram').source_file, OMR_SOURCE)
+  assert.equal(b.rows.find(r => r.student_name === 'Calyx Singh').source_file, 'Mission Sainik marks entry')
+  assert.deepEqual(onlyOmr(b.rows).map(r => r.student_name), ['Abhinav Laishram'])
 })

@@ -9,7 +9,7 @@ import { supabase } from './supabase'
 import { filterRoster } from './lib/missionSainikStudents'
 import { rankStudents, rankFromExams, scheduledCourses, splitGroups, testsWithResults, groupRange, groupNames } from './lib/missionSainikGroups'
 import { downloadCsv } from './lib/missionSainikExport'
-import { EXAM_KINDS } from './lib/missionSainikExam'
+import { EXAM_KINDS, withOnlyOmr } from './lib/missionSainikExam'
 import { takeHandoff, handOff } from './lib/omrSync'
 import { printPremium } from './lib/printPremium'
 import { SETTING_KEY, groupsToSetting, parseGroups, groupMovements } from './lib/missionSainikRollcall'
@@ -19,7 +19,7 @@ const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 export default function MissionSainikGroups({ institute, isMobile, setMsg, canSave, putSetting, onGo, today, settings }) {
   const roster = useSainikRoster({ photos: false })
   const hand0 = useMemo(() => { const h = takeHandoff('groups'); return h && EXAM_KINDS[h.kind] ? h : null }, [])   // arrived from the OMR screen: the mock results of its test
-  const [source, setSource] = useState(hand0 ? 'mock' : 'exam')             // 'exam' = a monthly test of the Exams module · 'mock' = the saved Pre / Mega mock results
+  const source = 'mock'             // Results work only on marks checked in the OMR tab (the Exams module's monthly tests are not used here)
   const [stored, setStored] = useState(null)               // { rows, mode, note } or null while loading
   const [exam, setExam] = useState(null)                   // { types, schedules } from the Exams module, or null while loading
   const [typeId, setTypeId] = useState('')
@@ -29,7 +29,7 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
   const [size, setSize] = useState(30)
   const [keepTies, setKeepTies] = useState(true)
   const [openG, setOpenG] = useState(null)                 // groups opened on a phone: null = only the first one
-  useEffect(() => { loadAll().then(setStored).catch(e => { setStored({ rows: [], mode: 'cloud', note: '' }); setMsg?.('❌ Could not load the mock results: ' + (e.message || e)) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadAll().then(r => setStored(withOnlyOmr(r))).catch(e => { setStored({ rows: [], mode: 'cloud', note: '' }); setMsg?.('❌ Could not load the mock results: ' + (e.message || e)) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Exams module: every exam type that has a schedule for a Sainik class, newest first.
   useEffect(() => {
@@ -135,7 +135,7 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
           <div style={{ display: 'flex', gap: 8 }}><button type="button" className="px-hbtn" style={{ fontWeight: 800 }} onClick={commitRoll}>✔ Replace the groups</button><button type="button" className="px-hbtn" onClick={() => setPreview(null)}>Cancel</button></div>
         </div>)}
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit,minmax(170px,1fr))', marginBottom: 12 }}>
-        <label style={label}>Take marks from<select style={field} value={source} onChange={e => setSource(e.target.value)}><option value="exam">Exams module · monthly tests</option><option value="mock">Mock tests (saved results)</option></select></label>
+        <label style={label}>Take marks from<select style={field} value="mock" disabled><option value="mock">OMR sheets (checked in the OMR tab)</option></select></label>
         {source === 'exam'
           ? <label style={label}>Test<select style={field} value={effType} onChange={e => setTypeId(e.target.value)}>{examTypes.map(t => <option key={t.id} value={t.id}>{t.name}{t.id === examTypes[0]?.id ? ' (latest)' : ''}</option>)}</select></label>
           : <>
@@ -152,7 +152,7 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
       {roster === null || (source === 'exam' ? exam === null || (effType !== '' && examMarks === null) : stored === null) ? <div style={{ padding: 20, color: PX.sub }}>Loading students and results…</div>
         : !pool.length ? <div style={{ padding: 20, color: PX.sub }}>No Sainik students found in Students.</div>
           : source === 'exam' && !examTypes.length ? <div style={{ padding: 20, color: PX.sub }}>The Exams module has no test with a schedule for the Sainik classes (Achiever, Leader, Champion) yet.</div>
-          : source === 'mock' && !tests.length ? <div style={{ padding: 20, color: PX.sub }}>No saved mock results for these {pool.length} Sainik students in “{sel || 'any series'}” yet. Enter them under Mock marks (or upload the result sheet in the Pre / Mega analyzer), then come back.</div> : (
+          : source === 'mock' && !tests.length ? <div style={{ padding: 20, color: PX.sub }}>No saved mock results for these {pool.length} Sainik students in “{sel || 'any series'}” yet. Scan and save them in the OMR tab (Build papers → OMR sheets), then come back.</div> : (
             <>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
                 <Pill tone="info">{what}</Pill><Pill tone="ok">{total} ranked</Pill>{split.noResult.length > 0 && <Pill tone="warn">{split.noResult.length} with no result</Pill>}

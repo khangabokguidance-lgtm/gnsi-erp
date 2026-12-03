@@ -19,6 +19,7 @@ import { normalizeCuts, groupByCuts, defaultCuts, cutLabel } from './lib/mockTes
 import { EXAMS, EXAM_IDS, examOfBatch, examStudents, qualifyProbability, qualifyBand, MIN_TESTS_SAFE, simulate, scoreNeeded, watchList, groupOfRank, seatPrediction, sectionAnalysis, compareSeries } from './lib/mockTestExam';
 import ResponsiveTables from './ResponsiveTables';
 import { loadAll, loadSettings, saveSettings, saveRows, deleteTest, resetSeries, resetAll, migrateLocalToCloud, localCount, loadFixes, migrateLocalFixes, localFixCount, loadGroupChoices, saveGroupChoice, clearGroupChoices, GROUP_BASIS_ALL, loadGroupMentors, saveGroupMentor, mentorKey, loadClassLanguages, saveClassLanguage, loadRemoved, saveRemoved, loadCustomGroups, saveCustomGroup, deleteCustomGroup, newGroupId, loadSchedule, saveScheduleEntry, resetSchedule, loadExamConfig, saveExamConfig } from './lib/mockTestStore';
+import { OMR_SOURCE } from './lib/missionSainikExam.js';
 import { applyFixes } from './lib/studentFixEngine';
 import { classGroups, subjectsOf, languageOfBatch, LANGUAGES, GROUP_META } from './lib/mockTestGroups';
 import { loadHouseDirectory } from './houseDirectory';
@@ -103,7 +104,7 @@ const MOBILE_CSS = `
 }`;
 
 // scope: 'pre' = the Pre Mock Test tab, 'mega' = the Mega Mock Test tab. Each keeps its own series.
-export default function MockTestAnalyzer({ institute, currentUser, canUpload = true, canDelete = false, scope = 'pre' }) {
+export default function MockTestAnalyzer({ institute, currentUser, canUpload = true, canDelete = false, scope = 'pre', omrOnly = false }) {
   const mega = scope === 'mega';
   const homeSeries = mega ? MEGA_SERIES : DEFAULT_SERIES;
   const [tab, setTab] = useState('overview');
@@ -141,10 +142,11 @@ export default function MockTestAnalyzer({ institute, currentUser, canUpload = t
   const [fixMode, setFixMode] = useState('cloud');
 
   const apply = useCallback((r) => {
+    if (omrOnly) r = { ...r, rows: r.rows.filter((x) => x.source_file === OMR_SOURCE) };   // Mission Sainik Results: only marks checked in the OMR tab
     setAllRows(r.rows); setMode(r.mode); setNote(r.note); setErr('');
     const names = [...new Set(r.rows.map((x) => x.series))].filter((n) => inScope(n, scope));
     setSeries((cur) => (names.length && !names.includes(cur) ? names[0] : cur));
-  }, [scope]);
+  }, [scope, omrOnly]);
   const applyFix = useCallback((f) => { setFixes(f.fixes); setFixMode(f.mode); }, []);
   const reload = useCallback(async () => {
     try { apply(await loadAll()); applyFix(await loadFixes()); } catch (e) { setErr(e.message || String(e)); }

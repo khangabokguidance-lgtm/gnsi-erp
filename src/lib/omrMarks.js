@@ -1,6 +1,6 @@
 // omrMarks.js — put scanned / checked OMR scores into Mock marks (pure). Mock marks saves a whole (series, test, batch) at once, replacing what was
 // there, so the saved marks of the students who are NOT in this scan are carried over untouched; only the scanned students change.
-import { buildMarkRows, entriesFromRows, examSections } from './missionSainikExam.js'
+import { buildMarkRows, entriesFromRows, examSections, keyOf, OMR_SOURCE } from './missionSainikExam.js'
 import { rollFromGcc } from './omrSheet.js'
 
 const nameKey = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '')
@@ -38,7 +38,9 @@ export function planMockSave({ kind, series, test, roster, existing, results, wh
       for (const sec of result.sections) if (subjects.has(sec.label)) marks[sec.label] = String(Math.max(0, sec.marks))      // a negative subject total is saved as 0
       entries[s.id] = { absent: false, marks }
     }
-    const rows = buildMarkRows({ series, test, batch: g.label, kind, students, entries, who })
+    const scannedIds = new Set(g.scanned.map(m => m.s.id)), prior = new Map(mine.map(r => [keyOf(r), r.source_file]))
+    // scanned students are tagged as OMR; the marks of everyone else in the batch are carried over with the source they already had
+    const rows = buildMarkRows({ series, test, batch: g.label, kind, students, entries, who, sourceOf: s => (scannedIds.has(s.id) ? OMR_SOURCE : prior.get(keyOf({ gcc_no: s.gcc, student_name: s.name }))) })
     const replaced = g.scanned.filter(({ s }) => mine.some(r => (r.gcc_no && r.gcc_no === s.gcc) || nameKey(r.student_name) === nameKey(s.name))).length
     return { batch: g.label, rows, scanned: g.scanned.length, replaced, kept: rows.length - g.scanned.length }
   })
