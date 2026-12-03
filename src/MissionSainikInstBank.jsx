@@ -26,6 +26,40 @@ const CSS = MATH_CSS + `
 .ib-stat b{display:block;font-size:24px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}
 .ib-stat span{font-size:11.5px;letter-spacing:.04em;color:#c9d6ee}
 .ib-stat.warn b{color:#ffd98a}.ib-stat.bad b{color:#ffb4a8}
+.ib-top{--m1:#f6d77a;--m2:#dfe5f0;--m3:#e8a56d;position:relative;isolation:isolate;overflow:hidden;margin-top:14px;padding:26px 28px 18px;border-radius:22px;color:#fff;background:radial-gradient(60% 75% at 50% 18%,rgba(140,190,255,.6) 0%,rgba(140,190,255,0) 65%),radial-gradient(50% 60% at 0% 100%,rgba(61,120,230,.45),rgba(61,120,230,0) 70%),radial-gradient(45% 60% at 100% 100%,rgba(184,146,58,.32),rgba(184,146,58,0) 70%),linear-gradient(165deg,#051644,#0a3592 52%,#06236a);box-shadow:0 34px 56px -28px rgba(5,22,68,.95),0 0 0 1px rgba(246,215,122,.35),inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 80px rgba(0,0,0,.25)}
+.ib-top::before{content:'';position:absolute;inset:0;z-index:-2;opacity:.55;background-image:radial-gradient(rgba(255,255,255,.16) 1px,transparent 1.6px);background-size:20px 20px;-webkit-mask-image:linear-gradient(180deg,#000,transparent 85%);mask-image:linear-gradient(180deg,#000,transparent 85%)}
+.ib-top::after{content:'';position:absolute;left:0;right:0;bottom:0;height:5px;background:linear-gradient(90deg,#8a6a1e,#f6d77a,#fff3c4,#f6d77a,#8a6a1e)}
+.ib-top .rays{position:absolute;z-index:-1;left:50%;top:-40%;width:130%;aspect-ratio:1;transform:translateX(-50%);pointer-events:none;background:repeating-conic-gradient(from 0deg,rgba(255,236,170,.2) 0 5deg,transparent 5deg 18deg);-webkit-mask-image:radial-gradient(closest-side,#000 0%,transparent 70%);mask-image:radial-gradient(closest-side,#000 0%,transparent 70%);animation:ib-spin 90s linear infinite}
+.ib-top .sp{position:absolute;z-index:-1;width:9px;height:9px;pointer-events:none;background:#fff3c4;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);opacity:0;animation:ib-tw 3.6s ease-in-out infinite}
+.ib-top .hd{position:relative;max-width:260px;font-family:Georgia,'Times New Roman',serif;font-size:27px;line-height:1.05;font-weight:800;letter-spacing:.05em;text-transform:uppercase;background:linear-gradient(180deg,#fff 10%,#ffeeb0 55%,#e9c05a);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 2px 10px rgba(0,0,0,.4))}
+.ib-top .hd::before{content:'★ Hall of fame ★';display:block;margin-bottom:9px;font:800 10.5px/1 system-ui,sans-serif;letter-spacing:.26em;-webkit-text-fill-color:#f6d77a;color:#f6d77a}
+.ib-top .hd i{display:block;width:130px;height:4px;margin-top:12px;border-radius:4px;background:linear-gradient(90deg,#7fd64a,#d4f9a4);box-shadow:0 0 16px rgba(127,214,74,.7)}
+.ib-top .pod{display:grid;grid-template-columns:1fr 1.22fr 1fr;gap:0 14px;align-items:end;margin:0 auto;max-width:660px}
+.ib-top .pc{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;transition:transform .25s;animation:ib-rise .75s cubic-bezier(.2,.85,.25,1) both}
+.ib-top .pc:hover{transform:translateY(-5px)}.ib-top .pc:focus-visible{outline:2px solid #f6d77a;outline-offset:4px;border-radius:14px}
+.ib-top .pc.r1{order:2;--m:var(--m1);--h:96px;animation-delay:.1s}.ib-top .pc.r2{order:1;--m:var(--m2);--h:68px;animation-delay:.3s}.ib-top .pc.r3{order:3;--m:var(--m3);--h:50px;animation-delay:.45s}
+.ib-top .ph{position:relative;line-height:0;border-radius:50%;padding:4px;margin:18px 0 22px;background:conic-gradient(from 200deg,var(--m),#fff 22%,var(--m) 46%,#7a5a14 72%,var(--m));box-shadow:0 18px 28px -10px rgba(0,0,0,.6)}
+.ib-top .pc.r1 .ph{box-shadow:0 0 0 8px rgba(246,215,122,.16),0 0 46px 8px rgba(246,215,122,.5),0 20px 30px -10px rgba(0,0,0,.6)}
+.ib-top .ph>:not(.laurel):not(.crown):not(.medal){border:3px solid #082463;border-radius:50%;position:relative}
+.ib-top .ph img{display:block;object-fit:cover;object-position:center top}
+.ib-top .laurel{position:absolute;inset:-14px;width:calc(100% + 28px);height:calc(100% + 28px);pointer-events:none;fill:var(--m);opacity:.9;filter:drop-shadow(0 2px 4px rgba(0,0,0,.45))}
+.ib-top .crown{position:absolute;top:-30px;left:50%;transform:translateX(-50%);font-size:28px;line-height:1;filter:drop-shadow(0 4px 8px rgba(0,0,0,.5));animation:ib-bob 3s ease-in-out infinite}
+.ib-top .medal{position:absolute;right:-2px;bottom:0;z-index:2;display:grid;place-items:center;width:27px;height:27px;border-radius:50%;font:800 13px/1 system-ui,sans-serif;color:#2a1f05;background:radial-gradient(circle at 30% 25%,#fff,var(--m) 55%);border:2px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,.45)}
+.ib-top .nmx{display:block;max-width:100%;font-size:14px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;overflow-wrap:anywhere;text-shadow:0 2px 8px rgba(0,0,0,.45)}
+.ib-top .pc.r1 .nmx{font-size:16px;color:#fff3c4}
+.ib-top .qn{display:block;margin:3px 0 10px;font-size:12px;letter-spacing:.04em;color:#cfe0ff}.ib-top .qn b{font-size:19px;color:var(--m);font-variant-numeric:tabular-nums;margin-right:3px}
+.ib-top .step{position:relative;display:grid;place-items:center;width:100%;height:var(--h);border-radius:12px 12px 0 0;background:linear-gradient(180deg,color-mix(in srgb,var(--m) 62%,#fff) 0,var(--m) 8%,color-mix(in srgb,var(--m) 38%,#0b2a6b) 70%,color-mix(in srgb,var(--m) 14%,#06236a) 100%);box-shadow:0 -1px 0 rgba(255,255,255,.7) inset,0 22px 30px -14px rgba(0,0,0,.6);overflow:hidden}
+.ib-top .step::before{content:'';position:absolute;left:0;right:0;top:0;height:8px;background:linear-gradient(180deg,rgba(255,255,255,.75),rgba(255,255,255,0))}
+.ib-top .step::after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.35) 50%,transparent 62%);transform:translateX(-130%);animation:ib-shine 5s 1.4s infinite}
+.ib-top .step b{font-family:Georgia,'Times New Roman',serif;font-size:calc(var(--h) * .74);line-height:1;font-weight:800;color:rgba(5,22,68,.78);text-shadow:0 1px 0 rgba(255,255,255,.55),0 -1px 0 rgba(0,0,0,.2)}
+.ib-top .sum{display:block;margin:0 auto;max-width:560px;padding:10px 18px;border-radius:0 0 12px 12px;background:linear-gradient(180deg,#fff,#eaf0fb);color:#0b1c36;text-align:center;font-size:13px;font-weight:800;box-shadow:0 14px 24px -14px rgba(0,0,0,.7),inset 0 -3px 0 #e6c35e}
+@keyframes ib-rise{from{opacity:0;transform:translateY(30px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes ib-shine{0%,55%{transform:translateX(-130%)}100%{transform:translateX(130%)}}
+@keyframes ib-spin{to{transform:translateX(-50%) rotate(360deg)}}
+@keyframes ib-tw{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:.95;transform:scale(1.15)}}
+@keyframes ib-bob{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-3px)}}
+@media (max-width:760px){.ib-top{padding:20px 12px 14px}.ib-top .hd{font-size:20px;max-width:none}.ib-top .pod{gap:0 6px}.ib-top .nmx{font-size:11px}.ib-top .pc.r1 .nmx{font-size:12.5px}.ib-top .qn b{font-size:16px}.ib-top .pc.r1{--h:80px}.ib-top .pc.r2{--h:58px}.ib-top .pc.r3{--h:44px}}
+@media (prefers-reduced-motion:reduce){.ib-top .pc,.ib-top .step::after,.ib-top .rays,.ib-top .sp,.ib-top .crown{animation:none}.ib-top .sp{opacity:.7}.ib-top .pc{transition:none}}
 .ib-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 12px}
 .ib-seg{display:inline-flex;padding:4px;border-radius:14px;background:#eef2f8;border:1px solid var(--line)}
 .ib-seg button{all:unset;box-sizing:border-box;cursor:pointer;padding:8px 16px;border-radius:10px;font-size:13px;font-weight:800;color:var(--sub);transition:background .15s,color .15s,box-shadow .15s}
@@ -98,6 +132,28 @@ const CSS = MATH_CSS + `
 const ACC = { 'Pre Mock': '#2563eb', 'Mega Mock': '#7c3aed', 'Daily practice': '#0d9488', 'Practice': '#16a34a', 'Extra (over the limit)': '#d97706' }
 const accOf = r => ACC[r.source] || '#64748b'
 
+// counts up to n once (instant for people who prefer reduced motion)
+function CountUp({ n }) {
+  const [v, setV] = useState(0)
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setV(n); return }
+    let raf, t0
+    const tick = t => { t0 = t0 || t; const k = Math.min(1, (t - t0) / 1100); setV(Math.round(n * (1 - Math.pow(1 - k, 3)))); if (k < 1) raf = requestAnimationFrame(tick) }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [n])
+  return <>{v}</>
+}
+// a laurel wreath (two mirrored branches of leaves) drawn round a photo
+function Laurel() {
+  const leaves = Array.from({ length: 9 }, (_, i) => { const a = (118 + i * 15) * Math.PI / 180; return { x: 100 + 90 * Math.cos(a), y: 100 + 90 * Math.sin(a), rot: (118 + i * 15) + 90 + (i % 2 ? 18 : -18) } })
+  return (
+    <svg className="laurel" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+      {[0, 1].map(side => <g key={side} transform={side ? 'translate(200 0) scale(-1 1)' : undefined}>{leaves.map((l, i) => <ellipse key={i} cx={l.x} cy={l.y} rx="5.2" ry="12" transform={`rotate(${l.rot} ${l.x} ${l.y})`} />)}</g>)}
+    </svg>)
+}
+const SPARKS = [[8, 18, 0], [20, 62, 1.1], [34, 12, 2.2], [66, 16, .6], [82, 58, 1.7], [92, 20, 2.6], [50, 8, 1.4], [14, 40, 3]]
+
 export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, staffDir = [], institute, setMsg, audit = () => {} }) {
   const [rows, setRows] = useState(null), [err, setErr] = useState('')
   // remembered between visits (per browser): the filters, the sort and the compact view
@@ -134,6 +190,13 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, staff
     const needle = q.trim().toLowerCase()
     return [...m.values()].filter(f => !needle || f.teacher.toLowerCase().includes(needle)).sort((a, b) => b.total - a.total || a.teacher.localeCompare(b.teacher))
   }, [rows, q])
+  // the three teachers who have uploaded the most questions (ignores the folder search box)
+  const top = useMemo(() => {
+    const m = new Map()
+    ;(rows || []).forEach(r => { const t = r.uploaded_by; if (t) m.set(t, (m.get(t) || 0) + 1) })
+    const sorted = [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    return sorted.length ? { list: sorted.slice(0, 3).map(([teacher, total], i) => ({ teacher, total, rank: i + 1 })), teachers: sorted.length, all: rows.length } : null
+  }, [rows])
   const openFolder = t => { setTeacher(t); setSubject(''); setSource(''); setLim(40); setPicked(new Set()); setView('list') }
   const matrix = useMemo(() => teacherSubjectMatrix(rows), [rows])
   const dupCount = useMemo(() => (rows || []).filter(r => r.dup).length, [rows])
@@ -173,6 +236,23 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, staff
           <button type="button" className={'ib-stat go' + (noAnswerCount ? ' bad' : '')} onClick={() => { setView('list'); setNoAnswer(true); setDupOnly(false); setTeacher('') }} title="Show the questions with no answer key"><b>{rows ? noAnswerCount : '–'}</b><span>No answer key</span></button>
         </div>
       </section>
+
+      {top && (
+        <section className="ib-top" aria-label="Top contributors">
+          <i className="rays" aria-hidden="true" />
+          {SPARKS.map(([x, y, d], i) => <i key={i} className="sp" aria-hidden="true" style={{ left: x + '%', top: y + '%', animationDelay: d + 's' }} />)}
+          <div className="hd">Top contributors<i /></div>
+          <div className="pod">
+            {top.list.map(t => (
+              <button key={t.teacher} type="button" className={'pc r' + t.rank} onClick={() => openFolder(t.teacher)} aria-label={`Rank ${t.rank}: ${t.teacher}, ${t.total} questions. Open folder`}>
+                <span className="ph"><Laurel /><Avatar name={t.teacher} photoName={photoOf(t.teacher)} size={t.rank === 1 ? 124 : 96} />{t.rank === 1 && <span className="crown" aria-hidden="true">👑</span>}<span className="medal" aria-hidden="true">{t.rank}</span></span>
+                <span className="nmx">{t.teacher}</span>
+                <span className="qn"><b><CountUp n={t.total} /></b>question{t.total === 1 ? '' : 's'}</span>
+                <span className="step" aria-hidden="true"><b>{t.rank}</b></span>
+              </button>))}
+          </div>
+          <span className="sum">{top.all} questions uploaded by {top.teachers} teacher{top.teachers === 1 ? '' : 's'}</span>
+        </section>)}
 
       <div className="ib-bar">
         <div className="ib-seg" role="group" aria-label="View">

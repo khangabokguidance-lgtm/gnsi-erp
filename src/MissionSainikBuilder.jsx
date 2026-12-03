@@ -1092,6 +1092,8 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
 .msb-tile .st{display:flex;gap:5px;flex-wrap:wrap;min-height:22px}
 .msb-tile .p{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:800;white-space:nowrap}
 .msb-tile .p.ok{background:#e6f5ec;color:#0f7a4c}.msb-tile .p.warn{background:#fff3d6;color:#8a5500}.msb-tile .p.info{background:#e8f0fe;color:#1d4ed8}.msb-tile .p.mute{background:#f0f2f7;color:#6b778c}
+.msb-tile .split{display:grid;gap:2px;font-size:11.5px;color:#5d6b82;font-weight:600}.msb-tile .split span{display:flex;justify-content:space-between;gap:6px;min-width:0}.msb-tile .split span.zero{opacity:.6}.msb-tile .split b{color:#14284a;font-variant-numeric:tabular-nums}
+.msb-tile .split em{font-style:normal;margin-top:3px;padding:3px 8px;border-radius:8px;background:#eef2f8;color:#14284a;font-weight:800;text-align:center}.msb-tile .split em.ok{background:#e6f5ec;color:#0f7a4c}
 .msb-tile .who{font-size:11.5px;color:#5d6b82;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .msb .msb-q{border-radius:10px;padding-left:6px!important;padding-right:6px!important;transition:background .15s}.msb .msb-q:hover{background:#f6f9fe}
 .msb .msb-q>div>button b:first-child{display:inline-flex;align-items:center;justify-content:center;min-width:38px;margin-right:8px;padding:2px 8px;border-radius:7px;background:#e6edf9;color:#10305f;font-size:12px;font-weight:800}
@@ -1185,6 +1187,13 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
             const verified = !!signoff(testNo, s.label), full = byVersion ? flavourStatus(setRows(testNo, s.label), s.q) === 'ok' : n >= s.q
             const label = byVersion ? (() => { const f = flavours(setRows(testNo, s.label), s.q); return f.length > 1 ? `${f.filter(x => x.complete).length}/${f.length} sets` : `${n}/${s.q}` })() : `${n}/${s.q}`
             const who = ups.length ? ups.map(fullName).join(', ') : settersOf(testNo, s.label).map(fullName).join(', ') || '—'
+            // each staff member's share and the combined total, so two setters on one subject can be checked at a glance
+            const rowsHere = get(testNo, s.label), assigned = settersOf(testNo, s.label)
+            const parts = assigned.map(a => ({ name: a, n: rowsHere.filter(q => matchesOne(q.uploaded_by, a, staffNames)).length }))
+            const other = rowsHere.filter(q => !assigned.some(a => matchesOne(q.uploaded_by, a, staffNames)))
+            if (other.length) ups.filter(u => !assigned.some(a => matchesOne(u, a, staffNames))).forEach(u => parts.push({ name: u, n: other.filter(q => q.uploaded_by === u).length }))
+            const combined = rowsHere.length
+            const split = parts.length > 1
             return (
               <button key={s.label} type="button" className={'msb-tile' + (on ? ' on' : '')} aria-pressed={on} onClick={() => setSection(s.label)} style={{ '--c': hue }}>
                 <div className="top"><span className="mk">{String(s.short).slice(0, 2)}</span><span className="rg">{s.short}<small>{range(s)}</small></span></div>
@@ -1194,7 +1203,12 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                   {verified ? <span className="p ok"><Icon name="check" size={12} stroke={2.6} />Verified</span> : full ? <span className="p warn">Awaiting verification</span> : n ? <span className="p info">In progress</span> : <span className="p mute">Not started</span>}
                   {openNotes(testNo, s.label) > 0 && <span className="p warn">{openNotes(testNo, s.label)} note{openNotes(testNo, s.label) > 1 ? 's' : ''}</span>}
                 </div>
-                <div className="who">{who}</div>
+                {split
+                  ? <div className="split" title={parts.map(x => `${fullName(x.name)}: ${x.n}`).join(' · ')}>
+                      {parts.map(x => <span key={x.name} className={x.n ? '' : 'zero'}>{fullName(x.name)} <b>{x.n}</b></span>)}
+                      <em className={combined >= s.q ? 'ok' : ''}>{combined >= s.q ? '✓ ' : ''}Combined {combined}/{s.q}</em>
+                    </div>
+                  : <div className="who">{who}</div>}
               </button>
             )
           })}
