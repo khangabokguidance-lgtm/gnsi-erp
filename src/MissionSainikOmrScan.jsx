@@ -69,6 +69,19 @@ async function canvasOfBlob(blob) {
     return c
   } finally { URL.revokeObjectURL(url) }
 }
+// which quarter turn (1 or 3), if any, makes the page readable — tried on a small copy of it
+function probeTurn(canvas, layout) {
+  const k = Math.min(1, 700 / Math.max(canvas.width, 1)), small = document.createElement('canvas'); small.width = Math.max(1, Math.round(canvas.width * k)); small.height = Math.max(1, Math.round(canvas.height * k))
+  const g = small.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, small.width, small.height); g.drawImage(canvas, 0, 0, small.width, small.height)
+  try {
+    for (const t of [1, 3]) {
+      const tc = turnCanvas(small, t), id = tc.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, tc.width, tc.height)
+      const ok = scanPage(id.data, tc.width, tc.height, layout).ok; freeCanvas(tc)
+      if (ok) return t
+    }
+  } finally { freeCanvas(small) }
+  return 0
+}
 // read one canvas → the fields of a row. dark: how dark the black edge marks must be (a higher number accepts paler marks)
 function readCanvas(canvas, layout, total, dark) {
   const g = canvas.getContext('2d', { willReadFrequently: true }), id = g.getImageData(0, 0, canvas.width, canvas.height)
@@ -107,9 +120,9 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
               try {
                 row.src = await toBlob(canvas); row.turns = 0
                 let res = readCanvas(canvas, layout, total)
-                if (!res.ok) for (const t of [1, 3]) {          // a sideways page: try the quarter turns before giving up (upside down is already handled)
-                  const tc = turnCanvas(canvas, t), r2 = readCanvas(tc, layout, total); freeCanvas(tc)
-                  if (r2.ok) { res = r2; row.turns = t; break }
+                if (!res.ok && /black edge marks/.test(res.error || '')) {   // marks not found: maybe a sideways page (a folded or curved page is not helped by turning)
+                  const t = probeTurn(canvas, layout)                           // looked for on a small copy first, so a blank page costs little
+                  if (t) { const tc = turnCanvas(canvas, t), r2 = readCanvas(tc, layout, total); freeCanvas(tc); if (r2.ok) { res = r2; row.turns = t } }
                 }
                 Object.assign(row, res)
               } catch (e) { row.error = `This page could not be read (${e?.message || e}).` }
@@ -126,6 +139,16 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
   }
 
   // an edit after “OK” takes the OK back: the person has to look again
+  // The sheets read so far are kept in this browser (without the pictures) so a closed tab or a reload does not lose the work.
+  const saveKey = `gnsi_omr_scan:${opts?.title || ''}:${testNo}`
+  const [saved, setSaved] = useState(null)
+  useEffect(() => { try { const d = JSON.parse(localStorage.getItem(saveKey) || 'null'); setSaved(d && Array.isArray(d.rows) && d.rows.length && Date.now() - d.at < 7 * 864e5 ? d : null) } catch { setSaved(null) } }, [saveKey])
+  useEffect(() => {
+    const t = setTimeout(() => { try { const keep = rows.filter(r => r.ok).map(r => ({ id: r.id, label: r.label, roll: r.roll, name: r.name, test: r.test, section: r.section, answers: r.answers, faint: r.faint, flipped: r.flipped, manual: r.manual, confirmed: r.confirmed })); if (keep.length) localStorage.setItem(saveKey, JSON.stringify({ at: Date.now(), rows: keep })) } catch { /* storage full: the work simply is not kept */ } }, 1200)
+    return () => clearTimeout(t)
+  }, [rows, saveKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const restore = () => { setRows(saved.rows.map(r => ({ ...r, ok: true, error: '', thumb: null, src: null, turns: 0, T: null, layout: null, k: 1, fw: 0, fitError: 0, faint: r.faint || [], answers: Array.from({ length: total }, (_, i) => r.answers?.[i] || '') }))); setSaved(null); setMsg?.('✅ Sheets from your last session restored (without their pictures)') }
+  const discard = () => { try { localStorage.removeItem(saveKey) } catch { /* ignore */ } setSaved(null) }
   const patch = (id, p) => setRows(rs => rs.map(r => (r.id === id ? { ...r, ...p, ...('confirmed' in p ? {} : { confirmed: false }) } : r)))
   const setAnswers = (id, text) => patch(id, { answers: parseResponses(text, total) })
   // click a bubble to correct one answer (click the same letter again to clear it; “2” marks a double mark)
@@ -217,11 +240,13 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
         <input ref={input} type="file" accept="image/*,application/pdf,.pdf" multiple style={{ display: 'none' }} onChange={e => { const fs = [...(e.target.files || [])]; if (fs.length) run(fs); e.target.value = '' }} aria-label="Choose scanned answer sheets" />
         <button type="button" className="px-btn gold" disabled={!!busy} onClick={() => input.current?.click()}>📄 Scan sheets (photos, scans or a PDF)</button>
         {isMobile && <label className="px-btn ghost" style={{ cursor: 'pointer' }}>📷 Take a photo<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={e => { const fs = [...(e.target.files || [])]; if (fs.length) run(fs); e.target.value = '' }} /></label>}
-        {rows.length > 0 && <button type="button" className="px-hbtn" onClick={() => { setRows([]); setOpen(null) }}>Clear</button>}
+        {rows.length > 0 && <button type="button" className="px-hbtn" onClick={() => { setRows([]); setOpen(null); discard() }}>Clear</button>}
         {busy && <span style={{ fontSize: 13, color: PX.sub, fontWeight: 700 }}>⏳ {busy}</span>}
         {busy && busy !== 'Preparing…' && <button type="button" className="px-hbtn" onClick={() => { stopRef.current = true }} title="Stop after this page; the sheets read so far are kept">⏹ Stop</button>}
       </div>
       <div style={{ fontSize: 12, color: PX.sub, lineHeight: 1.5, marginBottom: 8 }}>One sheet per page. A flat scan at 150–300 dpi works best; phone photos are fine if the whole page and all the black edge marks are in the picture and it is not in shadow. Upside-down and sideways pages are turned automatically; open 🛠 Studio to turn a page by hand, correct who it belongs to, fix any answer, or fill in a page that cannot be read. Pink printing is ignored, so only the pen marks are read.</div>
+      {!rows.length && saved && <div role="status" style={{ marginBottom: 8, padding: '9px 12px', borderRadius: 10, background: '#fff8d6', border: '1px solid #e6c84a', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>💾 {saved.rows.length} sheet{saved.rows.length === 1 ? '' : 's'} from your last session on this test ({new Date(saved.at).toLocaleString('en-GB')}) — the details and answers are kept, the pictures are not.
+        <button type="button" className="px-btn gold" onClick={restore}>Restore</button><button type="button" className="px-hbtn" onClick={discard}>Discard</button></div>}
       {err && <div role="alert" style={{ color: '#b42318', fontSize: 13, marginBottom: 8 }}>❌ {err}</div>}
 
       {rows.length > 0 && <>

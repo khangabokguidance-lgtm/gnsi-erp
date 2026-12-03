@@ -4,6 +4,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { useSainikRoster } from './useSainikRoster'
+import { fitDataUrl } from './lib/imageFit'
 import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
 import { EXAM_KINDS } from './lib/missionSainikExam'
 import { MODES, readPlan, newRoom, capacityOf, totalCapacity, allocate, moveStudent, autoDuty, checkPlan, planToCsv, seatsOf, parseSeat, seatPos, seatLabel, roomOfStudent, blockKey, attendanceSummary, copyPlan } from './lib/missionSainikSeating'
@@ -255,9 +256,9 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
     duty: () => setPrev({ title: 'Invigilator duty chart', html: docHtml('Invigilator duty', dutyBody(), pr, stampText(), { preview: true }) }),
     csv: () => { const url = URL.createObjectURL(new Blob([planToCsv(plan, everyone)], { type: 'text/csv' })); const a = document.createElement('a'); a.href = url; a.download = `Seating_${test.id}.csv`.replace(/\s+/g, '_'); a.click(); URL.revokeObjectURL(url) },
   }
-  const pickImage = (file, field, max = 220) => {
+  const pickImage = (file, field, max = 220) => {        // a logo or signature: kept small (under about 60 KB) because it is saved inside the plan setting
     if (!file) return; const fr = new FileReader()
-    fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); setPrint({ [field]: c.toDataURL('image/png') }) }; im.src = fr.result }
+    fr.onload = () => { const im = new Image(); im.onload = () => { const url = fitDataUrl(im.width, im.height, (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h); return c.toDataURL('image/png') }, { max }); setPrint({ [field]: url }) }; im.src = fr.result }
     fr.readAsDataURL(file)
   }
   const pickLogo = file => pickImage(file, 'logo', 220)

@@ -170,8 +170,10 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
     const count = new Map(); scanMeta.forEach(m => { const t = Number(m.test); if (t) count.set(t, (count.get(t) || 0) + 1) })
     const top = [...count].sort((a, b) => b[1] - a[1])[0]
     if (!top || top[0] === test.no || !tests.some(x => x.no === top[0]) || top[1] < Math.ceil(scanMeta.size * 0.8)) return
-    const t = tests.find(x => x.no === top[0]); setTestNo(t.no)
-    setMsg?.(`🎯 ${top[1]} of ${scanMeta.size} sheets are for ${t.id}: switched to it${keyCount ? ' — check that the answer key below is for this test' : ''}`)
+    const t = tests.find(x => x.no === top[0])
+    if (keyCount && !window.confirm(`${top[1]} of ${scanMeta.size} sheets say they are for ${t.id}, but you are on ${test.id} with an answer key loaded.\n\nSwitch to ${t.id}? (Its answer key must then be loaded again.)`)) return
+    setTestNo(t.no)
+    setMsg?.(`🎯 ${top[1]} of ${scanMeta.size} sheets are for ${t.id}: switched to it`)
   }, [scanMeta]) // eslint-disable-line react-hooks/exhaustive-deps
   const printKey = () => {
     if (!keyCount) return setMsg?.('Type the answer key first.')

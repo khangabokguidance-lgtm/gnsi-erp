@@ -31,6 +31,7 @@ export default function MissionSainikOmrStudio({ row: r, index, count, cols, tot
     const c = cv.current; if (!c) return
     let live = true
     const url = r.src ? URL.createObjectURL(r.src) : r.thumb
+    if (!url) { c.width = 600; c.height = 160; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 600, 160); g.fillStyle = '#64748b'; g.font = '16px sans-serif'; g.fillText('The picture of this sheet is not kept after a reload.', 20, 80); return undefined }
     const img = new Image()
     img.onload = () => {
       if (!live) return
@@ -79,9 +80,9 @@ export default function MissionSainikOmrStudio({ row: r, index, count, cols, tot
           {/* the page */}
           <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: isMobile ? '52dvh' : undefined, flex: 'none', borderRight: isMobile ? 'none' : `1px solid ${PX.line}` }}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', padding: '6px 10px', borderBottom: `1px solid ${PX.line}` }}>
-              <button {...btn} onClick={() => rotate(r.id, -1)} title="Turn the page a quarter turn to the left and read it again">⟲ 90°</button>
-              <button {...btn} onClick={() => rotate(r.id, 1)} title="Turn the page a quarter turn to the right and read it again">⟳ 90°</button>
-              <button {...btn} onClick={() => rotate(r.id, 2)} title="Turn the page upside down and read it again">↻ 180°</button>
+              <button {...btn} disabled={!!busy || !r.src} onClick={() => rotate(r.id, -1)} title="Turn the page a quarter turn to the left and read it again">⟲ 90°</button>
+              <button {...btn} disabled={!!busy || !r.src} onClick={() => rotate(r.id, 1)} title="Turn the page a quarter turn to the right and read it again">⟳ 90°</button>
+              <button {...btn} disabled={!!busy || !r.src} onClick={() => rotate(r.id, 2)} title="Turn the page upside down and read it again">↻ 180°</button>
               <span style={{ width: 8 }} />
               <button {...btn} disabled={zoom <= 1} onClick={() => setZoom(z => Math.max(1, z - 0.5))} aria-label="Zoom out">－</button>
               <span style={{ fontSize: 12, fontWeight: 700, minWidth: 38, textAlign: 'center' }}>{Math.round(zoom * 100)}%</span>
