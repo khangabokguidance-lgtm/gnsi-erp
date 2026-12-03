@@ -45,7 +45,7 @@ export default function MissionSainikPracticePlan({ questionsPer = () => 25, cov
     if (!window.confirm(`Remove ${fullName(r.setter)} from ${sub.label} practice? Questions they uploaded stay in the bank.`)) return
     run(() => supabase.from(TABLE).delete().eq('kind', 'practice').eq('subject', sub.label).eq('setter', r.setter).select('id'), `${fullName(r.setter)} removed from ${sub.label} practice`, `remove:${r.setter}`, true)
   }
-  const setVerifier = verifier => rows.length && run(() => supabase.from(TABLE).update({ verifier: verifier || null, ...stamp() }).eq('kind', 'practice').eq('subject', sub.label), `Verifier for ${sub.label} practice saved`, 'verifier')
+  const setVerifier = verifier => isAdmin && rows.length && run(() => supabase.from(TABLE).update({ verifier: verifier || null, ...stamp() }).eq('kind', 'practice').eq('subject', sub.label), `Verifier for ${sub.label} practice saved`, 'verifier')
 
   const pill = on => ({ padding: '7px 14px', borderRadius: 99, border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? PX.navy : '#fff', color: on ? '#fff' : PX.navy, fontWeight: 800, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' })
 

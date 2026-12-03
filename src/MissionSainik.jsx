@@ -511,6 +511,8 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   }
 
   const saveTask = async (task, patch) => {
+    // Who verifies a paper is the admin's choice: anyone else's change to the verifier is ignored.
+    if (!isRealAdmin && 'verifier' in patch && (patch.verifier || null) !== (task.verifier || null)) { patch = { ...patch }; delete patch.verifier; setMsg('Only an admin can choose the verifier. The rest was saved.') }
     setBusy(true)
     const next = { ...patch, updated_by: currentUser?.name || '', updated_at: new Date().toISOString() }
     if (patch.status) {
@@ -545,7 +547,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     const f = addTask
     if (!f.setter.trim()) return setMsg('❌ Choose or type the setter.')
     if (!f.subject.trim()) return setMsg('❌ Enter the subject.')
-    const row = { kind: f.kind, test_no: f.kind === 'test' ? Number(f.test_no) : 0, subject: f.subject.trim(), setter: f.setter.trim(), verifier: f.verifier.trim() || null,
+    const row = { kind: f.kind, test_no: f.kind === 'test' ? Number(f.test_no) : 0, subject: f.subject.trim(), setter: f.setter.trim(), verifier: isRealAdmin ? (f.verifier.trim() || null) : null,
       question_count: f.question_count === '' ? null : Number(f.question_count), status: 'Pending', updated_by: currentUser?.name || '', updated_at: new Date().toISOString() }
     setBusy(true)
     const { error } = await supabase.from(TABLE).insert(row)
@@ -1867,9 +1869,9 @@ function MissionSainikInner({ currentUser: sessionUser }) {
                     <span style={lab}>Setter{subj ? ` · ${subj.short} panel` : ''}</span>
                     {setters.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>{setters.map(n => <button key={n} type="button" aria-pressed={f.setter === n} style={chip(f.setter === n)} onClick={() => set({ setter: n, verifier: f.verifier === n ? '' : f.verifier })}>👤 {n}</button>)}</div>}
                     <input className="px-input" list="ms-people" value={f.setter} onChange={e => set({ setter: e.target.value })} placeholder="…or type another name" aria-label="Setter" style={isMobile ? { fontSize: 16 } : undefined} />
-                    <span style={lab}>Verifier <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 600, color: PX.faint }}>(optional — a different teacher)</span></span>
+                    {isRealAdmin && <><span style={lab}>Verifier <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 600, color: PX.faint }}>(optional — a different teacher)</span></span>
                     {verifiers.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>{verifiers.slice(0, 8).map(n => <button key={n} type="button" aria-pressed={f.verifier === n} style={chip(f.verifier === n)} onClick={() => set({ verifier: f.verifier === n ? '' : n })}>🔍 {n}</button>)}</div>}
-                    <input className="px-input" list="ms-people" value={f.verifier} onChange={e => set({ verifier: e.target.value })} placeholder="…or type another name" aria-label="Verifier" style={isMobile ? { fontSize: 16 } : undefined} />
+                    <input className="px-input" list="ms-people" value={f.verifier} onChange={e => set({ verifier: e.target.value })} placeholder="…or type another name" aria-label="Verifier" style={isMobile ? { fontSize: 16 } : undefined} /></>}
                     <datalist id="ms-people">{peopleAll.map(n => <option key={n} value={n} />)}</datalist>
                     <span style={lab}>Questions</span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
