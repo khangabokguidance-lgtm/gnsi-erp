@@ -8,6 +8,7 @@ import { BANK_TABLE, filterBank, subjectCounts, teacherCounts, liveToBank, withK
 import { downloadCsv } from './lib/missionSainikExport'
 import { mathToHtml, MATH_CSS } from './lib/mathText'
 import { Avatar } from './MissionSainikUI'
+import MissionSainikBankPaper from './MissionSainikBankPaper'
 
 const CSS = MATH_CSS + `
 .ib{--navy:#0b1c36;--navy2:#14336a;--gold:#b8923a;--gold2:#e6c35e;--line:#e3e8f1;--ink:#14284a;--sub:#5d6b82;font-family:inherit;color:var(--ink)}
@@ -102,7 +103,7 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, insti
   // remembered between visits (per browser): the filters, the sort and the compact view
   const saved = (() => { try { return JSON.parse(localStorage.getItem('ms-instbank-view') || '{}') } catch { return {} } })()
   const [sort, setSort] = useState(saved.sort || 'new'), [difficulty, setDifficulty] = useState(saved.difficulty || ''), [from, setFrom] = useState(saved.from || ''), [to, setTo] = useState(saved.to || '')
-  const [noAnswer, setNoAnswer] = useState(!!saved.noAnswer), [dupOnly, setDupOnly] = useState(!!saved.dupOnly), [compact, setCompact] = useState(saved.compact !== false), [openIds, setOpenIds] = useState(() => new Set()), [view, setView] = useState(saved.view || 'folders'), [summary, setSummary] = useState(false)
+  const [noAnswer, setNoAnswer] = useState(!!saved.noAnswer), [dupOnly, setDupOnly] = useState(!!saved.dupOnly), [compact, setCompact] = useState(saved.compact !== false), [openIds, setOpenIds] = useState(() => new Set()), [view, setView] = useState(saved.view || 'folders'), [summary, setSummary] = useState(false), [paper, setPaper] = useState(false)
   useEffect(() => { try { localStorage.setItem('ms-instbank-view', JSON.stringify({ sort, difficulty, from, to, noAnswer, dupOnly, compact, view })) } catch { /* private mode */ } }, [sort, difficulty, from, to, noAnswer, dupOnly, compact, view])
   const [subject, setSubject] = useState(''), [teacher, setTeacher] = useState(''), [source, setSource] = useState(''), [q, setQ] = useState(''), [minPyq, setMinPyq] = useState(0), [picked, setPicked] = useState(() => new Set()), [lim, setLim] = useState(40)
   const load = useCallback(async () => {
@@ -213,7 +214,8 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, insti
         <>
           {teacher && (
             <div className="ib-crumb">📂 <Avatar name={teacher} photoName={photoOf(teacher)} size={34} /><b>{teacher}'s folder</b><span className="ib-count">{shown.length} question{shown.length === 1 ? '' : 's'} shown</span>
-              <button type="button" className="ib-btn sm" style={{ marginLeft: 'auto' }} onClick={() => { setTeacher(''); setView('folders') }}>← All folders</button></div>)}
+              <button type="button" className="ib-btn gold sm" style={{ marginLeft: 'auto' }} disabled={!shown.length} onClick={() => setPaper(true)} title="See everything this teacher uploaded as a question paper">📄 Preview as question paper</button>
+              <button type="button" className="ib-btn sm" onClick={() => { setTeacher(''); setView('folders') }}>← All folders</button></div>)}
           <div className="ib-panel">
             <div className="ib-subjects" role="group" aria-label="Subject">
               <button type="button" className="ib-pill" aria-pressed={!subject} onClick={() => setSubject('')}>All<small>{rows ? rows.length : ''}</small></button>
@@ -236,6 +238,7 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, insti
               <button type="button" className="ib-btn sm" onClick={() => setSummary(v => !v)}>{summary ? 'Hide' : 'Show'} teacher summary</button>
               <button type="button" className="ib-btn sm" onClick={() => { setSubject(''); setTeacher(''); setSource(''); setQ(''); setMinPyq(0); setDifficulty(''); setFrom(''); setTo(''); setNoAnswer(false); setDupOnly(false); setLim(40) }}>Clear filters</button>
               <span className="ib-count" style={{ marginLeft: 'auto' }}>{shown.length} shown{ticked.length ? ` · ${ticked.length} ticked` : ''}</span>
+              {shown.length > 0 && <button type="button" className="ib-btn sm" onClick={() => setPaper(true)} title="Show the questions below (or the ticked ones) as a question paper">📄 Paper preview</button>}
               {shown.length > 0 && <button type="button" className="ib-btn sm" onClick={() => setPicked(ticked.length === shown.length ? new Set() : new Set(shown.map(r => r.key)))}>{ticked.length === shown.length ? 'Untick all' : 'Tick all shown'}</button>}
             </div>
           </div>
@@ -288,6 +291,7 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, insti
           {ticked.length > 0 && (
             <div className="ib-sel" role="region" aria-label="Selected questions">
               <b>{ticked.length} ticked</b>
+              <button type="button" className="ib-btn sm" onClick={() => setPaper(true)}>📄 Paper preview</button>
               <button type="button" className="ib-btn sm" onClick={exportJson}>⬇ Bank file</button>
               <button type="button" className="ib-btn sm" onClick={() => downloadCsv(`Institute_bank_${subject || 'all'}.csv`.replace(/\s+/g, '_'), bankCsv(exportRows))}>⬇ CSV</button>
               <button type="button" className="ib-btn sm danger" disabled={!ids.length} onClick={del} title={ids.length ? '' : 'Uploaded questions belong to their papers and cannot be deleted here'}>🗑 Delete {ids.length || ''}</button>
@@ -295,6 +299,7 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, insti
             </div>)}
         </>
       )}
+      {paper && <MissionSainikBankPaper rows={ticked.length ? ticked : shown} who={teacher || (ticked.length ? 'selected questions' : '')} institute={institute?.name || ''} onClose={() => setPaper(false)} />}
     </div>
   )
 }

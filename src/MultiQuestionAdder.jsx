@@ -139,12 +139,12 @@ export function PastePreview({ questions, startNo = 1, title = 'Section', errors
 }
 
 // Paper-style rendering of the cards (same option layout rule as the printed paper).
-export function PaperPreview({ cards, startNo, title, showAns, numbers, zoom = 1, showExp = true, twoCol = false }) {
+export function PaperPreview({ cards, startNo, title, showAns, numbers, zoom = 1, showExp = true, twoCol = false, bare = false, quiet = false }) {
   const list = cards.filter(c => !isEmptyCard(c))
   let last = ''
   const serif = "Arial,Helvetica,sans-serif"
   return (
-    <div style={{ background: '#fff', border: `1px solid ${PX.line}`, borderRadius: 6, padding: '22px 24px', fontFamily: serif, color: '#111', fontSize: 12, fontStyle: 'normal', fontWeight: 400, lineHeight: 1.5, boxShadow: '0 4px 18px rgba(15,27,46,.12)', zoom: zoom !== 1 ? zoom : undefined }}>
+    <div style={{ background: '#fff', ...(bare ? {} : { border: `1px solid ${PX.line}`, borderRadius: 6, padding: '22px 24px' }), fontFamily: serif, color: '#111', fontSize: 12, fontStyle: 'normal', fontWeight: 400, lineHeight: 1.5, boxShadow: bare ? 'none' : '0 4px 18px rgba(15,27,46,.12)', zoom: zoom !== 1 ? zoom : undefined }}>
       <style>{`.pq-pic{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px 10px!important}.pq-pic>span{display:flex;flex-direction:column-reverse;align-items:center;gap:3px;text-align:center}.pq-pic img.oi{width:100%;height:auto;max-height:90px;object-fit:contain;border:1px solid #333;background:#fff}`}</style>
       <div style={{ border: '1px solid #111', background: '#e4e5e9', textAlign: 'center', fontVariant: 'small-caps', fontWeight: 800, letterSpacing: '.03em', padding: '3px 6px', marginBottom: 10 }}>{title}</div>
       {list.length === 0 && <div style={{ textAlign: 'center', color: '#8a93a6', fontStyle: 'italic', padding: '24px 0' }}>Start typing a question — it appears here exactly as it will print.</div>}
@@ -169,7 +169,7 @@ export function PaperPreview({ cards, startNo, title, showAns, numbers, zoom = 1
               })}
             </div>
             {showAns && showExp && (c.exp.trim() || c.topic.trim() || c.level) && <div style={{ margin: '4px 0 0 26px', fontSize: 12, fontFamily: 'system-ui,sans-serif', color: '#5d6b82' }}>{[c.level, c.topic.trim()].filter(Boolean).join(' · ')}{c.exp.trim() ? <span> — <span dangerouslySetInnerHTML={{ __html: mathToHtml(c.exp.trim()) }} /></span> : null}</div>}
-            {!ok && <div style={{ margin: '3px 0 0 26px', fontSize: 11.5, color: '#b45309', fontFamily: 'system-ui,sans-serif' }}>⚠ Incomplete — won't upload until fixed</div>}
+            {!ok && !quiet && <div style={{ margin: '3px 0 0 26px', fontSize: 11.5, color: '#b45309', fontFamily: 'system-ui,sans-serif' }}>⚠ Incomplete — won't upload until fixed</div>}
           </div>
         )
       })}
