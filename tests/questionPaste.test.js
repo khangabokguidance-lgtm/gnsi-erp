@@ -50,3 +50,11 @@ test('text without a key is returned unchanged', () => {
   const t = 'Q1. x\nA) a\nB) b\nC) c\nD) d\nAns: A'
   assert.equal(applyAnswerKey(t), t)
 })
+
+test('a question’s own “Answer: (C) 16 | Solution: …” line is not the start of an answer key', () => {
+  const t = '1. Simplify: 8 + 8\n(A) 15\n(B) 17\n(C) 16\n(D) 18\nAnswer: (C) 16 | Solution: 8 + 8 = 16.\n2. Simplify: 2 + 2\n(A) 3\n(B) 4\n(C) 5\n(D) 6\nAnswer: (B) 4 | Solution: 2 + 2 = 4.'
+  assert.equal(applyAnswerKey(t), t)
+  const q = parseQuestions(applyAnswerKey(t)).questions
+  assert.deepEqual(q.map(x => [x.answer, x.explanation]), [['C', '8 + 8 = 16.'], ['B', '2 + 2 = 4.']])
+  assert.match(applyAnswerKey('1. Q?\nA) a\nB) b\nC) c\nD) d\n2. Q2?\nA) a\nB) b\nC) c\nD) d\nAnswer key: 1-B 2-C'), /Ans: B/)   // a real key still works
+})

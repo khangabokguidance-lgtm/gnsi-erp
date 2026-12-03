@@ -38,7 +38,8 @@ export function countQuestionStarts(text) {
 // "Answer key: 1-B 2-C 3.A …" at the end of a paste → "Ans: X" added to questions that have none. Returns the cleaned text.
 export function applyAnswerKey(text) {
   const lines = String(text || '').split(/\r?\n/)
-  const at = lines.findIndex(l => /^\s*(?:answers?|answer\s*key|key)\b\s*[:\-]?/i.test(l) && !/^\s*answer\s*[:\-–—.=]?\s*(?:option\s*)?\(?[A-D]\)?\s*[.)]?\s*$/i.test(l))
+  // the start of an answer key is a heading line ("Answer key", "Answers: 1-B 2-C …"); a question's own "Answer: (C) 16 | Solution: …" line is not
+  const at = lines.findIndex(l => /^\s*(?:answers?|answer\s*key|key)\b\s*[:\-]?/i.test(l) && !/^\s*answer\s*[:\-–—.=]?\s*(?:option\s*)?\(?[A-D]\)?(?![A-Za-z0-9])/i.test(l))
   if (at < 0) return text
   const keyText = lines.slice(at).join(' ')
   const key = {}

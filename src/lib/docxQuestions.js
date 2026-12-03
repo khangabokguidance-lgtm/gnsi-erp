@@ -46,7 +46,9 @@ export async function extractDocx(data) {
   const body = xml.slice(xml.indexOf('<w:body'))
   for (const p of body.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)) {
     // Word equations: keep fractions, powers and roots as maths markup (a flat read turned "1/3 of 24" into "13 of 24")
-    const para = p[0].replace(/<m:oMathPara\b[\s\S]*?<\/m:oMathPara>|<m:oMath\b[\s\S]*?<\/m:oMath>/g, m => `<w:t>${ommlToMarkup(m).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</w:t>`); let out = ''
+    // superscript / subscript runs (a typed fraction 3¹⁄₂, a power x², “10th”) are marked so the fraction or power is kept, not flattened into “31⁄2”
+    const marked = p[0].replace(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g, r => { const v = /<w:vertAlign\s+w:val="(superscript|subscript)"/.exec(r); if (!v) return r; const txt = [...r.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(m => m[1]).join(''); return txt ? `<w:t>⟪${v[1] === 'superscript' ? '^' : '_'}${txt}⟫</w:t>` : r })
+    const para = marked.replace(/<m:oMathPara\b[\s\S]*?<\/m:oMathPara>|<m:oMath\b[\s\S]*?<\/m:oMath>/g, m => `<w:t>${ommlToMarkup(m).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</w:t>`); let out = ''
     const np = /<w:numPr>[\s\S]*?<\/w:numPr>/.exec(para)
     if (np) {
       const numId = attr((/<w:numId\b[^>]*>/.exec(np[0]) || [''])[0], 'w:val'), il = attr((/<w:ilvl\b[^>]*>/.exec(np[0]) || [''])[0], 'w:val') || '0', fmt = fmtOf(numId, il)
@@ -62,6 +64,7 @@ export async function extractDocx(data) {
       else if (tag === '<w:tab/>' || tag === '<w:br/>') out += ' '
       else { const n = await imageFor(attr(tag, 'r:embed') || attr(tag, 'r:id')); if (n) out += ` ⟦IMG${n}⟧ ` }
     }
+    out = out.replace(/⟪\^([^⟫]*)⟫\s*[⁄/]\s*⟪_([^⟫]*)⟫/g, '\\frac{$1}{$2}').replace(/⟪\^([^⟫]*)⟫/g, '^{$1}').replace(/⟪_([^⟫]*)⟫/g, '_{$1}')
     out = out.replace(/\s+/g, ' ').trim()
     if (out) lines.push(out)
   }

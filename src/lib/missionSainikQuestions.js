@@ -83,8 +83,11 @@ export function parseQuestions(text, { needAnswer = true } = {}) {
     const inl = splitInlineOptions(ln2)
     if (inl) { for (const [L, t] of inl) cur['option_' + L.toLowerCase()] = t; field = 'option_' + inl[inl.length - 1][0].toLowerCase(); continue }
     if ((m = ln2.match(/^\(?([A-D])\s*[.):]\s*(.*)$/i))) { field = 'option_' + m[1].toLowerCase(); cur[field] = m[2].trim(); continue }
+    // "Answer: (C) 16 | Solution: …" — the answer and its worked solution on one line
+    const sol = /^(.*?)\s*[|;]\s*(?:solution|sol|explanation|exp)\s*[:\-–—]\s*(.*)$/i.exec(ln)
+    if (sol && answerOf(sol[1])) { cur.answer = answerOf(sol[1]); cur.explanation = sol[2].trim(); field = 'explanation'; continue }
     if ((m = answerOf(ln))) { cur.answer = m; field = null; continue }
-    if ((m = ln.match(/^(?:exp(?:lanation)?)\s*[:-]\s*(.*)$/i))) { cur.explanation = m[1].trim(); field = 'explanation'; continue }
+    if ((m = ln.match(/^(?:exp(?:lanation)?|solution)\s*[:-]\s*(.*)$/i))) { cur.explanation = m[1].trim(); field = 'explanation'; continue }
     if ((m = ln.match(/^topic\s*[:-]\s*(.*)$/i))) { cur.topic = m[1].trim(); field = 'topic'; continue }
     if ((m = ln.match(/^(?:level|difficulty)\s*[:-]\s*(.*)$/i))) { const w = m[1].trim().toLowerCase(); cur.difficulty = /^(easy|simple|basic)/.test(w) ? 'Easy' : /^(medium|moderate|average|normal)/.test(w) ? 'Medium' : /^(hard|difficult|tough)/.test(w) ? 'Hard' : null; field = null; continue }
     if (field === 'question' && !cur.option_a && STMT_LINE.test(ln)) stmtNo = stmtNo ?? 0   // "Statement I: …" / "Assertion (A): …" / "Reason (R): …" lines
