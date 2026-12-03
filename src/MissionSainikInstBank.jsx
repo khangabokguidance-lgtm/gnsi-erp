@@ -7,14 +7,15 @@ import { fetchAll } from './lib/missionSainikQuestions'
 import { BANK_TABLE, filterBank, subjectCounts, teacherCounts, liveToBank, withKey, bankToJson, bankCsv, markDuplicates, sortBank, SORTS, teacherSubjectMatrix, teacherReportCsv, questionText } from './lib/instBank'
 import { downloadCsv } from './lib/missionSainikExport'
 import { mathToHtml } from './lib/mathText'
+import { Avatar } from './MissionSainikUI'
 
-export default function MissionSainikInstBank({ isAdmin, institute, isMobile, setMsg, audit = () => {} }) {
+export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, institute, isMobile, setMsg, audit = () => {} }) {
   const [rows, setRows] = useState(null), [err, setErr] = useState('')
   // remembered between visits (per browser): the filters, the sort and the compact view
   const saved = (() => { try { return JSON.parse(localStorage.getItem('ms-instbank-view') || '{}') } catch { return {} } })()
   const [sort, setSort] = useState(saved.sort || 'new'), [difficulty, setDifficulty] = useState(saved.difficulty || ''), [from, setFrom] = useState(saved.from || ''), [to, setTo] = useState(saved.to || '')
-  const [noAnswer, setNoAnswer] = useState(!!saved.noAnswer), [dupOnly, setDupOnly] = useState(!!saved.dupOnly), [compact, setCompact] = useState(!!saved.compact), [summary, setSummary] = useState(false)
-  useEffect(() => { try { localStorage.setItem('ms-instbank-view', JSON.stringify({ sort, difficulty, from, to, noAnswer, dupOnly, compact })) } catch { /* private mode */ } }, [sort, difficulty, from, to, noAnswer, dupOnly, compact])
+  const [noAnswer, setNoAnswer] = useState(!!saved.noAnswer), [dupOnly, setDupOnly] = useState(!!saved.dupOnly), [compact, setCompact] = useState(!!saved.compact), [view, setView] = useState(saved.view || 'folders'), [summary, setSummary] = useState(false)
+  useEffect(() => { try { localStorage.setItem('ms-instbank-view', JSON.stringify({ sort, difficulty, from, to, noAnswer, dupOnly, compact, view })) } catch { /* private mode */ } }, [sort, difficulty, from, to, noAnswer, dupOnly, compact, view])
   const [subject, setSubject] = useState(''), [teacher, setTeacher] = useState(''), [source, setSource] = useState(''), [q, setQ] = useState(''), [minPyq, setMinPyq] = useState(0), [picked, setPicked] = useState(() => new Set()), [lim, setLim] = useState(40)
   const load = useCallback(async () => {
     // every question each teacher uploaded (live table) + the extras kept in the bank table; the extras table may not exist yet, the live one is what matters
@@ -31,6 +32,20 @@ export default function MissionSainikInstBank({ isAdmin, institute, isMobile, se
   const teachers = useMemo(() => teacherCounts(rows), [rows])
   const sources = useMemo(() => [...new Set((rows || []).map(r => r.source))], [rows])
   const shown = useMemo(() => sortBank(filterBank(rows, { subject, q, minPyq, teacher, source, difficulty, from, to, noAnswer, dupOnly }), sort), [rows, subject, q, minPyq, teacher, source, difficulty, from, to, noAnswer, dupOnly, sort])
+  // one folder per teacher: photo, name, how many questions and from which series / subjects
+  const folders = useMemo(() => {
+    const m = new Map()
+    ;(rows || []).forEach(r => {
+      const t = r.uploaded_by || '—', f = m.get(t) || { teacher: t, total: 0, subjects: {}, sources: {}, dups: 0, noAns: 0, last: '' }
+      f.total++; f.subjects[r.subject] = (f.subjects[r.subject] || 0) + 1; f.sources[r.source] = (f.sources[r.source] || 0) + 1
+      if (r.dup) f.dups++; if (!/^[ABCD]$/.test(r.answer || '')) f.noAns++
+      const d = String(r.created_at || '').slice(0, 10); if (d > f.last) f.last = d
+      m.set(t, f)
+    })
+    const needle = q.trim().toLowerCase()
+    return [...m.values()].filter(f => !needle || f.teacher.toLowerCase().includes(needle)).sort((a, b) => b.total - a.total || a.teacher.localeCompare(b.teacher))
+  }, [rows, q])
+  const openFolder = t => { setTeacher(t); setSubject(''); setSource(''); setLim(40); setPicked(new Set()); setView('list') }
   const matrix = useMemo(() => teacherSubjectMatrix(rows), [rows])
   const dupCount = useMemo(() => (rows || []).filter(r => r.dup).length, [rows])
   const copyQ = r => navigator.clipboard?.writeText(questionText(r)).then(() => setMsg?.('✅ Question copied'), () => setMsg?.('❌ Copy failed'))
@@ -59,6 +74,31 @@ export default function MissionSainikInstBank({ isAdmin, institute, isMobile, se
         <button type="button" className="px-hbtn" disabled={!rows?.length} onClick={() => downloadCsv('Teacher_upload_report.csv', teacherReportCsv(rows))} title="How many questions each teacher uploaded, per subject">⬇ Teacher report</button>
         <button type="button" className="px-hbtn" style={{ color: '#b42318' }} disabled={!ids.length} onClick={del}>🗑 Delete {ids.length || ''}</button></span>}>
       {err && <div role="alert" style={{ padding: 10, borderRadius: 10, background: '#fff5f5', color: '#b42318', fontSize: 13, marginBottom: 10 }}>❌ {err}{/relation|does not exist|schema cache/i.test(err) ? ' — run supabase/migrations/20270109_institute_question_bank.sql in Supabase.' : ''}</div>}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10, alignItems: 'center' }}>
+        <button type="button" style={chip(view === 'folders')} onClick={() => { setTeacher(''); setView('folders') }}>📁 Teacher folders</button>
+        <button type="button" style={chip(view === 'list')} onClick={() => setView('list')}>☰ All questions</button>
+        {view === 'folders' && <input className="px-input" style={{ flex: '1 1 200px', maxWidth: 320 }} placeholder="Find a teacher…" aria-label="Find a teacher folder" value={q} onChange={e => setQ(e.target.value)} />}
+        {view === 'list' && teacher && <span style={{ fontSize: 13, fontWeight: 800, color: PX.navy, display: 'inline-flex', alignItems: 'center', gap: 8 }}>📂 <Avatar name={teacher} photoName={photoOf(teacher)} size={26} /> {teacher}'s folder <button type="button" className="px-hbtn" onClick={() => { setTeacher(''); setView('folders') }}>← All folders</button></span>}
+      </div>
+      {view === 'folders' && (rows === null ? <div style={{ color: PX.sub }}>Loading…</div> : !folders.length ? <div style={{ color: PX.sub, padding: 8 }}>No teacher folder yet.</div> : (
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12 }}>
+          {folders.map(f => (
+            <button key={f.teacher} type="button" onClick={() => openFolder(f.teacher)} aria-label={`Open ${f.teacher}'s folder, ${f.total} questions`}
+              style={{ textAlign: 'left', cursor: 'pointer', background: '#fff', border: `1.5px solid ${PX.line}`, borderTop: `4px solid ${PX.gold}`, borderRadius: '4px 14px 14px 14px', padding: 14, display: 'grid', gap: 8, boxShadow: '0 6px 16px -12px rgba(11,28,54,.5)' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <Avatar name={f.teacher} photoName={photoOf(f.teacher)} size={56} />
+                <span style={{ minWidth: 0 }}>
+                  <b style={{ display: 'block', color: PX.navy, fontSize: 15.5, lineHeight: 1.25 }}>{f.teacher}</b>
+                  <span style={{ fontSize: 12.5, color: PX.sub }}>{f.total} question{f.total === 1 ? '' : 's'}{f.last ? ` · last ${f.last}` : ''}</span>
+                </span>
+              </span>
+              <span style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                {Object.entries(f.subjects).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([s, n]) => <span key={s} style={{ fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: '#f1ede3', color: PX.navy }}>{s} {n}</span>)}
+              </span>
+              <span style={{ fontSize: 11.5, color: PX.sub }}>{Object.entries(f.sources).map(([s, n]) => `${s} ${n}`).join(' · ')}{f.dups ? ` · ${f.dups} duplicate` : ''}{f.noAns ? ` · ${f.noAns} no answer` : ''}</span>
+            </button>))}
+        </div>))}
+      {view === 'list' && <>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
         <button type="button" style={chip(!subject)} onClick={() => setSubject('')}>All {rows ? rows.length : ''}</button>
         {counts.map(([s, n]) => <button key={s} type="button" style={chip(subject === s)} onClick={() => setSubject(subject === s ? '' : s)}>{s} {n}</button>)}
@@ -112,6 +152,7 @@ export default function MissionSainikInstBank({ isAdmin, institute, isMobile, se
             </label>))}
           {shown.length > lim && <button type="button" className="px-hbtn" onClick={() => setLim(l => l + 40)}>Show more ({shown.length - lim} left)</button>}
         </div>)}
+      </>}
     </PremiumCard>
   )
 }
