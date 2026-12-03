@@ -10,13 +10,41 @@ export function kindOf(file) {
   if (/\.pdf$/.test(n) || t === 'application/pdf') return 'pdf'
   if (/\.json$/.test(n) || t === 'application/json') return 'json'
   if (/\.csv$/.test(n)) return 'csv'
-  if (/\.(txt|text|md)$/.test(n) || t.startsWith('text/')) return 'text'
+  if (/\.(txt|text|md)$/.test(n) || t === 'text/plain' || t === 'text/markdown') return 'text'
   if (/\.(png|jpe?g|gif|webp|bmp)$/.test(n) || /^image\/(png|jpe?g|gif|webp|bmp)$/.test(t)) return 'image'
   if (/\.(wmf|emf)$/.test(n)) return 'wmf'
   if (/\.doc$/.test(n)) return 'olddoc'
+  if (/\.(xlsx|xls|xlsm|ods)$/.test(n)) return 'sheet'
+  if (/\.(pptx|ppt|odp)$/.test(n)) return 'slides'
+  if (/\.(rtf|odt|pages)$/.test(n)) return 'otherdoc'
+  if (/\.(heic|heif|tiff?|svg|avif)$/.test(n) || /^image\//.test(t)) return 'otherimage'
+  if (/\.(zip|rar|7z|tar|gz)$/.test(n)) return 'archive'
+  if (/\.(html?|xml)$/.test(n) || t === 'text/html') return 'html'
+  if (/^(video|audio)\//.test(t) || /\.(mp4|mov|avi|mkv|mp3|wav|m4a)$/.test(n)) return 'media'
   return 'unknown'
 }
-export const KIND_HELP = { wmf: 'Word WMF/EMF pictures cannot be opened — save as PNG.', olddoc: 'Old .doc files cannot be read — open in Word and Save As .docx.', unknown: 'This kind of file is not supported.' }
+export const KIND_HELP = {
+  wmf: 'Word WMF/EMF pictures cannot be opened — save as PNG.',
+  olddoc: 'Old .doc files cannot be read — open in Word and Save As .docx.',
+  sheet: 'Excel files cannot be read here — in Excel use Save As → CSV, or copy the questions into Word.',
+  slides: 'PowerPoint files cannot be read — copy the questions into Word and save as .docx, or export the slides as PDF.',
+  otherdoc: 'This document type cannot be read — open it in Word and Save As .docx, or save it as PDF.',
+  otherimage: 'This picture type cannot be used — save it as PNG or JPG.',
+  archive: 'A zip / archive cannot be opened here — unzip it and choose the files inside.',
+  html: 'Web pages cannot be read — open it, copy the questions into Word and save as .docx.',
+  media: 'Video and audio files cannot hold questions.',
+  unknown: 'This kind of file is not supported. Use .docx, .pdf, .txt, .csv, .json or a picture.',
+}
+export const MAX_UPLOAD_BYTES = 30 * 1024 * 1024
+// A reader's error → a sentence a teacher can act on (pdf.js, JSZip and the browser each word these differently).
+export function readErrorText(e) {
+  const m = String(e?.message || e || ''), n = String(e?.name || '')
+  if (/password/i.test(n + m)) return 'it is password-protected — remove the password and try again'
+  if (/invalid pdf|missing pdf|pdf header|unexpected server response/i.test(m + n)) return 'this PDF is damaged or not a real PDF'
+  if (/zip|central directory|end of data|corrupt|not a valid|can't find end/i.test(m)) return 'this file is damaged or not a real Word file — open it in Word and save it again as .docx'
+  if (/out of memory|allocation/i.test(m)) return 'the file is too big for this browser'
+  return m.slice(0, 80) || 'could not be read'
+}
 
 // ── which test and section is this for? ──
 const SECTION_WORDS = { maths: /\b(?:mathematics|maths?|arithmetic)\b/i, reasoning: /\b(?:reasoning|intelligence|mental ability|logical)\b/i, science: /\bscience\b/i, gk: /\b(?:general knowledge|general studies|gk)\b/i, grammar: /\b(?:grammar)\b/i, vocab: /\b(?:vocabulary|vocab)\b/i }
@@ -75,6 +103,103 @@ const MATHY = /^(?=.*\d)[\s\d.,+\-−×÷*()²³√π%]{1,12}$|^\s*[a-zA-Z]\s*$/
 // two (U+1D400 U+27000) for the multiplication sign, and a lone U+1D400 for the variable x
 const fixGlyphs = s => String(s || '').replace(/\u{1D400}\u{27000}/gu, '×').replace(/\u{1D400}/gu, 'x')
 const P = it => ({ s: fixGlyphs(it.str), x: it.transform?.[4] ?? 0, y: it.transform?.[5] ?? 0, w: it.width || 0, h: Math.abs(it.height || it.transform?.[3] || 0) || 10 })
+
+// ── Lines the PDF draws instead of writing as text: fraction bars and the square-root sign ──
+// A PDF text layer has no "√" and no fraction bar (the root sign is a small filled shape, the bar a thin line), so the numbers around them used to
+// come out as loose digits. shapesFromOps() finds those shapes in the page's drawing commands; joinShapes() then wraps the text they enclose:
+//   bar     → \frac{above}{below}          root → \sqrt{inside}  (a small number on its tick makes it \sqrt[3]{…})
+// Inner shapes are done first, so nested fractions and roots (1 / (1 + 1/2), √(30 + √36)) come out nested too.
+// fnArray / argsArray: page.getOperatorList(); OPS: pdfjs.OPS.
+export function shapesFromOps(fnArray, argsArray, OPS) {
+  const mul = (a, b) => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]]
+  const stack = [[1, 0, 0, 1, 0, 0]], bars = [], roots = []
+  const put = (pts, closed) => {
+    if (pts.length === 2 && Math.abs(pts[0][1] - pts[1][1]) < 0.35) {                           // a horizontal line: a fraction bar
+      const x0 = Math.min(pts[0][0], pts[1][0]), x1 = Math.max(pts[0][0], pts[1][0])
+      if (x1 - x0 >= 2.5 && x1 - x0 <= 260) bars.push({ x0, x1, y: (pts[0][1] + pts[1][1]) / 2 })
+      return
+    }
+    const ends = pts.length > 2 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 1.2
+    if (pts.length < 8 || !(closed || ends)) return                                             // the root sign is a closed outline (filled) with a tick and a long top edge
+    const ys = pts.map(q => q[1]), xs = pts.map(q => q[0]), yt = Math.max(...ys), yb = Math.min(...ys), minX = Math.min(...xs), maxX = Math.max(...xs)
+    if (yt - yb < 5 || yt - yb > 60 || maxX - minX < 6) return
+    const top = pts.filter(q => yt - q[1] < 0.35); if (top.length < 2) return
+    const bl = Math.min(...top.map(q => q[0])), br = Math.max(...top.map(q => q[0]))
+    if (br - bl < 3 || bl - minX < 1.5 || bl - minX > (yt - yb) * 0.9) return                    // a tick to the left of the bar
+    roots.push({ x0: minX, bl, x1: br, yb, yt })
+  }
+  fnArray.forEach((f, i) => {
+    const a = argsArray[i], m = stack[stack.length - 1]
+    if (f === OPS.save) stack.push(m)
+    else if (f === OPS.restore) { if (stack.length > 1) stack.pop() }
+    else if (f === OPS.transform) stack[stack.length - 1] = mul(a, m)
+    else if (f === OPS.constructPath && Array.isArray(a?.[0]) && Array.isArray(a?.[1])) {
+      const ops = a[0], co = a[1]; let k = 0, cur = []
+      const pt = (x, y) => [x * m[0] + y * m[2] + m[4], x * m[1] + y * m[3] + m[5]]
+      const flush = closed => { if (cur.length) put(cur, closed); cur = [] }
+      for (const op of ops) {
+        if (op === OPS.moveTo) { flush(false); cur.push(pt(co[k], co[k + 1])); k += 2 }
+        else if (op === OPS.lineTo) { cur.push(pt(co[k], co[k + 1])); k += 2 }
+        else if (op === OPS.curveTo) k += 6
+        else if (op === OPS.curveTo2 || op === OPS.curveTo3) k += 4
+        else if (op === OPS.rectangle) {
+          flush(false); const x = co[k], y = co[k + 1], w = co[k + 2], h = co[k + 3]; k += 4
+          if (Math.abs(h * m[3]) < 1.3 && Math.abs(w * m[0]) >= 2.5 && Math.abs(w * m[0]) <= 260) { const q = pt(x, y); bars.push({ x0: Math.min(q[0], q[0] + w * m[0]), x1: Math.max(q[0], q[0] + w * m[0]), y: q[1] + h * m[3] / 2 }) }
+        } else if (op === OPS.closePath) flush(true)
+      }
+      flush(false)
+    }
+  })
+  return { bars, roots }
+}
+
+// the part of a text piece that lies between x lo and hi (characters are placed in proportion to the piece's width)
+function clipPiece(p, lo, hi) {
+  if (p.x >= lo - 0.5 && p.x + p.w <= hi + 0.5) return { inside: p, outside: [] }
+  const n = p.s.length, at = x => Math.max(0, Math.min(n, Math.round(n * (x - p.x) / (p.w || 1)))), a = at(lo), b = at(hi), part = (i, j) => p.s.slice(i, j)
+  const mk = (i, j) => ({ ...p, s: part(i, j), x: p.x + p.w * i / n, w: p.w * (j - i) / n })
+  const outside = [a > 0 ? mk(0, a) : null, b < n ? mk(b, n) : null].filter(q => q && q.s.trim())
+  return { inside: mk(a, b), outside }
+}
+
+function joinShapes(ps, shapes) {
+  if (!shapes || (!shapes.bars?.length && !shapes.roots?.length)) return ps
+  let pieces = ps.map(p => ({ ...p })).filter(p => p.s.trim())
+  const todo = [...(shapes.roots || []).map(r => ({ kind: 'root', r, w: r.x1 - r.bl })), ...(shapes.bars || []).map(b => ({ kind: 'bar', r: b, w: b.x1 - b.x0 }))].sort((a, b) => a.w - b.w)
+  const text = s => s.map(p => p.s.trim()).join(' ').replace(/\s+/g, ' ').trim()
+  const bodyH = (() => { const hs = pieces.map(p => p.h).sort((a, b) => a - b); return hs.length ? hs[hs.length >> 1] : 10 })()
+  for (const t of todo) {
+    if (t.kind === 'root') {
+      const r = t.r, inside = [], keep = []
+      for (const p of pieces) {
+        const cx = p.x + p.w / 2, ok = p.y >= r.yb - 2 && p.y <= r.yt - 1
+        if (!ok || cx < r.bl - 0.5 || cx > r.x1 + 0.5) { keep.push(p); continue }
+        const c = clipPiece(p, r.bl - 0.5, r.x1 + 0.5); if (c.inside.s.trim()) inside.push(c.inside); keep.push(...c.outside)
+      }
+      if (!inside.length) continue
+      const rest = [], idx = []
+      for (const p of keep) { const cx = p.x + p.w / 2; if (cx >= r.x0 - 10 && cx <= r.bl - 1 && p.y > r.yb + (r.yt - r.yb) * 0.45 && /^\d{1,2}$/.test(p.s.trim()) && p.h <= bodyH * 0.85) idx.push(p); else rest.push(p) }
+      inside.sort((a, b) => a.x - b.x)
+      const base = inside.map(p => p.y).sort((a, b) => a - b)[inside.length >> 1]
+      pieces = [...rest, { s: ` \\sqrt${idx.length ? `[${text(idx)}]` : ''}{${text(inside)}} `, x: r.x0, y: base, w: r.x1 - r.x0, h: Math.max(...inside.map(p => p.h)) }]
+    } else {
+      const b = t.r, reach = Math.max(13, Math.min(34, (b.x1 - b.x0) * 0.45)), num = [], den = [], keep = []
+      for (const p of pieces) {
+        const cx = p.x + p.w / 2
+        if (cx < b.x0 - 1.5 || cx > b.x1 + 1.5 || /^[,.;:]+$/.test(p.s.trim())) { keep.push(p); continue }   // a comma or full stop after the fraction is not part of it
+        const d = p.y - b.y
+        if (d > 0.5 && d <= reach) num.push(p); else if (d < -0.5 && d >= -reach) den.push(p); else keep.push(p)
+      }
+      if (!num.length || !den.length) continue
+      // only the row nearest the bar: pieces of the next option or the next line (which can also lie within reach) must not join the fraction
+      const near = (list, dir) => { const s = [...list].sort((a, c) => dir * (a.y - c.y)), y0 = s[0].y, out = []; for (const p of s) (Math.abs(p.y - y0) <= 3.2 ? out : keep).push(p); return out }
+      const N = near(num, 1), D = near(den, -1)
+      const flat = list => list.sort((a, c) => (Math.abs(a.y - c.y) > 2.5 ? c.y - a.y : a.x - c.x))
+      pieces = [...keep, { s: ` \\frac{${text(flat(N))}}{${text(flat(D))}} `, x: Math.min(b.x0, ...N.map(p => p.x), ...D.map(p => p.x)), y: b.y - 3.3, w: b.x1 - b.x0, h: Math.max(...N.map(p => p.h), ...D.map(p => p.h)) }]
+    }
+  }
+  return pieces
+}
 
 function joinFractions(ps) {
   // pieces that belong to a line: anything that is not a candidate numerator / denominator
@@ -169,8 +294,8 @@ export function tidyPdfOptions(lines) {
   return out
 }
 
-export function pdfLines(items) {
-  const ps = (items || []).map(P).filter(p => p.s.length)
+export function pdfLines(items, shapes = null) {
+  const ps = joinShapes((items || []).map(P).filter(p => p.s.length), shapes)
   return columnsOf(ps).flatMap(col => rowsOf(joinFractions(col)))
 }
 
