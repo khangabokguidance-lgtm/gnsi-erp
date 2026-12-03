@@ -40,7 +40,8 @@ const CSS = MATH_CSS + `
 .ib-top .pc.r1{order:2;--m:var(--m1);--h:96px;animation-delay:.1s}.ib-top .pc.r2{order:1;--m:var(--m2);--h:68px;animation-delay:.3s}.ib-top .pc.r3{order:3;--m:var(--m3);--h:50px;animation-delay:.45s}
 .ib-top .ph{position:relative;line-height:0;border-radius:50%;padding:4px;margin:18px 0 22px;background:conic-gradient(from 200deg,var(--m),#fff 22%,var(--m) 46%,#7a5a14 72%,var(--m));box-shadow:0 18px 28px -10px rgba(0,0,0,.6)}
 .ib-top .pc.r1 .ph{box-shadow:0 0 0 8px rgba(246,215,122,.16),0 0 46px 8px rgba(246,215,122,.5),0 20px 30px -10px rgba(0,0,0,.6)}
-.ib-top .ph>*:first-child{border:3px solid #082463;border-radius:50%}
+.ib-top .ph>:not(.laurel):not(.crown):not(.medal){border:3px solid #082463;border-radius:50%;position:relative}
+.ib-top .ph img{display:block;object-fit:cover;object-position:center top}
 .ib-top .laurel{position:absolute;inset:-14px;width:calc(100% + 28px);height:calc(100% + 28px);pointer-events:none;fill:var(--m);opacity:.9;filter:drop-shadow(0 2px 4px rgba(0,0,0,.45))}
 .ib-top .crown{position:absolute;top:-30px;left:50%;transform:translateX(-50%);font-size:28px;line-height:1;filter:drop-shadow(0 4px 8px rgba(0,0,0,.5));animation:ib-bob 3s ease-in-out infinite}
 .ib-top .medal{position:absolute;right:-2px;bottom:0;z-index:2;display:grid;place-items:center;width:27px;height:27px;border-radius:50%;font:800 13px/1 system-ui,sans-serif;color:#2a1f05;background:radial-gradient(circle at 30% 25%,#fff,var(--m) 55%);border:2px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,.45)}
@@ -244,7 +245,7 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, staff
           <div className="pod">
             {top.list.map(t => (
               <button key={t.teacher} type="button" className={'pc r' + t.rank} onClick={() => openFolder(t.teacher)} aria-label={`Rank ${t.rank}: ${t.teacher}, ${t.total} questions. Open folder`}>
-                <span className="ph"><Laurel /><Avatar name={t.teacher} photoName={photoOf(t.teacher)} size={t.rank === 1 ? 116 : 88} />{t.rank === 1 && <span className="crown" aria-hidden="true">👑</span>}<span className="medal" aria-hidden="true">{t.rank}</span></span>
+                <span className="ph"><Laurel /><Avatar name={t.teacher} photoName={photoOf(t.teacher)} size={t.rank === 1 ? 124 : 96} />{t.rank === 1 && <span className="crown" aria-hidden="true">👑</span>}<span className="medal" aria-hidden="true">{t.rank}</span></span>
                 <span className="nmx">{t.teacher}</span>
                 <span className="qn"><b><CountUp n={t.total} /></b>question{t.total === 1 ? '' : 's'}</span>
                 <span className="step" aria-hidden="true"><b>{t.rank}</b></span>
