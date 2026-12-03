@@ -6,6 +6,7 @@ import { keyToText } from './lib/omrKey'
 import { omrSheetsHtml, rollFromGcc } from './lib/omrSheet'
 import { OmrStudentsPanel } from './MissionSainikOmrStudents'
 import MissionSainikOmrScan from './MissionSainikOmrScan'
+import MissionSainikOmrResults from './MissionSainikOmrResults'
 import MissionSainikOmrFilter from './MissionSainikOmrFilter'
 import { emptyFilter, isActive, filterItems, checkedFacts } from './lib/omrFilter'
 import { buildReports, reportCardsHtml, classSummaryHtml, meritListHtml, sectionMax } from './lib/omrReport'
@@ -211,6 +212,8 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
         <MissionSainikOmrFilter groups={P.groups} groupWord={P.groupWord} value={flt} onChange={setFlt} batches={batchNames} sections={[...new Set(sections.map(s => s.label))]} testNo={test.no} isMobile={isMobile}
           shown={scanCount.total ? scanCount.shown : checked.length} total={scanCount.total || checkedAll.length} />
       </PremiumCard>
+
+      {P.id === 'sainik' && onGo && <MissionSainikOmrResults kind={kind} test={test} checkedCount={checkedAll.length} savedTo={savedTo} onGo={onGo} isMobile={isMobile} />}
 
       <PremiumCard title="Scan answer sheets" subtitle="Read candidates’ filled sheets from photos, scans or a PDF — roll number, name and every answer">
         <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount}

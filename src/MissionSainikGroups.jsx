@@ -9,6 +9,8 @@ import { supabase } from './supabase'
 import { filterRoster } from './lib/missionSainikStudents'
 import { rankStudents, rankFromExams, scheduledCourses, splitGroups, testsWithResults, groupRange, groupNames } from './lib/missionSainikGroups'
 import { downloadCsv } from './lib/missionSainikExport'
+import { EXAM_KINDS } from './lib/missionSainikExam'
+import { takeHandoff, handOff } from './lib/omrSync'
 import { printPremium } from './lib/printPremium'
 import { SETTING_KEY, groupsToSetting, parseGroups, groupMovements } from './lib/missionSainikRollcall'
 
@@ -16,13 +18,14 @@ const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 
 export default function MissionSainikGroups({ institute, isMobile, setMsg, canSave, putSetting, onGo, today, settings }) {
   const roster = useSainikRoster({ photos: false })
-  const [source, setSource] = useState('exam')             // 'exam' = a monthly test of the Exams module · 'mock' = the saved Pre / Mega mock results
+  const hand0 = useMemo(() => { const h = takeHandoff('groups'); return h && EXAM_KINDS[h.kind] ? h : null }, [])   // arrived from the OMR screen: the mock results of its test
+  const [source, setSource] = useState(hand0 ? 'mock' : 'exam')             // 'exam' = a monthly test of the Exams module · 'mock' = the saved Pre / Mega mock results
   const [stored, setStored] = useState(null)               // { rows, mode, note } or null while loading
   const [exam, setExam] = useState(null)                   // { types, schedules } from the Exams module, or null while loading
   const [typeId, setTypeId] = useState('')
   const [examMarks, setExamMarks] = useState(null)         // marks of the chosen exam type (null while loading)
-  const [series, setSeries] = useState('')
-  const [testNo, setTestNo] = useState(null)               // null = the latest test, 0 = every test of the series together
+  const [series, setSeries] = useState(hand0 ? EXAM_KINDS[hand0.kind].series : '')
+  const [testNo, setTestNo] = useState(hand0 && hand0.testNo ? hand0.testNo : null)               // null = the latest test, 0 = every test of the series together
   const [size, setSize] = useState(30)
   const [keepTies, setKeepTies] = useState(true)
   const [openG, setOpenG] = useState(null)                 // groups opened on a phone: null = only the first one
@@ -141,6 +144,7 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
               <option value={0}>All tests together</option>{tests.map(t => <option key={t.no} value={t.no}>Test {t.no}{t.no === latest ? ' (latest)' : ''}</option>)}</select></label>
           </>}
         <label style={label}>Students per group<input style={field} type="number" min="1" max="200" value={size} onChange={e => setSize(e.target.value)} /></label>
+        {onGo && source === 'mock' && (() => { const k = Object.keys(EXAM_KINDS).find(x => EXAM_KINDS[x].series === sel); return k ? <button type="button" className="px-hbtn" style={{ alignSelf: 'end', height: 40 }} onClick={() => { handOff('omr', k, testNo || effNo || latest || 1); onGo('omr') }} title="Scan and check the OMR sheets of this test">⭕ OMR sheets</button> : null })()}
       </div>
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 12, fontSize: 13.5 }}>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={keepTies} onChange={e => setKeepTies(e.target.checked)} />Keep students on the same score in one group</label>
