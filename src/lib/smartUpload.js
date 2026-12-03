@@ -22,9 +22,13 @@ export const KIND_HELP = { wmf: 'Word WMF/EMF pictures cannot be opened — save
 const SECTION_WORDS = { maths: /\b(?:mathematics|maths?|arithmetic)\b/i, reasoning: /\b(?:reasoning|intelligence|mental ability|logical)\b/i, science: /\bscience\b/i, gk: /\b(?:general knowledge|general studies|gk)\b/i, grammar: /\b(?:grammar)\b/i, vocab: /\b(?:vocabulary|vocab)\b/i }
 const keysOfLabel = label => Object.keys(SECTION_WORDS).filter(k => SECTION_WORDS[k].test(label))
 export function detectTarget(text, filename, { tests = [], sections = [] } = {}) {
-  const head = (String(filename || '') + '\n' + String(text || '').slice(0, 600)).replace(/_/g, ' '), out = { test: null, section: null }
-  let m = /\b(?:PMT|PB|MT|T|Test|Mock(?:\s*Test)?|Set)\s*[-#.:]?\s*0*(\d{1,2})\b/i.exec(head)
+  const head = (String(filename || '') + '\n' + String(text || '').slice(0, 600)).replace(/_/g, ' '), out = { test: null, section: null, series: null }
+  // "Mock Test 3", "PMT-03", … or the ordinal before the name: "3RD MEGA MOCK TEST", "13th Pre Mock" (also the typo "3TH")
+  let m = /\b(?:PMT|PB|MT|T|Test|Mock(?:\s*Test)?|Set)\s*[-#.:]?\s*0*(\d{1,2})\b/i.exec(head) || /\b0*(\d{1,2})\s*(?:st|nd|rd|th)\s+(?:(?:mega|pre)\s+)?mock\b/i.exec(head)
   if (m && tests.some(t => String(t.no) === String(Number(m[1])))) out.test = Number(m[1])
+  // which series the file says it is for (the builder it is uploaded into may be the other one)
+  const isMega = /\bmega\s*mock\b/i.test(head), isPre = /\bpre\s*mock\b|\bPMT\b/i.test(head)
+  if (isMega !== isPre) out.series = isMega ? 'mega' : 'pre'
   const found = Object.keys(SECTION_WORDS).filter(k => SECTION_WORDS[k].test(head))
   if (found.length) {
     const exact = sections.filter(s => { const ks = keysOfLabel(s); return ks.length === found.length && found.every(k => ks.includes(k)) })

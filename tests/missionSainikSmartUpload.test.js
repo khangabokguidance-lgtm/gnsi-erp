@@ -14,8 +14,8 @@ test('file kinds', () => {
 })
 
 test('target: test number and section from the heading or file name', () => {
-  assert.deepEqual(detectTarget('PMT-05 Mathematics\n1. What', '', { tests: TESTS, sections: SEC }), { test: 5, section: 'Mathematics' })
-  assert.deepEqual(detectTarget('1. What is', 'Test_07_reasoning.docx', { tests: TESTS, sections: SEC }), { test: 7, section: 'Reasoning' })
+  assert.deepEqual(detectTarget('PMT-05 Mathematics\n1. What', '', { tests: TESTS, sections: SEC }), { test: 5, section: 'Mathematics', series: 'pre' })
+  assert.deepEqual(detectTarget('1. What is', 'Test_07_reasoning.docx', { tests: TESTS, sections: SEC }), { test: 7, section: 'Reasoning', series: null })
   assert.equal(detectTarget('hello', 'x.txt', { tests: TESTS, sections: SEC }).test, null)
   assert.equal(detectTarget('MT-30 Maths', '', { tests: TESTS, sections: SEC }).test, null)   // no such test
   assert.equal(detectTarget('Grammar + Vocabulary paper', '', { tests: TESTS, sections: MEGA }).section, 'Grammar + Vocabulary')
@@ -75,4 +75,12 @@ test('PDF: unmapped maths glyphs from WPS/Cambria Math become × and x', () => {
   const item = (str, x, y = 700) => ({ str, transform: [10, 0, 0, 10, x, y], width: str.length * 5, height: 10 })
   const lines = pdfLines([item('7. Simplify: 4 ', 10), item('\u{1D400}\u{27000}', 80), item(' 2 + ', 95), item('\u{1D400}', 130), item(' = 5', 140)])
   assert.match(lines[0], /4\s*×\s*2 \+\s*x\s*= 5/)
+})
+
+test('target: "3RD MEGA MOCK TEST" file names give the test number and the series', () => {
+  const tests = Array.from({ length: 20 }, (_, i) => ({ no: i + 1 }))
+  assert.deepEqual(detectTarget('1. Simplify: 2 + 2', '3TH_MEGA_MOCK_TEST_SAINIK_CLASS_6.pdf', { tests, sections: [] }), { test: 3, section: null, series: 'mega' })
+  assert.equal(detectTarget('', '13th Pre Mock Maths.docx', { tests, sections: [] }).test, 13)
+  assert.equal(detectTarget('', 'PMT-05 Maths.docx', { tests, sections: [] }).series, 'pre')
+  assert.equal(detectTarget('', 'questions.docx', { tests, sections: [] }).series, null)
 })
