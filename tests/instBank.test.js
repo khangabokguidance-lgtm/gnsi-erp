@@ -31,3 +31,21 @@ test('live questions join the bank: keyed, read-only, deleted ones left out, fil
   assert.deepEqual(teacherCounts(all), [['Asha', 2], ['Bina', 1]])
   assert.equal(fb(all, { teacher: 'Asha' }).length, 2); assert.equal(fb(all, { source: 'Practice' }).length, 1)
 })
+
+import { markDuplicates, sortBank, teacherSubjectMatrix, teacherReportCsv, questionText } from '../src/lib/instBank.js'
+test('admin tools: duplicates, sort, teacher report, copy text, new filters', () => {
+  const rows = markDuplicates([
+    { key: 'a', question: 'What is 2+2?', subject: 'Maths', uploaded_by: 'Asha', created_at: '2026-01-02', difficulty: 'Easy', answer: 'A' },
+    { key: 'b', question: ' what is 2+2 ', subject: 'Maths', uploaded_by: 'Bina', created_at: '2026-01-05', answer: '' },
+    { key: 'c', question: 'Capital of India?', subject: 'GK', uploaded_by: 'Asha', created_at: '2026-02-01', pyq_score: 70, answer: 'B' }])
+  assert.deepEqual(rows.map(r => r.dup), [2, 2, 0])
+  assert.deepEqual(fb(rows, { dupOnly: true }).map(r => r.key), ['a', 'b'])
+  assert.deepEqual(fb(rows, { noAnswer: true }).map(r => r.key), ['b'])
+  assert.deepEqual(fb(rows, { difficulty: 'Easy' }).map(r => r.key), ['a']); assert.deepEqual(fb(rows, { difficulty: 'none' }).map(r => r.key), ['b', 'c'])
+  assert.deepEqual(fb(rows, { from: '2026-01-03', to: '2026-01-31' }).map(r => r.key), ['b'])
+  assert.deepEqual(sortBank(rows, 'new').map(r => r.key), ['c', 'b', 'a']); assert.deepEqual(sortBank(rows, 'old').map(r => r.key), ['a', 'b', 'c'])
+  assert.deepEqual(sortBank(rows, 'teacher').map(r => r.key), ['c', 'a', 'b']); assert.equal(sortBank(rows, 'pyq')[0].key, 'c')
+  assert.deepEqual(teacherSubjectMatrix(rows).teachers.map(t => [t.teacher, t.total]), [['Asha', 2], ['Bina', 1]])
+  assert.deepEqual(teacherReportCsv(rows)[0], ['Teacher', 'GK', 'Maths', 'Total'])
+  assert.equal(questionText({ question: 'Q?', option_a: 'x', option_b: 'y', answer: 'B' }), 'Q?\n(A) x\n(B) y\nAnswer: B')
+})
