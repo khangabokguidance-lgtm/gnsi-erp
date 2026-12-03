@@ -67,7 +67,10 @@ export const shiftMarkers = (text, by) => (by ? String(text || '').replace(/⟦I
 //    ("2" over "3" used to come out as "2 … 3" on two lines); they are joined back into \frac{2}{3}
 //  · columns — a 2- or 3-column page is read column by column, not straight across
 const MATHY = /^(?=.*\d)[\s\d.,+\-−×÷*()²³√π%]{1,12}$|^\s*[a-zA-Z]\s*$/   // a number or a tiny expression (or one letter, like x)
-const P = it => ({ s: String(it.str || ''), x: it.transform?.[4] ?? 0, y: it.transform?.[5] ?? 0, w: it.width || 0, h: Math.abs(it.height || it.transform?.[3] || 0) || 10 })
+// Some fonts (e.g. Cambria Math in WPS PDFs) have no text mapping for some maths glyphs, and pdf.js gives stray characters instead:
+// two (U+1D400 U+27000) for the multiplication sign, and a lone U+1D400 for the variable x
+const fixGlyphs = s => String(s || '').replace(/\u{1D400}\u{27000}/gu, '×').replace(/\u{1D400}/gu, 'x')
+const P = it => ({ s: fixGlyphs(it.str), x: it.transform?.[4] ?? 0, y: it.transform?.[5] ?? 0, w: it.width || 0, h: Math.abs(it.height || it.transform?.[3] || 0) || 10 })
 
 function joinFractions(ps) {
   // pieces that belong to a line: anything that is not a candidate numerator / denominator
@@ -136,7 +139,7 @@ export function dropRunningHeads(pages) {
   if (pages.length < 2) return pages.flat()
   const key = l => l.replace(/\d+/g, '#').replace(/\s+/g, ' ').trim().toLowerCase(), seen = new Map()
   pages.forEach(ls => new Set(ls.filter(l => l.length <= 40).map(key)).forEach(k => seen.set(k, (seen.get(k) || 0) + 1)))
-  const head = k => (seen.get(k) || 0) >= Math.max(2, Math.ceil(pages.length / 2)) && !/^(q?#[.)]|\(?[a-d]\))/i.test(k) && /[a-z]{3,}/.test(k.replace(/\\[a-z]+/g, ''))
+  const head = k => (seen.get(k) || 0) >= Math.max(2, Math.ceil(pages.length / 2)) && !/^(q?#[.)]|\(?[a-d]\)|(answer|ans|key|solution|sol)\b)/i.test(k) && /[a-z]{3,}/.test(k.replace(/\\[a-z]+/g, ''))
   return pages.flatMap(ls => ls.filter(l => !(l.length <= 40 && head(key(l)))))
 }
 
