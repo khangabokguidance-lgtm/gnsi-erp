@@ -26,12 +26,22 @@ const CSS = MATH_CSS + `
 .ib-stat b{display:block;font-size:24px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}
 .ib-stat span{font-size:11.5px;letter-spacing:.04em;color:#c9d6ee}
 .ib-stat.warn b{color:#ffd98a}.ib-stat.bad b{color:#ffb4a8}
-.ib-top{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:16px;width:100%;margin-top:14px;padding:14px 20px;border-radius:16px;background:linear-gradient(100deg,#fff6d8,#fffdf5 60%,#fff6d8);border:1.5px solid #e6c35e;box-shadow:0 14px 28px -20px rgba(184,146,58,.9);transition:transform .15s,box-shadow .15s}
-.ib-top:hover{transform:translateY(-2px);box-shadow:0 20px 32px -18px rgba(184,146,58,.9)}.ib-top:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-.ib-top .ph{position:relative;flex:none;line-height:0;border-radius:50%;padding:3px;background:linear-gradient(135deg,#b8923a,#f1d98a)}.ib-top .crown{position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-size:22px;line-height:1}
-.ib-top .tx{display:flex;flex-direction:column;gap:2px;min-width:0}.ib-top .kk{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#8a6a14}.ib-top .tx b{font-size:20px;font-family:Georgia,'Times New Roman',serif;color:var(--navy);overflow-wrap:anywhere}.ib-top .sb{font-size:12px;color:var(--sub)}
-.ib-top .nm{margin-left:auto;text-align:right;line-height:1}.ib-top .nm b{display:block;font-size:34px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums}.ib-top .nm span{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--sub)}
-@media (max-width:760px){.ib-top{padding:14px 14px}.ib-top .tx b{font-size:17px}.ib-top .nm b{font-size:28px}}
+.ib-top{position:relative;overflow:hidden;margin-top:14px;padding:22px 24px 16px;border-radius:18px;color:#fff;background:radial-gradient(90% 120% at 50% 0%,#1f5fd0 0%,rgba(31,95,208,0) 60%),linear-gradient(160deg,#0a2a6e,#0d47b8 55%,#0a3a94);box-shadow:0 22px 40px -24px rgba(10,42,110,.8)}
+.ib-top .hd{max-width:230px;font-family:Georgia,'Times New Roman',serif;font-size:24px;line-height:1.1;font-weight:800;letter-spacing:.02em;text-transform:uppercase}
+.ib-top .hd i{display:block;width:120px;height:4px;margin-top:10px;font-style:normal;background:linear-gradient(90deg,#7fd64a,#b5f07a)}
+.ib-top .pod{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:10px;align-items:end;margin:6px auto 0;max-width:620px}
+.ib-top .pc{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:6px;transition:transform .15s}
+.ib-top .pc:hover{transform:translateY(-3px)}.ib-top .pc:focus-visible{outline:2px solid #f1d98a;outline-offset:2px}
+.ib-top .pc.r1{order:2;margin-bottom:30px}.ib-top .pc.r2{order:1}.ib-top .pc.r3{order:3}
+.ib-top .ph{position:relative;line-height:0;border-radius:50%;padding:3px;background:linear-gradient(135deg,#b8923a,#f1d98a);z-index:1}
+.ib-top .pc.r1 .ph{box-shadow:0 0 0 5px rgba(241,217,138,.25),0 12px 26px -8px rgba(0,0,0,.5)}
+.ib-top .crown{position:absolute;top:-20px;left:50%;transform:translateX(-50%);font-size:24px;line-height:1}
+.ib-top .card{width:100%;margin-top:-26px;padding:30px 8px 10px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.35);clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%);backdrop-filter:blur(4px)}
+.ib-top .air{display:flex;align-items:baseline;justify-content:center;gap:5px;line-height:1}.ib-top .air small{font-size:11px;font-weight:800;letter-spacing:.14em;color:#cfe0ff}.ib-top .air b{font-size:38px;font-weight:800;font-variant-numeric:tabular-nums}
+.ib-top .pc.r1 .air b{font-size:48px;color:#f1d98a}
+.ib-top .qn{display:block;margin-top:2px;font-size:11.5px;color:#cfe0ff}.ib-top .nmx{display:block;margin-top:5px;font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;overflow-wrap:anywhere}
+.ib-top .sum{display:block;margin:14px auto 0;max-width:520px;padding:9px 16px;border-radius:8px;background:#fff;color:var(--navy);text-align:center;font-size:13px;font-weight:800}
+@media (max-width:760px){.ib-top{padding:18px 12px 14px}.ib-top .hd{font-size:19px;max-width:none}.ib-top .air b{font-size:28px}.ib-top .pc.r1 .air b{font-size:36px}.ib-top .nmx{font-size:11px}}
 .ib-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 12px}
 .ib-seg{display:inline-flex;padding:4px;border-radius:14px;background:#eef2f8;border:1px solid var(--line)}
 .ib-seg button{all:unset;box-sizing:border-box;cursor:pointer;padding:8px 16px;border-radius:10px;font-size:13px;font-weight:800;color:var(--sub);transition:background .15s,color .15s,box-shadow .15s}
@@ -140,12 +150,12 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, staff
     const needle = q.trim().toLowerCase()
     return [...m.values()].filter(f => !needle || f.teacher.toLowerCase().includes(needle)).sort((a, b) => b.total - a.total || a.teacher.localeCompare(b.teacher))
   }, [rows, q])
-  // the teacher who has uploaded the most questions (ignores the folder search box)
+  // the three teachers who have uploaded the most questions (ignores the folder search box)
   const top = useMemo(() => {
     const m = new Map()
     ;(rows || []).forEach(r => { const t = r.uploaded_by; if (t) m.set(t, (m.get(t) || 0) + 1) })
     const sorted = [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    return sorted.length ? { teacher: sorted[0][0], total: sorted[0][1], share: Math.round((sorted[0][1] / rows.length) * 100) } : null
+    return sorted.length ? { list: sorted.slice(0, 3).map(([teacher, total], i) => ({ teacher, total, rank: i + 1 })), teachers: sorted.length, all: rows.length } : null
   }, [rows])
   const openFolder = t => { setTeacher(t); setSubject(''); setSource(''); setLim(40); setPicked(new Set()); setView('list') }
   const matrix = useMemo(() => teacherSubjectMatrix(rows), [rows])
@@ -188,11 +198,17 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, staff
       </section>
 
       {top && (
-        <button type="button" className="ib-top" onClick={() => openFolder(top.teacher)} aria-label={`Top contributor ${top.teacher}, ${top.total} questions. Open folder`}>
-          <span className="ph"><Avatar name={top.teacher} photoName={photoOf(top.teacher)} size={64} /><span className="crown" aria-hidden="true">👑</span></span>
-          <span className="tx"><span className="kk">🏆 Top contributor</span><b>{top.teacher}</b><span className="sb">{top.share}% of all questions in the bank</span></span>
-          <span className="nm"><b>{top.total}</b><span>question{top.total === 1 ? '' : 's'}</span></span>
-        </button>)}
+        <section className="ib-top" aria-label="Top contributors">
+          <div className="hd">Top contributors<i /></div>
+          <div className="pod">
+            {top.list.map(t => (
+              <button key={t.teacher} type="button" className={'pc r' + t.rank} onClick={() => openFolder(t.teacher)} aria-label={`Rank ${t.rank}: ${t.teacher}, ${t.total} questions. Open folder`}>
+                <span className="ph"><Avatar name={t.teacher} photoName={photoOf(t.teacher)} size={t.rank === 1 ? 112 : 88} />{t.rank === 1 && <span className="crown" aria-hidden="true">👑</span>}</span>
+                <span className="card"><span className="air"><small>RANK</small><b>{t.rank}</b></span><span className="qn">{t.total} question{t.total === 1 ? '' : 's'}</span><span className="nmx">{t.teacher}</span></span>
+              </button>))}
+          </div>
+          <span className="sum">{top.all} questions uploaded by {top.teachers} teacher{top.teachers === 1 ? '' : 's'}</span>
+        </section>)}
 
       <div className="ib-bar">
         <div className="ib-seg" role="group" aria-label="View">
