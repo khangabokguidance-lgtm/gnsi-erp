@@ -139,36 +139,38 @@ export function PastePreview({ questions, startNo = 1, title = 'Section', errors
 }
 
 // Paper-style rendering of the cards (same option layout rule as the printed paper).
-export function PaperPreview({ cards, startNo, title, showAns, numbers, zoom = 1, showExp = true, twoCol = false, bare = false, quiet = false }) {
+export function PaperPreview({ cards, startNo, title, showAns, numbers, zoom = 1, showExp = true, twoCol = false, bare = false, quiet = false, book = false }) {
+  // book: the printed-book look — small type, justified text, tight spacing, and a hanging indent (the number sits in its own narrow column, the question and the options line up under the text)
+  const NW = book ? 22 : 26, IND = book ? NW + 5 : 26
   const list = cards.filter(c => !isEmptyCard(c))
   let last = ''
   const serif = "Arial,Helvetica,sans-serif"
   return (
-    <div style={{ background: '#fff', ...(bare ? {} : { border: `1px solid ${PX.line}`, borderRadius: 6, padding: '22px 24px' }), fontFamily: serif, color: '#111', fontSize: 12, fontStyle: 'normal', fontWeight: 400, lineHeight: 1.5, boxShadow: bare ? 'none' : '0 4px 18px rgba(15,27,46,.12)', zoom: zoom !== 1 ? zoom : undefined }}>
+    <div style={{ background: '#fff', ...(bare ? {} : { border: `1px solid ${PX.line}`, borderRadius: 6, padding: '22px 24px' }), fontFamily: serif, color: '#111', fontSize: book ? 11 : 12, fontStyle: 'normal', fontWeight: 400, lineHeight: book ? 1.32 : 1.5, ...(book ? { textAlign: 'justify', hyphens: 'auto' } : {}), boxShadow: bare ? 'none' : '0 4px 18px rgba(15,27,46,.12)', zoom: zoom !== 1 ? zoom : undefined }}>
       <style>{`.pq-pic{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px 10px!important}.pq-pic>span{display:flex;flex-direction:column-reverse;align-items:center;gap:3px;text-align:center}.pq-pic img.oi{width:100%;height:auto;max-height:90px;object-fit:contain;border:1px solid #333;background:#fff}`}</style>
-      <div style={{ border: '1px solid #111', background: '#e4e5e9', textAlign: 'center', fontVariant: 'small-caps', fontWeight: 800, letterSpacing: '.03em', padding: '3px 6px', marginBottom: 10 }}>{title}</div>
+      <div style={{ border: '1px solid #111', background: '#e4e5e9', textAlign: 'center', fontVariant: 'small-caps', fontWeight: 800, letterSpacing: '.03em', padding: book ? '2px 6px' : '3px 6px', marginBottom: book ? 6 : 10, fontSize: book ? 11 : undefined }}>{title}</div>
       {list.length === 0 && <div style={{ textAlign: 'center', color: '#8a93a6', fontStyle: 'italic', padding: '24px 0' }}>Start typing a question — it appears here exactly as it will print.</div>}
-      <div style={twoCol ? { columnCount: 2, columnGap: 28, columnRule: '1px solid #d9dee8' } : undefined}>
+      <div style={twoCol ? { columnCount: 2, columnGap: book ? 22 : 28, columnFill: 'balance', columnRule: '1px solid #d9dee8' } : undefined}>
       {list.map((c, i) => {
         const no = numbers ? numbers[i] : startNo + i
         const p = c.passage.trim(); const showP = p && p !== last; last = p
         const opts = ['a', 'b', 'c', 'd'].map(k => ({ k, text: c[k].trim() }))
         const len = Math.max(...opts.map(o => mathPlain(o.text).length))
         const hasPic = opts.some(o => /\[\[img:/.test(o.text))
-        const cls = hasPic ? 'pic' : len <= 11 ? 'four' : len <= 27 ? 'two' : 'one'
+        const cls = hasPic ? 'pic' : book ? (len <= 9 ? 'four' : len <= 22 ? 'two' : 'one') : (len <= 11 ? 'four' : len <= 27 ? 'two' : 'one')
         const ok = c.question.trim() && opts.every(o => o.text) && c.ans
         return (
-          <div key={c.id} id={'pq-' + no} style={{ marginBottom: 12, breakInside: 'avoid', scrollMarginTop: 8 }}>
-            {(showP || (c.type === 'passage' && c.image && !p)) && <><div style={{ fontStyle: 'italic', fontWeight: 700 }}>Read the following passage and answer the questions:</div>{p && <div style={{ textAlign: 'justify', margin: '2px 0 6px', textIndent: 18 }} dangerouslySetInnerHTML={{ __html: mathToHtml(p) }} />}</>}
-            <div style={{ display: 'flex', gap: 8 }}><b style={{ minWidth: 26 }}>{no}.</b>{c.question.trim() ? <span dangerouslySetInnerHTML={{ __html: mathToHtml(splitStatementLines(c.question.trim())) }} /> : <i style={{ color: '#b45309' }}>(question missing)</i>}</div>
-            {c.type !== 'normal' && (c.image ? <div style={{ textAlign: 'center', margin: '4px 0' }}><img src={c.image} alt={c.type === 'passage' ? 'Passage' : 'Figure'} style={{ maxWidth: '100%', maxHeight: 190 }} /></div> : <div style={{ margin: '3px 0 0 26px', fontSize: 11.5, color: '#b45309', fontFamily: 'system-ui,sans-serif' }}>⚠ {c.type === 'venn' ? 'Venn diagram not added yet' : c.type === 'nonverbal' ? (allOptionPictures(c) ? '' : 'Figure not added yet') : c.type === 'figure' ? 'Figure picture not added yet' : ''}</div>)}
-            <div className={cls === 'pic' ? 'pq-pic' : undefined} style={{ margin: '3px 0 0 26px', display: cls === 'two' ? 'grid' : 'flex', gridTemplateColumns: '1fr 1fr', flexDirection: cls === 'one' ? 'column' : undefined, gap: cls === 'four' ? 14 : '2px 14px', flexWrap: 'wrap' }}>
+          <div key={c.id} id={'pq-' + no} style={{ marginBottom: book ? 7 : 12, breakInside: 'avoid', scrollMarginTop: 8 }}>
+            {(showP || (c.type === 'passage' && c.image && !p)) && <><div style={{ fontStyle: 'italic', fontWeight: 700 }}>Read the following passage and answer the questions:</div>{p && <div style={{ textAlign: 'justify', margin: book ? '1px 0 3px' : '2px 0 6px', textIndent: book ? 12 : 18 }} dangerouslySetInnerHTML={{ __html: mathToHtml(p) }} />}</>}
+            <div style={{ display: 'flex', gap: book ? 5 : 8 }}><b style={{ minWidth: NW, width: book ? NW : undefined, flex: 'none', textAlign: book ? 'right' : undefined }}>{no}.</b>{c.question.trim() ? <span dangerouslySetInnerHTML={{ __html: mathToHtml(splitStatementLines(c.question.trim())) }} /> : <i style={{ color: '#b45309' }}>(question missing)</i>}</div>
+            {c.type !== 'normal' && (c.image ? <div style={{ textAlign: 'center', margin: '3px 0' }}><img src={c.image} alt={c.type === 'passage' ? 'Passage' : 'Figure'} style={{ maxWidth: '100%', maxHeight: book ? 130 : 190 }} /></div> : <div style={{ margin: '3px 0 0 26px', fontSize: 11.5, color: '#b45309', fontFamily: 'system-ui,sans-serif' }}>⚠ {c.type === 'venn' ? 'Venn diagram not added yet' : c.type === 'nonverbal' ? (allOptionPictures(c) ? '' : 'Figure not added yet') : c.type === 'figure' ? 'Figure picture not added yet' : ''}</div>)}
+            <div className={cls === 'pic' ? 'pq-pic' : undefined} style={{ margin: book ? `2px 0 0 ${IND}px` : '3px 0 0 26px', display: cls === 'two' ? 'grid' : 'flex', gridTemplateColumns: '1fr 1fr', flexDirection: cls === 'one' ? 'column' : undefined, gap: cls === 'four' ? (book ? 10 : 14) : (book ? '1px 10px' : '2px 14px'), flexWrap: 'wrap', textAlign: 'left' }}>
               {opts.map(o => {
                 const right = showAns && c.ans === o.k.toUpperCase()
                 return <span key={o.k} style={{ fontWeight: right ? 800 : 400, color: right ? '#15803d' : undefined, background: right ? '#dcfce7' : undefined, borderRadius: 4, padding: right ? '0 4px' : 0 }}>({o.k}) {o.text ? <span dangerouslySetInnerHTML={{ __html: mathToHtml(o.text) }} /> : <i style={{ color: '#b45309' }}>(missing)</i>}{right ? ' ✓' : ''}</span>
               })}
             </div>
-            {showAns && showExp && (c.exp.trim() || c.topic.trim() || c.level) && <div style={{ margin: '4px 0 0 26px', fontSize: 12, fontFamily: 'system-ui,sans-serif', color: '#5d6b82' }}>{[c.level, c.topic.trim()].filter(Boolean).join(' · ')}{c.exp.trim() ? <span> — <span dangerouslySetInnerHTML={{ __html: mathToHtml(c.exp.trim()) }} /></span> : null}</div>}
+            {showAns && showExp && (c.exp.trim() || c.topic.trim() || c.level) && <div style={{ margin: book ? `2px 0 0 ${IND}px` : '4px 0 0 26px', fontSize: book ? 10.5 : 12, lineHeight: book ? 1.3 : undefined, fontFamily: 'system-ui,sans-serif', color: '#5d6b82' }}>{[c.level, c.topic.trim()].filter(Boolean).join(' · ')}{c.exp.trim() ? <span> — <span dangerouslySetInnerHTML={{ __html: mathToHtml(c.exp.trim()) }} /></span> : null}</div>}
             {!ok && !quiet && <div style={{ margin: '3px 0 0 26px', fontSize: 11.5, color: '#b45309', fontFamily: 'system-ui,sans-serif' }}>⚠ Incomplete — won't upload until fixed</div>}
           </div>
         )
