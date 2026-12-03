@@ -542,7 +542,7 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
         </main>
       </div>
 
-      <MissionSainikFlashAd />
+      <MissionSainikFlashAd count={badges.mine || 0} onGo={() => go('mine')} />
       <footer className="msx-foot">
         <div className="gold" />
         <div className="in">
