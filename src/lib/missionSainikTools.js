@@ -53,6 +53,7 @@ export function planReplace(questions, find, repl, { fields = REPLACE_FIELDS.map
     for (const f of fields) {
       const v = q[f]; if (typeof v !== 'string' || !v) continue
       const pics = v.match(IMG) || [], bare = v.replace(IMG, '\u0000'), r = replaceText(bare, find, repl, o)
+      // eslint-disable-next-line no-control-regex -- NUL marks where a picture goes
       if (r.n) { let i = 0; patch[f] = r.text.replace(/\u0000/g, () => pics[i++] || ''); n += r.n }
     }
     if (!n) continue

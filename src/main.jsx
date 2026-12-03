@@ -9,13 +9,20 @@ import { AuthProvider } from './AuthContext.jsx'
 // dynamically imported module"). Reload once to pick up the new version.
 // The time guard stops a reload loop if the file is missing for another
 // reason (e.g. the connection is down).
-window.addEventListener('vite:preloadError', e => {
+const reloadForUpdate = e => {
   let last = 0
   try { last = Number(sessionStorage.getItem('gnsi_reloaded_for_update')) || 0 } catch { /* storage blocked */ }
   if (Date.now() - last < 60 * 1000) return
   try { sessionStorage.setItem('gnsi_reloaded_for_update', String(Date.now())) } catch { /* storage blocked */ }
-  e.preventDefault()
+  e?.preventDefault?.()
   window.location.reload()
+}
+window.addEventListener('vite:preloadError', reloadForUpdate)
+// A lazy screen whose file has been replaced by a new deploy fails with a plain rejected import() (no preload event): reload for that too,
+// otherwise the screen stays on its loading state until the user hard-refreshes.
+window.addEventListener('unhandledrejection', e => {
+  const m = String(e.reason?.message || e.reason || '')
+  if (/dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(m)) reloadForUpdate(e)
 })
 
 createRoot(document.getElementById('root')).render(
