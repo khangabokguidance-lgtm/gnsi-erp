@@ -1802,7 +1802,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'prizes' && <MissionSainikPrizes institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'studentres' && <MissionSainikStudentResults institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'mockmarks' && <MissionSainikMockMarks onGo={setTab} currentUser={currentUser} isMobile={isMobile} setMsg={setMsg} today={today} />}
-            {tab === 'certs' && <MissionSainikCertificates institute={institute} isMobile={isMobile} setMsg={setMsg} />}
+            {tab === 'certs' && <MissionSainikCertificates institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'league' && (seesLeague ? leagueView() : <PremiumCard title="Teacher League"><div style={{ color: PX.sub }}>🔒 The Teacher League is for the admin only.</div></PremiumCard>)}
             {tab === 'practicepreview' && <MissionSainikPracticePreview isAdmin={isRealAdmin} currentUser={currentUser} staffNames={staffDir.map(x => x.name)} practiceQ={practiceQMap} syllabus={syl} photoOf={photoOf} isMobile={isMobile}
               teachers={SUBJECTS.flatMap(x => (panelRows.length ? panelRows.filter(r => r.subject_key === x.key && r.role === 'assistant').map(r => r.name) : PRACTICE_PANEL[x.key]?.assistants || []).map(name => ({ name, subjectKey: x.key, subjectLabel: x.label })))}

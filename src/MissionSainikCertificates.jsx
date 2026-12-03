@@ -1,5 +1,5 @@
 // MissionSainikCertificates.jsx — merit certificates and the result list for the Mission Sainik mock tests.
-// Ranks come from the marks the analyzers use (entered in Mock marks or uploaded): one test, or all tests of the series together.
+// Ranks come from the marks checked in the OMR tab: one test, or all tests of the series together.
 import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { Pill } from './MissionSainikUI'
@@ -8,14 +8,16 @@ import { downloadCsv } from './lib/missionSainikExport'
 import { printPremium } from './lib/printPremium'
 import { EXAM_KINDS, rankResults, withOnlyOmr } from './lib/missionSainikExam'
 import { downloadSainikCertificates, ordinal } from './lib/missionSainikCerts'
+import { takeHandoff, handOff } from './lib/omrSync'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
-export default function MissionSainikCertificates({ institute, setMsg, isMobile }) {
-  const [kind, setKind] = useState('pre')
+export default function MissionSainikCertificates({ institute, setMsg, isMobile, onGo = null }) {
+  const hand0 = useMemo(() => { const h = takeHandoff('certs'); return h && EXAM_KINDS[h.kind] ? h : null }, [])   // arrived from the OMR flow: open on its test
+  const [kind, setKind] = useState(hand0?.kind || 'pre')
   const [stored, setStored] = useState(null)
   const [series, setSeries] = useState('')
-  const [testNo, setTestNo] = useState(0)          // 0 = all tests of the series together
+  const [testNo, setTestNo] = useState(hand0?.testNo || 0)          // 0 = all tests of the series together
   const [top, setTop] = useState(10)
   const [batch, setBatch] = useState('')
   const [busy, setBusy] = useState('')
@@ -52,11 +54,11 @@ export default function MissionSainikCertificates({ institute, setMsg, isMobile 
 
   return (
     <PremiumCard title="Results & certificates" subtitle="Rank the students of a mock test, print the result list and download merit certificates for the toppers."
-      right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="px-hbtn" onClick={print}>🖨 Result list</button><button type="button" className="px-hbtn" onClick={csv}>⬇ CSV</button><button type="button" className="px-btn gold" disabled={!!busy || !winners.length} onClick={() => certs(winners)}>{busy || `🏆 ${winners.length} certificate${winners.length === 1 ? '' : 's'}`}</button></span>}>
+      right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{onGo && <button type="button" className="px-hbtn" onClick={() => { handOff('omr', kind, testNo || 1); onGo('omr') }} title="Back to the OMR sheets of this test">⭕ OMR sheets</button>}<button type="button" className="px-hbtn" onClick={print}>🖨 Result list</button><button type="button" className="px-hbtn" onClick={csv}>⬇ CSV</button><button type="button" className="px-btn gold" disabled={!!busy || !winners.length} onClick={() => certs(winners)}>{busy || `🏆 ${winners.length} certificate${winners.length === 1 ? '' : 's'}`}</button></span>}>
       <div data-ti-skip role="tablist" aria-label="Test series" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         {Object.entries(EXAM_KINDS).map(([k, v]) => <button key={k} type="button" role="tab" aria-selected={kind === k} style={chip(kind === k)} onClick={() => { setKind(k); setSeries(''); setTestNo(0); setBatch('') }}>{v.label}</button>)}
       </div>
-      {stored === null ? <div style={{ padding: 18, color: PX.sub }}>Loading results…</div> : !seriesList.length ? <div style={{ padding: 18, color: PX.sub }}>No {EXAM_KINDS[kind].label} results yet. Enter marks in <b>Mock marks</b> or upload a result sheet in the analyzer, then come back here.</div> : (
+      {stored === null ? <div style={{ padding: 18, color: PX.sub }}>Loading results…</div> : !seriesList.length ? <div style={{ padding: 18, color: PX.sub }}>No {EXAM_KINDS[kind].label} results yet. Check and save the OMR sheets of a test in the <b>OMR tab</b>, then come back here.</div> : (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1.6fr 1.2fr 1fr 1fr', gap: 10, marginBottom: 12 }}>
             <label style={lab}>Series<select className="px-input" value={current} onChange={e => { setSeries(e.target.value); setTestNo(0); setBatch('') }}>{seriesList.map(n => <option key={n}>{n}</option>)}</select></label>
