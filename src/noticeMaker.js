@@ -60,6 +60,18 @@ export const blankNotice = () => ({
   copyTo: [], ack: false,
 })
 
+// ── Invigilators' duty notice: the formal one-page list (room → invigilator) with the Examination Controller's seal and signature ──
+export const dutyNotice = (o = {}) => ({
+  ...blankNotice(), layout: 'duty', heading: 'INVIGILATORS’ DUTY',
+  duty: {
+    series: '2ND PRE MOCK TEST SERIES FOR 10TH BATCH SAINIK GROUP - 2026', dateLine: 'Date: ', shift: 'Evening Shift: 08:00 PM – 10:15 PM',
+    head: ['Room No.', 'Invigilator’s Name'], rows: [{ room: '1', name: '' }, { room: '2', name: '' }],
+    note: 'All invigilators are requested to report 15 minutes prior to the scheduled examination time.',
+    stamp: '', sign: '', sd: true, signTitle: 'Examination Controller', signOrg: 'Guidance Navodaya & Sainik Institute', place: 'Khangabok', ...o,
+  },
+})
+const dutyRows = n => (n.duty?.rows || []).filter(r => String(r.room ?? '').trim() || String(r.name ?? '').trim())
+
 export const BLOCK_LABEL = { para: 'Numbered paragraph', list: 'Paragraph with (a) (b) list', steps: 'Step boxes', table: 'Schedule table', box: 'Highlighted box' }
 export const newBlock = type => ({
   id: bid(), type,
@@ -73,6 +85,7 @@ export const newBlock = type => ({
 const withIds = n => ({ ...n, letterhead: defaultLetterhead(), blocks: n.blocks.map(b => ({ ...b, id: bid() })) })
 
 export const PRESETS = {
+  'Invigilators’ Duty': () => withIds(dutyNotice()),
   'Fee Collection Drive': () => withIds({
     heading: 'NOTICE', subtitle: 'FEE COLLECTION DRIVE · 27 OCTOBER – 10 NOVEMBER 2026',
     refPrefix: 'GN&SI/Fees', ref: 'GN&SI/Fees/2026/____', date: '____ October 2026', to: 'All Fee Counter Staff, GN&SI', urgent: true,
@@ -126,6 +139,10 @@ export const PRESETS = {
 
 // ── Plain text (copy, WhatsApp, Notice Board description) ───────────────────
 export function noticeText(n) {
+  if (n.layout === 'duty') {
+    const d = n.duty || {}
+    return [n.letterhead.name, '', d.series, n.heading, d.dateLine, d.shift, '', ...dutyRows(n).map(r => `${r.room}. ${r.name}`), '', d.note, '', `${d.sd ? 'Sd/- ' : ''}${d.signTitle}`, d.signOrg, d.place].filter((x, i, a) => !(x === '' && a[i - 1] === '') && x != null).join('\n').trim()
+  }
   const out = []
   out.push(n.letterhead.name, '')
   out.push(`${n.heading}${n.urgent ? ' (URGENT)' : ''}`)
@@ -166,6 +183,22 @@ table.t{width:100%;border-collapse:collapse;font-size:11.5px}table.t th{backgrou
 .np-bar{position:sticky;top:0;display:flex;justify-content:center;gap:8px;padding:8px;background:#${PURPLE};margin:-14px -14px 12px}.np-bar button{padding:8px 20px;border-radius:99px;border:none;font-weight:800;cursor:pointer;background:#e2c57e;color:#${PURPLE}}
 @media print{body{background:#fff;padding:0}.page{box-shadow:none;width:auto}.np-bar{display:none}}`
 
+const DUTY_CSS = `.dty{padding:18px 42px 12px;text-align:center;font-family:'Times New Roman',Georgia,serif;color:#111}
+.dty .se{font-size:16.5px;font-weight:700;margin:24px 0 14px;line-height:1.35}.dty h1.tt{font-size:17px;font-weight:700;text-decoration:underline;margin:0 0 14px;letter-spacing:.01em}
+.dty .dl{font-size:13.5px;font-weight:700;margin:0 0 12px}.dty .sh{font-size:13.5px;font-weight:700;text-decoration:underline;margin:0 0 28px}
+.dty table.dt{margin:0 auto;border-collapse:collapse;width:72%;font-family:Arial,Helvetica,sans-serif;font-size:14px}.dty table.dt th{background:#f3eefa;border:1px solid #222;padding:11px 10px;font-size:14.5px}
+.dty table.dt td{border:1px solid #222;padding:10px 12px;text-align:left}.dty table.dt td.r{text-align:center;width:30%}.dty table.dt tr{break-inside:avoid}
+.dty .nt{font-family:Arial,Helvetica,sans-serif;font-size:13px;text-align:left;margin:44px 0 0;line-height:1.5}
+.dty .dsg{display:flex;justify-content:space-between;align-items:flex-end;margin-top:36px;break-inside:avoid;text-align:right;font-size:14.5px}.dty .dsg img{max-height:130px;max-width:180px;object-fit:contain}
+.dty .dsg .st{min-width:34%;text-align:left}.dty .dsg .rt{text-align:right;line-height:1.35}.dty .dsg .rt b{font-style:italic}.dty .dsg .rt i{display:block}.dty .sd{font-weight:800;font-size:15px}`
+const dutyBody = n => {
+  const d = n.duty || {}
+  return `<div class="dty"><div class="se">${esc(d.series)}</div><h1 class="tt">${esc(n.heading)}</h1>${d.dateLine ? `<div class="dl">${esc(d.dateLine)}</div>` : ''}${d.shift ? `<div class="sh">${esc(d.shift)}</div>` : ''}
+<table class="dt"><thead><tr><th>${esc((d.head || [])[0] || 'Room No.')}</th><th>${esc((d.head || [])[1] || 'Invigilator’s Name')}</th></tr></thead><tbody>${dutyRows(n).map(r => `<tr><td class="r">${esc(r.room)}</td><td>${esc(r.name)}</td></tr>`).join('')}</tbody></table>
+${d.note ? `<div class="nt">${richHTML(d.note)}</div>` : ''}
+<div class="dsg"><div class="dst">${/^data:image\//.test(d.stamp || '') ? `<img src="${esc(d.stamp)}" alt="Seal">` : ''}</div><div class="drt">${/^data:image\//.test(d.sign || '') ? `<img src="${esc(d.sign)}" alt="Signature">` : ''}${d.sd ? '<div class="sd">Sd/-</div>' : ''}<b>${esc(d.signTitle)}</b><div>${esc(d.signOrg)}</div>${d.place ? `<i>${esc(d.place)}</i>` : ''}</div></div></div>`
+}
+
 export function noticeHTML(n, { toolbar = false } = {}) {
   const lh = n.letterhead
   let no = 0
@@ -178,7 +211,7 @@ export function noticeHTML(n, { toolbar = false } = {}) {
     return ''
   }).join('')
   const cc = clean(n.copyTo)
-  const body = `<div class="in"><div class="hd"><h1>${esc(n.heading)}</h1>${n.subtitle ? `<p>${esc(n.subtitle)}</p>` : ''}</div>
+  const body = n.layout === 'duty' ? dutyBody(n) : `<div class="in"><div class="hd"><h1>${esc(n.heading)}</h1>${n.subtitle ? `<p>${esc(n.subtitle)}</p>` : ''}</div>
     <div class="meta"><span><b>Ref. No.:</b> ${esc(n.ref || '____')}</span><span><b>Date:</b> ${esc(n.date)}</span></div>
     <div class="to"><span><b>To:</b> ${esc(n.to)}</span>${n.urgent ? '<span class="urg">URGENT</span>' : ''}</div>
     ${n.subject ? `<div class="sub">Subject: ${esc(n.subject)}</div>` : ''}${blocks}
@@ -187,7 +220,7 @@ export function noticeHTML(n, { toolbar = false } = {}) {
       <div class="sg"><div class="by">${esc(n.signBy)}</div><div class="ln">${esc(n.signTitle)}</div><b>${esc(n.signOrg)}</b></div></div>
     ${n.ack ? `<div class="ack"><div class="cut">✂ cut here and return to the Founder’s Office</div><h5>ACKNOWLEDGEMENT</h5><p>I have received and read Notice Ref. No. ${esc(n.ref || '____')} and will comply with it.</p><div class="f"><span>Name: _______________</span><span>Signature: _______________</span><span>Date: ________</span></div></div>` : ''}</div>`
   const head = `<div class="lh">${lh.logoUrl ? `<img src="${esc(lh.logoUrl)}" alt="">` : ''}<div><h2>${esc(lh.name)}</h2>${lh.tagline ? `<div class="tag">${esc(lh.tagline)}</div>` : ''}${lh.address ? `<div class="adr">${esc(lh.address)}</div>` : ''}${lh.regd ? `<div class="reg">${esc(lh.regd)}</div>` : ''}</div></div>`
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(`${n.heading} ${n.ref || ''}`.trim())}</title><style>${CSS}@page{size:A4;margin:8mm}</style></head><body>${toolbar ? '<div class="np-bar"><button onclick="window.print()">🖨 Print / Save as PDF</button></div>' : ''}<div class="page"><table class="wrap"><thead><tr><td>${head}</td></tr></thead><tbody><tr><td>${body}</td></tr></tbody></table></div></body></html>`
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(`${n.heading} ${n.ref || ''}`.trim())}</title><style>${CSS}${DUTY_CSS}@page{size:A4;margin:8mm}</style></head><body>${toolbar ? '<div class="np-bar"><button onclick="window.print()">🖨 Print / Save as PDF</button></div>' : ''}<div class="page"><table class="wrap"><thead><tr><td>${head}</td></tr></thead><tbody><tr><td>${body}</td></tr></tbody></table></div></body></html>`
 }
 
 export function printNotice(n) {
@@ -218,6 +251,44 @@ async function logoRun(url) {
   } catch { return null }
 }
 
+// a seal / signature picture (data URL) for Word, at most `maxH` points tall
+async function pictureRun(url, maxH = 90) {
+  if (!/^data:image\/(png|jpe?g);base64,/.test(url || '') || typeof Image === 'undefined') return null
+  try {
+    const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url })
+    const k = Math.min(1, maxH / im.naturalHeight)
+    return new ImageRun({ type: /png/.test(url.slice(0, 20)) ? 'png' : 'jpg', data: await (await fetch(url)).arrayBuffer(), transformation: { width: Math.round(im.naturalWidth * k), height: Math.round(im.naturalHeight * k) } })
+  } catch { return null }
+}
+async function dutyDocx(n) {
+  const d = n.duty || {}, out = []
+  const c = (t, o = {}) => new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: o.before ?? 0, after: o.after ?? 120 }, children: [new TextRun({ text: t, font: 'Times New Roman', bold: true, size: o.size ?? 26, underline: o.underline ? {} : undefined })] })
+  out.push(c(d.series || '', { before: 360, after: 200 }), c(n.heading, { underline: true, after: 200 }))
+  if (d.dateLine) out.push(c(d.dateLine, { size: 24, after: 160 }))
+  if (d.shift) out.push(c(d.shift, { size: 24, underline: true, after: 360 }))
+  const bd = { style: BorderStyle.SINGLE, size: 6, color: '222222' }, borders = { top: bd, bottom: bd, left: bd, right: bd }
+  const cellOf = (t, o = {}) => new TableCell({ borders, shading: o.fill ? { type: ShadingType.CLEAR, fill: o.fill, color: 'auto' } : undefined, margins: { top: 110, bottom: 110, left: 140, right: 140 }, width: { size: o.w, type: WidthType.PERCENTAGE }, children: [new Paragraph({ alignment: o.center ? AlignmentType.CENTER : AlignmentType.LEFT, children: [new TextRun({ text: t, bold: !!o.bold, font: 'Arial', size: 24 })] })] })
+  out.push(new Table({ alignment: AlignmentType.CENTER, width: { size: 72, type: WidthType.PERCENTAGE }, columnWidths: [30, 70], rows: [
+    new TableRow({ tableHeader: true, children: [cellOf((d.head || [])[0] || 'Room No.', { w: 30, bold: true, center: true, fill: 'F3EEFA' }), cellOf((d.head || [])[1] || 'Invigilator’s Name', { w: 70, bold: true, center: true, fill: 'F3EEFA' })] }),
+    ...dutyRows(n).map(r => new TableRow({ cantSplit: true, children: [cellOf(String(r.room ?? ''), { w: 30, center: true }), cellOf(String(r.name ?? ''), { w: 70 })] })),
+  ] }))
+  if (d.note) out.push(new Paragraph({ spacing: { before: 700, after: 200 }, children: [new TextRun({ text: plain(d.note), font: 'Arial', size: 22 })] }))
+  const stamp = await pictureRun(d.stamp, 110), sign = await pictureRun(d.sign, 80)
+  const right = [
+    ...(sign ? [new Paragraph({ alignment: AlignmentType.RIGHT, children: [sign] })] : []),
+    ...(d.sd ? [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: 'Sd/-', bold: true, font: 'Cambria', size: 26 })] })] : []),
+    new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: d.signTitle || '', bold: true, italics: true, font: 'Cambria', size: 26 })] }),
+    new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: d.signOrg || '', font: 'Cambria', size: 24 })] }),
+    ...(d.place ? [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: d.place, italics: true, font: 'Cambria', size: 24 })] })] : []),
+  ]
+  const nb = { top: NONE, bottom: NONE, left: NONE, right: NONE }
+  out.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: [45, 55], rows: [new TableRow({ cantSplit: true, children: [
+    new TableCell({ borders: nb, width: { size: 45, type: WidthType.PERCENTAGE }, children: [new Paragraph({ children: stamp ? [stamp] : [] })] }),
+    new TableCell({ borders: nb, width: { size: 55, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.BOTTOM, children: right }),
+  ] })] }))
+  return out
+}
+
 export async function buildNoticeDocx(n) {
   const lh = n.letterhead
   const logo = await logoRun(lh.logoUrl)
@@ -228,34 +299,34 @@ export async function buildNoticeDocx(n) {
     cell(headText, PURPLE, { verticalAlign: VerticalAlign.CENTER }),
   ] })], logo ? [14, 86] : [100])] })
 
-  const body = []
-  body.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 200, after: 40 }, children: [new TextRun({ text: n.heading.split('').join(' '), bold: true, color: PURPLE, font: FONT, size: 40 })] }))
-  if (n.subtitle) body.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 160 }, children: [new TextRun({ text: n.subtitle, bold: true, color: GOLD, font: FONT, size: 18, characterSpacing: 30 })] }))
-  body.push(table([new TableRow({ children: [
+  const stdBody = []
+  stdBody.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 200, after: 40 }, children: [new TextRun({ text: n.heading.split('').join(' '), bold: true, color: PURPLE, font: FONT, size: 40 })] }))
+  if (n.subtitle) stdBody.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 160 }, children: [new TextRun({ text: n.subtitle, bold: true, color: GOLD, font: FONT, size: 18, characterSpacing: 30 })] }))
+  stdBody.push(table([new TableRow({ children: [
     cell([para([run({ text: 'Ref. No.: ', bold: true }), run({ text: n.ref || '____' })], { alignment: AlignmentType.LEFT })], undefined, { width: { size: 60, type: WidthType.PERCENTAGE } }),
     cell([para([run({ text: 'Date: ', bold: true }), run({ text: n.date })], { alignment: AlignmentType.RIGHT })]),
   ] })], [60, 40]))
-  body.push(table([new TableRow({ children: [
+  stdBody.push(table([new TableRow({ children: [
     cell([para([run({ text: 'To: ', bold: true }), run({ text: n.to })], { alignment: AlignmentType.LEFT })], undefined, { width: { size: 80, type: WidthType.PERCENTAGE } }),
     cell(n.urgent ? [para([run({ text: 'URGENT', bold: true, color: 'FFFFFF' }, { size: 18 })], { alignment: AlignmentType.CENTER })] : [para([])], n.urgent ? RED : undefined),
   ] })], [80, 20]))
-  if (n.subject) body.push(new Paragraph({ children: [run({ text: `Subject: ${n.subject}`, bold: true }, { color: PURPLE })], shading: { type: ShadingType.CLEAR, fill: 'F1E7CC', color: 'auto' }, border: { left: { style: BorderStyle.SINGLE, size: 24, color: GOLD, space: 6 } }, spacing: { before: 140, after: 180 } }))
+  if (n.subject) stdBody.push(new Paragraph({ children: [run({ text: `Subject: ${n.subject}`, bold: true }, { color: PURPLE })], shading: { type: ShadingType.CLEAR, fill: 'F1E7CC', color: 'auto' }, border: { left: { style: BorderStyle.SINGLE, size: 24, color: GOLD, space: 6 } }, spacing: { before: 140, after: 180 } }))
 
   let no = 0
   for (const b of n.blocks) {
-    if (b.type === 'para') { if (b.text.trim()) body.push(para([run({ text: `${++no}.  `, bold: true }, { color: PURPLE }), ...runs(b.text)])) }
+    if (b.type === 'para') { if (b.text.trim()) stdBody.push(para([run({ text: `${++no}.  `, bold: true }, { color: PURPLE }), ...runs(b.text)])) }
     else if (b.type === 'list') {
-      body.push(para([run({ text: `${++no}.  `, bold: true }, { color: PURPLE }), ...runs(b.text)]))
-      clean(b.items).forEach((x, i) => body.push(para([run({ text: `${letter(i)}  `, bold: true }, { color: PURPLE }), ...runs(x)], { indent: { left: 560 }, spacing: { after: 60, line: 290 } })))
+      stdBody.push(para([run({ text: `${++no}.  `, bold: true }, { color: PURPLE }), ...runs(b.text)]))
+      clean(b.items).forEach((x, i) => stdBody.push(para([run({ text: `${letter(i)}  `, bold: true }, { color: PURPLE }), ...runs(x)], { indent: { left: 560 }, spacing: { after: 60, line: 290 } })))
     } else if (b.type === 'steps') {
-      body.push(section(b.heading))
-      if (b.note) body.push(new Paragraph({ children: runs(b.note, { italics: true, size: 19 }), spacing: { after: 80 } }))
+      stdBody.push(section(b.heading))
+      if (b.note) stdBody.push(new Paragraph({ children: runs(b.note, { italics: true, size: 19 }), spacing: { after: 80 } }))
       const cells = b.items.map((s, i) => cell([para([run({ text: `${i + 1}  `, bold: true }, { color: GOLD, size: 30 }), run({ text: s.title, bold: true }, { color: PURPLE })], { alignment: AlignmentType.LEFT, spacing: { after: 30 } }), para(runs(s.text, { size: 20 }), { alignment: AlignmentType.LEFT })], 'F4F1F9', { width: { size: 50, type: WidthType.PERCENTAGE } }))
       const rows = []
       for (let i = 0; i < cells.length; i += 2) rows.push(new TableRow({ cantSplit: true, children: [cells[i], cells[i + 1] || cell([para([])])] }))
-      body.push(table(rows, [50, 50]))
+      stdBody.push(table(rows, [50, 50]))
     } else if (b.type === 'table') {
-      body.push(section(b.heading))
+      stdBody.push(section(b.heading))
       const th = (t, w) => cell([para([run({ text: t, bold: true, color: 'FFFFFF' }, { size: 20 })], { alignment: AlignmentType.LEFT })], PURPLE, { width: { size: w, type: WidthType.PERCENTAGE } })
       const rows = [new TableRow({ tableHeader: true, children: [th(b.head[0], 8), th(b.head[1], 30), th(b.head[2], 62)] })]
       b.rows.forEach((r, i) => {
@@ -263,27 +334,28 @@ export async function buildNoticeDocx(n) {
         const x = { size: 20, bold: r.final, color: r.final ? RED : undefined }
         rows.push(new TableRow({ cantSplit: true, children: [cell([para([run({ text: String(i + 1) }, x)], { alignment: AlignmentType.LEFT })], fill), cell([para(runs(r.a, x), { alignment: AlignmentType.LEFT })], fill), cell([para(runs(r.b, x), { alignment: AlignmentType.LEFT })], fill)] }))
       })
-      body.push(table(rows, [8, 30, 62]))
+      stdBody.push(table(rows, [8, 30, 62]))
     } else if (b.type === 'box') {
       const tone = { red: ['FDECEC', RED], blue: ['EEF2FB', '1D3A78'], grey: ['F3F3F3', '777777'] }[b.tone] || ['FDECEC', RED]
       const inner = [b.heading && new Paragraph({ children: [new TextRun({ text: b.heading, bold: true, color: tone[1], font: FONT, size: 20, characterSpacing: 30 })], spacing: { after: 60 } }), para(runs(b.text), { alignment: AlignmentType.LEFT })].filter(Boolean)
-      body.push(new Paragraph({ spacing: { before: 120 }, children: [] }))
-      body.push(table([new TableRow({ cantSplit: true, children: [cell(inner, tone[0], { borders: { ...NO_BORDERS, left: { style: BorderStyle.SINGLE, size: 24, color: tone[1] } } })] })], [100]))
+      stdBody.push(new Paragraph({ spacing: { before: 120 }, children: [] }))
+      stdBody.push(table([new TableRow({ cantSplit: true, children: [cell(inner, tone[0], { borders: { ...NO_BORDERS, left: { style: BorderStyle.SINGLE, size: 24, color: tone[1] } } })] })], [100]))
     }
   }
-  if (n.closing) body.push(new Paragraph({ children: runs(n.closing, { bold: true, color: PURPLE }), spacing: { before: 200, after: 120 }, alignment: AlignmentType.JUSTIFIED }))
+  if (n.closing) stdBody.push(new Paragraph({ children: runs(n.closing, { bold: true, color: PURPLE }), spacing: { before: 200, after: 120 }, alignment: AlignmentType.JUSTIFIED }))
   const cc = clean(n.copyTo)
-  body.push(table([new TableRow({ cantSplit: true, children: [
+  stdBody.push(table([new TableRow({ cantSplit: true, children: [
     cell(cc.length ? [para([run({ text: 'Copy to:', bold: true }, { size: 19 })], { alignment: AlignmentType.LEFT, spacing: { after: 20 } }), ...cc.map((c, i) => para([run({ text: `${i + 1}. ${c}` }, { size: 19 })], { alignment: AlignmentType.LEFT, spacing: { after: 10 } }))] : [para([])], undefined, { width: { size: 55, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.BOTTOM }),
     cell([para([run({ text: n.signBy, bold: true }, { size: 20 })], { alignment: AlignmentType.RIGHT, spacing: { before: 200, after: 500 } }), new Paragraph({ alignment: AlignmentType.CENTER, border: { top: { style: BorderStyle.SINGLE, size: 6, color: INK, space: 2 } }, children: [new TextRun({ text: n.signTitle, italics: true, font: FONT, size: 20 })] }), new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: n.signOrg, bold: true, color: PURPLE, font: FONT, size: 20 })] })], undefined, { width: { size: 45, type: WidthType.PERCENTAGE } }),
   ] })], [55, 45]))
   if (n.ack) {
-    body.push(new Paragraph({ spacing: { before: 280, after: 60 }, border: { top: { style: BorderStyle.DASHED, size: 8, color: '888888', space: 6 } }, children: [new TextRun({ text: '✂  cut here and return to the Founder’s Office', italics: true, font: FONT, size: 18, color: '666666' })] }))
-    body.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 60 }, children: [new TextRun({ text: 'A C K N O W L E D G E M E N T', bold: true, color: PURPLE, font: FONT, size: 20 })] }))
-    body.push(para([run({ text: `I have received and read Notice Ref. No. ${n.ref || '____'} and will comply with it.` }, { size: 20 })], { alignment: AlignmentType.CENTER }))
-    body.push(new Paragraph({ spacing: { before: 260 }, children: [new TextRun({ text: 'Name: ______________________        Signature: ______________________        Date: ____________', font: FONT, size: 20 })] }))
+    stdBody.push(new Paragraph({ spacing: { before: 280, after: 60 }, border: { top: { style: BorderStyle.DASHED, size: 8, color: '888888', space: 6 } }, children: [new TextRun({ text: '✂  cut here and return to the Founder’s Office', italics: true, font: FONT, size: 18, color: '666666' })] }))
+    stdBody.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 60 }, children: [new TextRun({ text: 'A C K N O W L E D G E M E N T', bold: true, color: PURPLE, font: FONT, size: 20 })] }))
+    stdBody.push(para([run({ text: `I have received and read Notice Ref. No. ${n.ref || '____'} and will comply with it.` }, { size: 20 })], { alignment: AlignmentType.CENTER }))
+    stdBody.push(new Paragraph({ spacing: { before: 260 }, children: [new TextRun({ text: 'Name: ______________________        Signature: ______________________        Date: ____________', font: FONT, size: 20 })] }))
   }
 
+  const body = n.layout === 'duty' ? await dutyDocx(n) : stdBody
   const footer = new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: `${n.ref || n.heading}  ·  Page `, font: FONT, size: 16, color: '777777' }), new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: 16, color: '777777' })] })] })
   return Packer.toBlob(new Document({ creator: 'GNSI ERP', title: `${n.heading} ${n.ref || ''}`.trim(), sections: [{ properties: { page: { margin: { top: 1100, bottom: 900, left: 1000, right: 1000, header: 360 } } }, headers: { default: header }, footers: { default: footer }, children: body }] }))
 }
