@@ -418,15 +418,24 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const loadedAt = useRef(Date.now())
   const load = useCallback(async quiet => {
     if (quiet !== true) setLoading(true)
-    const { data, error } = await fetchAll(() => supabase.from(TABLE).select('*').order('kind').order('test_no').order('id'))
-    if (error) {
-      const text = `${error.code || ''} ${error.message || ''}`
-      if (/42P01|PGRST205|does not exist|schema cache/i.test(text)) setSetup(true)
-      else if (quiet !== true) setMsg('Could not load: ' + error.message)
-      if (quiet !== true) setRows([])
-    } else { setSetup(false); setRows(data || []) }
-    loadedAt.current = Date.now()
-    setLoading(false)
+    // The first load must always finish: a request that throws or never answers used to leave "Loading…" on screen for ever.
+    try {
+      const { data, error } = await Promise.race([
+        fetchAll(() => supabase.from(TABLE).select('*').order('kind').order('test_no').order('id')),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('The server took too long to answer. Check your connection and press refresh.')), 20000)),
+      ])
+      if (error) {
+        const text = `${error.code || ''} ${error.message || ''}`
+        if (/42P01|PGRST205|does not exist|schema cache/i.test(text)) setSetup(true)
+        else if (quiet !== true) setMsg('Could not load: ' + error.message)
+        if (quiet !== true) setRows([])
+      } else { setSetup(false); setRows(data || []) }
+    } catch (e) {
+      if (quiet !== true) { setMsg('Could not load: ' + (e?.message || e)); setRows([]) }
+    } finally {
+      loadedAt.current = Date.now()
+      setLoading(false)
+    }
   }, [])
   useEffect(() => { load() }, [load])
   // Keep a long-open workspace fresh: when you come back to the tab after a while, quietly pull the latest tasks.
