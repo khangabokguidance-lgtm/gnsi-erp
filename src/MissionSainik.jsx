@@ -1771,7 +1771,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
               practiceQ={practiceQMap} staffNames={staffDir.map(x => x.name)} syllabus={syl} onSetting={async (key, on) => { if (on) await putSetting(key, 'on'); else await delSetting(key) }} currentUser={currentUser} setMsg={setMsg} isMobile={isMobile} institute={institute} embargo={embargo} audit={audit} today={today} panel={panelForBuilder} locks={settings} onLock={async (key, on) => { if (on) { if (await putSetting(key, 'on')) setMsg('🔒 Paper locked') } else if (await delSetting(key)) setMsg('🔓 Paper unlocked') }} />}
             {tab === 'activity' && Activity()}
             {tab === 'insights' && Insights()}
-            {(tab === 'premock' || tab === 'megamock') && <MockTestAnalyzer key={tab} scope={tab === 'premock' ? 'pre' : 'mega'} institute={institute} currentUser={currentUser} canUpload canDelete={isRealAdmin} />}
+            {(tab === 'premock' || tab === 'megamock') && <MockTestAnalyzer key={tab} scope={tab === 'premock' ? 'pre' : 'mega'} institute={institute} currentUser={currentUser} canUpload={false} omrOnly canDelete={isRealAdmin} />}
             {tab === 'mock' && MockSeries()}
             {tab === 'allotment' && Allotment()}
             {tab === 'mine' && Mine()}
@@ -1802,7 +1802,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'prizes' && <MissionSainikPrizes institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'studentres' && <MissionSainikStudentResults institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'mockmarks' && <MissionSainikMockMarks onGo={setTab} currentUser={currentUser} isMobile={isMobile} setMsg={setMsg} today={today} />}
-            {tab === 'certs' && <MissionSainikCertificates institute={institute} isMobile={isMobile} setMsg={setMsg} />}
+            {tab === 'certs' && <MissionSainikCertificates institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'league' && (seesLeague ? leagueView() : <PremiumCard title="Teacher League"><div style={{ color: PX.sub }}>🔒 The Teacher League is for the admin only.</div></PremiumCard>)}
             {tab === 'practicepreview' && <MissionSainikPracticePreview isAdmin={isRealAdmin} currentUser={currentUser} staffNames={staffDir.map(x => x.name)} practiceQ={practiceQMap} syllabus={syl} photoOf={photoOf} isMobile={isMobile}
               teachers={SUBJECTS.flatMap(x => (panelRows.length ? panelRows.filter(r => r.subject_key === x.key && r.role === 'assistant').map(r => r.name) : PRACTICE_PANEL[x.key]?.assistants || []).map(name => ({ name, subjectKey: x.key, subjectLabel: x.label })))}

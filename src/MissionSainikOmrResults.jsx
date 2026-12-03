@@ -1,29 +1,30 @@
-// MissionSainikOmrResults.jsx — what happens to an OMR test next: one card with a way into every Results screen, each opening on this test.
+// MissionSainikOmrResults.jsx — the flow from an OMR test to its certificates: check the sheets → save the marks → look at the results → print certificates.
+// Each step opens the matching screen already on this test. Daily class tests stop at the saved marks (they have no ranked certificates).
 import { PremiumCard, PX } from './premiumUI'
 import { handOff } from './lib/omrSync'
 
 export default function MissionSainikOmrResults({ kind, test, checkedCount, savedTo, onGo, isMobile }) {
   const daily = kind === 'daily', mega = kind === 'mega'
-  const items = [
-    [daily ? 'marks' : 'mockmarks', daily ? '📝' : '✍️', daily ? 'Class test marks' : 'Mock marks', savedTo ? `${savedTo} is saved — open it` : 'Where the checked marks are saved'],
+  const steps = [
+    { n: 1, title: 'Check the sheets', hint: checkedCount ? `${checkedCount} sheet${checkedCount === 1 ? '' : 's'} checked` : 'Scan or enter the answer sheets above', done: checkedCount > 0 },
+    { n: 2, title: 'Save the marks', hint: savedTo ? `${savedTo} is saved` : 'Use “Save to marks” above', done: !!savedTo, tab: daily ? 'marks' : 'mockmarks', cta: daily ? 'Class test marks' : 'Mock marks' },
     ...(!daily ? [
-      ['studentres', '🧑‍🎓', 'Student results', 'Every student’s record across the tests'],
-      ['groups', '🧮', 'Merit groups', 'Rank and group the students by this test'],
-      ['prizes', '🥇', 'Prizes', 'The toppers of this test'],
-      [mega ? 'megamock' : 'premock', mega ? '📈' : '📊', mega ? 'Mega analyzer' : 'Pre analyzer', 'Question and subject analysis of the test'],
-      ['certs', '🏆', 'Certificates', 'Merit and prize certificates'],
+      { n: 3, title: 'See the results', hint: 'Every student’s record, merit groups, prizes and the analysis of this test', done: false, links: [['studentres', 'Student results'], ['groups', 'Merit groups'], ['prizes', 'Prizes'], [mega ? 'megamock' : 'premock', mega ? 'Mega analyzer' : 'Pre analyzer']] },
+      { n: 4, title: 'Print certificates', hint: 'Result list and merit certificates for the toppers', done: false, tab: 'certs', cta: 'Certificates', gold: true },
     ] : []),
   ]
+  const go = tab => { handOff(tab, kind, test.no); onGo(tab) }
+  const btn = (tab, label, gold) => <button key={tab} type="button" className={gold ? 'px-btn gold' : 'px-hbtn'} onClick={() => go(tab)}>{label} →</button>
   return (
-    <PremiumCard title="Results from this test" subtitle={`${test.id} · open any Results screen straight on this test${checkedCount ? ` · ${checkedCount} sheet${checkedCount === 1 ? '' : 's'} checked` : ''}`}>
-      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(auto-fill, minmax(210px, 1fr))', gap: 10 }}>
-        {items.map(([tab, ico, label, hint]) => (
-          <button key={tab} type="button" onClick={() => { handOff(tab, kind, test.no); onGo(tab) }}
-            style={{ textAlign: 'left', padding: '12px 14px', borderRadius: 12, border: `1.5px solid ${tab === 'mockmarks' && savedTo ? PX.gold : PX.line}`, background: tab === 'mockmarks' && savedTo ? PX.goldBg : '#fff', cursor: 'pointer', fontFamily: 'inherit' }}>
-            <b style={{ display: 'block', color: PX.navy, fontSize: 14 }}>{ico} {label} →</b>
-            <span style={{ fontSize: 12, color: PX.sub, lineHeight: 1.4 }}>{hint}</span>
-          </button>))}
-      </div>
+    <PremiumCard title="From OMR to certificate" subtitle={`${test.id} · follow the steps; each opens on this test`}>
+      <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10, gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit, minmax(210px, 1fr))' }}>
+        {steps.map(st => (
+          <li key={st.n} style={{ padding: '12px 14px', borderRadius: 14, border: `1.5px solid ${st.done ? PX.ok : PX.line}`, background: st.done ? '#f1faf5' : '#fff', display: 'grid', gap: 6, alignContent: 'start' }}>
+            <b style={{ color: PX.navy, fontSize: 14 }}><span style={{ display: 'inline-block', width: 22, height: 22, lineHeight: '22px', textAlign: 'center', borderRadius: 99, background: st.done ? PX.ok : PX.navy, color: '#fff', fontSize: 12, marginRight: 8 }}>{st.done ? '✓' : st.n}</span>{st.title}</b>
+            <span style={{ fontSize: 12, color: PX.sub, lineHeight: 1.4 }}>{st.hint}</span>
+            <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{st.tab && btn(st.tab, st.cta, st.gold)}{(st.links || []).map(([t, l]) => btn(t, l))}</span>
+          </li>))}
+      </ol>
     </PremiumCard>
   )
 }

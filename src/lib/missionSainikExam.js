@@ -30,11 +30,19 @@ export function parseMark(raw, max) {
   return { value: Math.round(v * 100) / 100, error: '' }
 }
 
-const keyOf = r => (String(r.gcc_no || '').replace(/\D/g, '').replace(/^0+(?=\d)/, '') || String(r.student_name || '').toLowerCase().replace(/\s+/g, ' ').trim())
+export const keyOf = r => (String(r.gcc_no || '').replace(/\D/g, '').replace(/^0+(?=\d)/, '') || String(r.student_name || '').toLowerCase().replace(/\s+/g, ' ').trim())
+
+// The Results screens (Mock marks, Student results, Merit groups, Prizes, analyzers, Certificates) work only on marks that came from the OMR tab.
+// Those rows carry this value in source_file; marks from any other source (typed by hand, uploaded sheets) are kept apart and never shown there.
+export const OMR_SOURCE = 'Mission Sainik OMR sheets'
+export const isOmrRow = r => !!r && r.source_file === OMR_SOURCE
+export const onlyOmr = rows => (rows || []).filter(isOmrRow)
+export const withOnlyOmr = stored => ({ ...stored, rows: onlyOmr(stored?.rows) })
 
 // Rows for mock_test_results from the entry sheet. Students marked Absent are NOT saved (the analyzer then shows them as having skipped the test).
 // entries: { [studentId]: { marks: { subject: '12.5' }, absent: bool } }; students: roster rows ({ id, name, gcc }).
-export function buildMarkRows({ series, test, batch, kind, students, entries, who = '' }) {
+// source: the source_file tag of every row, or sourceOf(student) to tag each student's row separately (marks carried over keep their own source).
+export function buildMarkRows({ series, test, batch, kind, students, entries, who = '', source = 'Mission Sainik marks entry', sourceOf = null }) {
   const sections = examSections(kind)
   const maxMarks = Object.fromEntries(sections.map(s => [s.subject, s.max]))
   const rows = []
@@ -46,7 +54,7 @@ export function buildMarkRows({ series, test, batch, kind, students, entries, wh
     if (!Object.keys(marks).length) continue
     const total = Math.round(Object.values(marks).reduce((a, b) => a + b, 0) * 100) / 100
     rows.push({ series, test_no: test.no, test_name: test.id, test_date: test.date || null, batch, gcc_no: s.gcc || null, student_name: s.name,
-      marks, max_marks: maxMarks, total, max_total: sections.reduce((a, x) => a + x.max, 0), rank: null, source_file: 'Mission Sainik marks entry', uploaded_by: who || null })
+      marks, max_marks: maxMarks, total, max_total: sections.reduce((a, x) => a + x.max, 0), rank: null, source_file: (sourceOf && sourceOf(s)) || source, uploaded_by: who || null })
   }
   rows.sort((a, b) => b.total - a.total || a.student_name.localeCompare(b.student_name))
   rows.forEach((r, i) => { r.rank = i && rows[i - 1].total === r.total ? rows[i - 1].rank : i + 1 })

@@ -1,25 +1,27 @@
 // MissionSainikCertificates.jsx — merit certificates and the result list for the Mission Sainik mock tests.
-// Ranks come from the marks the analyzers use (entered in Mock marks or uploaded): one test, or all tests of the series together.
+// Ranks come from the marks checked in the OMR tab: one test, or all tests of the series together.
 import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { Pill } from './MissionSainikUI'
 import { loadAll } from './lib/mockTestStore'
 import { downloadCsv } from './lib/missionSainikExport'
 import { printPremium } from './lib/printPremium'
-import { EXAM_KINDS, rankResults } from './lib/missionSainikExam'
+import { EXAM_KINDS, rankResults, withOnlyOmr, keyOf } from './lib/missionSainikExam'
 import { downloadSainikCertificates, ordinal } from './lib/missionSainikCerts'
+import { takeHandoff, handOff } from './lib/omrSync'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
-export default function MissionSainikCertificates({ institute, setMsg, isMobile }) {
-  const [kind, setKind] = useState('pre')
+export default function MissionSainikCertificates({ institute, setMsg, isMobile, onGo = null }) {
+  const hand0 = useMemo(() => { const h = takeHandoff('certs'); return h && EXAM_KINDS[h.kind] ? h : null }, [])   // arrived from the OMR flow: open on its test
+  const [kind, setKind] = useState(hand0?.kind || 'pre')
   const [stored, setStored] = useState(null)
   const [series, setSeries] = useState('')
-  const [testNo, setTestNo] = useState(0)          // 0 = all tests of the series together
+  const [testNo, setTestNo] = useState(hand0?.testNo || 0)          // 0 = all tests of the series together
   const [top, setTop] = useState(10)
   const [batch, setBatch] = useState('')
   const [busy, setBusy] = useState('')
-  useEffect(() => { loadAll().then(setStored).catch(e => { setStored({ rows: [], mode: 'cloud' }); setMsg?.('❌ Could not load results: ' + (e.message || e)) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadAll().then(r => setStored(withOnlyOmr(r))).catch(e => { setStored({ rows: [], mode: 'cloud' }); setMsg?.('❌ Could not load results: ' + (e.message || e)) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const inKind = n => (kind === 'mega') === /mega/i.test(n || '')
   const seriesList = useMemo(() => [...new Set((stored?.rows || []).map(r => r.series).filter(inKind))].sort(), [stored, kind]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -34,12 +36,21 @@ export default function MissionSainikCertificates({ institute, setMsg, isMobile 
   const chip = on => ({ padding: '7px 14px', borderRadius: 99, border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? PX.navy : '#fff', color: on ? '#fff' : PX.navy, fontWeight: 800, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' })
   const lab = { fontSize: 12, fontWeight: 700, color: PX.sub, display: 'block' }
 
-  const certs = async list => {
+  // per-subject marks of each winner (summed over the tests shown), for the marks strip on the certificate
+  const withSubjects = list => list.map(w => {
+    const mine = rows.filter(r => keyOf(r) === w.key && (!batch || r.batch === batch) && (!testNo || Number(r.test_no) === testNo))
+    const by = new Map()
+    for (const r of mine) for (const [k, v] of Object.entries(r.marks || {})) { const e = by.get(k) || { label: k, mark: 0, max: 0 }; e.mark += Number(v) || 0; e.max += Number(r.max_marks?.[k]) || 0; by.set(k, e) }
+    return { ...w, count: ranked.length, subjects: [...by.values()] }
+  })
+  const certs = list => {
     if (!list.length) return setMsg?.('❌ No results to make certificates from.')
     setBusy('Making…')
-    try { await downloadSainikCertificates(list, label, `Mission_Sainik_${testLabel.replace(/\W+/g, '_')}_certificates.pdf`, (i, n) => setBusy(`Making ${i} of ${n}…`)); setMsg?.(`✅ ${list.length} certificate${list.length === 1 ? '' : 's'} downloaded.`) }
-    catch (e) { setMsg?.('❌ Could not make certificates: ' + (e?.message || e)) }
-    setBusy('')
+    // called straight from the click: the print window must open before anything is awaited
+    downloadSainikCertificates(withSubjects(list), label, `Mission_Sainik_${testLabel.replace(/\W+/g, '_')}_certificates.pdf`, (i, n) => setBusy(`Making ${i} of ${n}…`), { series: current, addr: institute?.address || '', sealYear: String(new Date().getFullYear() + (new Date().getMonth() > 5 ? 1 : 0)) })
+      .then(() => setMsg?.(`✅ ${list.length} certificate${list.length === 1 ? '' : 's'} ready — choose “Save as PDF” in the print window.`))
+      .catch(e => setMsg?.('❌ Could not make certificates: ' + (e?.message || e)))
+      .finally(() => setBusy(''))
   }
   const csv = () => downloadCsv(`Mission_Sainik_result_${testLabel.replace(/\W+/g, '_')}.csv`, [['Rank', 'Student', 'GCC', 'Batch', 'Total', 'Out of', '%', 'Tests'], ...ranked.map(r => [r.rank, r.name, r.gcc, r.batch, r.total, r.max, r.pct, r.tests])])
   const print = () => {
@@ -52,11 +63,11 @@ export default function MissionSainikCertificates({ institute, setMsg, isMobile 
 
   return (
     <PremiumCard title="Results & certificates" subtitle="Rank the students of a mock test, print the result list and download merit certificates for the toppers."
-      right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="px-hbtn" onClick={print}>🖨 Result list</button><button type="button" className="px-hbtn" onClick={csv}>⬇ CSV</button><button type="button" className="px-btn gold" disabled={!!busy || !winners.length} onClick={() => certs(winners)}>{busy || `🏆 ${winners.length} certificate${winners.length === 1 ? '' : 's'}`}</button></span>}>
+      right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{onGo && <button type="button" className="px-hbtn" onClick={() => { handOff('omr', kind, testNo || 1); onGo('omr') }} title="Back to the OMR sheets of this test">⭕ OMR sheets</button>}<button type="button" className="px-hbtn" onClick={print}>🖨 Result list</button><button type="button" className="px-hbtn" onClick={csv}>⬇ CSV</button><button type="button" className="px-btn gold" disabled={!!busy || !winners.length} onClick={() => certs(winners)}>{busy || `🏆 ${winners.length} certificate${winners.length === 1 ? '' : 's'}`}</button></span>}>
       <div data-ti-skip role="tablist" aria-label="Test series" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         {Object.entries(EXAM_KINDS).map(([k, v]) => <button key={k} type="button" role="tab" aria-selected={kind === k} style={chip(kind === k)} onClick={() => { setKind(k); setSeries(''); setTestNo(0); setBatch('') }}>{v.label}</button>)}
       </div>
-      {stored === null ? <div style={{ padding: 18, color: PX.sub }}>Loading results…</div> : !seriesList.length ? <div style={{ padding: 18, color: PX.sub }}>No {EXAM_KINDS[kind].label} results yet. Enter marks in <b>Mock marks</b> or upload a result sheet in the analyzer, then come back here.</div> : (
+      {stored === null ? <div style={{ padding: 18, color: PX.sub }}>Loading results…</div> : !seriesList.length ? <div style={{ padding: 18, color: PX.sub }}>No {EXAM_KINDS[kind].label} results yet. Check and save the OMR sheets of a test in the <b>OMR tab</b>, then come back here.</div> : (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1.6fr 1.2fr 1fr 1fr', gap: 10, marginBottom: 12 }}>
             <label style={lab}>Series<select className="px-input" value={current} onChange={e => { setSeries(e.target.value); setTestNo(0); setBatch('') }}>{seriesList.map(n => <option key={n}>{n}</option>)}</select></label>
