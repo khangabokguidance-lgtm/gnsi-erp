@@ -26,6 +26,12 @@ const CSS = MATH_CSS + `
 .ib-stat b{display:block;font-size:24px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}
 .ib-stat span{font-size:11.5px;letter-spacing:.04em;color:#c9d6ee}
 .ib-stat.warn b{color:#ffd98a}.ib-stat.bad b{color:#ffb4a8}
+.ib-top{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:16px;width:100%;margin-top:14px;padding:14px 20px;border-radius:16px;background:linear-gradient(100deg,#fff6d8,#fffdf5 60%,#fff6d8);border:1.5px solid #e6c35e;box-shadow:0 14px 28px -20px rgba(184,146,58,.9);transition:transform .15s,box-shadow .15s}
+.ib-top:hover{transform:translateY(-2px);box-shadow:0 20px 32px -18px rgba(184,146,58,.9)}.ib-top:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.ib-top .ph{position:relative;flex:none;line-height:0;border-radius:50%;padding:3px;background:linear-gradient(135deg,#b8923a,#f1d98a)}.ib-top .crown{position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-size:22px;line-height:1}
+.ib-top .tx{display:flex;flex-direction:column;gap:2px;min-width:0}.ib-top .kk{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#8a6a14}.ib-top .tx b{font-size:20px;font-family:Georgia,'Times New Roman',serif;color:var(--navy);overflow-wrap:anywhere}.ib-top .sb{font-size:12px;color:var(--sub)}
+.ib-top .nm{margin-left:auto;text-align:right;line-height:1}.ib-top .nm b{display:block;font-size:34px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums}.ib-top .nm span{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--sub)}
+@media (max-width:760px){.ib-top{padding:14px 14px}.ib-top .tx b{font-size:17px}.ib-top .nm b{font-size:28px}}
 .ib-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 12px}
 .ib-seg{display:inline-flex;padding:4px;border-radius:14px;background:#eef2f8;border:1px solid var(--line)}
 .ib-seg button{all:unset;box-sizing:border-box;cursor:pointer;padding:8px 16px;border-radius:10px;font-size:13px;font-weight:800;color:var(--sub);transition:background .15s,color .15s,box-shadow .15s}
@@ -134,6 +140,13 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, staff
     const needle = q.trim().toLowerCase()
     return [...m.values()].filter(f => !needle || f.teacher.toLowerCase().includes(needle)).sort((a, b) => b.total - a.total || a.teacher.localeCompare(b.teacher))
   }, [rows, q])
+  // the teacher who has uploaded the most questions (ignores the folder search box)
+  const top = useMemo(() => {
+    const m = new Map()
+    ;(rows || []).forEach(r => { const t = r.uploaded_by; if (t) m.set(t, (m.get(t) || 0) + 1) })
+    const sorted = [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    return sorted.length ? { teacher: sorted[0][0], total: sorted[0][1], share: Math.round((sorted[0][1] / rows.length) * 100) } : null
+  }, [rows])
   const openFolder = t => { setTeacher(t); setSubject(''); setSource(''); setLim(40); setPicked(new Set()); setView('list') }
   const matrix = useMemo(() => teacherSubjectMatrix(rows), [rows])
   const dupCount = useMemo(() => (rows || []).filter(r => r.dup).length, [rows])
@@ -173,6 +186,13 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, staff
           <button type="button" className={'ib-stat go' + (noAnswerCount ? ' bad' : '')} onClick={() => { setView('list'); setNoAnswer(true); setDupOnly(false); setTeacher('') }} title="Show the questions with no answer key"><b>{rows ? noAnswerCount : '–'}</b><span>No answer key</span></button>
         </div>
       </section>
+
+      {top && (
+        <button type="button" className="ib-top" onClick={() => openFolder(top.teacher)} aria-label={`Top contributor ${top.teacher}, ${top.total} questions. Open folder`}>
+          <span className="ph"><Avatar name={top.teacher} photoName={photoOf(top.teacher)} size={64} /><span className="crown" aria-hidden="true">👑</span></span>
+          <span className="tx"><span className="kk">🏆 Top contributor</span><b>{top.teacher}</b><span className="sb">{top.share}% of all questions in the bank</span></span>
+          <span className="nm"><b>{top.total}</b><span>question{top.total === 1 ? '' : 's'}</span></span>
+        </button>)}
 
       <div className="ib-bar">
         <div className="ib-seg" role="group" aria-label="View">
