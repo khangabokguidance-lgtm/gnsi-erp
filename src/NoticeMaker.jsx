@@ -4,13 +4,21 @@
 // on WhatsApp, keep drafts, or post it to the Notice Board.
 import { useEffect, useMemo, useState } from 'react'
 import { getInstitute } from './systemSettings'
-import { setInstitute, PRESETS, BLOCK_LABEL, blankNotice, newBlock, noticeHTML, noticeText, printNotice, downloadNoticeDocx } from './noticeMaker'
+import { setInstitute, PRESETS, COPY_SUGGESTIONS, BLOCK_LABEL, blankNotice, newBlock, noticeHTML, noticeText, printNotice, downloadNoticeDocx } from './noticeMaker'
 
 const inp = { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #d1d5db', fontSize: 13, boxSizing: 'border-box', background: '#fff', fontFamily: 'inherit' }
 const lbl = { display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }
 const btn = { border: 'none', borderRadius: 8, fontWeight: 700, cursor: 'pointer', fontSize: 12, padding: '8px 12px', fontFamily: 'inherit', background: '#f1f5f9', color: '#334155' }
 const gold = { ...btn, background: 'linear-gradient(180deg,#D9B566,#C9A24B)', color: '#0B1E3D' }
-const card = { background: '#fff', borderRadius: 12, padding: 14, boxShadow: '0 1px 4px rgba(0,0,0,.06)', marginBottom: 12 }
+const card = { background: '#fff', borderRadius: 10, padding: 16, border: '1px solid #d6dce8', boxShadow: '0 1px 3px rgba(15,30,60,.06)', marginBottom: 12 }
+// a numbered section heading, like the parts of an office order
+const Step = ({ no, title, hint }) => (
+  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, paddingBottom: 8, borderBottom: '2px solid #ece6d6' }}>
+    <span style={{ width: 24, height: 24, borderRadius: 4, background: '#1e3a5f', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800, flex: 'none' }}>{no}</span>
+    <b style={{ fontSize: 13.5, color: '#14284a', letterSpacing: '.02em' }}>{title}</b>
+    {hint && <span style={{ marginLeft: 'auto', fontSize: 11, color: '#64748b' }}>{hint}</span>}
+  </div>
+)
 const DRAFTS_KEY = 'gnsi:notice-maker-drafts'
 const SEQ_KEY = 'gnsi:notice-maker-seq'
 const CURRENT_KEY = 'gnsi:notice-maker-current'
@@ -111,24 +119,51 @@ export default function NoticeMaker({ onPost, mobile }) {
     if (!rows.length) return flash('Paste one invigilator per line first.')
     setDuty({ rows }); setPaste(''); flash(`${rows.length} room${rows.length === 1 ? '' : 's'} filled in.`)
   }
-  const pickPic = (file, key) => {             // a seal or signature picture, kept small inside the notice
+  const pickPic = (file, key, top = false) => {             // a seal or signature picture, kept small inside the notice
     if (!file) return
     const fr = new FileReader()
-    fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 520 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); setDuty({ [key]: c.toDataURL('image/png') }) }; im.onerror = () => flash('That file is not a picture.'); im.src = fr.result }
+    fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 520 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); (top ? set : setDuty)({ [key]: c.toDataURL('image/png') }) }; im.onerror = () => flash('That file is not a picture.'); im.src = fr.result }
     fr.readAsDataURL(file)
   }
-  const picField = (label, key) => (
+  const picField = (label, key, top = false) => { const val = top ? n[key] : val, put = top ? set : setDuty; return (
     <Field label={label}>
       <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        {n.duty[key] && <img src={n.duty[key]} alt="" style={{ height: 52, maxWidth: 110, objectFit: 'contain', border: '1px solid #e2e8f0', borderRadius: 6, background: '#fff' }} />}
-        <label style={{ ...btn, display: 'inline-block' }}>{n.duty[key] ? 'Change' : 'Upload picture'}<input type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { pickPic(e.target.files?.[0], key); e.target.value = '' }} /></label>
-        {n.duty[key] && <button style={{ ...btn, color: '#dc2626' }} onClick={() => setDuty({ [key]: '' })}>Remove</button>}
+        {val && <img src={val} alt="" style={{ height: 52, maxWidth: 110, objectFit: 'contain', border: '1px solid #e2e8f0', borderRadius: 6, background: '#fff' }} />}
+        <label style={{ ...btn, display: 'inline-block' }}>{val ? 'Change' : 'Upload picture'}<input type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { pickPic(e.target.files?.[0], key, top); e.target.value = '' }} /></label>
+        {val && <button style={{ ...btn, color: '#dc2626' }} onClick={() => put({ [key]: '' })}>Remove</button>}
       </span>
     </Field>
-  )
+  ) }
   const addBlock = type => set({ blocks: [...n.blocks, newBlock(type)] })
   const delBlock = id => set({ blocks: n.blocks.filter(b => b.id !== id) })
   const rowBtn = { ...btn, padding: '4px 8px' }
+  // “Copy to”: the maker adds, edits, orders and removes lines freely
+  const copyLines = n.copyTo.length ? n.copyTo : []
+  const setCopy = list => set({ copyTo: list })
+  const addCopy = (t = '') => { if (t && copyLines.some(x => x.trim().toLowerCase() === t.trim().toLowerCase())) return; setCopy([...copyLines.filter(x => x.trim() || t === ''), t]) }
+  const copyCard = (
+    <div style={card}>
+      <Step no={n.layout === 'duty' ? 4 : 5} title="Copy to" hint="added by hand, in the order you want" />
+      <Field label="Heading"><input style={inp} value={n.copyHead ?? 'Copy to:-'} onChange={e => set({ copyHead: e.target.value })} /></Field>
+      <div style={{ marginTop: 8 }}>
+        {copyLines.map((c, i) => (
+          <div key={i} style={{ display: 'grid', gridTemplateColumns: '26px 1fr auto auto auto', gap: 6, marginTop: 6, alignItems: 'center' }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#64748b', textAlign: 'right' }}>{i + 1}.</span>
+            <input style={inp} aria-label={`Copy to ${i + 1}`} value={c} placeholder="e.g. The Principal, GN&SI." onChange={e => setCopy(copyLines.map((x, k) => (k === i ? e.target.value : x)))} />
+            <button style={rowBtn} disabled={i === 0} onClick={() => setCopy(move(copyLines, i, -1))} aria-label="Move up">↑</button>
+            <button style={rowBtn} disabled={i === copyLines.length - 1} onClick={() => setCopy(move(copyLines, i, 1))} aria-label="Move down">↓</button>
+            <button style={{ ...rowBtn, background: '#fee2e2', color: '#dc2626' }} onClick={() => setCopy(copyLines.filter((_, k) => k !== i))} aria-label="Remove line">✕</button>
+          </div>
+        ))}
+        <button style={{ ...btn, marginTop: 8 }} onClick={() => addCopy('')}>＋ Add a line</button>
+      </div>
+      <div style={{ marginTop: 10, fontSize: 11.5, color: '#64748b' }}>Quick add</div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+        {COPY_SUGGESTIONS.map(t => { const on = copyLines.some(x => x.trim().toLowerCase() === t.toLowerCase()); return <button key={t} style={{ ...btn, padding: '5px 10px', background: on ? '#e2e8f0' : '#f8fafc', border: '1px solid #cbd5e1', color: on ? '#94a3b8' : '#334155' }} disabled={on} onClick={() => addCopy(t)}>＋ {t.replace(/\.$/, '')}</button> })}
+      </div>
+      <Field label="Line under the list (leave empty to hide)" style={{ marginTop: 10 }}><input style={inp} value={n.copyNote ?? 'for information and necessary action.'} onChange={e => set({ copyNote: e.target.value })} /></Field>
+    </div>
+  )
 
   const blockEditor = (b, i) => (
     <div key={b.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 10, marginBottom: 10, background: '#fafbfd' }}>
@@ -197,7 +232,13 @@ export default function NoticeMaker({ onPost, mobile }) {
   const editor = (
     <div>
       <div style={card}>
-        <div style={{ fontSize: 11, color: '#64748b', marginBottom: 8 }}>Your work is saved automatically on this computer and reopens where you left off.</div>
+        <Step no={1} title="Notice style" hint="saved automatically on this computer" />
+        <div role="radiogroup" aria-label="Notice style" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
+          {[['govt', 'Government / office order', 'Times, black on white, No. and Dated line, To, Subject, Copy to'], ['modern', 'Modern', 'Coloured headings and boxes']].map(([k, l, d]) => {
+            const on = (n.style || 'govt') === k
+            return <button key={k} role="radio" aria-checked={on} onClick={() => set({ style: k })} style={{ textAlign: 'left', padding: '10px 12px', borderRadius: 8, border: `2px solid ${on ? '#1e3a5f' : '#d6dce8'}`, background: on ? '#eef3fb' : '#fff', cursor: 'pointer', fontFamily: 'inherit' }}><b style={{ display: 'block', fontSize: 13, color: '#14284a' }}>{on ? '● ' : '○ '}{l}</b><span style={{ fontSize: 11, color: '#64748b' }}>{d}</span></button>
+          })}
+        </div>
         <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : '1fr 1fr', gap: 8 }}>
           <Field label="Start from">
             <select style={inp} value="" onChange={e => loadPreset(e.target.value)}>
@@ -224,7 +265,7 @@ export default function NoticeMaker({ onPost, mobile }) {
 
       {n.layout === 'duty' ? (<>
         <div style={card}>
-          <b style={{ fontSize: 13, color: '#1e3a5f' }}>Invigilators’ duty</b>
+          <Step no={2} title="Invigilators’ duty" hint="room list and notes" />
           <Field label="Examination line (top, bold)" style={{ marginTop: 8 }}><textarea style={{ ...inp, minHeight: 50 }} value={n.duty.series} onChange={e => setDuty({ series: e.target.value })} /></Field>
           <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : '1fr 1fr', gap: 8, marginTop: 8 }}>
             <Field label="Title"><input style={inp} value={n.heading} onChange={e => set({ heading: e.target.value })} /></Field>
@@ -249,7 +290,7 @@ export default function NoticeMaker({ onPost, mobile }) {
           <Field label="Note under the table" style={{ marginTop: 10 }}><textarea style={{ ...inp, minHeight: 56 }} value={n.duty.note} onChange={e => setDuty({ note: e.target.value })} /></Field>
         </div>
         <div style={card}>
-          <b style={{ fontSize: 13, color: '#1e3a5f' }}>Seal and signature</b>
+          <Step no={3} title="Seal and signature" />
           <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : '1fr 1fr', gap: 8, marginTop: 8 }}>
             {picField('Institute seal (stamp)', 'stamp')}
             {picField('Signature picture', 'sign')}
@@ -261,7 +302,7 @@ export default function NoticeMaker({ onPost, mobile }) {
         </div>
       </>) : (<>
       <div style={card}>
-        <b style={{ fontSize: 13, color: '#1e3a5f' }}>Heading and addressee</b>
+        <Step no={2} title="Heading and addressee" hint="No., date, To, subject" />
         <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : '1fr 1fr', gap: 8, marginTop: 8 }}>
           <Field label="Title"><input style={inp} value={n.heading} onChange={e => set({ heading: e.target.value })} placeholder="NOTICE / CIRCULAR / ORDER" /></Field>
           <Field label="Line under the title"><input style={inp} value={n.subtitle} onChange={e => set({ subtitle: e.target.value })} /></Field>
@@ -270,14 +311,14 @@ export default function NoticeMaker({ onPost, mobile }) {
             <span style={{ display: 'flex', gap: 6 }}><input style={inp} value={n.ref} onChange={e => set({ ref: e.target.value })} placeholder="e.g. GN&SI/Fees/2026/001" /><button style={btn} onClick={numberIt} title="Next number for this prefix">🔢 Number it</button></span>
           </Field>
           <Field label="Date"><input style={inp} value={n.date} onChange={e => set({ date: e.target.value })} /></Field>
-          <Field label="To"><input style={inp} value={n.to} onChange={e => set({ to: e.target.value })} /></Field>
+          <Field label="To (one line each)"><textarea style={{ ...inp, minHeight: 56 }} value={n.to} onChange={e => set({ to: e.target.value })} placeholder={'All Teaching Staff\nAll Non-Teaching Staff'} /></Field>
         </div>
         <Field label="Subject" style={{ marginTop: 8 }}><input style={inp} value={n.subject} onChange={e => set({ subject: e.target.value })} /></Field>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8, fontSize: 13 }}><input type="checkbox" checked={n.urgent} onChange={e => set({ urgent: e.target.checked })} /> Mark as URGENT</label>
       </div>
 
       <div style={card}>
-        <b style={{ fontSize: 13, color: '#1e3a5f' }}>Body</b>
+        <Step no={3} title="Body" />
         <div style={{ fontSize: 11, color: '#64748b', margin: '4px 0 10px' }}>Type <code>**text**</code> for bold and <code>[[text]]</code> for red bold. Paragraph numbers are added automatically.</div>
         {n.blocks.map(blockEditor)}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -286,18 +327,25 @@ export default function NoticeMaker({ onPost, mobile }) {
       </div>
 
       <div style={card}>
-        <b style={{ fontSize: 13, color: '#1e3a5f' }}>Closing and signature</b>
+        <Step no={4} title="Closing, seal and signature" />
         <Field label="Closing line (bold)" style={{ marginTop: 8 }}><textarea style={{ ...inp, minHeight: 50 }} value={n.closing} onChange={e => set({ closing: e.target.value })} /></Field>
         <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : '1fr 1fr 1fr', gap: 8, marginTop: 8 }}>
           <Field label="Signed as"><input style={inp} value={n.signBy} onChange={e => set({ signBy: e.target.value })} /></Field>
           <Field label="Designation"><input style={inp} value={n.signTitle} onChange={e => set({ signTitle: e.target.value })} /></Field>
           <Field label="Institute"><input style={inp} value={n.signOrg} onChange={e => set({ signOrg: e.target.value })} /></Field>
         </div>
-        <Field label="Copy to (one per line)" style={{ marginTop: 8 }}><textarea style={{ ...inp, minHeight: 60 }} value={n.copyTo.join('\n')} onChange={e => set({ copyTo: e.target.value.split('\n') })} /></Field>
+        <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : '1fr 1fr', gap: 8, marginTop: 8 }}>
+          <Field label="Name of the signing officer (optional)"><input style={inp} value={n.signName || ''} onChange={e => set({ signName: e.target.value })} /></Field>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, alignSelf: 'end', paddingBottom: 8 }}><input type="checkbox" checked={!!n.sd} onChange={e => set({ sd: e.target.checked })} /> Print “Sd/-” above the name</label>
+          {picField('Institute seal (stamp)', 'stamp', true)}
+          {picField('Signature picture', 'sign', true)}
+        </div>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8, fontSize: 13 }}><input type="checkbox" checked={n.ack} onChange={e => set({ ack: e.target.checked })} /> Add a tear-off acknowledgement slip</label>
       </div>
 
       </>)}
+
+      {copyCard}
 
       <details style={card}>
         <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: 13, color: '#1e3a5f' }}>Letterhead</summary>

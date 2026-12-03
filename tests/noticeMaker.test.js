@@ -27,7 +27,7 @@ test('fee drive preset matches the supplied notice', () => {
   assert.match(t, /FINAL DEADLINE:/)
   const h = noticeHTML(n)
   assert.match(h, /ACKNOWLEDGEMENT/)
-  assert.match(h, /class="urg">URGENT/)
+  assert.match(h, /class="gurg">URGENT/)
   assert.equal((h.match(/class="step"/g) || []).length, 6)
 })
 
