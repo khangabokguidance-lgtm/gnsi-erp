@@ -19,7 +19,8 @@ export function useSainikNotices(currentUser, today) {
     try {
       const { data, error } = await supabase.from('notices').select('*').eq('status', 'Published').order('created_at', { ascending: false }).limit(60)
       if (!error) setRows(data || [])
-    } catch { /* offline: keep what is shown */ }
+      else setRows(r => r ?? [])      // a failed first load must not leave "Loading…" on screen for ever
+    } catch { setRows(r => r ?? []) }   // offline: keep what is shown
   }, [])
   useEffect(() => {
     load(); const t = setInterval(load, 300000), f = () => load()
