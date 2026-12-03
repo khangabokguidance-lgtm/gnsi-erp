@@ -1,6 +1,6 @@
 // missionSainikMenu.js — which screens of Mission Sainik each user sees. The admin sets it once (Admin → Menu) and it applies to every user
 // at the same time. Pure and unit-tested. The admin always sees everything; Home and "How to use" are always on.
-export const ALWAYS_ON = ['overview', 'guide']
+export const ALWAYS_ON = ['overview', 'guide', 'notices']
 // Screens only an admin ever sees, whatever the menu setting says.
 export const ADMIN_ONLY = ['admin', 'approve']
 
@@ -18,8 +18,8 @@ export const visibleTabIds = groups => new Set(groups.flatMap(g => g.items.map(i
 // Ready-made menus for the admin: the screens a person with that job needs. Everything not listed is hidden for staff.
 export const MENU_PRESETS = [
   { key: 'all', label: 'Everything', show: null },
-  { key: 'setters', label: 'Question setters', show: ['overview', 'syllabus', 'pyq', 'league', 'mine', 'practice', 'material', 'prebuilder', 'megabuilder', 'dailybuilder', 'practicebuilder', 'practicepreview', 'guide'] },
-  { key: 'exam', label: 'Exam team', show: ['overview', 'schedule', 'mock', 'students', 'rollcall', 'admit', 'arrange', 'omr', 'desk', 'marks', 'mockmarks', 'studentres', 'groups', 'prizes', 'premock', 'megamock', 'certs', 'insights', 'guide'] },
+  { key: 'setters', label: 'Question setters', show: ['overview', 'notices', 'syllabus', 'pyq', 'league', 'mine', 'practice', 'material', 'prebuilder', 'megabuilder', 'dailybuilder', 'practicebuilder', 'practicepreview', 'guide'] },
+  { key: 'exam', label: 'Exam team', show: ['overview', 'notices', 'schedule', 'mock', 'students', 'rollcall', 'admit', 'arrange', 'omr', 'desk', 'marks', 'mockmarks', 'studentres', 'groups', 'prizes', 'premock', 'megamock', 'certs', 'insights', 'guide'] },
 ]
 
 // The set of hidden screens that a preset means, given every screen id.
