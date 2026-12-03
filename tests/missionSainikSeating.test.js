@@ -83,3 +83,11 @@ test('copying a plan keeps rooms and seats of current students and clears attend
   const st = mk(3), assign = allocate(st, rooms).assign, c = copyPlan({ rooms, assign, absent: ['A0'], locked: true, pinned: ['A0', 'gone'] }, st.slice(0, 2))
   assert.equal(Object.keys(c.assign).length, 2); assert.deepEqual(c.absent, []); assert.equal(c.locked, false); assert.deepEqual(c.pinned, ['A0'])
 })
+
+test('a saved seat that is not a seat label is dropped instead of crashing the screen', async () => {
+  const { readPlan, cleanAssign, seatPos } = await import('../src/lib/missionSainikSeating.js')
+  const plan = readPlan({ rooms: [{ id: 'r1', name: 'Hall', rows: 4, cols: 4 }], assign: { a: { room: 'r1', seat: '5' }, b: { room: 'r1' }, c: { room: 'r1', seat: 'A 1' }, d: { room: 'r1', seat: 'B2' }, e: null } })
+  assert.deepEqual(Object.keys(plan.assign), ['d'])                 // only B2 is a real seat
+  assert.equal(seatPos('nonsense').row, 9999)
+  assert.deepEqual(cleanAssign(null), {})
+})

@@ -133,8 +133,13 @@ export function planToCsv(plan, students) {
 }
 
 export const emptyPlan = () => ({ blocked: [], pinned: [], absent: [], rooms: [newRoom(1), newRoom(2)], assign: {}, duty: {}, mode: 'mix', fill: 'spread', seed: 1, perRoom: 2, time: '10:00 AM', locked: false })
+// A saved seat that is not a seat label (an old or hand-edited plan: "5", "A 1", no seat at all) would crash the screen; such a student is simply unseated.
+export const cleanAssign = a => Object.fromEntries(Object.entries(a || {}).filter(([, v]) => v && v.room != null && parseSeat(v.seat)))
+// where a seat sits, for sorting; a seat that does not parse goes last instead of crashing
+export const seatPos = label => parseSeat(label) || { row: 9999, col: 9999 }
+
 export function readPlan(raw) {
-  try { const p = typeof raw === 'string' ? JSON.parse(raw) : raw; if (p && Array.isArray(p.rooms)) return { ...emptyPlan(), ...p, assign: p.assign || {}, duty: p.duty || {}, blocked: p.blocked || [], pinned: p.pinned || [], absent: p.absent || [] } } catch { /* fall through */ }
+  try { const p = typeof raw === 'string' ? JSON.parse(raw) : raw; if (p && Array.isArray(p.rooms)) return { ...emptyPlan(), ...p, assign: cleanAssign(p.assign), duty: p.duty || {}, blocked: p.blocked || [], pinned: p.pinned || [], absent: p.absent || [] } } catch { /* fall through */ }
   return emptyPlan()
 }
 
