@@ -90,7 +90,7 @@ test('series ranking averages across tests and shows the change', () => {
 
 test('helpers', () => {
   assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 101].map(ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '101st'])
-  assert.ok(nameMatches('Sir Roshan Singh', 'Roshan')); assert.ok(!nameMatches('Roshani', 'Roshan'))
+  assert.ok(nameMatches('Sir Roshan Singh', 'Roshan')); assert.ok(!nameMatches('Ramesh Singh', 'Roshan')); assert.ok(nameMatches('Sandhyarani Devi', 'Sandhya'))   // a short panel name also matches the longer login name
   assert.equal(safeUrl('javascript:alert(1)'), ''); assert.equal(safeUrl('https://x.org/a'), 'https://x.org/a')
 })
 

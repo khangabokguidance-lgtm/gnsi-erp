@@ -3,7 +3,7 @@
 import { useState, useMemo } from 'react'
 import { supabase } from './supabase'
 import { PremiumCard, PX } from './premiumUI'
-import { Pill, PersonCell, Avatar } from './MissionSainikUI'
+import { Pill, Avatar } from './MissionSainikUI'
 import { fullName } from './missionSainikData'
 import { pickVerifier, setterLoad, shareEvenly, copyPrevious, currentCounts, assignByCounts, coSettersOf, toggleCoSetter } from './lib/missionSainikAllot'
 import { staffOptions } from './lib/teacherPick'

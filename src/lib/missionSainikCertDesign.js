@@ -99,7 +99,6 @@ const COL = { t1: ['#13233f', '#7a5a12', '#f5df92', '#b98b2b', '#c99a33'], t2: [
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const fmt = v => (Math.round(v * 100) / 100).toString()
 const titleCase = s => String(s || '').toLowerCase().replace(/\b([a-z])/g, m => m.toUpperCase())
-const initials = n => String(n || '').split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join('')
 
 function grad(id, cls) { const [, m1, m2, m3] = COL[cls]; return `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${m1}"/><stop offset=".25" stop-color="${m3}"/><stop offset=".48" stop-color="${m2}"/><stop offset=".66" stop-color="${m3}"/><stop offset="1" stop-color="${m1}"/></linearGradient>` }
 let uid = 0

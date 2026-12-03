@@ -72,7 +72,7 @@ export function parseQuestions(text, { needAnswer = true } = {}) {
     if (mq && inStem && !/^(ans|exp|topic|level|difficulty)/i.test(ln) && !/^q/i.test(ln) && (num !== (lastNo ?? count) + 1 || stmtNo === num - 1 || /:\s*$/.test(cur.question))) {
       cur.question = (cur.question + '\n' + ln).trim(); stmtNo = num; continue
     }
-    if ((m = mq) && !/^(ans|exp|topic|level|difficulty)/i.test(ln) && (!inNotes || optAhead(li))) {
+    if (mq && !/^(ans|exp|topic|level|difficulty)/i.test(ln) && (!inNotes || optAhead(li))) {
       m = [mq[0], mq[3]]; lastNo = num; count++; stmtNo = null
       push(); cur = { question: m[1].trim(), option_a: '', option_b: '', option_c: '', option_d: '', answer: '', explanation: '', topic: '', difficulty: null, ...(passage ? { passage } : {}) }; field = 'question'; continue
     }
