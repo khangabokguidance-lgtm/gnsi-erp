@@ -42,68 +42,68 @@ const COVER_CSS = `
 .ibp-cover .face,.ibp-cover .back{position:absolute;inset:0;border-radius:inherit;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden}
 .ibp-cover .back{transform:rotateY(180deg);background:linear-gradient(90deg,#e9dfc2,#f7f1e0 14%);box-shadow:inset 10px 0 18px -10px rgba(0,0,0,.35)}
 .ibp-cover{container-type:size}
-.ibp-cover .face{--u:min(1cqw,.72cqh);display:block;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#fff;font-family:Impact,'Arial Narrow','Helvetica Neue',Arial,sans-serif;background:#1747b8}
+.ibp-cover .face{--u:min(1cqw,.72cqh);display:block;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#fff;font-family:Impact,'Arial Narrow','Helvetica Neue',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif;background:#1747b8}
 .ibp-cover .face>*{position:absolute}
 .ibp-cover .face::before{content:'';position:absolute;left:0;top:0;bottom:0;width:calc(var(--u)*5.5);z-index:5;background:linear-gradient(90deg,rgba(0,0,0,.55),rgba(255,255,255,.1) 55%,rgba(0,0,0,.25));border-right:1px solid rgba(0,0,0,.35)}
 .ibp-cover .geo{inset:0;width:100%;height:100%}
 .ibp-cover .brand{left:calc(var(--u)*9);top:calc(var(--u)*5);display:flex;align-items:center;gap:calc(var(--u)*2.2);text-align:left;z-index:2}
 .ibp-cover .logo{width:calc(var(--u)*13);height:calc(var(--u)*13);border-radius:50%;background:#fff;padding:calc(var(--u)*.8);box-shadow:0 0 0 calc(var(--u)*.6) #ffd400,0 6px 14px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
 .ibp-cover .logo img{width:100%;height:100%;object-fit:contain}
-.ibp-cover .bn{font-family:'Segoe UI',Arial,sans-serif;line-height:1.1;text-shadow:0 1px 4px rgba(0,0,0,.4)}
+.ibp-cover .bn{font-family:'Segoe UI',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif;line-height:1.1;text-shadow:0 1px 4px rgba(0,0,0,.4)}
 .ibp-cover .bn b{display:block;font-size:calc(var(--u)*4.4);font-weight:900;letter-spacing:.01em;text-transform:uppercase}
 .ibp-cover .bn span{display:block;margin-top:calc(var(--u)*.7);font-size:calc(var(--u)*2.3);font-weight:600;letter-spacing:.04em;color:#cfe0ff;text-transform:uppercase}
-.ibp-cover .kick{left:calc(var(--u)*8);right:calc(var(--u)*3);top:calc(var(--u)*23.5);text-align:center;white-space:nowrap;font-family:'Segoe UI',Arial,sans-serif;font-weight:800;font-size:calc(var(--u)*3.1);text-shadow:0 1px 4px rgba(0,0,0,.45);z-index:2}
+.ibp-cover .kick{left:calc(var(--u)*8);right:calc(var(--u)*3);top:calc(var(--u)*23.5);text-align:center;white-space:nowrap;font-family:'Segoe UI',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif;font-weight:800;font-size:calc(var(--u)*3.1);text-shadow:0 1px 4px rgba(0,0,0,.45);z-index:2}
 .ibp-cover .title{left:calc(var(--u)*7);right:calc(var(--u)*2);top:calc(var(--u)*27);height:calc(var(--u)*26);z-index:2}
 .ibp-cover .title svg{display:block;width:100%;height:100%;overflow:visible}
 .ibp-cover .portrait{left:calc(var(--u)*27);top:calc(var(--u)*59);width:calc(var(--u)*50);height:calc(var(--u)*52);padding:calc(var(--u)*.9);border-radius:calc(var(--u)*3.4);background:#fff;box-shadow:0 calc(var(--u)*1.6) calc(var(--u)*3.2) calc(var(--u)*-.4) rgba(0,10,50,.7);z-index:2}
 .ibp-cover .portrait .ph{position:absolute;inset:calc(var(--u)*.9);border-radius:calc(var(--u)*2.6);overflow:hidden;background:linear-gradient(160deg,#3a7ae0,#0f3a9a);display:flex;align-items:center;justify-content:center;font-size:calc(var(--u)*16);font-weight:900;color:#ffd400}
 .ibp-cover .portrait img{width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
-.ibp-cover .plate{left:calc(var(--u)*27);top:calc(var(--u)*99.5);width:calc(var(--u)*50);padding:calc(var(--u)*1.6) calc(var(--u)*2);box-sizing:border-box;text-align:center;border-radius:0 0 calc(var(--u)*2.6) calc(var(--u)*2.6);background:linear-gradient(180deg,rgba(7,28,92,.55),rgba(7,28,92,.95) 40%);z-index:3;font-family:'Segoe UI',Arial,sans-serif}
+.ibp-cover .plate{left:calc(var(--u)*27);top:calc(var(--u)*99.5);width:calc(var(--u)*50);padding:calc(var(--u)*1.6) calc(var(--u)*2);box-sizing:border-box;text-align:center;border-radius:0 0 calc(var(--u)*2.6) calc(var(--u)*2.6);background:linear-gradient(180deg,rgba(7,28,92,.55),rgba(7,28,92,.95) 40%);z-index:3;font-family:'Segoe UI',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif}
 .ibp-cover .plate h3{margin:0;font-size:calc(var(--u)*4.6);line-height:1.1;font-weight:900;color:#fff;letter-spacing:.01em}
 .ibp-cover .plate span{display:block;margin-top:calc(var(--u)*.6);font-size:calc(var(--u)*2.4);font-weight:700;color:#ffd400;letter-spacing:.03em}
 .ibp-cover .badge{left:calc(var(--u)*68);top:calc(var(--u)*62);width:calc(var(--u)*26);height:calc(var(--u)*26);z-index:4;transform:rotate(-9deg);filter:drop-shadow(0 4px 6px rgba(0,0,0,.4))}
 .ibp-cover .badge .ring{position:absolute;inset:calc(var(--u)*.4);border:calc(var(--u)*1.1) solid #f0b92a;border-radius:calc(var(--u)*6);transform:rotate(22deg);background:transparent}
-.ibp-cover .badge .red{position:absolute;inset:calc(var(--u)*2.4);border-radius:calc(var(--u)*5.2);background:linear-gradient(145deg,#f03a3a,#c8121b);display:flex;align-items:center;justify-content:center;text-align:center;font-family:'Segoe UI',Arial,sans-serif;font-weight:900;font-size:calc(var(--u)*4.7);line-height:1.02;color:#fff}
-.ibp-cover .syl{left:calc(var(--u)*9);top:calc(var(--u)*113);width:calc(var(--u)*38);background:#fff;border-radius:calc(var(--u)*2.2);box-shadow:0 calc(var(--u)*1) calc(var(--u)*2) rgba(0,10,50,.45);overflow:hidden;z-index:4;color:#0b2260;font-family:'Segoe UI',Arial,sans-serif}
+.ibp-cover .badge .red{position:absolute;inset:calc(var(--u)*2.4);border-radius:calc(var(--u)*5.2);background:linear-gradient(145deg,#f03a3a,#c8121b);display:flex;align-items:center;justify-content:center;text-align:center;font-family:'Segoe UI',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif;font-weight:900;font-size:calc(var(--u)*4.7);line-height:1.02;color:#fff}
+.ibp-cover .syl{left:calc(var(--u)*9);top:calc(var(--u)*113);width:calc(var(--u)*38);background:#fff;border-radius:calc(var(--u)*2.2);box-shadow:0 calc(var(--u)*1) calc(var(--u)*2) rgba(0,10,50,.45);overflow:hidden;z-index:4;color:#0b2260;font-family:'Segoe UI',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif}
 .ibp-cover .syl h4{margin:0;padding:calc(var(--u)*.8) calc(var(--u)*2);background:#0e2a78;color:#fff;font-size:calc(var(--u)*2.7);font-style:italic;font-weight:800}
 .ibp-cover .syl ul{margin:0;padding:calc(var(--u)*.8) calc(var(--u)*2);list-style:none}
 .ibp-cover .syl li{font-size:calc(var(--u)*2.5);font-weight:800;line-height:1.3}
 .ibp-cover .syl li::before{content:'›';color:#d81b25;font-weight:900;margin-right:calc(var(--u)*1.2)}
-.ibp-cover .pts{left:calc(var(--u)*9);top:calc(var(--u)*125);width:calc(var(--u)*50);z-index:4;font-family:'Segoe UI',Arial,sans-serif;font-weight:800;font-size:calc(var(--u)*2.6);line-height:1.5;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.45)}
+.ibp-cover .pts{left:calc(var(--u)*9);top:calc(var(--u)*125);width:calc(var(--u)*50);z-index:4;font-family:'Segoe UI',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif;font-weight:800;font-size:calc(var(--u)*2.6);line-height:1.5;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.45)}
 .ibp-cover .pts div::before{content:'';display:inline-block;width:calc(var(--u)*1.2);height:calc(var(--u)*1.2);border-radius:50%;background:#4cc3ff;margin-right:calc(var(--u)*1.2);vertical-align:middle}
-.ibp-cover .hex{left:calc(var(--u)*74);top:calc(var(--u)*111);width:calc(var(--u)*21);height:calc(var(--u)*24);z-index:4;font-family:'Segoe UI',Arial,sans-serif;text-align:center}
+.ibp-cover .hex{left:calc(var(--u)*74);top:calc(var(--u)*111);width:calc(var(--u)*21);height:calc(var(--u)*24);z-index:4;font-family:'Segoe UI',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif;text-align:center}
 .ibp-cover .hex svg{position:absolute;inset:0;width:100%;height:100%}
 .ibp-cover .hex div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;line-height:1}
 .ibp-cover .hex b{font-size:calc(var(--u)*9.5);font-weight:900}.ibp-cover .hex span{font-size:calc(var(--u)*2.6);font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin-top:calc(var(--u)*.4)}
-.ibp-cover .place{left:calc(var(--u)*9);right:calc(var(--u)*3);top:calc(var(--u)*134);text-align:center;font-family:'Segoe UI',Arial,sans-serif;font-size:calc(var(--u)*2.1);letter-spacing:.16em;text-transform:uppercase;color:#cfe0ff;z-index:4}
-.ibp-cover .hint{left:calc(var(--u)*27);top:calc(var(--u)*54.5);width:calc(var(--u)*50);text-align:center;z-index:4;font-family:'Segoe UI',Arial,sans-serif;font-size:calc(var(--u)*2.3);font-weight:800;letter-spacing:.14em;color:#ffd400;animation:ibp-pulse 2s ease-in-out infinite}
+.ibp-cover .place{left:calc(var(--u)*9);right:calc(var(--u)*3);top:calc(var(--u)*134);text-align:center;font-family:'Segoe UI',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif;font-size:calc(var(--u)*2.1);letter-spacing:.16em;text-transform:uppercase;color:#cfe0ff;z-index:4}
+.ibp-cover .hint{left:calc(var(--u)*27);top:calc(var(--u)*54.5);width:calc(var(--u)*50);text-align:center;z-index:4;font-family:'Segoe UI',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif;font-size:calc(var(--u)*2.3);font-weight:800;letter-spacing:.14em;color:#ffd400;animation:ibp-pulse 2s ease-in-out infinite}
 /* theme B: the navy "complete study book" cover */
 .ibp-cover .face.b{background:#0a1230}
 .ibp-cover .face.b .gb{inset:0;width:100%;height:100%}
-.ibp-cover .b-all{left:calc(var(--u)*9);top:calc(var(--u)*19);z-index:2;font-size:calc(var(--u)*5.4);line-height:1;white-space:nowrap;font-weight:900;letter-spacing:.04em;color:#ffd400}
+.ibp-cover .b-all{left:calc(var(--u)*9);top:calc(var(--u)*19);z-index:2;font-size:calc(var(--u)*5.4);line-height:1;white-space:nowrap;font-weight:400;letter-spacing:.04em;color:#ffd400}
 .ibp-cover .b-title{left:calc(var(--u)*8);top:calc(var(--u)*29.5);width:calc(var(--u)*54);height:calc(var(--u)*30);z-index:3}.ibp-cover .b-title svg{display:block;width:100%;height:100%;overflow:visible}
-.ibp-cover .b-class{left:calc(var(--u)*9);top:calc(var(--u)*62);z-index:3;font-size:calc(var(--u)*7.4);font-weight:900;color:#ffd400;line-height:1}
-.ibp-cover .b-class small{font-size:calc(var(--u)*5.2);font-weight:900;color:#fff;margin-left:calc(var(--u)*1)}
-.ibp-cover .b-exam{left:calc(var(--u)*9);top:calc(var(--u)*71.5);z-index:3;font-size:calc(var(--u)*4.4);font-weight:900;color:#fff;line-height:1;white-space:nowrap}
+.ibp-cover .b-class{left:calc(var(--u)*9);top:calc(var(--u)*62);z-index:3;font-size:calc(var(--u)*7.4);font-weight:400;color:#ffd400;line-height:1}
+.ibp-cover .b-class small{font-size:calc(var(--u)*5.2);font-weight:400;color:#fff;margin-left:calc(var(--u)*1)}
+.ibp-cover .b-exam{letter-spacing:.03em;left:calc(var(--u)*9);top:calc(var(--u)*71.5);z-index:3;font-size:calc(var(--u)*4.4);font-weight:400;color:#fff;line-height:1;white-space:nowrap}
 .ibp-cover .b-banner{left:calc(var(--u)*5.5);top:calc(var(--u)*82);width:calc(var(--u)*62);height:calc(var(--u)*19);z-index:3;background:linear-gradient(180deg,#ffe14a,#ffc400);clip-path:polygon(0 0,100% 0,93% 100%,0 100%);padding:calc(var(--u)*2.6) 0 0 calc(var(--u)*4);box-sizing:border-box;color:#0a1230}
-.ibp-cover .b-banner small{display:block;font-size:calc(var(--u)*3.8);font-weight:900;letter-spacing:.08em;line-height:1}
-.ibp-cover .b-banner b{display:block;margin-top:calc(var(--u)*.6);font-size:calc(var(--u)*6.6);font-weight:900;line-height:.95;letter-spacing:.01em;white-space:nowrap}
-.ibp-cover .b-based{left:calc(var(--u)*9);top:calc(var(--u)*103.5);width:calc(var(--u)*54);z-index:3;font-family:'Segoe UI',Arial,sans-serif;font-weight:800;font-size:calc(var(--u)*2.7);line-height:1.2}
+.ibp-cover .b-banner small{display:block;font-size:calc(var(--u)*3.8);font-weight:400;letter-spacing:.08em;line-height:1}
+.ibp-cover .b-banner b{letter-spacing:.03em;display:block;margin-top:calc(var(--u)*.6);font-size:calc(var(--u)*6.6);font-weight:400;line-height:.95;letter-spacing:.01em;white-space:nowrap}
+.ibp-cover .b-based{left:calc(var(--u)*9);top:calc(var(--u)*103.5);width:calc(var(--u)*54);z-index:3;font-family:'Segoe UI',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif;font-weight:800;font-size:calc(var(--u)*2.7);line-height:1.2}
 .ibp-cover .b-based span{display:block;margin-top:calc(var(--u)*.7);font-weight:600;font-size:calc(var(--u)*2.4);color:#b9c6e8;letter-spacing:.02em}
 .ibp-cover .b-photo{left:calc(var(--u)*64);top:calc(var(--u)*36);width:calc(var(--u)*32);height:calc(var(--u)*46);padding:calc(var(--u)*.8);border-radius:calc(var(--u)*3);background:linear-gradient(145deg,#ffe14a,#c99700);box-shadow:0 calc(var(--u)*1.4) calc(var(--u)*3) rgba(0,0,0,.6);z-index:2}
 .ibp-cover .b-photo .ph{position:absolute;inset:calc(var(--u)*.8);border-radius:calc(var(--u)*2.3);overflow:hidden;background:linear-gradient(160deg,#2a4fa8,#0d1f55);display:flex;align-items:center;justify-content:center;font-size:calc(var(--u)*14);font-weight:900;color:#ffd400}
 .ibp-cover .b-photo img{width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
-.ibp-cover .b-name{left:calc(var(--u)*64);top:calc(var(--u)*79);width:calc(var(--u)*32);box-sizing:border-box;padding:calc(var(--u)*1.2) calc(var(--u)*1.2);text-align:center;border-radius:0 0 calc(var(--u)*2.4) calc(var(--u)*2.4);background:linear-gradient(180deg,rgba(10,18,48,.4),rgba(10,18,48,.96) 45%);z-index:3;font-family:'Segoe UI',Arial,sans-serif;margin-top:calc(var(--u)*-6)}
+.ibp-cover .b-name{left:calc(var(--u)*64);top:calc(var(--u)*79);width:calc(var(--u)*32);box-sizing:border-box;padding:calc(var(--u)*1.2) calc(var(--u)*1.2);text-align:center;border-radius:0 0 calc(var(--u)*2.4) calc(var(--u)*2.4);background:linear-gradient(180deg,rgba(10,18,48,.4),rgba(10,18,48,.96) 45%);z-index:3;font-family:'Segoe UI',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif;margin-top:calc(var(--u)*-6)}
 .ibp-cover .b-name h3{margin:0;font-size:calc(var(--u)*3.9);font-weight:900;line-height:1.1;color:#fff}
 .ibp-cover .b-name span{display:block;margin-top:calc(var(--u)*.5);font-size:calc(var(--u)*2.1);font-weight:700;color:#ffd400}
-.ibp-cover .b-trust{left:calc(var(--u)*67);top:calc(var(--u)*92);width:calc(var(--u)*29);box-sizing:border-box;padding:calc(var(--u)*1.4) calc(var(--u)*1.6);text-align:center;border-radius:calc(var(--u)*2.2);background:#0d1c57;border:calc(var(--u)*.7) solid #ffd400;z-index:3;font-family:'Segoe UI',Arial,sans-serif;transform:rotate(-2.5deg);box-shadow:0 calc(var(--u)*1) calc(var(--u)*2) rgba(0,0,0,.55)}
+.ibp-cover .b-trust{left:calc(var(--u)*67);top:calc(var(--u)*92);width:calc(var(--u)*29);box-sizing:border-box;padding:calc(var(--u)*1.4) calc(var(--u)*1.6);text-align:center;border-radius:calc(var(--u)*2.2);background:#0d1c57;border:calc(var(--u)*.7) solid #ffd400;z-index:3;font-family:'Segoe UI',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif;transform:rotate(-2.5deg);box-shadow:0 calc(var(--u)*1) calc(var(--u)*2) rgba(0,0,0,.55)}
 .ibp-cover .b-trust small{display:block;font-size:calc(var(--u)*2.1);font-weight:800;letter-spacing:.06em;color:#ffd400}.ibp-cover .b-trust b{display:block;font-size:calc(var(--u)*5.2);font-weight:900;line-height:1.05;color:#fff}.ibp-cover .b-trust span{display:block;font-size:calc(var(--u)*2.1);font-weight:700;color:#cfe0ff}
 .ibp-cover .b-strip{left:0;right:0;top:calc(var(--u)*118);height:calc(var(--u)*21);background:#04081a;border-top:calc(var(--u)*.7) solid #ffd400;z-index:3;display:flex;padding:calc(var(--u)*1.4) calc(var(--u)*2) 0 calc(var(--u)*7.5);gap:calc(var(--u)*1.2);box-sizing:border-box}
-.ibp-cover .b-strip>div{flex:1;min-width:0;display:flex;gap:calc(var(--u)*.8);align-items:flex-start;font-family:'Segoe UI',Arial,sans-serif}
-.ibp-cover .b-strip i{font-family:Impact,'Arial Narrow',Arial,sans-serif;font-style:normal;font-weight:900;font-size:calc(var(--u)*13);line-height:.9}
+.ibp-cover .b-strip>div{flex:1;min-width:0;display:flex;gap:calc(var(--u)*.8);align-items:flex-start;font-family:'Segoe UI',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif}
+.ibp-cover .b-strip i{font-family:Impact,'Arial Narrow',Arial,sans-serif;font-style:normal;font-weight:400;font-size:calc(var(--u)*13);line-height:.9}
 .ibp-cover .b-strip b{display:block;font-size:calc(var(--u)*2.7);font-weight:900;line-height:1.1;color:#fff;margin-top:calc(var(--u)*1)}
 .ibp-cover .b-strip span{display:block;margin-top:calc(var(--u)*.5);font-size:calc(var(--u)*1.9);font-weight:600;line-height:1.25;color:#aab6d6}
-.ibp-cover .b-hint{left:calc(var(--u)*9);top:calc(var(--u)*112.5);z-index:4;font-family:'Segoe UI',Arial,sans-serif;font-size:calc(var(--u)*2.2);font-weight:800;letter-spacing:.14em;color:#ffd400;animation:ibp-pulse 2s ease-in-out infinite}
+.ibp-cover .b-hint{left:calc(var(--u)*9);top:calc(var(--u)*112.5);z-index:4;font-family:'Segoe UI',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif;font-size:calc(var(--u)*2.2);font-weight:800;letter-spacing:.14em;color:#ffd400;animation:ibp-pulse 2s ease-in-out infinite}
 .ibp-edit{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end;padding:10px 14px;background:#fff;border-bottom:1px solid #d8dde8;position:relative;z-index:2}
 .ibp-edit label{display:flex;flex-direction:column;gap:2px;font-size:11px;font-weight:700;color:#445;min-width:140px;flex:1 1 140px;max-width:220px}.ibp-edit label.w{flex-basis:300px;max-width:420px}
 .ibp-edit input{padding:5px 8px;border:1px solid #c5cbd9;border-radius:8px;font:inherit;font-weight:600;color:#111;background:#fff}
@@ -150,8 +150,8 @@ function Cover({ who, photoName, rows, subjects, hint, theme = 'book', stat = {}
         <span className="b-all">{c.top}</span>
         <span className="b-title" aria-label={c.t1 + ' ' + c.t2}><svg viewBox="0 0 62 36" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
           {[[c.t1, 16], [c.t2, 34]].map(([t, y]) => { const L = Math.min(61, Math.max(1, String(t).length) * 10.3); return (<g key={y}>
-            <text x="0" y={y} textLength={L} lengthAdjust="spacingAndGlyphs" fontSize="18.5" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#000" opacity=".45" transform="translate(.6 .9)">{t}</text>
-            <text x="0" y={y} textLength={L} lengthAdjust="spacingAndGlyphs" fontSize="18.5" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#fff">{t}</text></g>) })}
+            <text x="0" y={y} textLength={L} lengthAdjust="spacingAndGlyphs" fontSize="18.5" fontWeight="400" fontFamily="Impact,'Arial Narrow',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif" fill="#000" opacity=".45" transform="translate(.6 .9)">{t}</text>
+            <text x="0" y={y} textLength={L} lengthAdjust="spacingAndGlyphs" fontSize="18.5" fontWeight="400" fontFamily="Impact,'Arial Narrow',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif" fill="#fff">{t}</text></g>) })}
         </svg></span>
         <span className="b-class">{c.cls}{c.cls2 && <small>{c.cls2}</small>}</span>
         <span className="b-exam">{c.exam}</span>
@@ -188,9 +188,9 @@ function Cover({ who, photoName, rows, subjects, hint, theme = 'book', stat = {}
       <span className="kick">{c.kicker}</span>
       <span className="title" aria-label={c.t1 + ' ' + c.t2}>
         <svg viewBox="0 0 100 27" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-          <text x="50" y="16" textAnchor="middle" textLength={Math.min(92, c.t1.length * 7.1)} lengthAdjust="spacingAndGlyphs" fontSize="17" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#06226e" transform="translate(.7 .9)">{c.t1}</text>
-          <text x="50" y="16" textAnchor="middle" textLength={Math.min(92, c.t1.length * 7.1)} lengthAdjust="spacingAndGlyphs" fontSize="17" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#fff">{c.t1}</text>
-          <text x="50" y="26" textAnchor="middle" textLength={Math.min(78, c.t2.length * 4.4)} lengthAdjust="spacingAndGlyphs" fontSize="8.6" fontWeight="900" fontFamily="Impact,'Arial Narrow',Arial,sans-serif" fill="#ffd400">{c.t2}</text>
+          <text x="50" y="16" textAnchor="middle" textLength={Math.min(92, c.t1.length * 7.1)} lengthAdjust="spacingAndGlyphs" fontSize="17" fontWeight="400" fontFamily="Impact,'Arial Narrow',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif" fill="#06226e" transform="translate(.7 .9)">{c.t1}</text>
+          <text x="50" y="16" textAnchor="middle" textLength={Math.min(92, c.t1.length * 7.1)} lengthAdjust="spacingAndGlyphs" fontSize="17" fontWeight="400" fontFamily="Impact,'Arial Narrow',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif" fill="#fff">{c.t1}</text>
+          <text x="50" y="26" textAnchor="middle" textLength={Math.min(78, c.t2.length * 4.4)} lengthAdjust="spacingAndGlyphs" fontSize="8.6" fontWeight="400" fontFamily="Impact,'Arial Narrow',Arial,'Nirmala UI','Noto Sans Devanagari',Mukta,sans-serif" fill="#ffd400">{c.t2}</text>
         </svg>
       </span>
       {who
