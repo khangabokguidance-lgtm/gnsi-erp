@@ -502,7 +502,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   // ── actions ────────────────────────────────────────────────────────────
   const allowedStatuses = task => {
     const s = task.status
-    if (isAdmin) return STATUS_FLOW.filter(x => x !== s)
+    if (isRealAdmin) return STATUS_FLOW.filter(x => x !== s)
     if (!canEdit) return []
     const out = []
     if (setsIt(task)) { if (s === 'Pending') out.push('Submitted'); if (s === 'Submitted') out.push('Pending') }
@@ -511,6 +511,8 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   }
 
   const saveTask = async (task, patch) => {
+    // Who verifies a paper is the admin's choice: anyone else's change to the verifier is ignored.
+    if (!isRealAdmin && 'verifier' in patch && (patch.verifier || null) !== (task.verifier || null)) { patch = { ...patch }; delete patch.verifier; setMsg('Only an admin can choose the verifier. The rest was saved.') }
     setBusy(true)
     const next = { ...patch, updated_by: currentUser?.name || '', updated_at: new Date().toISOString() }
     if (patch.status) {
@@ -545,7 +547,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     const f = addTask
     if (!f.setter.trim()) return setMsg('❌ Choose or type the setter.')
     if (!f.subject.trim()) return setMsg('❌ Enter the subject.')
-    const row = { kind: f.kind, test_no: f.kind === 'test' ? Number(f.test_no) : 0, subject: f.subject.trim(), setter: f.setter.trim(), verifier: f.verifier.trim() || null,
+    const row = { kind: f.kind, test_no: f.kind === 'test' ? Number(f.test_no) : 0, subject: f.subject.trim(), setter: f.setter.trim(), verifier: isRealAdmin ? (f.verifier.trim() || null) : null,
       question_count: f.question_count === '' ? null : Number(f.question_count), status: 'Pending', updated_by: currentUser?.name || '', updated_at: new Date().toISOString() }
     setBusy(true)
     const { error } = await supabase.from(TABLE).insert(row)
@@ -768,7 +770,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
           </div>
         </PremiumCard>
 
-        {isAdmin && total < seedCount && (
+        {isRealAdmin && total < seedCount && (
           <PremiumCard title="Create allotment" subtitle={`${total} of ${seedCount} rows exist`} style={{ marginTop: 14 }}>
             <div style={{ fontSize: 13, color: PX.sub, marginBottom: 10 }}>Creates the 20 tests × 6 sections and the 13 practice teacher assignments (each covers all 20 tests) from the Office Order. Existing rows are left as they are.</div>
             <button className="px-btn gold" disabled={busy} onClick={createAllotment}>{busy ? 'Creating…' : 'Create allotment'}</button>
@@ -858,7 +860,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             })}</tbody>
           </table>
         </div>
-        <div style={{ padding: '10px 16px', fontSize: 12, color: PX.sub }}>Duration, OMR format and the Daily Class Test papers are notified separately. Marks for the Daily Class Tests go in the Marks tracker tab.</div>
+        <div style={{ padding: '10px 16px', fontSize: 12, color: PX.sub }}>Duration, OMR format and the Daily Class Test papers are notified separately. Marks for the Daily Class Tests go in the Class test marks tab.</div>
       </PremiumCard>
     </>
   )
@@ -937,7 +939,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
           </div>
         </PremiumCard>
         <PremiumCard title="Performance trend" subtitle="Average score across all batches per Daily Class Test">
-          {!perTest.length ? <div style={{ padding: 16, color: PX.sub, fontSize: 13 }}>Enter marks in the Marks tracker to see the trend.</div> : (
+          {!perTest.length ? <div style={{ padding: 16, color: PX.sub, fontSize: 13 }}>Enter marks in Class test marks to see the trend.</div> : (
             <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 620 }} role="img" aria-label="Average score trend">
               <line x1={pad} x2={W - pad} y1={H - pad - 0.6 * (H - 2 * pad)} y2={H - pad - 0.6 * (H - 2 * pad)} stroke={PX.bad} strokeDasharray="4 4" opacity=".5" />
               <text x={W - pad} y={H - pad - 0.6 * (H - 2 * pad) - 4} fontSize="9" textAnchor="end" fill={PX.bad}>60% target</text>
@@ -1058,7 +1060,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             </tbody>
           </table>
         </div>
-        {!rows.length && <div style={{ padding: 20, color: PX.sub, fontSize: 13 }}>No allotment yet. {isAdmin ? 'Use “Create allotment” on the Overview tab.' : 'Ask the Principal to create it.'}</div>}
+        {!rows.length && <div style={{ padding: 20, color: PX.sub, fontSize: 13 }}>No allotment yet. {isRealAdmin ? 'Use “Create allotment” on the Overview tab.' : 'Ask the Principal to create it.'}</div>}
       </PremiumCard>
       </>
     )
@@ -1197,7 +1199,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const Practice = () => (
     <PremiumCard title="Practice question bank" subtitle="Latest pattern · verified by another teacher of the subject · issued to students by 15 Dec" right={<button className="px-btn gold" onClick={() => setAddTask(newTaskForm('practice'))}>＋ Add practice set</button>} bodyStyle={{ padding: 0 }}>
       {practiceSets()}
-      {practice.length === 0 && <div style={{ padding: 20, color: PX.sub, fontSize: 13 }}>No practice teachers yet. {isAdmin ? 'Use “Create allotment” on the Overview tab.' : ''}</div>}
+      {practice.length === 0 && <div style={{ padding: 20, color: PX.sub, fontSize: 13 }}>No practice teachers yet. {isRealAdmin ? 'Use “Create allotment” on the Overview tab.' : ''}</div>}
       {practice.map(r => <Fragment key={r.id}>{TaskRow({ r })}</Fragment>)}
       {practice.length > 0 && (
         <div style={{ padding: '12px 16px', fontSize: 13, color: PX.sub }}>
@@ -1867,9 +1869,9 @@ function MissionSainikInner({ currentUser: sessionUser }) {
                     <span style={lab}>Setter{subj ? ` · ${subj.short} panel` : ''}</span>
                     {setters.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>{setters.map(n => <button key={n} type="button" aria-pressed={f.setter === n} style={chip(f.setter === n)} onClick={() => set({ setter: n, verifier: f.verifier === n ? '' : f.verifier })}>👤 {n}</button>)}</div>}
                     <input className="px-input" list="ms-people" value={f.setter} onChange={e => set({ setter: e.target.value })} placeholder="…or type another name" aria-label="Setter" style={isMobile ? { fontSize: 16 } : undefined} />
-                    <span style={lab}>Verifier <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 600, color: PX.faint }}>(optional — a different teacher)</span></span>
+                    {isRealAdmin && <><span style={lab}>Verifier <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 600, color: PX.faint }}>(optional — a different teacher)</span></span>
                     {verifiers.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>{verifiers.slice(0, 8).map(n => <button key={n} type="button" aria-pressed={f.verifier === n} style={chip(f.verifier === n)} onClick={() => set({ verifier: f.verifier === n ? '' : n })}>🔍 {n}</button>)}</div>}
-                    <input className="px-input" list="ms-people" value={f.verifier} onChange={e => set({ verifier: e.target.value })} placeholder="…or type another name" aria-label="Verifier" style={isMobile ? { fontSize: 16 } : undefined} />
+                    <input className="px-input" list="ms-people" value={f.verifier} onChange={e => set({ verifier: e.target.value })} placeholder="…or type another name" aria-label="Verifier" style={isMobile ? { fontSize: 16 } : undefined} /></>}
                     <datalist id="ms-people">{peopleAll.map(n => <option key={n} value={n} />)}</datalist>
                     <span style={lab}>Questions</span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

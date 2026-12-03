@@ -19,7 +19,8 @@ export function useSainikNotices(currentUser, today) {
     try {
       const { data, error } = await supabase.from('notices').select('*').eq('status', 'Published').order('created_at', { ascending: false }).limit(60)
       if (!error) setRows(data || [])
-    } catch { /* offline: keep what is shown */ }
+      else setRows(r => r ?? [])      // a failed first load must not leave "Loading…" on screen for ever
+    } catch { setRows(r => r ?? []) }   // offline: keep what is shown
   }, [])
   useEffect(() => {
     load(); const t = setInterval(load, 300000), f = () => load()
@@ -67,6 +68,17 @@ export default function MissionSainikNotices({ notices, isAdmin, currentUser, is
     if (!error) { reload(); setMsg?.(dropped.length ? `✅ Notice posted${dropped.includes('audience') ? ', but the database has no audience column, so it is visible to everyone' : ''} (missing column${dropped.length === 1 ? '' : 's'}: ${dropped.join(', ')} — run migration 20270108_notices_columns.sql)` : '✅ Notice posted — staff see it as soon as they open Mission Sainik') }
     return error ? error.message : ''
   }
+  // admin only: pin a notice to the top, or take it down (it goes back to Draft; the Notice Board can publish it again)
+  const [busyId, setBusyId] = useState(null)
+  const change = async (n, patch, done) => {
+    if (!isAdmin) return
+    setBusyId(n.id)
+    const { error } = await supabase.from('notices').update(patch).eq('id', n.id)
+    setBusyId(null)
+    if (error) return setMsg?.('❌ ' + error.message)
+    setMsg?.('✅ ' + done); reload()
+  }
+  const takeDown = n => { if (window.confirm(`Take down “${n.title}”? Staff will no longer see it. It stays as a Draft in the Notice Board.`)) change(n, { status: 'Draft' }, 'Notice taken down') }
   const printOne = async n => {
     try {
       const [m, { getInstitute }] = await Promise.all([import('./noticeMaker.js'), import('./systemSettings')])
@@ -100,6 +112,8 @@ export default function MissionSainikNotices({ notices, isAdmin, currentUser, is
                     <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
                       <button type="button" className="px-hbtn" onClick={() => setOpen(on ? null : n.id)}>{on ? 'Show less' : 'Read in full'}</button>
                       <button type="button" className="px-hbtn" onClick={() => printOne(n)}>🖨 Print on letterhead</button>
+                      {isAdmin && <button type="button" className="px-hbtn" disabled={busyId === n.id} onClick={() => change(n, { pinned: !n.pinned }, n.pinned ? 'Notice unpinned' : 'Notice pinned to the top')}>{n.pinned ? '📌 Unpin' : '📌 Pin to top'}</button>}
+                      {isAdmin && <button type="button" className="px-hbtn" disabled={busyId === n.id} onClick={() => takeDown(n)} style={{ color: PX.bad }}>⏏ Take down</button>}
                     </div>
                   </div>)
               })}

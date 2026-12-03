@@ -39,7 +39,7 @@ export default function MissionSainikSetterPlan({ photoOf = x => x, tests, TESTS
   // Several setters on one paper: the main setter above, plus co-setters who set it together.
   const setCo = async (r, name, on) => { if (name) await saveTask(r, { co_setters: toggleCoSetter(r, name, on) || null }) }
   const chooseVerifier = async (r, verifier) => {
-    if ((verifier || null) === (r.verifier || null)) return
+    if (!isAdmin || (verifier || null) === (r.verifier || null)) return
     await saveTask(r, { verifier: verifier || null })
   }
   const bulk = async (changes, what) => {
