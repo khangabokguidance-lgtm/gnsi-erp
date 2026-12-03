@@ -30,6 +30,7 @@ import MissionSainikAdmit from './MissionSainikAdmit'
 import MissionSainikArrange from './MissionSainikArrange'
 import MissionSainikGroups from './MissionSainikGroups'
 import MissionSainikRollcall from './MissionSainikRollcall'
+import MissionSainikNotices, { NoticeFlash, useSainikNotices } from './MissionSainikNotices'
 import MissionSainikRollAlert from './MissionSainikRollAlert'
 import MissionSainikOmr from './MissionSainikOmr'
 import MissionSainikStudentResults from './MissionSainikStudentResults'
@@ -352,6 +353,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const menuHidden = useMemo(() => hiddenFrom(settings.menu_hidden), [settings.menu_hidden])
   const navGroups = useMemo(() => applyMenu(NAV_GROUPS, menuHidden, isRealAdmin).map(g => ({ ...g, items: g.items.filter(i => i[0] !== 'league' || seesLeague) })).filter(g => g.items.length), [menuHidden, isRealAdmin, seesLeague])
   const visibleTabs = useMemo(() => visibleTabIds(navGroups), [navGroups])
+  const notices = useSainikNotices(currentUser, today)   // the latest notices; the newest unread one flashes by itself
   const [adminLeague, setAdminLeague] = useState(true)   // Admin → Teacher League panel open
   const [menuDraft, setMenuDraft] = useState(null)       // the admin's unsaved menu choice (a Set of hidden screens)
   useEffect(() => { if (!isRealAdmin && !visibleTabs.has(tab)) setTab('overview') }, [tab, visibleTabs, isRealAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -1710,7 +1712,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     </>
   )
   const myOpen = rows.filter(r => (setsIt(r) && r.status === 'Pending') || (isMe(r.verifier) && r.status === 'Submitted'))
-  const badges = { mine: myOpen.length || 0 }
+  const badges = { mine: myOpen.length || 0, notices: notices.unseen.length }
   const tabLabel = id => NAV_GROUPS.flatMap(g => g.items).find(i => i[0] === id)?.[2] || 'Mission Sainik'
   const game = computeGame({ rows: rows.map(r => ({ ...r, due: dueFor(r) })), mats, userName: currentUser?.name || '', isMe, today })
   const nextTaskRow = [...myOpen].sort((x, y) => dueFor(x).localeCompare(dueFor(y)))[0]
@@ -1752,6 +1754,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   return (
     <div className="px-root" style={{ background: 'transparent', minHeight: 0 }}>
       <PremiumStyles />
+      {tab !== 'notices' && <NoticeFlash unseen={notices.unseen} isMobile={isMobile} onRead={() => { notices.markSeen(notices.unseen.map(n => n.id)); setTab('notices') }} onDismiss={() => notices.markSeen(notices.unseen.map(n => n.id))} />}
       <MissionSainikShell navGroups={navGroups} active={tab} onChange={setTab} title={tab === 'overview' ? 'Mission Sainik' : tabLabel(tab)} subtitle={tab === 'overview' ? 'GNSI · 2027' : 'Mission Sainik'}
         onBack={tab !== 'overview' ? () => setTab('overview') : undefined} badges={badges} isAdmin={isRealAdmin} msg={msg} confetti={boom}
         actions={[...(isRealAdmin || visibleTabs.has('rollcall') ? [{ label: 'Roll call', icon: '📋', onClick: () => setTab('rollcall') }] : []), { label: 'Print notice', icon: '🖨', onClick: printNotice }, { label: 'Refresh', icon: '🔄', onClick: load }]}
@@ -1760,6 +1763,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
           <>
             {tab === 'guide' && <MissionSainikGuide onGo={setTab} isMobile={isMobile} isAdmin={isRealAdmin} institute={institute} />}
             {tab === 'overview' && <><MissionSainikRollAlert settings={settings} today={today} onGo={setTab} /><MissionSainikHome showLeague={seesLeague} myPanel={myPanel} upcoming={upcoming} announcement={settings.announcement} name={currentUser?.name} stats={homeStats} game={game} nextTask={nextTask} onGo={setTab} onOpenTask={setSel} quick={quick} isMobile={isMobile} />{Overview()}</>}
+            {tab === 'notices' && <MissionSainikNotices notices={notices} isAdmin={isRealAdmin} currentUser={currentUser} isMobile={isMobile} setMsg={setMsg} />}
             {tab === 'schedule' && Schedule()}
             {['prebuilder', 'megabuilder', 'dailybuilder', 'practicebuilder'].includes(tab) && <MissionSainikBuilder key={tab + '-' + bStart.n} startTest={bStart.tab === tab && bStart.section ? bStart.test : undefined} startSection={bStart.tab === tab && bStart.section ? bStart.section : undefined} series={{ prebuilder: 'pre', megabuilder: 'mega', dailybuilder: 'daily', practicebuilder: 'practice' }[tab]} tasks={rows} saveTask={saveTask}
               practiceQ={practiceQMap} staffNames={staffDir.map(x => x.name)} syllabus={syl} onSetting={async (key, on) => { if (on) await putSetting(key, 'on'); else await delSetting(key) }} currentUser={currentUser} setMsg={setMsg} isMobile={isMobile} institute={institute} embargo={embargo} audit={audit} today={today} panel={panelForBuilder} locks={settings} onLock={async (key, on) => { if (on) { if (await putSetting(key, 'on')) setMsg('🔒 Paper locked') } else if (await delSetting(key)) setMsg('🔓 Paper unlocked') }} />}
