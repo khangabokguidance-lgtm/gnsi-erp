@@ -32,7 +32,8 @@ export function useSainikRoster(opts) {
   const [roster, setRoster] = useState(null)
   useEffect(() => {
     let live = true
-    loadSainikRoster(opts).then(r => { if (live) setRoster(r) }).catch(() => { if (live) setRoster([]) })
+    // a stalled connection must not leave "Loading…" on screen for ever: after 20 s show the screen with an empty roster
+    Promise.race([loadSainikRoster(opts), new Promise(res => setTimeout(() => res([]), 20000))]).then(r => { if (live) setRoster(r) }).catch(() => { if (live) setRoster([]) })
     return () => { live = false }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return roster
