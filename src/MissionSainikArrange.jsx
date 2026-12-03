@@ -4,6 +4,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { useSainikRoster } from './useSainikRoster'
+import { fitDataUrl } from './lib/imageFit'
 import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
 import { EXAM_KINDS } from './lib/missionSainikExam'
 import { MODES, readPlan, newRoom, capacityOf, totalCapacity, allocate, moveStudent, autoDuty, checkPlan, planToCsv, seatsOf, parseSeat, seatPos, seatLabel, roomOfStudent, blockKey, attendanceSummary, copyPlan } from './lib/missionSainikSeating'
@@ -21,21 +22,21 @@ function docHtml(title, body, pr = PRINT_DEFAULTS, stampText = '', { preview = f
   const cs = v => String(v ?? '').replace(/[\\"]/g, m => '\\' + m).replace(/[\r\n]+/g, ' ')
   const foot = [pr.footerText && `content:"${cs(pr.footerText)}"`].filter(Boolean)[0] || 'content:""'
   return (`<!doctype html><html><head><meta charset="utf-8"><title>${esc(pr.title || title)}</title><style>
-    @page{size:${pr.paper || 'A4'} ${pr.orient || 'portrait'};margin:12mm 11mm 15mm;
+    @page{size:${pr.paper || 'A4'} ${pr.orient || 'portrait'};margin:8mm 9mm 12mm;
       @bottom-left{${foot};font:600 8pt Arial;color:#555}
       @bottom-center{content:"${pr.stamp ? cs(stampText) : ''}";font:8pt Arial;color:#777}
       @bottom-right{content:"${pr.pageNo ? 'Page " counter(page) " of " counter(pages) "' : ''}";font:700 8pt Arial;color:${pr.accent}}}
     *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}h2{font-size:15px;margin:2px 0 6px;color:${pr.accent}}.sub{color:#555;font-size:12px;margin-bottom:8px}
-    table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #444;padding:4px 6px;text-align:left}th{background:#eef1f6;color:${pr.accent}}thead{display:table-header-group}tr{break-inside:avoid}
+    table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #444;padding:2px 5px;text-align:left}th{background:#eef1f6;color:${pr.accent}}thead{display:table-header-group}tr{break-inside:avoid}
     .pg{page-break-after:always;position:relative}.pg:last-child{page-break-after:auto}
-    .grid td{text-align:center;height:36px;font-size:11px;border-color:#777}.grid td b{display:block;font-size:9.5px;color:#666}.grid th{font-size:10px;letter-spacing:.14em}.sig{height:26px}
+    .grid td{text-align:center;height:30px;font-size:11px;border-color:#777}.grid td b{display:block;font-size:9.5px;color:#666}.grid th{font-size:10px;letter-spacing:.14em}.sig{height:26px}
     .board{background:${pr.accent};color:#fff;text-align:center;padding:5px;margin:8px 0 6px;font-size:11px;letter-spacing:4px;border-radius:4px}
     .doorrow{display:flex;justify-content:space-between;font-size:10px;color:#666;margin:0 0 4px}
-    .stats{display:flex;gap:8px;margin:0 0 8px;flex-wrap:wrap}.stats span{border:1px solid #cfd6e3;border-radius:6px;padding:3px 9px;font-size:11px;background:#f8fafc}.stats b{color:${pr.accent}}
+    .stats{display:flex;gap:6px;margin:0 0 5px;flex-wrap:wrap}.stats span{border:1px solid #cfd6e3;border-radius:6px;padding:3px 9px;font-size:11px;background:#f8fafc}.stats b{color:${pr.accent}}
     .legend{display:flex;gap:10px;flex-wrap:wrap;font-size:10.5px;margin:6px 0}.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;border:1px solid #888;vertical-align:-1px;margin-right:4px}
     .ins{font-size:10.5px;color:#333;border:1px dashed #999;padding:5px 9px;margin:8px 0;white-space:pre-line}
-    .grid.big td{height:60px;font-size:13px;padding:3px 5px}.grid.big td b{font-size:13px;color:#111;text-align:left}.grid.big th{font-size:12px}
+    .grid.big td{height:50px;font-size:13px;padding:3px 5px}.grid.big td b{font-size:13px;color:#111;text-align:left}.grid.big th{font-size:12px}
     .sign{text-align:center;padding:6mm 0 0}.sign .big{font-size:150px;font-weight:900;line-height:1;color:${pr.accent};letter-spacing:2px}.sign .lbl{font-size:26px;letter-spacing:.3em;color:#444;font-weight:700}.sign .org{font-size:26px;font-weight:800;color:${pr.accent};line-height:1.2}.sign .exm{font-size:19px;font-weight:700;color:#222;margin-top:3px}.sign .when{font-size:15px;color:#555;margin-top:2px}.sign .cnt{font-size:22px;margin:6px 0 14px;color:#333}
     .sign table{font-size:16px;text-align:left}.sign td,.sign th{padding:6px 10px}.sign td.sn{font-size:20px;font-weight:900;text-align:center;width:70px}
     .dl{display:inline-block;width:48%;margin:.8%;border:2px solid ${pr.accent};border-radius:10px;vertical-align:top;page-break-inside:avoid;text-align:center;padding:6px 8px;box-sizing:border-box}.dl .sno{font-size:64px;font-weight:900;line-height:1;color:${pr.accent}}.dl .nm{font-size:20px;font-weight:800;margin-top:2px}.dl .mt{font-size:13px;color:#444}.dl .rm{font-size:12px;letter-spacing:.2em;color:#fff;background:${pr.accent};border-radius:4px;padding:2px 8px;display:inline-block;margin-bottom:3px}
@@ -255,9 +256,9 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
     duty: () => setPrev({ title: 'Invigilator duty chart', html: docHtml('Invigilator duty', dutyBody(), pr, stampText(), { preview: true }) }),
     csv: () => { const url = URL.createObjectURL(new Blob([planToCsv(plan, everyone)], { type: 'text/csv' })); const a = document.createElement('a'); a.href = url; a.download = `Seating_${test.id}.csv`.replace(/\s+/g, '_'); a.click(); URL.revokeObjectURL(url) },
   }
-  const pickImage = (file, field, max = 220) => {
+  const pickImage = (file, field, max = 220) => {        // a logo or signature: kept small (under about 60 KB) because it is saved inside the plan setting
     if (!file) return; const fr = new FileReader()
-    fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); setPrint({ [field]: c.toDataURL('image/png') }) }; im.src = fr.result }
+    fr.onload = () => { const im = new Image(); im.onload = () => { const url = fitDataUrl(im.width, im.height, (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h); return c.toDataURL('image/png') }, { max }); setPrint({ [field]: url }) }; im.src = fr.result }
     fr.readAsDataURL(file)
   }
   const pickLogo = file => pickImage(file, 'logo', 220)

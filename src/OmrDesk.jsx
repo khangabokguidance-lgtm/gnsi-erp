@@ -6,6 +6,8 @@ import { keyToText } from './lib/omrKey'
 import { omrSheetsHtml, rollFromGcc } from './lib/omrSheet'
 import { OmrStudentsPanel } from './MissionSainikOmrStudents'
 import MissionSainikOmrScan from './MissionSainikOmrScan'
+import MissionSainikOmrResults from './MissionSainikOmrResults'
+import MissionSainikOmrCompare from './MissionSainikOmrCompare'
 import MissionSainikOmrFilter from './MissionSainikOmrFilter'
 import { emptyFilter, isActive, filterItems, checkedFacts } from './lib/omrFilter'
 import { buildReports, reportCardsHtml, classSummaryHtml, meritListHtml, sectionMax } from './lib/omrReport'
@@ -16,6 +18,7 @@ import { roomOfStudent } from './lib/missionSainikSeating'
 import { parseKey, parseBatch, scoreSheet, resultsMatrix } from './lib/omrCheck'
 import { downloadCsv } from './lib/missionSainikExport'
 import { readSel, writeSel } from './lib/omrSync'
+import { mergeSheetLines } from './lib/omrFix'
 import { applyKeyFix, fixImpact, fixText } from './lib/omrKeyFix'
 
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '')
@@ -142,6 +145,37 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
     } catch (e) { setMsg?.('❌ ' + (e.message || e)) }
     setSaving(false)
   }
+  // ✔ OK on the scanned sheets: they go to the checker, the answer key is loaded from the question bank when none is typed, and the marks are saved to Mock marks
+  const [pendingSave, setPendingSave] = useState(false)
+  const okAndSave = async lines => {
+    setRespText(t => mergeSheetLines(t, lines))
+    if (!canSaveMarks) { setMsg?.(`✅ Sent to the checker below — only an admin can save to ${P.noun === 'marks' ? 'Mock marks' : P.noun}`); return }
+    if (!keyCount) {
+      if (!canKey) { setMsg?.('🔒 The answer key is locked until the test date. Type it in the card below and press OK again.'); return }
+      try {
+        const { key: k } = await P.loadKey({ kind, test, sections, set: kSet, shuffleQ: kShufQ, shuffleOpts: kShufO })
+        if (!k.some(Boolean)) { setMsg?.('❌ No answer key yet: type it in the card below (or save the questions with answers) and press OK again.'); return }
+        setKeyText(keyToText(k))
+      } catch (e) { setMsg?.('❌ Could not load the answer key: ' + (e.message || e)); return }
+    }
+    setPendingSave(true)
+  }
+  useEffect(() => { if (pendingSave && keyCount && checked.length) { setPendingSave(false); saveMarks() } }, [pendingSave, keyCount, checked]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!pendingSave) return undefined; const t = setTimeout(() => setPendingSave(false), 8000); return () => clearTimeout(t) }, [pendingSave])
+  // auto detect: when (almost) every scanned sheet carries the same test number, switch to that test (once per batch of new sheets)
+  const scanSize = useRef(0)
+  useEffect(() => {
+    if (!scanMeta.size) { scanSize.current = 0; return }
+    if (scanMeta.size === scanSize.current) return       // an edit of a sheet already read must not switch the test again
+    scanSize.current = scanMeta.size
+    const count = new Map(); scanMeta.forEach(m => { const t = Number(m.test); if (t) count.set(t, (count.get(t) || 0) + 1) })
+    const top = [...count].sort((a, b) => b[1] - a[1])[0]
+    if (!top || top[0] === test.no || !tests.some(x => x.no === top[0]) || top[1] < Math.ceil(scanMeta.size * 0.8)) return
+    const t = tests.find(x => x.no === top[0])
+    if (keyCount && !window.confirm(`${top[1]} of ${scanMeta.size} sheets say they are for ${t.id}, but you are on ${test.id} with an answer key loaded.\n\nSwitch to ${t.id}? (Its answer key must then be loaded again.)`)) return
+    setTestNo(t.no)
+    setMsg?.(`🎯 ${top[1]} of ${scanMeta.size} sheets are for ${t.id}: switched to it`)
+  }, [scanMeta]) // eslint-disable-line react-hooks/exhaustive-deps
   const printKey = () => {
     if (!keyCount) return setMsg?.('Type the answer key first.')
     const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
@@ -212,10 +246,12 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
           shown={scanCount.total ? scanCount.shown : checked.length} total={scanCount.total || checkedAll.length} />
       </PremiumCard>
 
+      {P.id === 'sainik' && onGo && <MissionSainikOmrResults kind={kind} test={test} checkedCount={checkedAll.length} savedTo={savedTo} onGo={onGo} isMobile={isMobile} />}
+
       <PremiumCard title="Scan answer sheets" subtitle="Read candidates’ filled sheets from photos, scans or a PDF — roll number, name and every answer">
-        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount}
+        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount} groups={P.groups} groupWord={P.groupWord} onFilter={patch => setFlt(f => ({ ...f, ...patch }))} onOkSave={okAndSave}
           onPrintStudents={list => print(list.map(s => { const p = placeOf ? placeOf(s.id) : null; return { name: s.name, gcc: s.gcc, section: P.autoGroup(s), ...(p ? { room: p.room, seat: p.seat } : {}) } }))}
-          onUse={lines => { setRespText(t => (t.trim() ? t.trim() + '\n' : '') + lines); setMsg?.('✅ Sent to the checker below'); setTimeout(() => document.getElementById('omr-checker')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />
+          onUse={lines => { setRespText(t => mergeSheetLines(t, lines)); setMsg?.('✅ Sent to the checker below'); setTimeout(() => document.getElementById('omr-checker')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />
         {keyCount === 0 && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: type the answer key in the card below first and each sheet is scored as soon as it is read.</div>}
       </PremiumCard>
 
@@ -308,6 +344,8 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
             </table></div>}
         </>}
       </PremiumCard>
+
+      {keyCount > 0 && checked.length >= 2 && <MissionSainikOmrCompare checked={checked} scanMeta={scanMeta} find={find} maxBy={maxBy} groupWord={P.groupWord} test={test} institute={institute} isMobile={isMobile} />}
 
       <PremiumCard title="Answer similarity" subtitle="Pairs of students who chose the same WRONG answers on many questions — an indicator to look at, never proof"
         right={sim ? <span style={{ display: 'flex', gap: 6 }}><button type="button" className="px-hbtn" onClick={() => { const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print'); w.document.write(similarityHtml(sim, { title: `${opts.title || ''} · answer similarity`, institute: institute?.name || '' })); w.document.close() }}>🖨 Print</button><button type="button" className="px-hbtn" onClick={() => downloadCsv(`Answer_similarity_${test.id}.csv`.replace(/\s+/g, '_'), similarityMatrix(sim))}>⬇ CSV</button></span> : null}>

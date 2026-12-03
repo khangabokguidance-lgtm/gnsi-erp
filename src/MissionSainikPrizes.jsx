@@ -6,11 +6,13 @@ import { loadAll } from './lib/mockTestStore'
 import { EXAM_KINDS } from './lib/missionSainikExam'
 import { prizeList, prizeCsv } from './lib/missionSainikPrizes'
 import { downloadCsv } from './lib/missionSainikExport'
+import { takeHandoff, handOff } from './lib/omrSync'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
 export default function MissionSainikPrizes({ institute, isMobile, setMsg, onGo }) {
-  const [stored, setStored] = useState(null), [kind, setKind] = useState('pre'), [testNo, setTestNo] = useState(0), [topN, setTopN] = useState(3)
+  const hand0 = useMemo(() => { const h = takeHandoff('prizes'); return h && EXAM_KINDS[h.kind] ? h : null }, [])   // arrived from the OMR screen: open on its test
+  const [stored, setStored] = useState(null), [kind, setKind] = useState(hand0 ? hand0.kind : 'pre'), [testNo, setTestNo] = useState(hand0 ? hand0.testNo : 0), [topN, setTopN] = useState(3)
   useEffect(() => { loadAll().then(setStored).catch(e => { setStored({ rows: [] }); setMsg?.('❌ Could not load the saved marks: ' + (e.message || e)) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const series = EXAM_KINDS[kind].series
   const rows = useMemo(() => (stored?.rows || []).filter(r => r.series === series), [stored, series])
@@ -31,6 +33,7 @@ export default function MissionSainikPrizes({ institute, isMobile, setMsg, onGo 
         <select className="px-input" style={{ width: 'auto' }} value={testNo} onChange={e => setTestNo(Number(e.target.value))} aria-label="Test"><option value={0}>Whole series</option>{tests.map(([n, name]) => <option key={n} value={n}>{name}</option>)}</select>
         <label style={{ fontSize: 12.5, fontWeight: 700, color: PX.sub }}>Top <input className="px-input" type="number" min="1" max="20" style={{ width: 64 }} value={topN} onChange={e => setTopN(e.target.value)} aria-label="How many toppers" /></label>
         {onGo && <button type="button" className="px-hbtn" onClick={() => onGo('certs')}>🏆 Certificates</button>}
+        {onGo && <button type="button" className="px-hbtn" onClick={() => { handOff('omr', kind, Number(testNo) || (tests.length ? tests[tests.length - 1][0] : 1)); onGo('omr') }} title="Scan and check the OMR sheets of this test">⭕ OMR sheets</button>}
       </div>
       {!stored ? <div style={{ color: PX.sub }}>Loading…</div> : !list.length ? <div style={{ color: PX.sub, fontSize: 13 }}>No marks are saved for {EXAM_KINDS[kind].label} yet. Enter them in Mock marks or save them from the OMR tab.</div> : groups.map(g => (
         <div key={g} style={{ marginBottom: 12 }}>

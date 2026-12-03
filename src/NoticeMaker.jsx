@@ -4,6 +4,7 @@
 // on WhatsApp, keep drafts, or post it to the Notice Board.
 import { useEffect, useMemo, useState } from 'react'
 import { getInstitute } from './systemSettings'
+import { fitDataUrl } from './lib/imageFit'
 import { setInstitute, PRESETS, COPY_SUGGESTIONS, BLOCK_LABEL, blankNotice, newBlock, noticeHTML, noticeText, printNotice, downloadNoticeDocx } from './noticeMaker'
 
 const inp = { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #d1d5db', fontSize: 13, boxSizing: 'border-box', background: '#fff', fontFamily: 'inherit' }
@@ -119,10 +120,10 @@ export default function NoticeMaker({ onPost, mobile }) {
     if (!rows.length) return flash('Paste one invigilator per line first.')
     setDuty({ rows }); setPaste(''); flash(`${rows.length} room${rows.length === 1 ? '' : 's'} filled in.`)
   }
-  const pickPic = (file, key, top = false) => {             // a seal or signature picture, kept small inside the notice
+  const pickPic = (file, key, top = false) => {             // a seal or signature picture, kept small (under about 80 KB) inside the notice and its saved drafts
     if (!file) return
     const fr = new FileReader()
-    fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 520 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); (top ? set : setDuty)({ [key]: c.toDataURL('image/png') }) }; im.onerror = () => flash('That file is not a picture.'); im.src = fr.result }
+    fr.onload = () => { const im = new Image(); im.onload = () => { const url = fitDataUrl(im.width, im.height, (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h); return c.toDataURL('image/png') }, { max: 420, limit: 80000 }); (top ? set : setDuty)({ [key]: url }) }; im.onerror = () => flash('That file is not a picture.'); im.src = fr.result }
     fr.readAsDataURL(file)
   }
   const picField = (label, key, top = false) => { const val = top ? n[key] : n.duty[key], put = top ? set : setDuty; return (

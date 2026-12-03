@@ -2,6 +2,7 @@
 // pinned announcement, approvals queue (bulk approve / send back), paper locks, reminder broadcast,
 // filterable audit log with CSV export, full backup export, and a guarded danger zone.
 import { parseClearance, serializeClearance, CLEARANCE_KEY } from './lib/missionSainikClearance'
+import { staffMatching } from './missionSainikData'
 import { useState, useMemo } from 'react'
 import { supabase } from './supabase'
 import { PremiumCard, PX } from './premiumUI'
@@ -124,7 +125,7 @@ export default function MissionSainikAdmin({ rows, settings, putSetting, delSett
                   const next = serializeClearance(e.target.checked ? [...parseClearance(settings[CLEARANCE_KEY]), n] : parseClearance(settings[CLEARANCE_KEY]).filter(x => x !== n))
                   if (next) await putSetting(CLEARANCE_KEY, next); else await delSetting(CLEARANCE_KEY)
                   audit?.('paper_clearance', n, { on: e.target.checked })
-                }} />{n}</label>
+                }} />{n}{staffMatching(n, staffNames).length > 1 && <span title="This name matches more than one staff member, so it cannot clear anyone. Make the staff name more specific." style={{ color: PX.warn, fontSize: 11.5, fontWeight: 800 }}> ⚠ {staffMatching(n, staffNames).length} people</span>}</label>
             })}
           </div>)}
         <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>{parseClearance(settings[CLEARANCE_KEY]).length ? `${parseClearance(settings[CLEARANCE_KEY]).length} staff cleared.` : 'No staff are cleared yet — only admins can print and export.'}</div>

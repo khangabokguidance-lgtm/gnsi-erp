@@ -2,7 +2,7 @@
 // at the same time. Pure and unit-tested. The admin always sees everything; Home and "How to use" are always on.
 export const ALWAYS_ON = ['overview', 'guide', 'notices']
 // Screens only an admin ever sees, whatever the menu setting says.
-export const ADMIN_ONLY = ['admin', 'approve']
+export const ADMIN_ONLY = ['admin', 'approve', 'instbank']
 
 // "certs,admit" → Set(['certs','admit']), ignoring the screens that can never be hidden.
 export const hiddenFrom = value => new Set(String(value || '').split(',').map(x => x.trim()).filter(x => x && !ALWAYS_ON.includes(x) && !ADMIN_ONLY.includes(x)))

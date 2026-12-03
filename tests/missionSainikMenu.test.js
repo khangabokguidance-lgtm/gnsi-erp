@@ -19,7 +19,7 @@ test('the admin sees every screen; staff lose the hidden ones and empty groups d
   assert.ok(!ids(staff).includes('certs') && !ids(staff).includes('admit') && ids(staff).includes('premock'))
   const noHelp = applyMenu(NAV_GROUPS, new Set(['league', 'mine', 'practice', 'material']), false)
   assert.ok(!noHelp.some(g => g.title === 'My work'))                       // a group with nothing left is dropped
-  assert.deepEqual(ids(applyMenu(NAV_GROUPS, new Set(), false)), ALL.filter(id => id !== 'admin' && id !== 'approve'))   // nothing hidden: staff still never get Admin or Approve today
+  assert.deepEqual(ids(applyMenu(NAV_GROUPS, new Set(), false)), ALL.filter(id => id !== 'admin' && id !== 'approve' && id !== 'instbank'))   // nothing hidden: staff still never get Admin, Approve or the Institute bank
 })
 
 test('presets: Everything hides nothing; Question setters and Exam team keep only their screens (plus Home and the guide)', () => {

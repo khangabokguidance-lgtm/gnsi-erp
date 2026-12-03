@@ -96,7 +96,7 @@ export function buildReports({ rows, roster, sections, marks, cutoffs = {}, hist
 
 // ── printable HTML ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const CSS = accent => `
-@page{size:A4;margin:10mm}
+@page{size:A4;margin:8mm}
 *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;font-size:10.5pt}
 .pg{page-break-after:always;break-after:page;min-height:275mm;position:relative}.pg:last-child{page-break-after:auto;break-after:auto}

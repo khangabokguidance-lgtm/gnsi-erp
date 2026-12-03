@@ -75,7 +75,7 @@ export function analysisHtml(an, o = {}, { autoPrint = true, accent = '#132a4f' 
     ${['A', 'B', 'C', 'D'].map(l => `<td${q.key.includes(l) && q.key !== '*' ? ' style="background:#dcfce7;font-weight:700"' : ''}>${q.counts[l] ?? 0}</td>`).join('')}<td>${q.multi}</td><td class="l" style="font-size:7.5pt;color:#b45309">${q.flags.map(f => esc(FLAG_TEXT[f] || f)).join('; ')}</td></tr>`).join('')
   const hard = an.items.filter(q => q.flags.includes('check key') || q.flags.includes('weak'))
   return `<!doctype html><html><head><meta charset="utf-8"><title>Question analysis</title><style>
-@page{size:A4;margin:10mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,sans-serif;font-size:9pt;color:#111}
+@page{size:A4;margin:8mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,sans-serif;font-size:9pt;color:#111}
 h1{font-size:15pt;margin:0;color:${accent}}.sub{color:#555;margin:2px 0 8px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #c3cad8;padding:2px 4px;text-align:center}th{background:#eef2f8;color:${accent};font-size:8pt}td.l,th.l{text-align:left}
 .bar{height:7px;background:#e5e9f0;border-radius:9px;overflow:hidden;width:60px;margin:auto}.bar i{display:block;height:100%}tr.fl td{background:#fffbeb}thead{display:table-header-group}tr{page-break-inside:avoid}
 .box{border:1px solid #f1d98a;background:#fffbeb;border-radius:6px;padding:6px 10px;margin:0 0 8px}

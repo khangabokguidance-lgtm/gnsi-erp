@@ -10,7 +10,7 @@ import { downloadCsv } from './lib/missionSainikExport'
 import { studentIndex, studentsWithoutSheet, nameMatchesSheet, duplicateRolls } from './lib/omrMarks'
 import { filterItems, isActive, scanFacts } from './lib/omrFilter'
 import { omrColumns } from './lib/omrSheet'
-import { attentionOf, suggestStudents } from './lib/omrFix'
+import { attentionOf, suggestStudents, autoMatches } from './lib/omrFix'
 import MissionSainikOmrStudio from './MissionSainikOmrStudio'
 
 const MAX_W = 2200                                             // pixels across: about 10 per mm, plenty for 3 mm bubbles
@@ -69,6 +69,19 @@ async function canvasOfBlob(blob) {
     return c
   } finally { URL.revokeObjectURL(url) }
 }
+// which quarter turn (1 or 3), if any, makes the page readable — tried on a small copy of it
+function probeTurn(canvas, layout) {
+  const k = Math.min(1, 700 / Math.max(canvas.width, 1)), small = document.createElement('canvas'); small.width = Math.max(1, Math.round(canvas.width * k)); small.height = Math.max(1, Math.round(canvas.height * k))
+  const g = small.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, small.width, small.height); g.drawImage(canvas, 0, 0, small.width, small.height)
+  try {
+    for (const t of [1, 3]) {
+      const tc = turnCanvas(small, t), id = tc.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, tc.width, tc.height)
+      const ok = scanPage(id.data, tc.width, tc.height, layout).ok; freeCanvas(tc)
+      if (ok) return t
+    }
+  } finally { freeCanvas(small) }
+  return 0
+}
 // read one canvas → the fields of a row. dark: how dark the black edge marks must be (a higher number accepts paler marks)
 function readCanvas(canvas, layout, total, dark) {
   const g = canvas.getContext('2d', { willReadFrequently: true }), id = g.getImageData(0, 0, canvas.width, canvas.height)
@@ -81,7 +94,7 @@ function readCanvas(canvas, layout, total, dark) {
   return out
 }
 
-export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport }) {
+export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport, groups = [], groupWord = 'Section', onFilter, onOkSave }) {
   const input = useRef(null)
   const [rows, setRows] = useState([]), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [open, setOpen] = useState(null)
   const find = useMemo(() => studentIndex(roster || []), [roster])
@@ -107,9 +120,9 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
               try {
                 row.src = await toBlob(canvas); row.turns = 0
                 let res = readCanvas(canvas, layout, total)
-                if (!res.ok) for (const t of [1, 3]) {          // a sideways page: try the quarter turns before giving up (upside down is already handled)
-                  const tc = turnCanvas(canvas, t), r2 = readCanvas(tc, layout, total); freeCanvas(tc)
-                  if (r2.ok) { res = r2; row.turns = t; break }
+                if (!res.ok && /black edge marks/.test(res.error || '')) {   // marks not found: maybe a sideways page (a folded or curved page is not helped by turning)
+                  const t = probeTurn(canvas, layout)                           // looked for on a small copy first, so a blank page costs little
+                  if (t) { const tc = turnCanvas(canvas, t), r2 = readCanvas(tc, layout, total); freeCanvas(tc); if (r2.ok) { res = r2; row.turns = t } }
                 }
                 Object.assign(row, res)
               } catch (e) { row.error = `This page could not be read (${e?.message || e}).` }
@@ -125,10 +138,21 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
     if (done) setMsg?.(`${stopRef.current ? '⏹ Stopped — ' : '✅ '}${read} sheet${read === 1 ? '' : 's'} read${bad ? ` · ⚠ ${bad} page${bad === 1 ? '' : 's'} could not be read` : ''}`)
   }
 
-  const patch = (id, p) => setRows(rs => rs.map(r => (r.id === id ? { ...r, ...p } : r)))
+  // an edit after “OK” takes the OK back: the person has to look again
+  // The sheets read so far are kept in this browser (without the pictures) so a closed tab or a reload does not lose the work.
+  const saveKey = `gnsi_omr_scan:${opts?.title || ''}:${testNo}`
+  const [saved, setSaved] = useState(null)
+  useEffect(() => { try { const d = JSON.parse(localStorage.getItem(saveKey) || 'null'); setSaved(d && Array.isArray(d.rows) && d.rows.length && Date.now() - d.at < 7 * 864e5 ? d : null) } catch { setSaved(null) } }, [saveKey])
+  useEffect(() => {
+    const t = setTimeout(() => { try { const keep = rows.filter(r => r.ok).map(r => ({ id: r.id, label: r.label, roll: r.roll, name: r.name, test: r.test, section: r.section, answers: r.answers, faint: r.faint, flipped: r.flipped, manual: r.manual, confirmed: r.confirmed })); if (keep.length) localStorage.setItem(saveKey, JSON.stringify({ at: Date.now(), rows: keep })) } catch { /* storage full: the work simply is not kept */ } }, 1200)
+    return () => clearTimeout(t)
+  }, [rows, saveKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const restore = () => { setRows(saved.rows.map(r => ({ ...r, ok: true, error: '', thumb: null, src: null, turns: 0, T: null, layout: null, k: 1, fw: 0, fitError: 0, faint: r.faint || [], answers: Array.from({ length: total }, (_, i) => r.answers?.[i] || '') }))); setSaved(null); setMsg?.('✅ Sheets from your last session restored (without their pictures)') }
+  const discard = () => { try { localStorage.removeItem(saveKey) } catch { /* ignore */ } setSaved(null) }
+  const patch = (id, p) => setRows(rs => rs.map(r => (r.id === id ? { ...r, ...p, ...('confirmed' in p ? {} : { confirmed: false }) } : r)))
   const setAnswers = (id, text) => patch(id, { answers: parseResponses(text, total) })
   // click a bubble to correct one answer (click the same letter again to clear it; “2” marks a double mark)
-  const setOne = (id, q, v) => setRows(rs => rs.map(r => (r.id === id ? { ...r, answers: r.answers.map((a, i) => (i === q - 1 ? (a === v ? '' : v) : a)) } : r)))
+  const setOne = (id, q, v) => setRows(rs => rs.map(r => (r.id === id ? { ...r, answers: r.answers.map((a, i) => (i === q - 1 ? (a === v ? '' : v) : a)), confirmed: false } : r)))
   const cols = useMemo(() => omrColumns(sections), [sections])
   const student = r => (r.roll && /^\d{4}$/.test(r.roll) ? find(r.roll) : null)
   const scored = r => (r.ok && keyArr.some(Boolean) ? scoreSheet(r.answers, keyArr, sections, marks) : null)
@@ -146,7 +170,8 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
   const seenIds = useMemo(() => [...new Set(good.map(r => student(r)).filter(Boolean).map(s => s.id))], [rows, find]) // eslint-disable-line react-hooks/exhaustive-deps
   const missing = useMemo(() => studentsWithoutSheet(roster || [], seenIds), [roster, seenIds])
   const unmatched = good.filter(r => !student(r)).length
-  const useAll = () => onUse(shownGood.map(r => { const st = student(r); return `${st ? `${st.name.replace(/[,:;\[\]]/g, ' ')} [${r.roll}]` : r.roll || r.label}: ${ansString(r.answers)}` }).join('\n'))
+  const lines = () => shownGood.map(r => { const st = student(r); return `${st ? `${st.name.replace(/[,:;\[\]]/g, ' ')} [${r.roll}]` : r.roll || r.label}: ${ansString(r.answers)}` }).join('\n')
+  const useAll = () => onUse(lines())
   const csv = () => downloadCsv(`OMR_scanned_${opts.title || 'sheets'}.csv`.replace(/[^\w.\-]+/g, '_'), [
     ['Source', 'Roll', 'Name on sheet', 'Matched student', 'GCC', 'Test no.', 'Section', ...Array.from({ length: total }, (_, i) => 'Q' + (i + 1))],
     ...shownGood.map(r => { const st = student(r); return [r.label, r.roll, r.name, st?.name || '', st?.gcc || '', r.test, r.section, ...r.answers] }),
@@ -193,6 +218,30 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
   const attention = r => attentionOf(r, r.ok ? ctxOf(r) : {})
   const idx = shown.findIndex(r => r.id === open)
   const go = d => { const n = shown[idx + d]; if (n) setOpen(n.id) }
+  // the best guess for an unmatched sheet, kept per roll and name so typing in one row does not search the register again for every other row
+  const sugCache = useMemo(() => new Map(), [roster])
+  const sugOf = r => { const k = r.roll + '|' + r.name; if (!sugCache.has(k)) sugCache.set(k, suggestStudents(roster || [], { roll: r.roll, name: r.name }, 1)[0] || null); return sugCache.get(k) }
+  // match the unmatched sheets by name in one go (only the sure ones), and a list of every sheet that still has something to look at
+  const unmatchedN = good.filter(r => !student(r)).length
+  const matchByName = () => {
+    const list = autoMatches(rows, roster || [], { studentOf: student })
+    if (!list.length) return setMsg?.(`No sheet can be matched safely by name${unmatchedN ? ` — ${unmatchedN} still need a person to choose` : ''}`)
+    if (!window.confirm(`Match ${list.length} sheet${list.length === 1 ? '' : 's'} to the student whose name (and roll digits) fit?\n\n${list.slice(0, 8).map(x => `${rows.find(r => r.id === x.id)?.name || '?'} → ${x.student.name} (${x.roll})`).join('\n')}${list.length > 8 ? '\n…' : ''}`)) return
+    setRows(rs => rs.map(r => { const m = list.find(x => x.id === r.id); return m ? { ...r, roll: m.roll, confirmed: false } : r }))
+    setMsg?.(`✅ ${list.length} sheet${list.length === 1 ? '' : 's'} matched by name${unmatchedN > list.length ? ` · ${unmatchedN - list.length} still need a look` : ''}`)
+  }
+  const exceptionsCsv = () => downloadCsv(`OMR_to_check_${opts.title || 'sheets'}.csv`.replace(/[^\w.\-]+/g, '_'), [['Sheet', 'Roll', 'Name on sheet', 'Matched student', 'GCC', 'Problems', 'Faint questions'],
+    ...shown.filter(r => attention(r).length).map(r => { const st = r.ok ? student(r) : null; return [r.label, r.roll || '', r.name || '', st?.name || '', st?.gcc || '', attention(r).join('; '), (r.faint || []).join(' ')] })])
+  const okOne = () => { patch(open, { confirmed: true }); nextCheck() }
+  // quick filter by the section (Sainik A–E) or batch / class bubble the sheet carries; counts are of every scanned sheet
+  const secCounts = useMemo(() => { const m = new Map(); rows.filter(r => r.ok).forEach(r => { const k = r.section || ''; m.set(k, (m.get(k) || 0) + 1) }); return m }, [rows])
+  const secNow = filter?.section || ''
+  const unchecked = useMemo(() => shownGood.filter(r => attention(r).length).length, [shownGood, find, dups, testNo]) // eslint-disable-line react-hooks/exhaustive-deps
+  const okAll = () => {
+    if (!shownGood.length) return
+    if (unchecked && !window.confirm(`${unchecked} sheet${unchecked === 1 ? ' still needs' : 's still need'} a look (shown in yellow). Check and save them anyway?`)) return
+    onOkSave?.(lines())
+  }
   const nextCheck = () => { for (let i = 1; i <= shown.length; i++) { const r = shown[(idx + i) % shown.length]; if (r.id !== open && attention(r).length) { setOpen(r.id); return } } setMsg?.('✅ Nothing else needs a look') }
   const needLook = useMemo(() => shown.filter(r => attention(r).length).length, [shown, find, dups, testNo]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -202,17 +251,29 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
         <input ref={input} type="file" accept="image/*,application/pdf,.pdf" multiple style={{ display: 'none' }} onChange={e => { const fs = [...(e.target.files || [])]; if (fs.length) run(fs); e.target.value = '' }} aria-label="Choose scanned answer sheets" />
         <button type="button" className="px-btn gold" disabled={!!busy} onClick={() => input.current?.click()}>📄 Scan sheets (photos, scans or a PDF)</button>
         {isMobile && <label className="px-btn ghost" style={{ cursor: 'pointer' }}>📷 Take a photo<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={e => { const fs = [...(e.target.files || [])]; if (fs.length) run(fs); e.target.value = '' }} /></label>}
-        {rows.length > 0 && <button type="button" className="px-hbtn" onClick={() => { setRows([]); setOpen(null) }}>Clear</button>}
+        {rows.length > 0 && <button type="button" className="px-hbtn" onClick={() => { setRows([]); setOpen(null); discard() }}>Clear</button>}
         {busy && <span style={{ fontSize: 13, color: PX.sub, fontWeight: 700 }}>⏳ {busy}</span>}
         {busy && busy !== 'Preparing…' && <button type="button" className="px-hbtn" onClick={() => { stopRef.current = true }} title="Stop after this page; the sheets read so far are kept">⏹ Stop</button>}
       </div>
       <div style={{ fontSize: 12, color: PX.sub, lineHeight: 1.5, marginBottom: 8 }}>One sheet per page. A flat scan at 150–300 dpi works best; phone photos are fine if the whole page and all the black edge marks are in the picture and it is not in shadow. Upside-down and sideways pages are turned automatically; open 🛠 Studio to turn a page by hand, correct who it belongs to, fix any answer, or fill in a page that cannot be read. Pink printing is ignored, so only the pen marks are read.</div>
+      {!rows.length && saved && <div role="status" style={{ marginBottom: 8, padding: '9px 12px', borderRadius: 10, background: '#fff8d6', border: '1px solid #e6c84a', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>💾 {saved.rows.length} sheet{saved.rows.length === 1 ? '' : 's'} from your last session on this test ({new Date(saved.at).toLocaleString('en-GB')}) — the details and answers are kept, the pictures are not.
+        <button type="button" className="px-btn gold" onClick={restore}>Restore</button><button type="button" className="px-hbtn" onClick={discard}>Discard</button></div>}
       {err && <div role="alert" style={{ color: '#b42318', fontSize: 13, marginBottom: 8 }}>❌ {err}</div>}
 
       {rows.length > 0 && <>
         {shown.length === 0 && <div style={{ padding: 10, color: PX.sub, fontSize: 13 }}>No sheet matches the filter.</div>}
+        <div aria-label="Scan summary" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8, fontSize: 12 }}>
+          {[[`${good.length} read`, '#0f7a4c'], rows.length - good.length ? [`${rows.length - good.length} not read`, '#b42318'] : null, rows.filter(r => r.turns).length ? [`${rows.filter(r => r.turns).length} turned`, PX.sub] : null, good.filter(r => r.confirmed).length ? [`${good.filter(r => r.confirmed).length} checked ✔`, '#0f7a4c'] : null, needLook ? [`${needLook} to look at`, '#8a5a00'] : null, dups.size ? [`${dups.size} duplicate roll${dups.size === 1 ? '' : 's'}`, '#b42318'] : null, unmatchedN ? [`${unmatchedN} unmatched`, '#8a5a00'] : null].filter(Boolean).map(([t, c]) => <span key={t} style={{ padding: '3px 10px', borderRadius: 99, background: '#f4f6fb', border: `1px solid ${PX.line}`, color: c, fontWeight: 800 }}>{t}</span>)}
+        </div>
+        {onFilter && groups.length > 0 && <div role="group" aria-label={`Filter by ${groupWord.toLowerCase()}`} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+          <span style={{ fontSize: 12, fontWeight: 800, color: PX.sub }}>{groupWord}:</span>
+          {[['', 'All', rows.filter(r => r.ok).length], ...groups.map(g => [g, g, secCounts.get(g) || 0]), ['none', 'None marked', secCounts.get('') || 0]].filter(([k, , n]) => k !== 'none' || n > 0 || secNow === k).map(([k, l, n]) => (
+            <button key={k || 'all'} type="button" aria-pressed={secNow === k} onClick={() => onFilter({ section: secNow === k ? '' : k })} style={{ padding: '5px 12px', borderRadius: 99, border: `1.5px solid ${secNow === k ? PX.navy : PX.line}`, background: secNow === k ? PX.navy : '#fff', color: secNow === k ? '#fff' : PX.navy, fontWeight: 800, fontSize: 12.5, cursor: 'pointer' }}>{l} <span style={{ opacity: .7, fontWeight: 700 }}>{n}</span></button>))}
+        </div>}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
           <span style={{ fontSize: 12, fontWeight: 800, color: PX.sub }}>Turn all shown:</span>
+          {unmatchedN > 0 && <button type="button" className="px-btn ghost" disabled={!!busy} onClick={matchByName} title="Match the unmatched sheets to the student whose name and roll digits fit (only the sure ones)">✨ Match by name ({unmatchedN})</button>}
+          {needLook > 0 && <button type="button" className="px-hbtn" onClick={exceptionsCsv} title="A list of every sheet that still has something to look at">⬇ To-check list</button>}
           <button type="button" className="px-hbtn" disabled={!!busy} onClick={() => turnAll(-1)} title="A quarter turn to the left, then read again">⟲ 90°</button>
           <button type="button" className="px-hbtn" disabled={!!busy} onClick={() => turnAll(1)} title="A quarter turn to the right, then read again">⟳ 90°</button>
           <button type="button" className="px-hbtn" disabled={!!busy} onClick={() => turnAll(2)} title="Upside down, then read again">↻ 180°</button>
@@ -228,7 +289,7 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
                 <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>{r.src && <><button type="button" className="px-hbtn" disabled={!!busy} onClick={() => rotate(r.id, 1)} title="Turn it a quarter turn to the right and read it again">⟳</button> </>}<button type="button" className="px-btn gold" onClick={() => setOpen(r.id)}>Fix in studio</button></td>
               </tr>
               const st = student(r), c = counts(r), sc = scored(r), why = attention(r), wrongTest = r.test && testNo && Number(r.test) !== Number(testNo)
-              const sg = !st ? suggestStudents(roster || [], { roll: r.roll, name: r.name }, 1)[0] : null
+              const sg = !st ? sugOf(r) : null
               return <tr key={r.id} style={{ borderTop: `1px solid ${PX.line}`, background: why.length ? '#fffdf5' : undefined }}>
                 <td style={{ padding: '4px 8px', fontWeight: 700 }}>{r.label}{r.flipped ? <span title="Scanned upside down — turned automatically"> ↻</span> : null}{r.turns ? <span title="Turned (by itself or by hand)"> ⟳</span> : null}</td>
                 <td style={{ padding: '4px 8px' }}><input className="px-input" style={{ width: 70, fontWeight: 800 }} value={r.roll} onChange={e => patch(r.id, { roll: e.target.value.replace(/[^0-9?]/g, '').slice(0, 4) })} aria-label="Roll number" /></td>
@@ -243,7 +304,7 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
                   {wrongTest && <span title={`The sheet has test ${r.test}`} style={{ color: '#b42318', fontWeight: 700 }}>⚠ test {r.test} </span>}
                   {dups.has(r.roll) && <span title="Another sheet has the same roll number" style={{ color: '#b42318', fontWeight: 700 }}>⚠ duplicate roll </span>}
                   {nameDiff(r) && <span title={`The name written on the sheet is ${r.name || '(blank)'}`} style={{ color: '#b42318', fontWeight: 700 }}>⚠ name differs </span>}
-                  {r.manual && <span style={{ color: '#8a5a00', fontWeight: 700 }}>✍ by hand </span>}
+                  {r.manual && !r.confirmed && <span style={{ color: '#8a5a00', fontWeight: 700 }}>✍ by hand </span>}{r.confirmed && <span style={{ color: '#0f7a4c', fontWeight: 700 }}>✔ checked </span>}
                   {r.faint.length > 0 && <span style={{ color: '#8a5a00' }}>{r.faint.length} to look at </span>}
                   <button type="button" className="px-hbtn" onClick={() => setOpen(r.id)}>🛠 Studio</button>
                 </td>
@@ -263,12 +324,13 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
             </div></>}
         </div>}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-          <button type="button" className="px-btn gold" disabled={!shownGood.length} onClick={useAll}>➜ Send {shownGood.length}{shown.length !== rows.length ? ' filtered' : ''} sheet{shownGood.length === 1 ? '' : 's'} to the checker below</button>
+          {onOkSave && <button type="button" className="px-btn gold" disabled={!shownGood.length || !!busy} onClick={okAll} title="Everything is right: check the sheets against the key and save the marks to Mock marks">✔ OK — check &amp; save to Mock marks</button>}
+          <button type="button" className="px-btn ghost" disabled={!shownGood.length} onClick={useAll}>➜ Send {shownGood.length}{shown.length !== rows.length ? ' filtered' : ''} sheet{shownGood.length === 1 ? '' : 's'} to the checker below</button>
           <button type="button" className="px-btn ghost" disabled={!shownGood.length} onClick={csv}>⬇ Download what was read (CSV)</button>
         </div>
       </>}
       {open && shown[idx] && <MissionSainikOmrStudio row={shown[idx]} index={idx} count={shown.length} cols={cols} total={total} roster={roster || []} student={student} score={scored} attention={attention} busy={busy} isMobile={isMobile}
-        onClose={() => setOpen(null)} onPrev={() => go(-1)} onNext={() => go(1)} onNextCheck={nextCheck} patch={patch} setOne={setOne} setAnswers={setAnswers} rotate={rotate} retry={retry} manual={manual} />}
+        onClose={() => setOpen(null)} onPrev={() => go(-1)} onNext={() => go(1)} onNextCheck={nextCheck} onOk={okOne} patch={patch} setOne={setOne} setAnswers={setAnswers} rotate={rotate} retry={retry} manual={manual} />}
     </div>
   )
 }

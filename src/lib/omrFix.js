@@ -42,6 +42,7 @@ export function searchRoster(roster, q, limit = 8) {
 export function attentionOf(r, ctx = {}) {
   if (!r) return []
   if (!r.ok) return ['could not be read']
+  if (r.confirmed) return []                 // the person looked at it and pressed OK
   const why = []
   if (r.manual) why.push('typed by hand')
   if (/[?]/.test(r.roll || '') || !/^\d{4}$/.test(r.roll || '')) why.push('roll not fully read')
@@ -52,4 +53,30 @@ export function attentionOf(r, ctx = {}) {
   if ((r.faint || []).length) why.push(`${r.faint.length} faint mark${r.faint.length === 1 ? '' : 's'}`)
   if (r.fitError > 0.25) why.push('page not flat')
   return why
+}
+
+// Sheets sent to the checker are lines like  "NAME [0732]: ABCD…"  or  "0732: ABCD…". Sending the same student again replaces the earlier line instead of adding a second one
+// (a second sheet for one student would be refused when the marks are saved).
+const keyOfLine = l => { const m = /\[(\d{4})\]\s*:/.exec(l) || /^\s*(\d{4})\s*:/.exec(l); return m ? m[1] : String(l).split(':')[0].trim().toLowerCase() }
+export function mergeSheetLines(oldText, newText) {
+  const fresh = String(newText || '').split('\n').map(l => l.trim()).filter(Boolean)
+  const keys = new Set(fresh.map(keyOfLine))
+  const kept = String(oldText || '').split('\n').map(l => l.trim()).filter(l => l && !keys.has(keyOfLine(l)))
+  return [...kept, ...fresh].join('\n')
+}
+
+// Unmatched sheets that can safely be matched by name: the best suggestion fits roll AND name, or the name alone with two or more whole words in common and no rival;
+// one student is never given to two sheets. rows: scanned rows · studentOf(row) → the student already matched, or null.
+export function autoMatches(rows, roster, { studentOf, minShare = 2 } = {}) {
+  const taken = new Set((rows || []).map(r => (r.ok ? studentOf(r) : null)).filter(Boolean).map(s => String(s.id))), out = []
+  for (const r of rows || []) {
+    if (!r.ok || studentOf(r)) continue
+    const sg = suggestStudents(roster, { roll: r.roll, name: r.name }, 3), top = sg[0]
+    if (!top) continue
+    const rival = sg[1] && sg[1].rank === top.rank && sg[1].share >= top.share
+    const good = !rival && (top.why === 'roll and name' || (top.why === 'name' && top.share >= minShare))
+    if (!good || taken.has(String(top.s.id))) continue
+    taken.add(String(top.s.id)); out.push({ id: r.id, roll: top.roll, student: top.s })
+  }
+  return out
 }

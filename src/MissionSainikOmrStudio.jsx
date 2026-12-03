@@ -13,7 +13,7 @@ const lab = { display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub, ma
 const chip = { display: 'inline-block', padding: '2px 9px', borderRadius: 99, fontSize: 12, fontWeight: 700, background: '#fff3d6', color: '#8a5a00', border: '1px solid #f1d98a' }
 
 export default function MissionSainikOmrStudio({ row: r, index, count, cols, total, roster, student, score, attention, busy, isMobile,
-  onClose, onPrev, onNext, onNextCheck, patch, setOne, setAnswers, rotate, retry, manual }) {
+  onClose, onPrev, onNext, onNextCheck, onOk, patch, setOne, setAnswers, rotate, retry, manual }) {
   const cv = useRef(null)
   const [zoom, setZoom] = useState(1)
   const [q, setQ] = useState('')
@@ -23,7 +23,21 @@ export default function MissionSainikOmrStudio({ row: r, index, count, cols, tot
   const why = attention(r)
 
   useEffect(() => { setQ('') }, [r.id])
-  useEffect(() => { const k = e => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose])
+  // keyboard: Esc closes · Ctrl+Enter = OK, next · Alt+←/→ = previous / next sheet · Alt+N = next to check · Alt+[ / ] = turn left / right
+  const keys = useRef({}); keys.current = { onClose, onOk, onPrev, onNext, onNextCheck, rotate, r }
+  useEffect(() => {
+    const k = e => {
+      const h = keys.current, typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')
+      if (e.key === 'Escape') h.onClose()
+      else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && h.r.ok) { e.preventDefault(); h.onOk() }
+      else if (e.altKey && !typing && e.key === 'ArrowRight') { e.preventDefault(); h.onNext() }
+      else if (e.altKey && !typing && e.key === 'ArrowLeft') { e.preventDefault(); h.onPrev() }
+      else if (e.altKey && !typing && (e.key === 'n' || e.key === 'N')) { e.preventDefault(); h.onNextCheck() }
+      else if (e.altKey && !typing && h.r.src && e.key === '[') { e.preventDefault(); h.rotate(h.r.id, -1) }
+      else if (e.altKey && !typing && h.r.src && e.key === ']') { e.preventDefault(); h.rotate(h.r.id, 1) }
+    }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  }, [])
   useEffect(() => { const o = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = o } }, [])
 
   // the page: drawn from the saved picture (turned as chosen), with a ring round every bubble that was read as marked
@@ -31,6 +45,7 @@ export default function MissionSainikOmrStudio({ row: r, index, count, cols, tot
     const c = cv.current; if (!c) return
     let live = true
     const url = r.src ? URL.createObjectURL(r.src) : r.thumb
+    if (!url) { c.width = 600; c.height = 160; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 600, 160); g.fillStyle = '#64748b'; g.font = '16px sans-serif'; g.fillText('The picture of this sheet is not kept after a reload.', 20, 80); return undefined }
     const img = new Image()
     img.onload = () => {
       if (!live) return
@@ -66,10 +81,11 @@ export default function MissionSainikOmrStudio({ row: r, index, count, cols, tot
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 12px', borderBottom: `1px solid ${PX.line}`, background: '#f2f5fa' }}>
           <b style={{ color: PX.navy, fontSize: 14 }}>🛠 Correction studio</b>
           <span style={{ fontSize: 12.5, color: PX.sub, fontWeight: 700, maxWidth: isMobile ? 150 : 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.label}</span>
-          <span style={{ fontSize: 12, color: PX.sub }}>{index + 1} of {count}</span>
+          <span style={{ fontSize: 12, color: PX.sub }}>{index + 1} of {count}</span><span title="Ctrl+Enter: OK and next · Alt+← / →: previous / next sheet · Alt+N: next to check · Alt+[ / ]: turn the page" style={{ fontSize: 11, color: PX.sub, border: `1px dashed ${PX.line}`, borderRadius: 6, padding: '1px 6px' }}>⌨ Ctrl+Enter = OK</span>
           <span style={{ marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button {...btn} disabled={index <= 0} onClick={onPrev} aria-label="Previous sheet">‹ Prev</button>
             <button {...btn} disabled={index >= count - 1} onClick={onNext} aria-label="Next sheet">Next ›</button>
+            {r.ok && <button type="button" className="px-btn gold" onClick={onOk} title="This sheet is right: mark it checked and go to the next one that needs a look">{r.confirmed ? '✔ Checked' : '✔ OK — next'}</button>}
             <button {...btn} onClick={onNextCheck} title="Jump to the next sheet that needs a look">⏭ Next to check</button>
             <button type="button" className="px-btn gold" onClick={onClose}>Done ✕</button>
           </span>
@@ -78,9 +94,9 @@ export default function MissionSainikOmrStudio({ row: r, index, count, cols, tot
           {/* the page */}
           <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: isMobile ? '52dvh' : undefined, flex: 'none', borderRight: isMobile ? 'none' : `1px solid ${PX.line}` }}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', padding: '6px 10px', borderBottom: `1px solid ${PX.line}` }}>
-              <button {...btn} onClick={() => rotate(r.id, -1)} title="Turn the page a quarter turn to the left and read it again">⟲ 90°</button>
-              <button {...btn} onClick={() => rotate(r.id, 1)} title="Turn the page a quarter turn to the right and read it again">⟳ 90°</button>
-              <button {...btn} onClick={() => rotate(r.id, 2)} title="Turn the page upside down and read it again">↻ 180°</button>
+              <button {...btn} disabled={!!busy || !r.src} onClick={() => rotate(r.id, -1)} title="Turn the page a quarter turn to the left and read it again">⟲ 90°</button>
+              <button {...btn} disabled={!!busy || !r.src} onClick={() => rotate(r.id, 1)} title="Turn the page a quarter turn to the right and read it again">⟳ 90°</button>
+              <button {...btn} disabled={!!busy || !r.src} onClick={() => rotate(r.id, 2)} title="Turn the page upside down and read it again">↻ 180°</button>
               <span style={{ width: 8 }} />
               <button {...btn} disabled={zoom <= 1} onClick={() => setZoom(z => Math.max(1, z - 0.5))} aria-label="Zoom out">－</button>
               <span style={{ fontSize: 12, fontWeight: 700, minWidth: 38, textAlign: 'center' }}>{Math.round(zoom * 100)}%</span>
