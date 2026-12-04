@@ -9,6 +9,7 @@ import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems,
 import MissionFoundationSmartUpload from './MissionFoundationSmartUpload'
 import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { omrHtml, wordWrap } from './lib/missionSainikPaper'
+import { bankToJson } from './lib/instBank'
 import { mathToHtml } from './lib/mathText'
 import { paperModel, paperHtml, answerKeyHtml, nextPosition, PAPER_INSTRUCTIONS, auditPaper } from './lib/missionFoundationPaper'
 import { TestPicker } from './MissionFoundationWork'
@@ -36,7 +37,7 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, isAdmin, flash, savePaper, isMobile }) {
+export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, isAdmin, flash, savePaper, lockTest, isMobile }) {
   const test = tests.find(t => t.id === testId)
   const papers = useMemo(() => papersByTest[testId] || [], [papersByTest, testId])
   const [data, setData] = useState({ id: null, rows: [] })   // questions of the test that was loaded last
@@ -47,6 +48,10 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
   const [busy, setBusy] = useState(false)
   const [opt, setOpt] = useState({ set: 'A', columns: 2, size: 13, options: 'auto', instructions: PAPER_INSTRUCTIONS, explanations: false })
   const [preview, setPreview] = useState(false)
+  const [notes, setNotes] = useState({ id: null, rows: [], off: false })   // review notes of this test (off: the table is not set up yet)
+  const [noteText, setNoteText] = useState('')
+  const [showTrash, setShowTrash] = useState(false)
+  const [notesFor, setNotesFor] = useState(null)   // subject whose review notes are open
   const [editQ, setEditQ] = useState(null)      // the saved question being edited in place
   const [qf, setQf] = useState(EMPTY_FILTER)        // search + advanced filter of the listed section
   const [editor, setEditor] = useState(false)       // admin: the advanced editor over the printable paper
@@ -54,7 +59,9 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
   const [tick, setTick] = useState(0)
   const reload = () => setTick(n => n + 1)
   const loading = data.id !== testId
-  const rows = useMemo(() => (data.id === testId ? data.rows : []), [data, testId])
+  const allRows = useMemo(() => (data.id === testId ? data.rows : []), [data, testId])
+  const rows = useMemo(() => allRows.filter(r => !r.deleted_at), [allRows])        // the live questions
+  const trash = useMemo(() => allRows.filter(r => r.deleted_at), [allRows])        // deleted ones, kept so they can be restored
   const setRows = f => setData(d => ({ ...d, rows: f(d.rows) }))
 
   useEffect(() => {
@@ -68,6 +75,15 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
     return () => { live = false }
   }, [testId, tick, flash])
   useEffect(() => {
+    if (!testId) return
+    let live = true
+    supabase.from('mission_foundation_notes').select('*').eq('test_id', testId).order('created_at').then(({ data: list, error }) => {
+      if (!live) return
+      setNotes({ id: testId, rows: error ? [] : (list || []), off: !!error })
+    })
+    return () => { live = false }
+  }, [testId, tick])
+  useEffect(() => {
     let live = true
     fetchAll(() => supabase.from(T_QUESTIONS).select('id, test_id, subject, difficulty, explanation, uploaded_by').order('id')).then(({ data: list, error }) => { if (live && !error) setAllQ(list || []) })
     return () => { live = false }
@@ -80,7 +96,8 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
   const model = useMemo(() => paperModel(papers, rows), [papers, rows])
   const audit = useMemo(() => auditPaper(model), [model])   // what the paper really holds: sections, options, answers, repeats
   const printModel = useMemo(() => (opt.set === 'A' ? model : paperModel(papers, rows, { set: opt.set, seed: testId })), [model, papers, rows, opt.set, testId])
-  const canEdit = p => isAdmin || isSetter(me, p)
+  const locked = !!test?.locked
+  const canEdit = p => isAdmin || (!locked && isSetter(me, p))
   const pct = model.wanted ? Math.min(100, Math.round((model.total / model.wanted) * 100)) : 0
   const title = test ? (test.title || 'Test ' + String(test.test_no).padStart(2, '0')) : ''
   const minutes = test?.duration_min || DEFAULT_TEST_MINUTES
@@ -128,10 +145,60 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
     setEditQ(null); flash('Question updated.'); reload()
   }
   const removeQ = async q => {
-    if (!window.confirm('Delete this question?')) return
+    if (!window.confirm('Delete this question? An admin or setter can restore it from "Deleted".')) return
+    const { error } = await supabase.from(T_QUESTIONS).update({ deleted_at: new Date().toISOString(), deleted_by: me }).eq('id', q.id)
+    if (error && /deleted_at|deleted_by|schema cache/i.test(error.message)) {   // the recycle-bin columns are not in the database yet: delete for good
+      if (!window.confirm('The recycle bin is not set up yet (run supabase/migrations/20270110_mission_foundation_notes_trash.sql), so this delete is permanent. Delete anyway?')) return
+      const r = await supabase.from(T_QUESTIONS).delete().eq('id', q.id)
+      if (r.error) return flash('Not deleted: ' + r.error.message, true)
+      return setRows(rs => rs.filter(x => x.id !== q.id))
+    }
+    if (error) return flash('Not deleted: ' + error.message, true)
+    setRows(rs => rs.map(x => (x.id === q.id ? { ...x, deleted_at: new Date().toISOString(), deleted_by: me } : x)))
+  }
+  const restoreQ = async q => {
+    const { error } = await supabase.from(T_QUESTIONS).update({ deleted_at: null, deleted_by: null, position: nextPosition(rows, q.subject) }).eq('id', q.id)
+    if (error) return flash('Not restored: ' + error.message, true)
+    flash('Question restored.'); reload()
+  }
+  const purgeQ = async q => {
+    if (!window.confirm('Delete this question for good? This cannot be undone.')) return
     const { error } = await supabase.from(T_QUESTIONS).delete().eq('id', q.id)
     if (error) return flash('Not deleted: ' + error.message, true)
-    setRows(rs => rs.filter(r => r.id !== q.id))
+    setRows(rs => rs.filter(x => x.id !== q.id))
+  }
+  // review notes: a checker asks for a change, the setter resolves it
+  const noteRows = notes.id === testId ? notes.rows : []
+  const openNotes = subject => noteRows.filter(n => n.subject === subject && n.status === 'open').length
+  const addNote = async subject => {
+    const text = noteText.trim(); if (!text) return
+    const { error } = await supabase.from('mission_foundation_notes').insert({ test_id: testId, subject, note: text, created_by: me })
+    if (error) return flash('Note not saved: ' + error.message, true)
+    setNoteText(''); reload()
+  }
+  const setNote = async (n, status) => {
+    const { error } = await supabase.from('mission_foundation_notes').update({ status, resolved_by: status === 'resolved' ? me : null, resolved_at: status === 'resolved' ? new Date().toISOString() : null }).eq('id', n.id)
+    if (error) return flash('Note not updated: ' + error.message, true); reload()
+  }
+  const delNote = async n => { const { error } = await supabase.from('mission_foundation_notes').delete().eq('id', n.id); if (error) return flash('Note not deleted: ' + error.message, true); reload() }
+  // question bank file (the same "gnsi-qbank" file Mission Sainik exports): export this section or the whole test, or bring one in as cards
+  const exportBank = subject => {
+    const list = rows.filter(r => !subject || r.subject === subject)
+    if (!list.length) return flash('No questions to export.', true)
+    const json = bankToJson(list.map(r => ({ ...r, test_no: test?.test_no || 1, section: r.subject })), { institute: INSTITUTE })
+    const url = URL.createObjectURL(new Blob([JSON.stringify(json, null, 1)], { type: 'application/json' }))
+    const a = document.createElement('a'); a.href = url; a.download = `${fileBase}-${subject || 'all'}.json`.replace(/\s+/g, '_'); a.click(); setTimeout(() => URL.revokeObjectURL(url), 4000)
+  }
+  const importBank = async file => {
+    if (!file) return
+    try {
+      const j = JSON.parse(await file.text()), list = Array.isArray(j?.questions) ? j.questions : []
+      if (j?.format !== 'gnsi-qbank' || !list.length) return flash('That is not a question bank file (gnsi-qbank).', true)
+      const mine = list.filter(q => !q.section || q.section === adding)
+      const use = mine.length ? mine : list
+      setCards(cs => [...cs.filter(c => !isEmptyCard(c)), ...questionsToCards(use.map(q => ({ ...q, image_data: q.image_data || q.image || '' })))])
+      flash(`${use.length} question(s) loaded from the bank file${mine.length ? '' : ' (none were for ' + adding + ', so all were loaded)'}. Check the cards, then save.`)
+    } catch { flash('Could not read that file.', true) }
   }
   const move = async (q, dir) => {
     const list = rows.filter(r => r.subject === q.subject).sort((a, b) => a.position - b.position)
@@ -172,7 +239,12 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       <PremiumCard title="Question maker · combined paper" subtitle="All subjects in one booklet and one sitting. Each teacher adds their section; the paper numbers itself."
-        right={<TestPicker tests={tests} value={testId} onChange={setTestId} />}>
+        right={<span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+          <button type="button" className="px-btn ghost" aria-label="Previous test" disabled={tests.findIndex(t => t.id === testId) <= 0} onClick={() => setTestId(tests[tests.findIndex(t => t.id === testId) - 1].id)} style={{ minWidth: 40 }}>‹</button>
+          <TestPicker tests={tests} value={testId} onChange={setTestId} />
+          <button type="button" className="px-btn ghost" aria-label="Next test" disabled={tests.findIndex(t => t.id === testId) >= tests.length - 1} onClick={() => setTestId(tests[tests.findIndex(t => t.id === testId) + 1].id)} style={{ minWidth: 40 }}>›</button>
+        </span>}>
+        {locked && <div role="status" style={{ padding: '8px 12px', marginBottom: 10, borderRadius: 12, background: '#fff6dc', border: '1px solid #e9d9b0', color: '#5c4510', fontSize: 13, fontWeight: 600 }}>🔒 This paper is locked by an admin. It can be viewed and printed but not changed{isAdmin ? ' (you can, as an admin)' : ''}.</div>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
           <div style={{ flex: '1 1 260px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: PX.sub, marginBottom: 6 }}>
@@ -184,6 +256,8 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Btn kind="gold" onClick={() => setPreview(v => !v)} disabled={!model.total}>{preview ? 'Hide paper' : '👁 See full paper'}</Btn>
             {isAdmin && <Btn onClick={() => setEditor(true)} disabled={!model.total}>✏️ Advanced editor</Btn>}
+            {isAdmin && lockTest && <Btn onClick={() => lockTest(testId, !locked)}>{locked ? '🔓 Unlock paper' : '🔒 Lock paper'}</Btn>}
+            <Btn onClick={() => exportBank('')} disabled={!model.total}>⬇ Bank file</Btn>
             <Btn onClick={printPaper}>🖨 Print paper</Btn>
             <Btn onClick={printKey}>🔑 Answer key</Btn>
             <Btn onClick={printOmr}>🟢 OMR sheet</Btn>
@@ -226,6 +300,7 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {edit && <Btn kind={adding === s.subject ? 'gold' : 'ghost'} onClick={() => (adding === s.subject ? setAdding(null) : startAdding(s.subject))}>{adding === s.subject ? 'Close' : '＋ Add questions'}</Btn>}
                 <Btn onClick={() => { setAdding(null); setViewing(v => (v === s.subject ? null : s.subject)) }} disabled={!s.items.length}>{viewing === s.subject ? 'Hide' : `View (${s.items.length})`}</Btn>
+                {!notes.off && <Btn onClick={() => { setNotesFor(v => (v === s.subject ? null : s.subject)); setNoteText('') }}>{`💬 Notes${openNotes(s.subject) ? ` (${openNotes(s.subject)} open)` : ''}`}</Btn>}
                 {edit && done && p?.status === 'Pending' && <Btn kind="gold" onClick={() => savePaper(p.id, { status: 'Submitted', questions: s.wanted })}>Send for checking</Btn>}
                 {p && p.status !== 'Pending' && <Pill tone={p.status === 'Approved' ? 'ok' : 'info'}>{p.status}</Pill>}
               </div>
@@ -238,7 +313,7 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
       {adding && section && (
         <PremiumCard title={`Section ${section.letter} · ${adding}`} subtitle={`Numbering continues from Q${section.start + section.items.length}. ${Math.max(0, section.wanted - section.items.length)} more needed.`}
           right={<Btn onClick={() => setAdding(null)}>Close</Btn>}>
-          <div style={{ marginBottom: 10 }}><MissionFoundationSmartUpload flash={flash} onQuestions={(qs, errs) => { setCards(cs => [...cs.filter(c => !isEmptyCard(c)), ...questionsToCards(qs)]); if (errs?.length) flash(errs.slice(0, 2).join(' · '), true) }} /></div>
+          <div style={{ marginBottom: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><label className="px-btn ghost" style={{ cursor: 'pointer' }} title="A question bank file (.json) exported from Mission Foundation or Mission Sainik">⬆ Bank file (.json)<input type="file" accept=".json,application/json" hidden onChange={e => { importBank(e.target.files?.[0]); e.target.value = '' }} /></label><MissionFoundationSmartUpload flash={flash} onQuestions={(qs, errs) => { setCards(cs => [...cs.filter(c => !isEmptyCard(c)), ...questionsToCards(qs)]); if (errs?.length) flash(errs.slice(0, 2).join(' · '), true) }} /></div>
           <MultiQuestionAdder noExplanation key={`${testId}:${adding}`} draftKey={`mf-draft:${testId}:${adding}`} cards={cards} setCards={setCards}
             remaining={Math.max(0, section.wanted - section.items.length)} startNo={section.start + section.items.length}
             title={`Section ${section.letter}: ${adding}`} existing={section.items.map(q => q.question)} isMobile={isMobile} />
@@ -248,6 +323,27 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
           </div>
         </PremiumCard>
       )}
+
+      {notesFor && !notes.off && (() => {
+        const list = noteRows.filter(n => n.subject === notesFor)
+        const p = papers.find(x => x.subject === notesFor)
+        return (
+          <PremiumCard title={`Review notes · ${notesFor}`} subtitle="A checker asks for a change here; the setter fixes it and presses Resolve." right={<Btn onClick={() => setNotesFor(null)}>Close</Btn>}>
+            <div style={{ display: 'grid', gap: 8 }}>
+              {!list.length && <div style={{ color: PX.sub, fontSize: 13 }}>No notes yet.</div>}
+              {list.map(n => (
+                <div key={n.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: 10, borderRadius: 12, border: `1px solid ${PX.line}`, background: n.status === 'open' ? '#fffbeb' : '#f0fdf4' }}>
+                  <div style={{ flex: 1, minWidth: 0, fontSize: 13.5 }}>{n.note}<div style={{ fontSize: 11.5, color: PX.faint, marginTop: 3 }}>{[n.created_by && 'by ' + n.created_by, String(n.created_at || '').slice(0, 10), n.status === 'resolved' && n.resolved_by ? 'resolved by ' + n.resolved_by : ''].filter(Boolean).join(' · ')}</div></div>
+                  {n.status === 'open' ? <Btn onClick={() => setNote(n, 'resolved')}>Resolve</Btn> : <Btn onClick={() => setNote(n, 'open')}>Reopen</Btn>}
+                  {(isAdmin || n.created_by === me) && <button type="button" className="px-btn ghost" aria-label="Delete note" onClick={() => delNote(n)} style={{ color: PX.bad }}>🗑</button>}
+                </div>))}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <textarea className="px-input" rows={2} style={{ flex: '1 1 260px' }} placeholder={`Ask for a change in ${notesFor}${p?.verifier ? ` (checker: ${p.verifier})` : ''}…`} value={noteText} onChange={e => setNoteText(e.target.value)} />
+                <Btn kind="gold" onClick={() => addNote(notesFor)} disabled={!noteText.trim()}>Add note</Btn>
+              </div>
+            </div>
+          </PremiumCard>)
+      })()}
 
       {viewing && (() => {
         const s = model.sections.find(x => x.subject === viewing)
@@ -297,6 +393,21 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
                 </div>
               ))}
             </div>
+            {(() => {
+              const gone = trash.filter(q => q.subject === s.subject)
+              if (!gone.length) return null
+              return (
+                <div style={{ marginTop: 12 }}>
+                  <button type="button" className="px-btn ghost" onClick={() => setShowTrash(v => !v)} aria-expanded={showTrash}>{showTrash ? '▾' : '▸'} 🗑 Deleted ({gone.length})</button>
+                  {showTrash && <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
+                    {gone.map(q => (
+                      <div key={q.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 8, borderRadius: 10, border: `1px dashed ${PX.line}`, opacity: .85 }}>
+                        <div style={{ flex: 1, minWidth: 0, fontSize: 13 }} dangerouslySetInnerHTML={{ __html: mathToHtml(String(q.question || '').slice(0, 140)) }} />
+                        {edit && <><Btn onClick={() => restoreQ(q)}>↩ Restore</Btn><button type="button" className="px-btn ghost" aria-label="Delete forever" onClick={() => purgeQ(q)} style={{ color: PX.bad }}>✖</button></>}
+                      </div>))}
+                  </div>}
+                </div>)
+            })()}
           </PremiumCard>
         )
       })()}
