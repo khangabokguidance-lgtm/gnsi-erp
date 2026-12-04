@@ -5,6 +5,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { useSainikRoster } from './useSainikRoster'
 import { fitDataUrl } from './lib/imageFit'
+import { useStaffPhotos } from './staffPhotos'
 import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
 import { EXAM_KINDS } from './lib/missionSainikExam'
 import { MODES, readPlan, newRoom, capacityOf, totalCapacity, allocate, moveStudent, autoDuty, checkPlan, planToCsv, seatsOf, parseSeat, seatPos, seatLabel, roomOfStudent, blockKey, attendanceSummary, copyPlan } from './lib/missionSainikSeating'
@@ -55,7 +56,8 @@ function printHtml(title, body, pr = PRINT_DEFAULTS, stampText = '') {
 const benchesOf = r => { const D = Math.max(1, Math.min(Number(r.cols) || 1, Number(r.desks) || 2)), groups = []; for (let c = 0; c < (Number(r.cols) || 0); c += D) groups.push(Math.min(D, r.cols - c)); return { D, groups } }
 const benchName = (i, n) => (n === 2 ? (i ? 'Right bench ▶' : '◀ Left bench') : `Bench ${i + 1}`)
 
-export default function MissionSainikArrange({ settings = {}, putSetting, staffNames = [], setMsg, isMobile, today = '', canEdit = false, institute = '' }) {
+export default function MissionSainikArrange({ settings = {}, putSetting, staffNames = [], staffInfo = [], setMsg, isMobile, today = '', canEdit = false, institute = '' }) {
+  const photoFor = useStaffPhotos()   // staff photos for the invigilator duty chart
   const roster = useSainikRoster({ photos: false })
   const [kind, setKind] = useState('pre')
   const tests = useMemo(() => EXAM_KINDS[kind].tests(), [kind])
@@ -220,19 +222,43 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   const roomsOut = () => { const sel = onlyRoom.current || printSel; return plan.rooms.filter(r => seated(r).length && (!sel.size || sel.has(r.id))) }
   const go = (title, body) => { if (!printHtml(title, body, pr, stampText())) setMsg?.('❌ Allow pop-ups to print') }
   const legendHtml = list => { const bs = [...new Set(list.map(s => s.batch).filter(Boolean))].sort(); return bs.length > 1 ? `<div class="legend">${bs.map(b => `<span><i style="background:${(batchColor.get(b) || BATCH_PAL[0])[0]}"></i>${esc(b)}</span>`).join('')}</div>` : '' }
-  // The invigilator duty chart: a premium page with ONE signature, the Exam Coordinator's.
+  // The invigilator duty chart: a premium roster page — each room a card with its invigilators' photos, designation and a
+  // signature box — and ONE signature at the foot, the Exam Coordinator's.
   const dutyBody = () => {
-    const A = pr.accent, rooms = plan.rooms
-    const css = `<style>.dt-t{text-align:center;margin:10px 0 14px}.dt-t h1{margin:0;font:800 23px Georgia,'Times New Roman',serif;letter-spacing:.16em;color:${A};text-transform:uppercase}.dt-t .rl{height:3px;width:110px;margin:9px auto 7px;border-radius:3px;background:linear-gradient(90deg,transparent,#b8923a,transparent)}.dt-t p{margin:0;font-size:12.5px;color:#444}
-.dt-tab{width:100%;border-collapse:separate;border-spacing:0;border:1.2px solid ${A};border-radius:9px;overflow:hidden;font-size:13px}.dt-tab th{background:${A};color:#fff;padding:9px 10px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;border:0;text-align:left}
-.dt-tab td{padding:12px 10px;border:0;border-bottom:1px solid #dde3ee;vertical-align:middle}.dt-tab tr:last-child td{border-bottom:0}.dt-tab tbody tr:nth-child(even) td{background:#f6f8fc}.dt-tab .no{width:34px;text-align:center;font-weight:800;color:${A}}.dt-tab th.no{color:#fff}.dt-tab .rm{font-weight:800;font-size:14.5px;white-space:nowrap}.dt-tab .ct{text-align:center;width:70px}
-.dt-tab .iv span{display:inline-block;background:#eef2fa;border:1px solid #c9d3e8;border-radius:99px;padding:2px 11px;margin:2px 5px 2px 0;font-weight:700}.dt-tab .iv em{color:#999;font-style:normal}.dt-tab td.sg{width:26%}
-.dt-nt{margin:18px 0 6px;padding:9px 14px;border-left:4px solid #b8923a;background:#fbf7ec;font-size:12px;line-height:1.5;white-space:pre-line}
-.dt-sig{display:flex;justify-content:flex-end;margin-top:38px;break-inside:avoid}.dt-sig>div{width:250px;text-align:center}.dt-sig img{display:block;max-height:74px;max-width:210px;margin:0 auto 3px;object-fit:contain}.dt-sig .sp{height:54px}.dt-sig .ln{border-top:1.5px solid #222;padding-top:5px;font-weight:800;font-size:13.5px;color:${A}}.dt-sig .nm{font-size:12.5px;font-weight:700;margin-top:2px}.dt-sig .or{font-size:11px;color:#555;margin-top:1px}</style>`
-    const rows = rooms.map((r, i) => { const names = (plan.duty[r.id] || []).filter(Boolean); return `<tr><td class="no">${i + 1}</td><td class="rm">${esc(r.name)}</td><td class="ct">${seated(r).length}</td><td class="iv">${names.length ? names.map(x => `<span>${esc(x)}</span>`).join('') : '<em>— not assigned —</em>'}</td><td class="sg"></td></tr>` }).join('')
+    const A = pr.accent, G = '#b8923a', rooms = plan.rooms
+    const people = new Set(rooms.flatMap(r => (plan.duty[r.id] || []).filter(Boolean)))
+    const students = rooms.reduce((a, r) => a + seated(r).length, 0)
+    // invigilators report 15 minutes before the exam time
+    let report = ''
+    const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i.exec(String(plan.time || '').trim())
+    if (m) { let h = Number(m[1]) % 12 + (/pm/i.test(m[3] || '') ? 12 : 0), mm = Number(m[2]) - 15; if (mm < 0) { mm += 60; h = (h + 23) % 24 } report = `${((h + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}` }
+    const desig = n => (staffInfo.find(x => x.name === n) || {}).designation || ''
+    const initials = n => String(n || '?').replace(/^(Sir|Madam|Miss|Mr\.?|Mrs\.?|Ms\.?|Dr\.?)\s+/i, '').split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase() || '?'
+    const face = n => { const u = photoFor(n); return u ? `<img src="${esc(u)}" alt="">` : `<span class="ini">${esc(initials(n))}</span>` }
+    const css = `<style>
+.dt-t{text-align:center;margin:12px 0 14px}.dt-t .ey{font:800 10px Arial;letter-spacing:.32em;color:${G};text-transform:uppercase}.dt-t h1{margin:4px 0 0;font:700 30px Georgia,'Times New Roman',serif;letter-spacing:.06em;color:${A}}
+.dt-t .rl{display:flex;align-items:center;justify-content:center;gap:8px;margin:8px 0 0}.dt-t .rl i{height:1.5px;width:90px;background:linear-gradient(90deg,transparent,${G})}.dt-t .rl i+b+i{background:linear-gradient(90deg,${G},transparent)}.dt-t .rl b{width:7px;height:7px;background:${G};transform:rotate(45deg)}
+.dt-st{display:grid;grid-template-columns:repeat(${report ? 4 : 3},1fr);gap:8px;margin:0 0 16px}.dt-st div{background:${A};color:#fff;border-radius:10px;padding:9px 12px;position:relative;overflow:hidden}.dt-st div:after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:${G}}
+.dt-st b{display:block;font:700 24px Georgia,serif;line-height:1.1}.dt-st span{font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:#e9d9b0;font-weight:700}.dt-st .rp{background:#fbf5e6;color:${A};border:1.2px solid ${G}}.dt-st .rp span{color:#8a6a24}.dt-st .rp:after{display:none}
+.dt-rm{display:flex;align-items:stretch;border:1px solid #d9dfeb;border-radius:12px;margin:0 0 9px;overflow:hidden;break-inside:avoid;background:#fff;box-shadow:0 1px 0 #e9edf4}
+.dt-rm .bd{width:84px;flex:none;background:linear-gradient(180deg,${A},#1e3a6e);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 4px;border-right:3px solid ${G}}
+.dt-rm .bd small{font-size:8.5px;letter-spacing:.22em;color:#e9d9b0;font-weight:700}.dt-rm .bd b{font:700 30px Georgia,serif;line-height:1}.dt-rm .bd em{font-style:normal;font-size:10px;margin-top:4px;background:rgba(255,255,255,.14);border-radius:99px;padding:1px 8px}
+.dt-rm .pp{flex:1;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding:10px 14px}.dt-rm .pp .no{color:#999;font-size:12px}
+.dt-p{display:flex;align-items:center;gap:11px}.dt-p .ph{width:58px;height:58px;border-radius:50%;padding:2px;background:linear-gradient(135deg,${G},#e9d9b0,${G});flex:none}
+.dt-p .ph img,.dt-p .ph .ini{width:100%;height:100%;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;background:#eef2fa;color:${A};font:700 19px Georgia,serif;border:2px solid #fff;box-sizing:border-box}
+.dt-p .nm{font-weight:800;font-size:14px;color:#111}.dt-p .ds{font-size:10.5px;color:#666;margin-top:1px}.dt-p .rl2{font-size:9px;letter-spacing:.16em;color:${G};font-weight:800;text-transform:uppercase}
+.dt-rm .sg{width:150px;flex:none;border-left:1px dashed #c9d1df;padding:10px 12px;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;font-size:9px;letter-spacing:.14em;color:#777;text-transform:uppercase}.dt-rm .sg div{border-top:1px solid #999;padding-top:3px}
+.dt-nt{margin:14px 0 4px;padding:10px 14px;border-left:4px solid ${G};background:#fbf7ec;border-radius:0 8px 8px 0;font-size:12px;line-height:1.5;white-space:pre-line}
+.dt-sig{display:flex;justify-content:flex-end;margin-top:30px;break-inside:avoid}.dt-sig>div{width:250px;text-align:center}.dt-sig img{display:block;max-height:74px;max-width:210px;margin:0 auto 3px;object-fit:contain}.dt-sig .sp{height:54px}.dt-sig .ln{border-top:1.5px solid #222;padding-top:5px;font-weight:800;font-size:13.5px;color:${A}}.dt-sig .nm{font-size:12.5px;font-weight:700;margin-top:2px}.dt-sig .or{font-size:11px;color:#555;margin-top:1px}</style>`
+    const cards = rooms.map(r => {
+      const names = (plan.duty[r.id] || []).filter(Boolean), num = String(r.name).replace(/^room\s*/i, '') || r.name
+      const ppl = names.length ? names.map((n, k) => `<div class="dt-p"><div class="ph">${face(n)}</div><div><div class="rl2">${names.length > 1 ? `Invigilator ${k + 1}` : 'Invigilator'}</div><div class="nm">${esc(n)}</div>${desig(n) ? `<div class="ds">${esc(desig(n))}</div>` : ''}</div></div>`).join('') : '<span class="no">— not assigned —</span>'
+      return `<div class="dt-rm"><div class="bd"><small>${/^room/i.test(r.name) ? 'ROOM' : 'HALL'}</small><b>${esc(num)}</b><em>${seated(r).length} students</em></div><div class="pp">${ppl}</div><div class="sg"><div>Time in</div><div>Signature</div></div></div>`
+    }).join('')
     const note = pr.dutyNote || 'All invigilators are requested to report 15 minutes prior to the scheduled examination time. Collect the question papers and OMR sheets from the Exam Coordinator.'
-    return `${hdr('<small>DUTY</small>Invigilators')}${css}<div class="dt-t"><h1>Invigilators’ Duty</h1><div class="rl"></div><p>${rooms.length} room${rooms.length === 1 ? '' : 's'} · ${rooms.reduce((a, r) => a + seated(r).length, 0)} students · ${new Set(rooms.flatMap(r => (plan.duty[r.id] || []).filter(Boolean))).size} invigilators</p></div>
-<table class="dt-tab"><thead><tr><th class="no" style="text-align:center">Sl.</th><th>Room</th><th class="ct" style="text-align:center">Students</th><th>Invigilators</th><th>Signature</th></tr></thead><tbody>${rows}</tbody></table>
+    return `${hdr('<small>DUTY</small>Invigilators')}${css}<div class="dt-t"><div class="ey">${esc(pr.title || test.id)} · Duty roster</div><h1>Invigilators’ Duty</h1><div class="rl"><i></i><b></b><i></i></div></div>
+<div class="dt-st"><div><b>${rooms.length}</b><span>Room${rooms.length === 1 ? '' : 's'}</span></div><div><b>${students}</b><span>Students</span></div><div><b>${people.size}</b><span>Invigilator${people.size === 1 ? '' : 's'}</span></div>${report ? `<div class="rp"><b>${esc(report)}</b><span>Report by</span></div>` : ''}</div>
+${cards}
 <div class="dt-nt">${esc(note)}</div>
 <div class="dt-sig"><div>${pr.coordSig ? `<img src="${esc(pr.coordSig)}" alt="Signature">` : '<div class="sp"></div>'}<div class="ln">Exam Coordinator</div>${pr.coordinator ? `<div class="nm">${esc(pr.coordinator)}</div>` : ''}<div class="or">${esc(instName)}</div></div></div>`
   }
