@@ -8,6 +8,7 @@
 //   Topic: Fractions                 (optional)
 //   Level: Easy | Medium | Hard      (optional)
 import { STMT_LINE } from './statementQuestions.js'
+import { normalizeOptionLabels } from './optionLabels.js'
 // A letter-led option line that holds several options side by side: "(A) one (B) two (C) three (D) four" → [['A','one'],['B','two'],…], else null.
 export function splitInlineOptions(ln) {
   const re = /(?:^|\s)\(?([A-Da-d])\s*[.)]\s+/g, hits = []; let m
@@ -54,7 +55,7 @@ export function parseQuestions(text, { needAnswer = true } = {}) {
     cur = null; field = null
   }
   let lastNo = null, count = 0, stmtNo = null
-  const all = String(text || '').split(/\r?\n/).map(r => r.trim()).filter(Boolean)
+  const all = String(normalizeOptionLabels(text) || '').split(/\r?\n/).map(r => r.trim()).filter(Boolean)
   const optAhead = i => {   // option A comes before any other numbered line
     for (const l of all.slice(i + 1, i + 4)) { if (/^\(?A\s*[.):]/i.test(l)) return true; if (/^(?:Q(?:uestion)?\s*\d*|\d+)\s*[.):-]/i.test(l)) return false }
     return false

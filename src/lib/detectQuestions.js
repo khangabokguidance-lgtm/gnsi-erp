@@ -1,5 +1,6 @@
 // detectQuestions.js — does this pasted / imported text contain questions? A question is a numbered line ("1." "Q2)" "3:")
 // followed by at least two lettered options (A) B) …). Pure function: used by the study-material editor and the question uploaders.
+import { normalizeOptionLabels } from './optionLabels.js'
 const STEM = /^(?:Q(?:uestion)?\.?\s*)?(\d{1,3})\s*[.):-]\s*(\S.*)$/i
 const OPT = /^(?:[-*•]\s*)?\(?([A-Da-d])\s*[.):]\s*\S/
 // options written side by side on one line: "(A) one  (B) two  (C) three  (D) four"
@@ -10,7 +11,7 @@ const ANS = /^(?:ans(?:wer)?|correct(?:\s*answer)?)(?:\s*[:\-–—.=]+\s*(?:opt
 // → { kind: 'empty' | 'notes' | 'questions' | 'mixed', questions, withAnswers, numberedNoOptions, lines, text }
 //   kind: 'questions' when almost everything is questions, 'mixed' when questions sit among notes, 'notes' when there are none.
 export function detectQuestions(text) {
-  const lines = String(text || '').replace(/\r/g, '').split('\n').map(x => x.trim()).filter(Boolean)
+  const lines = String(normalizeOptionLabels(text) || '').replace(/\r/g, '').split('\n').map(x => x.trim()).filter(Boolean)
   if (!lines.length) return { kind: 'empty', questions: 0, withAnswers: 0, numberedNoOptions: 0, lines: 0, text: '' }
   let lastNo = 0, stmtNo = null, stemText = '', questions = 0, withAnswers = 0, numberedNoOptions = 0, inQ = false, opts = 0, ans = false, qLines = 0, stems = 0
   const close = () => { if (!stems) return; if (opts >= 2) { questions++; if (ans) withAnswers++ } else numberedNoOptions++; stems = 0; opts = 0; ans = false }
