@@ -1,3 +1,4 @@
+import { normalizeOptionLabels } from './optionLabels.js'
 import { STMT_LINE } from './statementQuestions.js'
 // Helpers that make pasting questions forgiving: split one pasted question into card fields, and apply a trailing answer key.
 
@@ -37,6 +38,7 @@ export function countQuestionStarts(text) {
 
 // "Answer key: 1-B 2-C 3.A …" at the end of a paste → "Ans: X" added to questions that have none. Returns the cleaned text.
 export function applyAnswerKey(text) {
+  text = normalizeOptionLabels(text)
   const lines = String(text || '').split(/\r?\n/)
   // the start of an answer key is a heading line ("Answer key", "Answers: 1-B 2-C …"); a question's own "Answer: (C) 16 | Solution: …" line is not
   const at = lines.findIndex(l => /^\s*(?:answers?|answer\s*key|key)\b\s*[:\-]?/i.test(l) && !/^\s*answer\s*[:\-–—.=]?\s*(?:option\s*)?\(?[A-D]\)?(?![A-Za-z0-9])/i.test(l))
@@ -44,6 +46,8 @@ export function applyAnswerKey(text) {
   const keyText = lines.slice(at).join(' ')
   const key = {}
   for (const m of keyText.matchAll(/(\d+)\s*[.):\-–]?\s*\(?([A-Da-d])\)?(?![a-z])/g)) key[Number(m[1])] = m[2].toUpperCase()
+  // a key written with option numbers ("1-3 2-1 3-(4)", as for (1)…(4) options) when it has no letters at all
+  if (!Object.keys(key).length) for (const m of keyText.matchAll(/(\d+)\s*[.):\-–]\s*\(?([1-4])\)?(?![\d.]*\d)/g)) key[Number(m[1])] = 'ABCD'[Number(m[2]) - 1]
   if (!Object.keys(key).length) return text
   const body = lines.slice(0, at)
   const out = []; let n = 0, block = []
