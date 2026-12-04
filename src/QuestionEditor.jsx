@@ -120,7 +120,7 @@ export default function QuestionEditor({ chapters = [], list, startIndex = 0, st
 
   if (!q) return null
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: '#eef1f6', display: 'flex', flexDirection: 'column' }} onPaste={onPastePicture} role="dialog" aria-modal="true" aria-label="Question editor">
+    <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: '#eef1f6', display: 'flex', flexDirection: 'column', maxWidth: '100vw', overflow: 'hidden' }} onPaste={onPastePicture} role="dialog" aria-modal="true" aria-label="Question editor">
       {eqOpen && <EquationEditor initial={eqOpen.text} isMobile={isMobile} onClose={() => setEqOpen(null)} onInsert={t => { setEqOpen(null); insertMath(t, t.length) }} />}
       <style>{`.qe-in:focus{border-color:#b8923a!important;box-shadow:0 0 0 4px rgba(184,146,58,.18)!important;outline:none}.qe-strip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.qe-strip::-webkit-scrollbar{display:none}.qe-row{transition:background .12s}.qe-row:hover{background:#faf6ea}`}</style>
       {/* header */}
@@ -137,6 +137,10 @@ export default function QuestionEditor({ chapters = [], list, startIndex = 0, st
         </div>
         <span style={{ padding: '5px 12px', borderRadius: 99, fontSize: 12, fontWeight: 800, background: probs.length ? 'rgba(217,119,6,.9)' : 'rgba(15,122,76,.95)' }}>{probs.length ? '⚠ ' + probs.length + ' to fix' : '✓ Complete'}</span>
         {dirty && <span style={{ padding: '5px 12px', borderRadius: 99, fontSize: 12, fontWeight: 800, background: 'rgba(255,255,255,.2)' }}>● Unsaved</span>}
+        {/* Save is always in sight here as well as in the footer (on some screens the footer buttons were off the edge) */}
+        {canEdit && <button type="button" disabled={saving || !dirty} onClick={() => save(false)} title="Save this question (Ctrl+S)"
+          style={{ minHeight: 40, padding: '0 18px', borderRadius: 99, border: 'none', cursor: saving || !dirty ? 'default' : 'pointer', fontWeight: 800, fontSize: 14, fontFamily: 'inherit',
+            background: dirty ? 'linear-gradient(180deg,#e2c57e,#c9a24b)' : 'rgba(255,255,255,.14)', color: dirty ? '#0e203f' : 'rgba(255,255,255,.75)' }}>{saving ? 'Saving…' : dirty ? '💾 Save' : '✓ Saved'}</button>}
       </div>
 
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
@@ -232,12 +236,12 @@ export default function QuestionEditor({ chapters = [], list, startIndex = 0, st
 
       {/* footer */}
       <div style={{ background: '#fff', borderTop: `1px solid ${PX.line}`, padding: `10px ${isMobile ? 12 : 20}px calc(10px + env(safe-area-inset-bottom))`, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', boxShadow: '0 -8px 24px -18px rgba(19,42,79,.4)' }}>
-        <span style={{ fontSize: 12.5, color: probs.length ? '#b45309' : PX.sub, flex: '1 1 160px' }}>{probs.length ? 'Still needed: ' + probs.join(', ') : 'Ctrl+S saves · Ctrl+Enter saves and goes to the next question'}</span>
+        {canEdit && <button className="px-btn gold" style={{ minHeight: 44 }} disabled={saving || (!dirty && idx === list.length - 1)} onClick={() => (dirty ? save(true) : go(1))}>{idx === list.length - 1 ? '✔ Save' : dirty ? 'Save & next ›' : 'Next ›'}</button>}
+        {canEdit && <button className="px-btn ghost" style={{ minHeight: 44 }} disabled={saving || !dirty} onClick={() => save(false)}>{saving ? 'Saving…' : '✔ Save'}</button>}
         {canEdit && <button className="px-btn ghost" style={{ minHeight: 44 }} disabled={!dirty} onClick={() => { setCard(original); setErr('') }}>↺ Revert</button>}
         {canEdit && onDelete && <button className="px-btn ghost" style={{ minHeight: 44, color: PX.bad }} onClick={async () => { await onDelete(q); onClose() }}>🗑</button>}
-        {canEdit && <button className="px-btn ghost" style={{ minHeight: 44 }} disabled={saving || !dirty} onClick={() => save(false)}>{saving ? 'Saving…' : '✔ Save'}</button>}
-        {canEdit && <button className="px-btn gold" style={{ minHeight: 44 }} disabled={saving || (!dirty && idx === list.length - 1)} onClick={() => (dirty ? save(true) : go(1))}>{idx === list.length - 1 ? '✔ Save' : dirty ? 'Save & next ›' : 'Next ›'}</button>}
         {!canEdit && <button className="px-btn gold" style={{ minHeight: 44 }} onClick={onClose}>Close</button>}
+        <span style={{ fontSize: 12.5, color: probs.length ? '#b45309' : PX.sub, flex: '1 1 160px' }}>{probs.length ? 'Still needed: ' + probs.join(', ') : 'Ctrl+S saves · Ctrl+Enter saves and goes to the next question'}</span>
       </div>
 
       {scan && <ScanFigure title={scan.opt ? `Scan a picture for option ${scan.opt.toUpperCase()}` : 'Scan a figure'} {...(scan.opt ? { maxW: 260, quality: 0.72, cap: 60000, label: 'Option picture' } : {})} onClose={() => setScan(null)} onDone={u => { const t = scan; setScan(null); if (t.opt) upd({ [t.opt]: withPicture(card[t.opt], u) }); else upd({ image: u, type: card.type === 'normal' ? 'figure' : card.type }) }} />}
