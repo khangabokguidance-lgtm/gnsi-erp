@@ -99,7 +99,8 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
     if (!parsed.questions.length) return flash('Type at least one question first.', true)
     const have = new Set(rows.filter(r => r.subject === adding).map(r => norm(r.question)))
     const dup = parsed.questions.find((q, i) => have.has(norm(q.question)) || parsed.questions.findIndex(z => norm(z.question) === norm(q.question)) !== i)
-    if (dup) return flash(`This question is already in ${adding}: “${dup.question.slice(0, 60)}”`, true)
+    // Allowed on purpose (admin decision): a repeat is fine, just ask first.
+    if (dup && !window.confirm(`This question is already in ${adding}: “${dup.question.slice(0, 60)}”.\n\nSave anyway?`)) return
     const wanted = section?.wanted || 0
     if (wanted && section.items.length + parsed.questions.length > wanted && !window.confirm(`${adding} needs ${wanted} questions. This makes ${section.items.length + parsed.questions.length}. Save anyway?`)) return
     setBusy(true)
