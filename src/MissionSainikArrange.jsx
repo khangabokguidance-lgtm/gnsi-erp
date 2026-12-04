@@ -59,9 +59,13 @@ const benchName = (i, n) => (n === 2 ? (i ? 'Right bench ▶' : '◀ Left bench'
 export default function MissionSainikArrange({ settings = {}, putSetting, staffNames = [], staffInfo = [], setMsg, isMobile, today = '', canEdit = false, institute = '' }) {
   const photoFor = useStaffPhotos()   // staff photos for the invigilator duty chart
   const roster = useSainikRoster({ photos: false })
-  const [kind, setKind] = useState('pre')
+  // the exam and test last worked on open again when you come back (they used to reset to the next Pre Mock, so a saved
+  // arrangement of another test looked lost)
+  const [last] = useState(() => { try { return JSON.parse(localStorage.getItem('gnsi_arrange_last') || 'null') || {} } catch { return {} } })
+  const [kind, setKind] = useState(() => (EXAM_KINDS[last.kind] ? last.kind : 'pre'))
   const tests = useMemo(() => EXAM_KINDS[kind].tests(), [kind])
-  const [testNo, setTestNo] = useState(() => (EXAM_KINDS.pre.tests().find(t => t.date >= today) || EXAM_KINDS.pre.tests()[0]).no)
+  const [testNo, setTestNo] = useState(() => { const k = EXAM_KINDS[last.kind] ? last.kind : 'pre', ts = EXAM_KINDS[k].tests(); return (ts.find(t => t.no === Number(last.testNo)) || ts.find(t => t.date >= today) || ts[0]).no })
+  useEffect(() => { try { localStorage.setItem('gnsi_arrange_last', JSON.stringify({ kind, testNo })) } catch { /* storage blocked */ } }, [kind, testNo])
   const test = tests.find(t => t.no === Number(testNo)) || tests[0]
   const key = `arrange:${kind}:${test.no}`
   const saved = settings[key]
@@ -182,7 +186,27 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   const duty = () => { const d = autoDuty(plan.rooms, [...avail], plan.perRoom || 2, { seed: plan.seed }); edit({ duty: d }); setMsg?.('✅ Invigilators assigned') }
   const setDuty = (rid, i, name) => { const cur = [...(plan.duty[rid] || [])]; cur[i] = name; edit({ duty: { ...plan.duty, [rid]: cur.filter((x, k) => x || k < i) } }) }
 
-  const save = async () => { const ok = await putSetting?.(key, JSON.stringify(plan)); if (ok) { setDirty(false); setMsg?.('✅ Exam arrangement saved') } }
+  const save = async () => { const p = plan, ok = await putSetting?.(key, JSON.stringify(p)); if (ok) { if (planRef.current === p) setDirty(false); setMsg?.('✅ Exam arrangement saved') } }
+  // Every change is saved by itself a moment later, and anything not yet saved is saved when you leave the screen,
+  // so going back no longer loses the settings, rooms, duty or print options.
+  const planRef = useRef(plan), dirtyRef = useRef(false), keyRef = useRef(key), putRef = useRef(putSetting)
+  useEffect(() => { planRef.current = plan; dirtyRef.current = dirty; keyRef.current = key; putRef.current = putSetting })
+  const [autoState, setAutoState] = useState('')
+  useEffect(() => {
+    if (!dirty || !canEdit) return undefined
+    const t = setTimeout(async () => {
+      const p = plan; setAutoState('saving')
+      const ok = await putSetting?.(key, JSON.stringify(p))
+      if (ok && planRef.current === p) setDirty(false)
+      setAutoState(ok ? 'saved' : 'failed')
+    }, 1500)
+    return () => clearTimeout(t)
+  }, [plan, dirty, canEdit, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (dirtyRef.current && canEdit) putRef.current?.(keyRef.current, JSON.stringify(planRef.current)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const warn = e => { if (dirtyRef.current) { e.preventDefault(); e.returnValue = '' } }
+    window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn)
+  }, [])
 
   // ── printouts (every one carries the same header, footer and signature block) ──
   const instName = (typeof institute === 'string' ? institute : institute?.name) || 'Mission Sainik 2027'
@@ -327,12 +351,12 @@ ${cards}
           <button type="button" className="px-hbtn" onClick={() => edit({ locked: !locked })}>{locked ? '🔓 Unlock' : '🔒 Lock plan'}</button>
           <button type="button" className="px-btn gold" disabled={!dirty} onClick={save}>{dirty ? '💾 Save plan' : 'Saved'}</button></span> : null}>
         <div data-ti-skip role="tablist" aria-label="Test series" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-          {Object.entries(EXAM_KINDS).map(([k, v]) => <button key={k} type="button" role="tab" aria-selected={kind === k} style={chip(kind === k)} onClick={() => { if (dirty && !window.confirm('Discard unsaved changes?')) return; setKind(k); const t = EXAM_KINDS[k].tests(); setTestNo((t.find(x => x.date >= today) || t[0]).no) }}>{v.label}</button>)}
+          {Object.entries(EXAM_KINDS).map(([k, v]) => <button key={k} type="button" role="tab" aria-selected={kind === k} style={chip(kind === k)} onClick={() => { if (dirty && canEdit) putSetting?.(key, JSON.stringify(plan)); setKind(k); const t = EXAM_KINDS[k].tests(); setTestNo((t.find(x => x.date >= today) || t[0]).no) }}>{v.label}</button>)}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '2fr 1fr 1fr', gap: 10 }}>
-          <label style={lab}>Test<select className="px-input" value={test.no} onChange={e => { if (dirty && !window.confirm('Discard unsaved changes?')) return; setTestNo(Number(e.target.value)) }}>{tests.map(t => <option key={t.no} value={t.no}>{t.id} · {fmtDay(t.date)}</option>)}</select></label>
+          <label style={lab}>Test<select className="px-input" value={test.no} onChange={e => { if (dirty && canEdit) putSetting?.(key, JSON.stringify(plan)); setTestNo(Number(e.target.value)) }}>{tests.map(t => <option key={t.no} value={t.no}>{t.id} · {fmtDay(t.date)}</option>)}</select></label>
           <label style={lab}>Time<input className="px-input" disabled={!editable} value={plan.time || ''} onChange={e => edit({ time: e.target.value })} /></label>
-          <div style={{ ...lab, alignSelf: 'end', paddingBottom: 8 }}>{locked ? '🔒 Locked' : canEdit ? (dirty ? '● Unsaved changes' : 'Saved') : 'View only'}</div>
+          <div style={{ ...lab, alignSelf: 'end', paddingBottom: 8 }}>{locked ? '🔒 Locked' : canEdit ? (autoState === 'failed' && dirty ? '⚠ Not saved — press Save' : dirty ? (autoState === 'saving' ? 'Saving…' : '● Saving in a moment…') : '✓ Saved') : 'View only'}</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
           {[[everyone.length, 'students'], [cap, 'seats'], [seatedCount, 'seated'], [plan.rooms.length, 'rooms']].map(([n, l]) => <span key={l} style={{ padding: '6px 14px', borderRadius: 12, background: PX.tint, fontSize: 13 }}><b style={{ color: PX.navy }}>{n}</b> {l}</span>)}

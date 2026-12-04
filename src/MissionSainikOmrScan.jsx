@@ -10,7 +10,7 @@ import { downloadCsv } from './lib/missionSainikExport'
 import { studentIndex, studentsWithoutSheet, nameMatchesSheet, duplicateRolls } from './lib/omrMarks'
 import { filterItems, isActive, scanFacts } from './lib/omrFilter'
 import { omrColumns } from './lib/omrSheet'
-import { attentionOf, suggestStudents, autoMatches } from './lib/omrFix'
+import { attentionOf, suggestStudents, autoMatches, mergeScanRows } from './lib/omrFix'
 import MissionSainikOmrStudio from './MissionSainikOmrStudio'
 
 const MAX_W = 2200                                             // pixels across: about 10 per mm, plenty for 3 mm bubbles
@@ -100,12 +100,14 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
   const find = useMemo(() => studentIndex(roster || []), [roster])
 
   const stopRef = useRef(false), layoutRef = useRef(null)
-  const run = async files => {
+  const replaceInput = useRef(null), replaceTarget = useRef(null)
+  const run = async (files, { replaceId = null } = {}) => {
     const list = [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))   // a copy: the input is cleared straight after
     if (!list.length) return
     setErr(''); stopRef.current = false
-    let done = 0, read = 0, bad = 0, buf = []
-    const flush = () => { if (buf.length) { const add = buf; buf = []; setRows(rs => [...rs, ...add]) } }   // results appear as they are read
+    let done = 0, read = 0, bad = 0, buf = [], replaced = 0, first = true
+    // results appear as they are read; a sheet scanned again replaces the earlier one with the same roll number (or the row being replaced)
+    const flush = () => { if (buf.length) { const add = buf, rid = first ? replaceId : null; buf = []; first = false; setRows(rs => { const m = mergeScanRows(rs, add, { replaceId: rid }); replaced += m.replaced; return m.rows }) } }
     try {
       setBusy('Preparing…'); const layout = layoutRef.current = await measureOmrLayout(opts)
       for (const f of list) {
@@ -135,7 +137,8 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
       }
     } catch (e) { setErr(e.message || String(e)) }
     flush(); setBusy('')
-    if (done) setMsg?.(`${stopRef.current ? '⏹ Stopped — ' : '✅ '}${read} sheet${read === 1 ? '' : 's'} read${bad ? ` · ⚠ ${bad} page${bad === 1 ? '' : 's'} could not be read` : ''}`)
+    await new Promise(r => setTimeout(r, 0))
+    if (done) setMsg?.(`${stopRef.current ? '⏹ Stopped — ' : '✅ '}${read} sheet${read === 1 ? '' : 's'} read${replaced ? ` · 🔄 ${replaced} replaced the earlier scan of the same sheet` : ''}${bad ? ` · ⚠ ${bad} page${bad === 1 ? '' : 's'} could not be read` : ''}`)
   }
 
   // an edit after “OK” takes the OK back: the person has to look again
@@ -249,6 +252,7 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
     <div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
         <input ref={input} type="file" accept="image/*,application/pdf,.pdf" multiple style={{ display: 'none' }} onChange={e => { const fs = [...(e.target.files || [])]; if (fs.length) run(fs); e.target.value = '' }} aria-label="Choose scanned answer sheets" />
+        <input ref={replaceInput} type="file" accept="image/*,application/pdf,.pdf" style={{ display: 'none' }} onChange={e => { const fs = [...(e.target.files || [])].slice(0, 1); if (fs.length && replaceTarget.current) { setOpen(null); run(fs, { replaceId: replaceTarget.current }) } replaceTarget.current = null; e.target.value = '' }} aria-label="Choose the corrected answer sheet" />
         <button type="button" className="px-btn gold" disabled={!!busy} onClick={() => input.current?.click()}>📄 Scan sheets (photos, scans or a PDF)</button>
         {isMobile && <label className="px-btn ghost" style={{ cursor: 'pointer' }}>📷 Take a photo<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={e => { const fs = [...(e.target.files || [])]; if (fs.length) run(fs); e.target.value = '' }} /></label>}
         {rows.length > 0 && <button type="button" className="px-hbtn" onClick={() => { setRows([]); setOpen(null); discard() }}>Clear</button>}
@@ -286,7 +290,7 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
               if (!r.ok) return <tr key={r.id} style={{ borderTop: `1px solid ${PX.line}`, background: '#fff5f5' }}>
                 <td style={{ padding: '6px 8px', fontWeight: 700 }}>{r.label}</td>
                 <td colSpan={keyArr.some(Boolean) ? 6 : 5} style={{ padding: '6px 8px', color: '#b42318' }}>⚠ {r.error}</td>
-                <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>{r.src && <><button type="button" className="px-hbtn" disabled={!!busy} onClick={() => rotate(r.id, 1)} title="Turn it a quarter turn to the right and read it again">⟳</button> </>}<button type="button" className="px-btn gold" onClick={() => setOpen(r.id)}>Fix in studio</button></td>
+                <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>{r.src && <><button type="button" className="px-hbtn" disabled={!!busy} onClick={() => rotate(r.id, 1)} title="Turn it a quarter turn to the right and read it again">⟳</button> </>}<button type="button" className="px-btn gold" onClick={() => setOpen(r.id)}>Fix in studio</button> <button type="button" className="px-hbtn" disabled={!!busy} title="Upload a clearer scan or the re-filled sheet in place of this one" onClick={() => { replaceTarget.current = r.id; replaceInput.current?.click() }}>🔄 Replace</button> <button type="button" className="px-hbtn" aria-label={`Remove ${r.label}`} onClick={() => setRows(rs => rs.filter(x => x.id !== r.id))}>✕</button></td>
               </tr>
               const st = student(r), c = counts(r), sc = scored(r), why = attention(r), wrongTest = r.test && testNo && Number(r.test) !== Number(testNo)
               const sg = !st ? sugOf(r) : null
@@ -306,7 +310,9 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
                   {nameDiff(r) && <span title={`The name written on the sheet is ${r.name || '(blank)'}`} style={{ color: '#b42318', fontWeight: 700 }}>⚠ name differs </span>}
                   {r.manual && !r.confirmed && <span style={{ color: '#8a5a00', fontWeight: 700 }}>✍ by hand </span>}{r.confirmed && <span style={{ color: '#0f7a4c', fontWeight: 700 }}>✔ checked </span>}
                   {r.faint.length > 0 && <span style={{ color: '#8a5a00' }}>{r.faint.length} to look at </span>}
-                  <button type="button" className="px-hbtn" onClick={() => setOpen(r.id)}>🛠 Studio</button>
+                  <button type="button" className="px-hbtn" onClick={() => setOpen(r.id)}>🛠 Studio</button>{' '}
+                  <button type="button" className="px-hbtn" disabled={!!busy} title="Upload the corrected or re-filled sheet in place of this one" onClick={() => { replaceTarget.current = r.id; replaceInput.current?.click() }}>🔄 Replace</button>{' '}
+                  <button type="button" className="px-hbtn" title="Remove this sheet from the list" aria-label={`Remove ${r.label}`} onClick={() => { if (window.confirm(`Remove ${r.label} from the list?`)) setRows(rs => rs.filter(x => x.id !== r.id)) }}>✕</button>
                 </td>
               </tr>
             })}</tbody>

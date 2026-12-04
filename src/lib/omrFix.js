@@ -80,3 +80,17 @@ export function autoMatches(rows, roster, { studentOf, minShare = 2 } = {}) {
   }
   return out
 }
+
+// A sheet scanned again (a corrected or re-filled OMR) replaces the earlier one instead of being added twice:
+// fresh rows go in place of an older row with the same 4-digit roll number, or of the row asked for (replaceId).
+// Rows that could not be read, or whose roll is unclear, are simply added. Returns { rows, replaced }.
+export function mergeScanRows(old = [], fresh = [], { replaceId = null } = {}) {
+  const rows = [...old]; let replaced = 0
+  fresh.forEach((r, i) => {
+    let at = -1
+    if (replaceId && i === 0) at = rows.findIndex(x => x.id === replaceId)
+    if (at < 0 && r.ok && /^\d{4}$/.test(String(r.roll || ''))) at = rows.findIndex(x => x.ok && x.roll === r.roll)
+    if (at >= 0) { rows[at] = r; replaced++ } else rows.push(r)
+  })
+  return { rows, replaced }
+}
