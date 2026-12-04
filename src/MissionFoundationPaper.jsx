@@ -9,11 +9,15 @@ import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems,
 import MissionFoundationSmartUpload from './MissionFoundationSmartUpload'
 import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { omrHtml, wordWrap } from './lib/missionSainikPaper'
-import { bankToJson } from './lib/instBank'
+import { bankToJson, bankRows, BANK_TABLE } from './lib/instBank'
+import { getPyqIndex, PYQ_SUBJECT } from './lib/pyqIndex'
+import { rankByPyq } from './lib/pyqMatch'
+import MissionSainikSmartPick from './MissionSainikSmartPick'
 import { mathToHtml } from './lib/mathText'
-import { paperModel, paperHtml, answerKeyHtml, nextPosition, PAPER_INSTRUCTIONS, auditPaper } from './lib/missionFoundationPaper'
+import { paperModel, paperHtml, answerKeyHtml, nextPosition, PAPER_INSTRUCTIONS, auditPaper, brandOf } from './lib/missionFoundationPaper'
+import { figFromFile } from './lib/figImage'
 import { TestPicker } from './MissionFoundationWork'
-import { MISSION_NAME, DEFAULT_TEST_MINUTES, isSetter, settersOf, nameMatches, titled } from './missionFoundationData'
+import { MISSION_NAME, DEFAULT_TEST_MINUTES, isSetter, settersOf, nameMatches, titled, subjectByLabel } from './missionFoundationData'
 import MissionSainikStaffBoard from './MissionSainikStaffBoard'
 import PaperPreview from './PaperPreview'
 import QuestionFilterBar from './QuestionFilterBar'
@@ -37,7 +41,7 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, isAdmin, flash, savePaper, lockTest, isMobile }) {
+export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, isAdmin, flash, savePaper, lockTest, settings = {}, putSetting, isMobile }) {
   const test = tests.find(t => t.id === testId)
   const papers = useMemo(() => papersByTest[testId] || [], [papersByTest, testId])
   const [data, setData] = useState({ id: null, rows: [] })   // questions of the test that was loaded last
@@ -51,6 +55,7 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
   const [notes, setNotes] = useState({ id: null, rows: [], off: false })   // review notes of this test (off: the table is not set up yet)
   const [noteText, setNoteText] = useState('')
   const [showTrash, setShowTrash] = useState(false)
+  const [smart, setSmart] = useState(null)   // the Smart filter window when more questions are added than the paper needs: { items, max, hasPyq, resolve }
   const [notesFor, setNotesFor] = useState(null)   // subject whose review notes are open
   const [editQ, setEditQ] = useState(null)      // the saved question being edited in place
   const [qf, setQf] = useState(EMPTY_FILTER)        // search + advanced filter of the listed section
@@ -101,7 +106,12 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
   const pct = model.wanted ? Math.min(100, Math.round((model.total / model.wanted) * 100)) : 0
   const title = test ? (test.title || 'Test ' + String(test.test_no).padStart(2, '0')) : ''
   const minutes = test?.duration_min || DEFAULT_TEST_MINUTES
-  const head = { institute: INSTITUTE, title: `${MISSION_NAME} · ${title}`, subtitle: 'Combined paper · ' + papers.map(p => p.subject).join(', '), date: fmtLong(test?.test_date), minutes, columns: opt.columns, size: opt.size, options: opt.options, set: opt.set, instructions: opt.instructions, explanations: opt.explanations }
+  // paper identity (logo, name, tagline, cover page, watermark, footer): one admin setting shared by every teacher's prints
+  const brand = useMemo(() => { try { return brandOf(JSON.parse(settings.foundation_paper_brand || '{}')) } catch { return brandOf({}) } }, [settings.foundation_paper_brand])
+  const [brandDraft, setBrandDraft] = useState(null)
+  const setB = patch => setBrandDraft(d => ({ ...(d || brand), ...patch }))
+  const saveBrand = async () => { if (putSetting && await putSetting('foundation_paper_brand', JSON.stringify(brandDraft || brand))) { setBrandDraft(null); flash('Paper identity saved.') } }
+  const head = { institute: INSTITUTE, title: `${MISSION_NAME} · ${title}`, subtitle: 'Combined paper · ' + papers.map(p => p.subject).join(', '), date: fmtLong(test?.test_date), minutes, columns: opt.columns, size: opt.size, options: opt.options, set: opt.set, instructions: opt.instructions, explanations: opt.explanations, brand }
   const fileBase = `Mission-Foundation-${title.replace(/[^\w]+/g, '-')}${opt.set !== 'A' ? '-Set-' + opt.set : ''}`
 
   // ── adding questions to one subject ──
@@ -120,16 +130,30 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
     const dup = parsed.questions.find((q, i) => have.has(norm(q.question)) || parsed.questions.findIndex(z => norm(z.question) === norm(q.question)) !== i)
     // Allowed on purpose (admin decision): a repeat is fine, just ask first.
     if (dup && !window.confirm(`This question is already in ${adding}: “${dup.question.slice(0, 60)}”.\n\nSave anyway?`)) return
-    const wanted = section?.wanted || 0
-    if (wanted && section.items.length + parsed.questions.length > wanted && !window.confirm(`${adding} needs ${wanted} questions. This makes ${section.items.length + parsed.questions.length}. Save anyway?`)) return
+    // More questions than the paper needs: the ones that match previous-year questions best go in the paper (the teacher can change that),
+    // the rest are kept in the Institute Question bank (admin only) instead of being lost.
+    let toSave = parsed.questions, extras = []
+    const wanted = section?.wanted || 0, room = wanted ? Math.max(0, wanted - section.items.length) : Infinity
+    if (wanted && parsed.questions.length > room) {
+      let index = null; try { index = await getPyqIndex() } catch { /* the PYQ list could not be loaded: the typed order is used */ }
+      const items = rankByPyq(parsed.questions, index, { sid: PYQ_SUBJECT[subjectByLabel(adding)?.key] || '', chapters: [] })
+      const pick = await new Promise(resolve => setSmart({ items, max: room, hasPyq: !!index, resolve }))
+      if (!pick) return
+      toSave = items.filter(x => pick.has(x.i)).map(x => x.q); extras = items.filter(x => !pick.has(x.i))
+    }
     setBusy(true)
+    if (extras.length) {
+      const { error: be } = await supabase.from(BANK_TABLE).insert(bankRows(extras, { section: adding, sectionKey: subjectByLabel(adding)?.key || '', series: 'foundation', testNo: test?.test_no ?? null, uploadedBy: me }))
+      if (be && !window.confirm(`The Institute Question bank could not be saved (${be.message}${/relation|does not exist|schema cache/i.test(be.message) ? ' — run supabase/migrations/20270109_institute_question_bank.sql' : ''}).\n\nSave the ${toSave.length} chosen question${toSave.length === 1 ? '' : 's'} to the paper anyway and leave the other ${extras.length} out?`)) { setBusy(false); return }
+    }
     let pos = nextPosition(rows, adding)
-    const ins = parsed.questions.map(q => ({ ...q, test_id: testId, subject: adding, position: pos++, uploaded_by: me }))
-    const { error } = await supabase.from(T_QUESTIONS).insert(ins)
+    const ins = toSave.map(q => ({ ...q, test_id: testId, subject: adding, position: pos++, uploaded_by: me }))
+    let error = null
+    if (ins.length) ({ error } = await supabase.from(T_QUESTIONS).insert(ins))
     setBusy(false)
     if (error) return flash('Not saved: ' + error.message, true)
     try { localStorage.removeItem(`mf-draft:${testId}:${adding}`) } catch { /* storage unavailable */ }
-    flash(`${ins.length} question(s) saved to ${adding}.`)
+    flash(`${ins.length} question(s) saved to ${adding}.` + (extras.length ? ` ${extras.length} extra${extras.length === 1 ? '' : 's'} kept in the Institute Question bank.` : ''))
     setCards([blankCard()]); setAdding(null)
     reload()
   }
@@ -412,6 +436,8 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
         )
       })()}
 
+      {smart && <MissionSainikSmartPick items={smart.items} max={smart.max} hasPyq={smart.hasPyq} label={`${title} · ${adding}`} isMobile={isMobile} onConfirm={sel => { smart.resolve(sel); setSmart(null) }} onCancel={() => { smart.resolve(null); setSmart(null) }} />}
+
       {editor && <PaperPreview html={paperHtml(printModel, head)} title={`${MISSION_NAME} · ${title}${opt.set !== 'A' ? ' · Set ' + opt.set : ''}`} isAdmin={isAdmin} onClose={() => setEditor(false)} />}
 
       {preview && (
@@ -430,6 +456,26 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
             <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>Instructions on the paper</summary>
             <textarea className="px-input" rows={5} value={opt.instructions} onChange={e => setOpt({ ...opt, instructions: e.target.value })} style={{ width: '100%', marginTop: 6 }} />
           </details>
+          {isAdmin && putSetting && (() => {
+            const b = brandDraft || brand
+            const lab = { display: 'grid', gap: 3, fontSize: 12, fontWeight: 700, color: PX.sub }
+            return (
+              <details style={{ marginBottom: 10 }}>
+                <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>Paper identity & cover page (admin)</summary>
+                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10, marginTop: 8 }}>
+                  <label style={lab}>Institute name on papers<input className="px-input" value={b.name} onChange={e => setB({ name: e.target.value })} placeholder={INSTITUTE} /></label>
+                  <label style={lab}>Tagline<input className="px-input" value={b.tagline} onChange={e => setB({ tagline: e.target.value })} placeholder="Excellence in Guidance" /></label>
+                  <label style={lab}>Watermark (printed faintly on every page)<input className="px-input" value={b.watermark} onChange={e => setB({ watermark: e.target.value })} /></label>
+                  <label style={lab}>Footer line<input className="px-input" value={b.footer} onChange={e => setB({ footer: e.target.value })} /></label>
+                  <label style={lab}>Accent colour<input type="color" value={b.accent} onChange={e => setB({ accent: e.target.value })} style={{ height: 38, width: 80 }} /></label>
+                  <label style={lab}>Logo<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <input type="file" accept="image/*" aria-label="Upload logo" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; try { setB({ logo: await figFromFile(f) }) } catch (er) { flash('Logo not added: ' + er.message, true) } e.target.value = '' }} />
+                    {b.logo && <><img src={b.logo} alt="Logo" style={{ maxHeight: 36 }} /><button type="button" className="px-btn ghost" onClick={() => setB({ logo: '' })}>Remove</button></>}</span></label>
+                  <label style={{ ...lab, display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={b.cover} onChange={e => setB({ cover: e.target.checked })} />Print a cover page first</label>
+                </div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}><Btn kind="gold" onClick={saveBrand} disabled={!brandDraft}>Save for everyone</Btn>{brandDraft && <Btn onClick={() => setBrandDraft(null)}>Discard</Btn>}</div>
+              </details>)
+          })()}
           <iframe title="Combined paper preview" srcDoc={paperHtml(printModel, head)} style={{ width: '100%', height: isMobile ? 520 : 760, border: `1px solid ${PX.line}`, borderRadius: 12, background: '#fff' }} />
         </PremiumCard>
       )}

@@ -165,14 +165,20 @@ export default function MissionSainikInstBank({ isAdmin, photoOf = n => n, staff
   const load = useCallback(async () => {
     if (foundation) {
       // Mission Foundation: every question the teachers made in Question maker, with the test it belongs to
-      const [qs, ts] = await Promise.all([
-        fetchAll(() => supabase.from('mission_foundation_questions').select('*').order('created_at', { ascending: false })),
+      const [qs, ts, extra] = await Promise.all([
+        fetchAll(() => supabase.from('mission_foundation_questions').select('*').is('deleted_at', null).order('created_at', { ascending: false })),
         supabase.from('mission_foundation_tests').select('id, title'),
+        fetchAll(() => supabase.from(BANK_TABLE).select('*').eq('series', 'foundation').order('id', { ascending: false })),   // extras kept when a paper got more questions than it needs
       ])
-      if (qs.error) { setErr(qs.error.message); setRows([]); return }
+      // the recycle-bin column may not exist yet: read again without it
+      const live = qs.error && /deleted_at/i.test(qs.error.message) ? await fetchAll(() => supabase.from('mission_foundation_questions').select('*').order('created_at', { ascending: false })) : qs
+      if (live.error) { setErr(live.error.message); setRows([]); return }
       const title = Object.fromEntries((ts.data || []).map(t => [t.id, t.title]))
-      setErr('')
-      setRows(markDuplicates((qs.data || []).map(r => ({ ...r, key: 'f' + r.id, live: true, source: title[r.test_id] || 'Foundation test', series: 'foundation', pyq_score: null, pyq_ref: null }))))
+      setErr(extra.error ? 'The extra-questions table could not be read (' + extra.error.message + ') — showing the made questions only.' : '')
+      setRows(markDuplicates([
+        ...(live.data || []).map(r => ({ ...r, key: 'f' + r.id, live: true, source: title[r.test_id] || 'Foundation test', series: 'foundation', pyq_score: null, pyq_ref: null })),
+        ...withKey(extra.error ? [] : extra.data),
+      ]))
       return
     }
     // every question each teacher uploaded (live table) + the extras kept in the bank table; the extras table may not exist yet, the live one is what matters

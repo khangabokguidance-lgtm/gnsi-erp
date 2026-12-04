@@ -31,7 +31,27 @@ export function optionsHtml(opts, { cols = 2, style = 'auto' } = {}) {
 }
 
 // The question booklet. o: { institute, title, subtitle, date, minutes, columns (1|2), size (px), set, instructions, options ('auto'|'two'|'four'|'one') }
+// Printed-paper identity chosen by an admin: logo, name, tagline, accent colour, cover page, watermark and footer line (all optional).
+export const defaultBrand = () => ({ name: '', tagline: '', logo: '', accent: '#132a4f', watermark: '', footer: '', cover: false })
+export const brandOf = (b = {}) => ({
+  name: String(b.name || '').trim(), tagline: String(b.tagline || '').trim(), watermark: String(b.watermark || '').trim(), footer: String(b.footer || '').trim(),
+  logo: /^data:image\//.test(b.logo || '') ? b.logo : '', accent: /^#[0-9a-f]{6}$/i.test(b.accent || '') ? b.accent : '#132a4f', cover: b.cover === true,
+})
+const BRAND_CSS = (ac) => `:root{--ac:${ac}}.logo{max-height:16mm;max-width:34mm;object-fit:contain}
+.cover{display:flex;flex-direction:column;text-align:center;font-family:Arial,sans-serif;min-height:250mm;justify-content:center;gap:5mm}
+.cover .logo{max-height:24mm;max-width:60mm;margin:0 auto}.cover .bn{font:800 24pt Georgia,serif;color:#141414;line-height:1.1}
+.cover .tag{display:flex;align-items:center;gap:4mm;justify-content:center;font:600 11pt Arial,sans-serif;color:#333}.cover .tag i{flex:0 1 28mm;height:1.4pt;background:var(--ac)}
+.cover .panel{margin:3mm 8mm 0;padding:7mm 8mm 11mm;border-radius:7mm;background:linear-gradient(160deg,#16243d,#0b1424);border-bottom:2.4mm solid var(--ac);color:#fff}.cover .panel b{display:block;font:800 26pt Arial,sans-serif;letter-spacing:.04em;text-transform:uppercase}
+.cover .pill{align-self:center;margin:-8mm auto 0;padding:2.4mm 14mm;border-radius:3.5mm;background:var(--ac);color:#fff;font:800 16pt Arial,sans-serif;border:1.2mm solid #fff}
+.cover .tiles{display:flex;gap:3mm;margin:4mm 8mm 0}.cover .tile{flex:1;padding:2mm 3mm;border:.8pt solid #e1e5ee;border-left:2.2mm solid var(--ac);border-radius:3mm;text-align:left}.cover .tile b{display:block;font:800 15pt Arial,sans-serif}.cover .tile span{font:600 8.5pt Arial,sans-serif;color:#555}
+.cover .rules{margin:2mm 8mm 0;text-align:left;font:9.5pt Arial,sans-serif;line-height:1.4}.cover .rules ol{margin:1mm 0 0;padding-left:6mm}
+.cover .dn{margin:2mm 8mm 0;padding:2mm 4mm;background:#eef1f7;border-top:1.6pt solid var(--ac);font:800 10.5pt Arial,sans-serif;color:#8a1c1c;letter-spacing:.08em}
+.pgbreak{break-after:page;height:0}
+.wm{position:fixed;left:0;right:0;top:42%;text-align:center;font:800 64pt Arial,sans-serif;color:rgba(19,42,79,.07);transform:rotate(-28deg);z-index:0;pointer-events:none;white-space:nowrap}
+.ftr{position:fixed;left:0;right:0;bottom:0;text-align:center;font:600 8pt Arial,sans-serif;color:#555;border-top:.5pt solid #bbb;padding-top:1mm}`
 export function paperHtml(model, o = {}) {
+  const br = brandOf(o.brand), instName = br.name || o.institute || 'Guidance Navodaya & Sainik Institute'
+  const logoImg = br.logo ? `<img class="logo" src="${br.logo}" alt="">` : ''
   const cols = Number(o.columns) === 2 ? 2 : 1
   const size = Number(o.size) || 13
   let lastPassage = ''
@@ -61,13 +81,25 @@ body{font-family:Georgia,'Times New Roman',serif;color:#111;font-size:${size}px;
 .ps{break-inside:avoid;border-left:3px solid #132a4f;padding:2px 8px;margin:4px 0 6px;font-size:${size - 0.5}px}
 img.oi{max-width:100%;max-height:160px;display:block;margin:4px 0}
 .end{text-align:center;font-family:Arial,sans-serif;margin-top:10px;font-weight:700}.cr{text-align:center;font:italic 9px Georgia,serif;color:#8a6118;margin-top:4px}
-${MATH_CSS}</style></head><body>
-<div class="hd"><h1>${esc(o.institute || 'Guidance Navodaya & Sainik Institute')}</h1><h2>${esc(o.title || '')}${o.set && o.set !== 'A' ? ` · Set ${esc(o.set)}` : ''}</h2>${o.subtitle ? `<div>${esc(o.subtitle)}</div>` : ''}</div>
+${MATH_CSS}${BRAND_CSS(br.accent)}</style></head><body>
+${br.watermark ? `<div class="wm">${esc(br.watermark)}</div>` : ''}${br.footer ? `<div class="ftr">${esc(br.footer)}</div>` : ''}
+${br.cover ? coverPage(model, o, br, instName, logoImg, instructions) : ''}
+<div class="hd">${logoImg}<h1>${esc(instName)}</h1><h2>${esc(o.title || '')}${o.set && o.set !== 'A' ? ` · Set ${esc(o.set)}` : ''}</h2>${o.subtitle ? `<div>${esc(o.subtitle)}</div>` : ''}</div>
 <div class="mt"><span>Date: ${esc(o.date || '')}</span><span>Time: ${esc(o.minutes || '—')} minutes</span><span>Questions: ${model.total}</span><span>Full marks: ${model.marks}</span></div>
 <div class="st"><div>Name:</div><div>Batch:</div><div>GCC / Roll no.:</div></div>
 ${instructions.length ? `<div class="in"><b>Instructions</b><ol>${instructions.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
 <div class="cols">${body}</div><div class="end">— End of paper —</div><div class="cr">${esc(SOFTWARE_CREDIT)}</div>
 ${o.autoPrint ? '<script>window.onload=()=>setTimeout(()=>window.print(),300)<' + '/script>' : ''}</body></html>`
+}
+
+// The cover page: institute identity, what the paper is, the facts, the instructions and a "do not open" line; the paper starts on the next page.
+function coverPage(model, o, br, instName, logoImg, instructions) {
+  const facts = [[model.total, 'Questions'], [model.marks, 'Marks'], [o.minutes || '—', 'Minutes'], o.date ? [o.date, 'Date'] : null].filter(Boolean)
+  return `<div class="cover">${logoImg}<div class="bn">${esc(instName)}</div><div class="tag"><i></i>${esc(br.tagline || 'Excellence in Guidance')}<i></i></div>
+<div class="panel"><b>Question Paper</b></div><div class="pill">${esc(o.title || '')}${o.set && o.set !== 'A' ? ` · Set ${esc(o.set)}` : ''}</div>
+<div class="tiles">${facts.map(([v, l]) => `<div class="tile"><b>${esc(String(v))}</b><span>${esc(l)}</span></div>`).join('')}</div>
+${instructions.length ? `<div class="rules"><b>Instructions</b><ol>${instructions.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
+<div class="dn">DO NOT OPEN THIS BOOKLET UNTIL YOU ARE TOLD TO DO SO</div></div><div class="pgbreak"></div>`
 }
 
 // Answer key: section by section, question number → letter (with the explanation when there is one).
