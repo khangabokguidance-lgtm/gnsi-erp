@@ -46,6 +46,20 @@ export function sainikProgram({ settings = {} } = {}) {
     },
     async loadHistory(kind, test, roster) { const r = await loadAll(); return historyFor(r.rows, roster || [], { series: EXAM_KINDS[kind].series, testNo: test.no }) },
     // → { matchedCount, unmatched, summary (for the confirm box), commit() }
+    // The class each student was in for this test, from the marks already saved for it (a student promoted or moved since
+    // keeps the class they sat the test in). Returns a lookup: student → class, or '' when nothing was saved for them.
+    async classAtTest(kind, test) {
+      if (kind === 'daily') return () => ''
+      const series = EXAM_KINDS[kind].series, byG = new Map(), byN = new Map()
+      const gk = x => String(x || '').trim().toLowerCase(), nk = x => String(x || '').toLowerCase().replace(/[^a-z]/g, '')
+      const { rows } = await loadAll()
+      for (const r of rows) {
+        if (r.series !== series || Number(r.test_no) !== Number(test.no) || !r.batch) continue
+        if (gk(r.gcc_no)) byG.set(gk(r.gcc_no), r.batch)
+        if (nk(r.student_name)) byN.set(nk(r.student_name), r.batch)
+      }
+      return s => (s && (byG.get(gk(s.gcc)) || byN.get(nk(s.name)))) || ''
+    },
     async prepareSave({ kind, test, roster, checked, who }) {
       // Daily Class Test marks are kept per batch: the batch average of the scanned students, per subject
       if (kind === 'daily') {

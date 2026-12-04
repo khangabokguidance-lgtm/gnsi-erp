@@ -29,7 +29,11 @@ const PAGE_W = 794, PAGE_H = 1123      // A4 at 96 dpi
 const CLASS_TONES = { achiever: ['#e8eefb', '#1e3a8a'], leader: ['#e8f5ee', '#0f6b43'], champion: ['#fff5e0', '#8a5300'], combined: ['#f3e8fb', '#6b21a8'] }
 const classTone = b => { const k = Object.keys(CLASS_TONES).find(x => String(b || '').toLowerCase().includes(x)); const [bg, fg] = CLASS_TONES[k] || ['#eef1f6', '#2e3b52']; return { bg, fg } }
 
-export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today = '', audit = () => {}, isAdmin = false, who = '', onGo = null }) {
+export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, setMsg, today = '', audit = () => {}, isAdmin = false, who = '', onGo = null }) {
+  // Each student's class AT THE TEST (from the marks already saved for it), not today's class: a student promoted or moved
+  // since then is shown, filtered, printed and saved under the class they sat the test in (today's class is kept as batchNow).
+  const [atTest, setAtTest] = useState(null)
+  const roster = useMemo(() => (!rosterNow || !atTest ? rosterNow : rosterNow.map(s => { const b = atTest(s); return b && b !== s.batch ? { ...s, batch: b, batchNow: s.batch } : s })), [rosterNow, atTest])
   const [flt, setFlt] = useState(emptyFilter), [scanMeta, setScanMeta] = useState(() => new Map()), [scanCount, setScanCount] = useState({ shown: 0, total: 0 })
   const [repGrid, setRepGrid] = useState(true), [repAvg, setRepAvg] = useState(true)
   const [cut, setCut] = useState({ total: '', section: '' }), [showTrend, setShowTrend] = useState(false), [history, setHistory] = useState(null)
@@ -78,6 +82,11 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
   const filterOn = isActive(flt, { testNo: test.no })
   const checked = useMemo(() => (filterOn ? filterItems(checkedAll, factsOfChecked, flt, { testNo: test.no }) : checkedAll), [checkedAll, flt, filterOn, scanMeta, find, maxBy, test.no]) // eslint-disable-line react-hooks/exhaustive-deps
   // the student's own class (Achiever, Leader, Champion …) from the Students module, for the results table and its chips
+  useEffect(() => {
+    if (!P.classAtTest) return undefined
+    let live = true; P.classAtTest(kind, test).then(f => live && setAtTest(() => f)).catch(() => live && setAtTest(null))
+    return () => { live = false }
+  }, [P, kind, test, savedTo])
   const classCounts = useMemo(() => { const m = new Map(); checkedAll.forEach(r => { const b = find(r.who)?.batch; if (b) m.set(b, (m.get(b) || 0) + 1) }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([b, n]) => [b, b, n]) }, [checkedAll, find])
   const batchNames = useMemo(() => [...new Set((roster || []).map(s => s.batch).filter(Boolean))].sort(), [roster])
   // progress from the earlier tests: reads the saved Mock marks once, when switched on
@@ -317,7 +326,7 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
               <thead><tr style={{ background: '#f2f5fa', textAlign: 'left' }}><th style={{ padding: '6px 8px' }}>Student</th><th style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>GCC No.</th><th style={{ padding: '6px 8px' }}>Class</th>{(checked[0].result.sections).map(s => <th key={s.label} style={{ padding: '6px 8px' }}>{s.label}</th>)}<th style={{ padding: '6px 8px' }}>Right</th><th style={{ padding: '6px 8px' }}>Wrong</th><th style={{ padding: '6px 8px' }}>Blank</th><th style={{ padding: '6px 8px' }}>Total</th></tr></thead>
               <tbody>{checked.map((r, i) => <tr key={i} style={{ borderTop: `1px solid ${PX.line}`, cursor: 'pointer', background: openRow === i ? '#fffaf0' : undefined }} onClick={() => setOpenRow(openRow === i ? null : i)} title="Click to see every question">
-                <td style={{ padding: '4px 8px', fontWeight: 700 }}>{r.who}</td><td style={{ padding: '4px 8px', fontWeight: 700, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{find(r.who)?.gcc || <span style={{ color: PX.sub }}>—</span>}</td><td style={{ padding: '4px 8px', whiteSpace: 'nowrap' }}>{(() => { const b = find(r.who)?.batch; if (!b) return <span style={{ color: PX.sub }}>—</span>; const t = classTone(b); return <span style={{ padding: '2px 10px', borderRadius: 99, fontSize: 11.5, fontWeight: 800, background: t.bg, color: t.fg }}>{b}</span> })()}</td>{r.result.sections.map(s => <td key={s.label} style={{ padding: '4px 8px' }}>{s.right}/{s.q} · {s.marks}</td>)}
+                <td style={{ padding: '4px 8px', fontWeight: 700 }}>{r.who}</td><td style={{ padding: '4px 8px', fontWeight: 700, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{find(r.who)?.gcc || <span style={{ color: PX.sub }}>—</span>}</td><td style={{ padding: '4px 8px', whiteSpace: 'nowrap' }}>{(() => { const b = find(r.who)?.batch; if (!b) return <span style={{ color: PX.sub }}>—</span>; const t = classTone(b), now = find(r.who)?.batchNow; return <><span title={now ? `Class at the test · now ${now}` : 'Class at the test'} style={{ padding: '2px 10px', borderRadius: 99, fontSize: 11.5, fontWeight: 800, background: t.bg, color: t.fg }}>{b}</span>{now && <small style={{ color: PX.sub, marginLeft: 5 }}>now {now}</small>}</> })()}</td>{r.result.sections.map(s => <td key={s.label} style={{ padding: '4px 8px' }}>{s.right}/{s.q} · {s.marks}</td>)}
                 <td style={{ padding: '4px 8px', color: '#0f7a4c', fontWeight: 700 }}>{r.result.right}</td><td style={{ padding: '4px 8px', color: '#b42318', fontWeight: 700 }}>{r.result.wrong}</td><td style={{ padding: '4px 8px' }}>{r.result.blank}</td><td style={{ padding: '4px 8px', fontWeight: 900, color: PX.navy }}>{r.result.score}</td></tr>)}</tbody>
             </table>
           </div>
