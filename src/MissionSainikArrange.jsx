@@ -235,32 +235,48 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
     const desig = n => (staffInfo.find(x => x.name === n) || {}).designation || ''
     const initials = n => String(n || '?').replace(/^(Sir|Madam|Miss|Mr\.?|Mrs\.?|Ms\.?|Dr\.?)\s+/i, '').split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase() || '?'
     const face = n => { const u = photoFor(n); return u ? `<img src="${esc(u)}" alt="">` : `<span class="ini">${esc(initials(n))}</span>` }
+    const when = `${fmtDay(test.date)}${plan.time ? ' · ' + plan.time : ''}`
     const css = `<style>
-.dt-t{text-align:center;margin:12px 0 14px}.dt-t .ey{font:800 10px Arial;letter-spacing:.32em;color:${G};text-transform:uppercase}.dt-t h1{margin:4px 0 0;font:700 30px Georgia,'Times New Roman',serif;letter-spacing:.06em;color:${A}}
-.dt-t .rl{display:flex;align-items:center;justify-content:center;gap:8px;margin:8px 0 0}.dt-t .rl i{height:1.5px;width:90px;background:linear-gradient(90deg,transparent,${G})}.dt-t .rl i+b+i{background:linear-gradient(90deg,${G},transparent)}.dt-t .rl b{width:7px;height:7px;background:${G};transform:rotate(45deg)}
-.dt-st{display:grid;grid-template-columns:repeat(${report ? 4 : 3},1fr);gap:8px;margin:0 0 16px}.dt-st div{background:${A};color:#fff;border-radius:10px;padding:9px 12px;position:relative;overflow:hidden}.dt-st div:after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:${G}}
-.dt-st b{display:block;font:700 24px Georgia,serif;line-height:1.1}.dt-st span{font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:#e9d9b0;font-weight:700}.dt-st .rp{background:#fbf5e6;color:${A};border:1.2px solid ${G}}.dt-st .rp span{color:#8a6a24}.dt-st .rp:after{display:none}
-.dt-rm{display:flex;align-items:stretch;border:1px solid #d9dfeb;border-radius:12px;margin:0 0 9px;overflow:hidden;break-inside:avoid;background:#fff;box-shadow:0 1px 0 #e9edf4}
-.dt-rm .bd{width:84px;flex:none;background:linear-gradient(180deg,${A},#1e3a6e);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 4px;border-right:3px solid ${G}}
-.dt-rm .bd small{font-size:8.5px;letter-spacing:.22em;color:#e9d9b0;font-weight:700}.dt-rm .bd b{font:700 30px Georgia,serif;line-height:1}.dt-rm .bd em{font-style:normal;font-size:10px;margin-top:4px;background:rgba(255,255,255,.14);border-radius:99px;padding:1px 8px}
-.dt-rm .pp{flex:1;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding:10px 14px}.dt-rm .pp .no{color:#999;font-size:12px}
-.dt-p{display:flex;align-items:center;gap:11px}.dt-p .ph{width:58px;height:58px;border-radius:50%;padding:2px;background:linear-gradient(135deg,${G},#e9d9b0,${G});flex:none}
-.dt-p .ph img,.dt-p .ph .ini{width:100%;height:100%;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;background:#eef2fa;color:${A};font:700 19px Georgia,serif;border:2px solid #fff;box-sizing:border-box}
-.dt-p .nm{font-weight:800;font-size:14px;color:#111}.dt-p .ds{font-size:10.5px;color:#666;margin-top:1px}.dt-p .rl2{font-size:9px;letter-spacing:.16em;color:${G};font-weight:800;text-transform:uppercase}
-.dt-rm .sg{width:150px;flex:none;border-left:1px dashed #c9d1df;padding:10px 12px;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;font-size:9px;letter-spacing:.14em;color:#777;text-transform:uppercase}.dt-rm .sg div{border-top:1px solid #999;padding-top:3px}
-.dt-nt{margin:14px 0 4px;padding:10px 14px;border-left:4px solid ${G};background:#fbf7ec;border-radius:0 8px 8px 0;font-size:12px;line-height:1.5;white-space:pre-line}
-.dt-sig{display:flex;justify-content:flex-end;margin-top:30px;break-inside:avoid}.dt-sig>div{width:250px;text-align:center}.dt-sig img{display:block;max-height:74px;max-width:210px;margin:0 auto 3px;object-fit:contain}.dt-sig .sp{height:54px}.dt-sig .ln{border-top:1.5px solid #222;padding-top:5px;font-weight:800;font-size:13.5px;color:${A}}.dt-sig .nm{font-size:12.5px;font-weight:700;margin-top:2px}.dt-sig .or{font-size:11px;color:#555;margin-top:1px}</style>`
+.dt{position:relative;font-family:Arial,Helvetica,sans-serif}
+.dt-t{text-align:center;margin:8px 0 12px}.dt-t .ey{font:700 9.5px Arial;letter-spacing:.42em;color:#8a6a24;text-transform:uppercase}
+.dt-t h1{margin:4px 0 0;font:700 32px Georgia,'Times New Roman',serif;letter-spacing:.04em;color:${A};line-height:1.05}
+.dt-t .orn{display:flex;align-items:center;justify-content:center;gap:9px;margin:7px 0 5px}.dt-t .orn i{height:1px;width:120px;background:linear-gradient(90deg,transparent,${G})}.dt-t .orn i:last-child{background:linear-gradient(90deg,${G},transparent)}
+.dt-t .orn b{width:8px;height:8px;border:1.5px solid ${G};transform:rotate(45deg)}.dt-t .orn s{width:4px;height:4px;background:${G};transform:rotate(45deg)}
+.dt-t .wh{font:italic 13px Georgia,serif;color:#4a5568}
+.dt-st{display:flex;border-radius:14px;overflow:hidden;margin:0 0 12px;background:linear-gradient(135deg,#0e203f,${A} 55%,#1e3a6e);border:1.5px solid ${G};position:relative}
+.dt-st div{flex:1;padding:10px 16px 9px;color:#fff;text-align:center;position:relative}.dt-st div+div:after{content:"";position:absolute;left:0;top:22%;bottom:22%;width:1px;background:linear-gradient(180deg,transparent,${G},transparent)}
+.dt-st b{display:block;font:700 24px Georgia,serif;line-height:1.05}.dt-st span{display:block;margin-top:3px;font-size:8.5px;letter-spacing:.24em;text-transform:uppercase;color:#e9d9b0;font-weight:700}
+.dt-st .rp{background:#d9b866;border-left:3px solid #f3e3b8;color:#0e203f}.dt-st .rp span{color:#3d2e08}.dt-st .rp:after{display:none}
+.dt-rm{display:flex;align-items:stretch;border:1px solid #e3dccb;border-radius:14px;margin:0 0 8px;overflow:hidden;break-inside:avoid;background:#fff;position:relative;box-shadow:0 1px 0 #efe9dc,0 8px 18px -14px rgba(19,42,79,.45)}
+.dt-rm:after{content:"";position:absolute;top:0;right:0;border-style:solid;border-width:0 22px 22px 0;border-color:transparent ${G} transparent transparent}
+.dt-rm .bd{width:96px;flex:none;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:7px 4px;position:relative;
+ background:radial-gradient(circle at 30% 20%,rgba(255,255,255,.14),transparent 55%),repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 6px,transparent 6px 12px),linear-gradient(180deg,#0e203f,${A} 60%,#1e3a6e)}
+.dt-rm .bd:after{content:"";position:absolute;right:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,#e9cf8e,${G},#8a6a24)}
+.dt-rm .bd small{font-size:8px;letter-spacing:.34em;color:#e9d9b0;font-weight:700;padding-left:.34em}.dt-rm .bd b{font:700 34px Georgia,serif;line-height:1;color:#f3e3b8;margin:1px 0 3px}
+.dt-rm .bd em{font-style:normal;font-size:9.5px;font-weight:700;border:1px solid rgba(233,217,176,.55);color:#f3e3b8;border-radius:99px;padding:1px 9px}
+.dt-rm .pp{flex:1;display:flex;flex-wrap:wrap;gap:12px 26px;align-items:center;padding:9px 18px}.dt-rm .pp .no{color:#999;font-size:12px;font-style:italic}
+.dt-p{display:flex;align-items:center;gap:14px}.dt-p .ph{width:62px;height:62px;border-radius:50%;padding:2.5px;background:conic-gradient(from 210deg,#8a6a24,#f3e3b8,${G},#f3e3b8,#8a6a24);flex:none;box-shadow:0 0 0 3px #fff,0 0 0 4px #e9d9b0,0 6px 14px -6px rgba(19,42,79,.5)}
+.dt-p .ph img,.dt-p .ph .ini{width:100%;height:100%;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,#f6efdc,#eadbb2);color:${A};font:700 20px Georgia,serif;border:2.5px solid #fff;box-sizing:border-box}
+.dt-p .rl2{font-size:8.5px;letter-spacing:.26em;color:#8a6a24;font-weight:800;text-transform:uppercase}.dt-p .nm{font:700 16.5px Georgia,serif;color:#0f1b2e;margin-top:2px}.dt-p .ds{font:italic 11.5px Georgia,serif;color:#5d6b82;margin-top:2px}
+.dt-rm .sg{width:168px;flex:none;background:linear-gradient(180deg,#fdfbf6,#f7f1e3);border-left:1px solid #eadbb2;padding:8px 16px 9px;display:flex;flex-direction:column;justify-content:flex-end;gap:12px}
+.dt-rm .sg div{border-top:1px dotted #8a6a24;padding-top:4px;font-size:8px;letter-spacing:.24em;color:#8a6a24;font-weight:700;text-transform:uppercase}
+.dt-nt{display:flex;gap:12px;align-items:flex-start;margin:12px 0 2px;padding:9px 14px;border:1px solid #eadbb2;background:linear-gradient(90deg,#fbf6ea,#fffdf8);border-radius:12px;font-size:12px;line-height:1.55;color:#2e3b52;white-space:pre-line}
+.dt-nt b{flex:none;width:22px;height:22px;border-radius:50%;background:${A};color:#f3e3b8;font:700 13px Georgia,serif;display:flex;align-items:center;justify-content:center}
+.dt-sig{display:flex;justify-content:space-between;align-items:flex-end;margin-top:16px;break-inside:avoid}
+.dt-seal{width:76px;height:76px;border-radius:50%;border:1.5px dashed #b8923a;display:flex;align-items:center;justify-content:center;text-align:center;font-size:8px;letter-spacing:.22em;color:#8a6a24;font-weight:700;margin-left:16px}
+.dt-sig>div:last-child{width:250px;text-align:center}.dt-sig img{display:block;max-height:74px;max-width:210px;margin:0 auto 3px;object-fit:contain}.dt-sig .sp{height:44px}
+.dt-sig .ln{border-top:1.5px solid ${A};padding-top:6px;font:700 15px Georgia,serif;color:${A}}.dt-sig .nm{font-size:12.5px;font-weight:700;margin-top:2px}.dt-sig .or{font-size:10.5px;color:#5d6b82;margin-top:2px;letter-spacing:.04em}</style>`
     const cards = rooms.map(r => {
       const names = (plan.duty[r.id] || []).filter(Boolean), num = String(r.name).replace(/^room\s*/i, '') || r.name
-      const ppl = names.length ? names.map((n, k) => `<div class="dt-p"><div class="ph">${face(n)}</div><div><div class="rl2">${names.length > 1 ? `Invigilator ${k + 1}` : 'Invigilator'}</div><div class="nm">${esc(n)}</div>${desig(n) ? `<div class="ds">${esc(desig(n))}</div>` : ''}</div></div>`).join('') : '<span class="no">— not assigned —</span>'
+      const ppl = names.length ? names.map((n, k) => `<div class="dt-p"><div class="ph">${face(n)}</div><div><div class="rl2">${names.length > 1 ? `Invigilator ${k + 1}` : 'Invigilator'}</div><div class="nm">${esc(n)}</div>${desig(n) ? `<div class="ds">${esc(desig(n))}</div>` : ''}</div></div>`).join('') : '<span class="no">Not assigned yet</span>'
       return `<div class="dt-rm"><div class="bd"><small>${/^room/i.test(r.name) ? 'ROOM' : 'HALL'}</small><b>${esc(num)}</b><em>${seated(r).length} students</em></div><div class="pp">${ppl}</div><div class="sg"><div>Time in</div><div>Signature</div></div></div>`
     }).join('')
     const note = pr.dutyNote || 'All invigilators are requested to report 15 minutes prior to the scheduled examination time. Collect the question papers and OMR sheets from the Exam Coordinator.'
-    return `${hdr('<small>DUTY</small>Invigilators')}${css}<div class="dt-t"><div class="ey">${esc(pr.title || test.id)} · Duty roster</div><h1>Invigilators’ Duty</h1><div class="rl"><i></i><b></b><i></i></div></div>
+    return `${hdr('<small>DUTY</small>Invigilators')}${css}<div class="dt"><div class="dt-t"><div class="ey">${esc(pr.title || test.id)} · Duty roster</div><h1>Invigilators’ Duty</h1><div class="orn"><i></i><s></s><b></b><s></s><i></i></div><div class="wh">${esc(when)}</div></div>
 <div class="dt-st"><div><b>${rooms.length}</b><span>Room${rooms.length === 1 ? '' : 's'}</span></div><div><b>${students}</b><span>Students</span></div><div><b>${people.size}</b><span>Invigilator${people.size === 1 ? '' : 's'}</span></div>${report ? `<div class="rp"><b>${esc(report)}</b><span>Report by</span></div>` : ''}</div>
 ${cards}
-<div class="dt-nt">${esc(note)}</div>
-<div class="dt-sig"><div>${pr.coordSig ? `<img src="${esc(pr.coordSig)}" alt="Signature">` : '<div class="sp"></div>'}<div class="ln">Exam Coordinator</div>${pr.coordinator ? `<div class="nm">${esc(pr.coordinator)}</div>` : ''}<div class="or">${esc(instName)}</div></div></div>`
+<div class="dt-nt"><b>i</b><div>${esc(note)}</div></div>
+<div class="dt-sig"><div class="dt-seal">OFFICE<br>SEAL</div><div>${pr.coordSig ? `<img src="${esc(pr.coordSig)}" alt="Signature">` : '<div class="sp"></div>'}<div class="ln">Exam Coordinator</div>${pr.coordinator ? `<div class="nm">${esc(pr.coordinator)}</div>` : ''}<div class="or">${esc(instName)}</div></div></div></div>`
   }
   const out = {
     plan: () => go('Seating plan', roomsOut().map(r => {
