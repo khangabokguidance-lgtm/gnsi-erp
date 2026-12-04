@@ -5,7 +5,8 @@ import { useState, useEffect, useMemo } from 'react'
 import { supabase } from './supabase'
 import { PremiumCard, PX } from './premiumUI'
 import { Pill } from './MissionSainikUI'
-import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems } from './MultiQuestionAdder'
+import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems, questionsToCards } from './MultiQuestionAdder'
+import MissionFoundationSmartUpload from './MissionFoundationSmartUpload'
 import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { omrHtml, wordWrap } from './lib/missionSainikPaper'
 import { mathToHtml } from './lib/mathText'
@@ -46,6 +47,7 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
   const [busy, setBusy] = useState(false)
   const [opt, setOpt] = useState({ set: 'A', columns: 2, size: 13, options: 'auto', instructions: PAPER_INSTRUCTIONS, explanations: false })
   const [preview, setPreview] = useState(false)
+  const [editQ, setEditQ] = useState(null)      // the saved question being edited in place
   const [qf, setQf] = useState(EMPTY_FILTER)        // search + advanced filter of the listed section
   const [editor, setEditor] = useState(false)       // admin: the advanced editor over the printable paper
   const [allQ, setAllQ] = useState([])              // every test's questions (who, level), for the staff board
@@ -113,6 +115,17 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
     flash(`${ins.length} question(s) saved to ${adding}.`)
     setCards([blankCard()]); setAdding(null)
     reload()
+  }
+  const saveEdit = async () => {
+    const e = editQ; if (!e) return
+    const miss = [!String(e.question || '').trim() && !e.image_data && 'question', ...['a', 'b', 'c', 'd'].map(k => !String(e['option_' + k] || '').trim() && 'option ' + k.toUpperCase())].filter(Boolean)
+    if (miss.length) return flash('Missing: ' + miss.join(', '), true)
+    if (!/^[ABCD]$/.test(e.answer || '')) return flash('Pick the correct answer (A–D).', true)
+    const patch = { question: String(e.question || '').trim() || (e.image_data ? 'Choose the correct option from the figure.' : ''), option_a: e.option_a, option_b: e.option_b, option_c: e.option_c, option_d: e.option_d, answer: e.answer, topic: e.topic || null, difficulty: e.difficulty || null, explanation: e.explanation || null }
+    const { error } = await supabase.from(T_QUESTIONS).update(patch).eq('id', e.id)
+    if (error) return flash('Not saved: ' + error.message, true)
+    setRows(rs => rs.map(r => (r.id === e.id ? { ...r, ...patch } : r)))
+    setEditQ(null); flash('Question updated.'); reload()
   }
   const removeQ = async q => {
     if (!window.confirm('Delete this question?')) return
@@ -225,6 +238,7 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
       {adding && section && (
         <PremiumCard title={`Section ${section.letter} · ${adding}`} subtitle={`Numbering continues from Q${section.start + section.items.length}. ${Math.max(0, section.wanted - section.items.length)} more needed.`}
           right={<Btn onClick={() => setAdding(null)}>Close</Btn>}>
+          <div style={{ marginBottom: 10 }}><MissionFoundationSmartUpload flash={flash} onQuestions={(qs, errs) => { setCards(cs => [...cs.filter(c => !isEmptyCard(c)), ...questionsToCards(qs)]); if (errs?.length) flash(errs.slice(0, 2).join(' · '), true) }} /></div>
           <MultiQuestionAdder noExplanation key={`${testId}:${adding}`} draftKey={`mf-draft:${testId}:${adding}`} cards={cards} setCards={setCards}
             remaining={Math.max(0, section.wanted - section.items.length)} startNo={section.start + section.items.length}
             title={`Section ${section.letter}: ${adding}`} existing={section.items.map(q => q.question)} isMobile={isMobile} />
@@ -250,7 +264,22 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
                   <b style={{ minWidth: 28 }}>{s.start + i}.</b>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     {q.passage && (i === 0 || s.items[i - 1].passage !== q.passage) && <div style={{ fontSize: 12.5, color: PX.sub, borderLeft: `3px solid ${PX.line}`, paddingLeft: 8, marginBottom: 4 }} dangerouslySetInnerHTML={{ __html: mathToHtml(q.passage) }} />}
-                    <div dangerouslySetInnerHTML={{ __html: mathToHtml(q.question) }} />
+                    {editQ?.id === q.id ? (
+                      <div style={{ display: 'grid', gap: 6 }}>
+                        <textarea className="px-input" rows={2} aria-label="Question" value={editQ.question || ''} onChange={e => setEditQ({ ...editQ, question: e.target.value })} placeholder={editQ.image_data ? 'Optional: the picture carries the question' : 'Question'} />
+                        {['a', 'b', 'c', 'd'].map(k => (
+                          <label key={k} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                            <input type="radio" name={'ans-' + q.id} checked={editQ.answer === k.toUpperCase()} onChange={() => setEditQ({ ...editQ, answer: k.toUpperCase() })} aria-label={`Correct answer ${k.toUpperCase()}`} />
+                            <b>{k.toUpperCase()}</b><input className="px-input" style={{ flex: 1 }} value={editQ['option_' + k] || ''} onChange={e => setEditQ({ ...editQ, ['option_' + k]: e.target.value })} aria-label={`Option ${k.toUpperCase()}`} />
+                          </label>))}
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <input className="px-input" style={{ flex: '1 1 140px' }} placeholder="Topic / chapter" value={editQ.topic || ''} onChange={e => setEditQ({ ...editQ, topic: e.target.value })} />
+                          <select className="px-input" style={{ width: 'auto' }} value={editQ.difficulty || ''} onChange={e => setEditQ({ ...editQ, difficulty: e.target.value })} aria-label="Level"><option value="">Level</option><option>Easy</option><option>Medium</option><option>Hard</option></select>
+                        </div>
+                        <textarea className="px-input" rows={2} placeholder="Explanation (optional)" value={editQ.explanation || ''} onChange={e => setEditQ({ ...editQ, explanation: e.target.value })} />
+                        <div style={{ display: 'flex', gap: 6 }}><Btn kind="gold" onClick={saveEdit}>Save</Btn><Btn onClick={() => setEditQ(null)}>Cancel</Btn></div>
+                      </div>
+                    ) : <div dangerouslySetInnerHTML={{ __html: mathToHtml(q.question) }} />}
                     {q.image_data && /^data:image\//.test(q.image_data) && <img src={q.image_data} alt="Figure" style={{ maxWidth: 220, maxHeight: 140, display: 'block', margin: '4px 0' }} />}
                     <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4, 1fr)', gap: 4, fontSize: 13, marginTop: 4 }}>
                       {q.opts.map(o => <span key={o.k} style={{ padding: '2px 6px', borderRadius: 6, background: o.k === q.answer ? PX.okBg : 'transparent', fontWeight: o.k === q.answer ? 700 : 400 }} dangerouslySetInnerHTML={{ __html: `(${o.k}) ${mathToHtml(o.text)}` }} />)}
@@ -259,6 +288,7 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
                   </div>
                   {edit && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <button type="button" className="px-btn ghost" aria-label="Edit question" title="Edit this question" onClick={() => setEditQ(editQ?.id === q.id ? null : { ...q })}>✏️</button>
                       <button type="button" className="px-btn ghost" aria-label="Move up" onClick={() => move(q, -1)} disabled={i === 0}>↑</button>
                       <button type="button" className="px-btn ghost" aria-label="Move down" onClick={() => move(q, 1)} disabled={i === s.items.length - 1}>↓</button>
                       <button type="button" className="px-btn ghost" aria-label="Delete question" onClick={() => removeQ(q)} style={{ color: PX.bad }}>✕</button>
