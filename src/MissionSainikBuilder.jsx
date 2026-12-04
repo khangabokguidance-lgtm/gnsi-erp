@@ -89,7 +89,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const paperName = cfg.paper || `${cfg.name} Test`
   const runHead = `${paperName.toUpperCase()}${cfg.paper ? '' : ' (MODEL SET)'}  ●●  MISSION SAINIK 2027`
   const isPractice = series === 'practice'
-  const needAnswer = series !== 'practice'   // the Practice bank may be uploaded without the answer key; papers always need it   // practice bank: every teacher sets their OWN set of questions for the same practice test; students get the different versions
+    // practice bank: every teacher sets their OWN set of questions for the same practice test; students get the different versions
   // Formulae in the Paste box: symbols and the formula editor insert at the cursor.
   const pasteBox = useRef(null)
   const [pasteEq, setPasteEq] = useState(null)
@@ -206,6 +206,8 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const avail = (t, s) => !s.sets || t <= s.sets                       // practice: not every subject has a 3rd set
   const live = t => cfg.sections.filter(s => avail(t, s))
   const section = (live(testNo).find(s => s.label === sectionSel) || live(testNo)[0]).label   // falls back when a set lacks this subject
+  // The answer key is compulsory everywhere; only the Practice Maker may skip it, for subjects the admin chose (Panel → Practice panel → Answer key).
+  const needAnswer = !isPractice || locks?.['practice_noans:' + (cfg.sections.find(s => s.label === section)?.key || '')] !== 'on'
   const testReady = t => live(t).every(s => (byVersion ? flavourStatus(setRows(t, s.label), s.q) === 'ok' : get(t, s.label).length >= s.q))
   const testCount = t => live(t).reduce((a, s) => a + Math.min(get(t, s.label).length, s.q), 0)
   const totalQ = t => live(t).reduce((a, s) => a + s.q, 0)

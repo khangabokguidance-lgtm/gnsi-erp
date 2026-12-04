@@ -58,6 +58,7 @@ import { PersonCell, Pill, MiniBar, ScorePill } from './MissionSainikUI'
 import MissionSainikPanelBanner from './MissionSainikPanelBanner'
 import MissionSainikApprovals from './MissionSainikApprovals'
 import MissionSainikPracticePreview from './MissionSainikPracticePreview'
+import MissionSainikPracticeKey from './MissionSainikPracticeKey'
 import MissionSainikLeague from './MissionSainikLeague'
 import { computeGame } from './lib/missionSainikGame'
 import { printPremium } from './lib/printPremium'
@@ -378,6 +379,12 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     // tasks that are still Pending follow the new number; submitted ones keep what was handed in
     await supabase.from(TABLE).update({ question_count: q, updated_by: currentUser?.name || '', updated_at: new Date().toISOString() }).eq('kind', 'practice').eq('subject', sub.label).eq('status', 'Pending')
     setMsg(`✅ ${sub.label}: ${q} questions per test (each practice teacher, every test)`); load()
+  }
+  // Answer key: compulsory for every subject of the Practice Maker; the admin may make it optional for chosen subjects (Panel → Practice panel).
+  const answerOptional = useMemo(() => new Set(SUBJECTS.filter(x => settings['practice_noans:' + x.key] === 'on').map(x => x.key)), [settings])
+  const setAnswerOptional = async (sub, on) => {
+    const ok = on ? await putSetting('practice_noans:' + sub.key, 'on') : await delSetting('practice_noans:' + sub.key)
+    if (ok) setMsg(on ? `✅ ${sub.label}: answer key optional in the Practice Maker` : `✅ ${sub.label}: answer key compulsory in the Practice Maker`)
   }
   const [mats, setMats] = useState([])
   const [, setMatSetup] = useState(false)
@@ -1429,6 +1436,16 @@ function MissionSainikInner({ currentUser: sessionUser }) {
           </div>)}
         {!panelDraft && <div style={{ fontSize: 13, color: PX.sub }}>{panelRows.length ? `${panelRows.filter(r => inView(r, panelView)).length} members on the ${panelView === 'pre' ? 'Pre Mock' : 'Practice'} panel.` : 'Showing the panel from the notice. Press “Load from notice” to start editing it.'}</div>}
       </PremiumCard>
+      {panelView === 'practice' && (
+        <PremiumCard title="Answer key" subtitle={isRealAdmin ? 'Every practice question needs its correct answer. Untick a subject to let its questions be uploaded without the answer key.' : 'Subjects where every practice question must have its correct answer.'}>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+            {SUBJECTS.map(sub => (
+              <label key={sub.key} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 14, cursor: isRealAdmin ? 'pointer' : 'default' }}>
+                <input type="checkbox" checked={!answerOptional.has(sub.key)} disabled={!isRealAdmin} onChange={e => setAnswerOptional(sub, !e.target.checked)} />
+                {sub.label} <span style={{ fontSize: 12, fontWeight: 700, color: answerOptional.has(sub.key) ? '#b45309' : PX.ok }}>{answerOptional.has(sub.key) ? 'optional' : 'compulsory'}</span>
+              </label>))}
+          </div>
+        </PremiumCard>)}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,320px),1fr))', gap: 14 }}>
         {SUBJECTS.map(sub => {
           const members = panelMembers(sub.key, panelView)
@@ -1815,6 +1832,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'mockmarks' && <MissionSainikMockMarks onGo={setTab} currentUser={currentUser} isMobile={isMobile} setMsg={setMsg} today={today} />}
             {tab === 'certs' && <MissionSainikCertificates institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'league' && (seesLeague ? leagueView() : <PremiumCard title="Teacher League"><div style={{ color: PX.sub }}>🔒 The Teacher League is for the admin only.</div></PremiumCard>)}
+            {tab === 'practicekey' && <MissionSainikPracticeKey subjects={SUBJECTS} optional={answerOptional} syllabus={syl} institute={institute} isMobile={isMobile} />}
             {tab === 'practicepreview' && <MissionSainikPracticePreview isAdmin={isRealAdmin} currentUser={currentUser} staffNames={staffDir.map(x => x.name)} practiceQ={practiceQMap} syllabus={syl} photoOf={photoOf} isMobile={isMobile}
               teachers={SUBJECTS.flatMap(x => (panelRows.length ? panelRows.filter(r => r.subject_key === x.key && r.role === 'assistant').map(r => r.name) : PRACTICE_PANEL[x.key]?.assistants || []).map(name => ({ name, subjectKey: x.key, subjectLabel: x.label })))}
               onOpenPractice={(t, label) => goBuilder('practicebuilder', t, label)} />}
