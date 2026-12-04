@@ -227,7 +227,6 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   const dutyBody = () => {
     const A = pr.accent, G = '#b8923a', rooms = plan.rooms
     const people = new Set(rooms.flatMap(r => (plan.duty[r.id] || []).filter(Boolean)))
-    const students = rooms.reduce((a, r) => a + seated(r).length, 0)
     // invigilators report 15 minutes before the exam time
     let report = ''
     const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i.exec(String(plan.time || '').trim())
@@ -269,11 +268,11 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
     const cards = rooms.map(r => {
       const names = (plan.duty[r.id] || []).filter(Boolean), num = String(r.name).replace(/^room\s*/i, '') || r.name
       const ppl = names.length ? names.map((n, k) => `<div class="dt-p"><div class="ph">${face(n)}</div><div><div class="rl2">${names.length > 1 ? `Invigilator ${k + 1}` : 'Invigilator'}</div><div class="nm">${esc(n)}</div>${desig(n) ? `<div class="ds">${esc(desig(n))}</div>` : ''}</div></div>`).join('') : '<span class="no">Not assigned yet</span>'
-      return `<div class="dt-rm"><div class="bd"><small>${/^room/i.test(r.name) ? 'ROOM' : 'HALL'}</small><b>${esc(num)}</b><em>${seated(r).length} students</em></div><div class="pp">${ppl}</div><div class="sg"><div>Time in</div><div>Signature</div></div></div>`
+      return `<div class="dt-rm"><div class="bd"><small>${/^room/i.test(r.name) ? 'ROOM' : 'HALL'}</small><b>${esc(num)}</b></div><div class="pp">${ppl}</div><div class="sg"><div>Time in</div><div>Signature</div></div></div>`
     }).join('')
     const note = pr.dutyNote || 'All invigilators are requested to report 15 minutes prior to the scheduled examination time. Collect the question papers and OMR sheets from the Exam Coordinator.'
     return `${hdr('<small>DUTY</small>Invigilators')}${css}<div class="dt"><div class="dt-t"><div class="ey">${esc(pr.title || test.id)} · Duty roster</div><h1>Invigilators’ Duty</h1><div class="orn"><i></i><s></s><b></b><s></s><i></i></div><div class="wh">${esc(when)}</div></div>
-<div class="dt-st"><div><b>${rooms.length}</b><span>Room${rooms.length === 1 ? '' : 's'}</span></div><div><b>${students}</b><span>Students</span></div><div><b>${people.size}</b><span>Invigilator${people.size === 1 ? '' : 's'}</span></div>${report ? `<div class="rp"><b>${esc(report)}</b><span>Report by</span></div>` : ''}</div>
+<div class="dt-st"><div><b>${rooms.length}</b><span>Room${rooms.length === 1 ? '' : 's'}</span></div><div><b>${people.size}</b><span>Invigilator${people.size === 1 ? '' : 's'}</span></div>${report ? `<div class="rp"><b>${esc(report)}</b><span>Report by</span></div>` : ''}</div>
 ${cards}
 <div class="dt-nt"><b>i</b><div>${esc(note)}</div></div>
 <div class="dt-sig"><div class="dt-seal">OFFICE<br>SEAL</div><div>${pr.coordSig ? `<img src="${esc(pr.coordSig)}" alt="Signature">` : '<div class="sp"></div>'}<div class="ln">Exam Coordinator</div>${pr.coordinator ? `<div class="nm">${esc(pr.coordinator)}</div>` : ''}<div class="or">${esc(instName)}</div></div></div></div>`
