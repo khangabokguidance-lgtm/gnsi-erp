@@ -141,7 +141,7 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
       if (!window.confirm(`Save to ${kind === 'daily' ? 'Class test marks' : P.noun === 'marks' ? 'Mock marks' : P.noun} · ${test.id}?\n\n${plan.summary}${plan.unmatched.length ? `\n\n${plan.unmatched.length} sheet(s) could not be matched and are skipped.` : ''}`)) { setSaving(false); return }
       await plan.commit()
       audit('omr_save_marks', `${kind}:${test.no}`, { students: plan.matchedCount }); setSavedTo(test.id)
-      setMsg?.(`✅ ${plan.matchedCount} student${plan.matchedCount === 1 ? '' : 's'} saved to ${kind === 'daily' ? 'Class test marks' : P.noun === 'marks' ? 'Mock marks' : P.noun} for ${test.id}${plan.unmatched.length ? ` · ${plan.unmatched.length} skipped (not matched)` : ''}`)
+      setMsg?.(`✅ ${plan.matchedCount} student${plan.matchedCount === 1 ? '' : 's'} saved to ${kind === 'daily' ? 'Class test marks' : P.noun === 'marks' ? 'Mock marks' : P.noun} for ${test.id}${plan.unmatched.length ? ` · ${plan.unmatched.length} skipped (not matched)` : ''} · fix or replace any sheet and press OK again to save the corrected marks`)
     } catch (e) { setMsg?.('❌ ' + (e.message || e)) }
     setSaving(false)
   }

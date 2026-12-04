@@ -341,8 +341,14 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   } : null
   const peopleAll = panelRows.length ? [...new Set(panelRows.map(r => r.name))].sort() : ALL_PEOPLE
   const loadSettings = useCallback(async () => {
-    const { data } = await supabase.from('mission_sainik_settings').select('*')
-    const m = {}; (data || []).forEach(r => { m[r.key] = r.value }); setSettings(m)
+    // every setting, page by page (a single read stops at 1,000 rows, which hid saved exam arrangements once there were many settings)
+    const all = []
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from('mission_sainik_settings').select('*').order('key').range(from, from + 999)
+      if (error || !data) { if (!all.length) return; break }
+      all.push(...data); if (data.length < 1000) break
+    }
+    const m = {}; all.forEach(r => { m[r.key] = r.value }); setSettings(m)
   }, [])
   useEffect(() => { loadSettings() }, [loadSettings])
   // The admin's settings reach every open screen: re-read them every minute and whenever the window is focused again.
