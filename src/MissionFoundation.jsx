@@ -7,6 +7,12 @@
 import MissionSainikBoundary from './MissionSainikBoundary'
 import MissionSainikInstBank from './MissionSainikInstBank'
 import MissionSainikFlashAd from './MissionSainikFlashAd'
+import MissionSainikNotices, { NoticeFlash, useSainikNotices } from './MissionSainikNotices'
+import MissionSainikRollcall from './MissionSainikRollcall'
+import MissionSainikArrange from './MissionSainikArrange'
+import MissionSainikPyq from './MissionSainikPyq'
+import MissionSainikGroups from './MissionSainikGroups'
+import MissionSainikCertificates from './MissionSainikCertificates'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useNoPullToRefresh } from './lib/useNoPullToRefresh'
 import { supabase } from './supabase'
@@ -98,6 +104,18 @@ function MissionFoundationInner({ currentUser }) {
   useNoPullToRefresh()   // dragging down on a phone no longer reloads the page and loses unsaved work
   const isAdmin = isAdminRole(currentUser?.role)
   const [tab, setTab] = useState('home')
+  // settings shared with Mission Sainik (roll-call groups, exam arrangement, certificates, …): one key/value table, re-read every minute
+  const [settings, setSettings] = useState({})
+  const loadSettings = useCallback(async () => {
+    const all = []
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from('mission_sainik_settings').select('*').order('key').range(from, from + 999)
+      if (error || !data) { if (!all.length) return; break }
+      all.push(...data); if (data.length < 1000) break
+    }
+    const m = {}; all.forEach(r => { m[r.key] = r.value }); setSettings(m)
+  }, [])
+  useEffect(() => { loadSettings(); const t = setInterval(loadSettings, 60000); return () => clearInterval(t) }, [loadSettings])
   const [tests, setTests] = useState([])
   const [papers, setPapers] = useState([])
   const [panelRows, setPanelRows] = useState([])
@@ -131,6 +149,12 @@ function MissionFoundationInner({ currentUser }) {
   const today = todayISO()
 
   const flash = useCallback((text, bad) => { setMsg({ text, bad }); setTimeout(() => setMsg(null), bad ? 6000 : 3000) }, [])
+  const putSetting = async (key, value) => {
+    const { error } = await supabase.from('mission_sainik_settings').upsert({ key, value: String(value), updated_by: currentUser?.name || '', updated_at: new Date().toISOString() }, { onConflict: 'key' })
+    if (error) { flash('Not saved: ' + error.message + ' (admins only)', true); return false }
+    await loadSettings(); return true
+  }
+  const notices = useSainikNotices(currentUser, today)   // the latest notices; the newest unread one flashes by itself
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -246,10 +270,14 @@ function MissionFoundationInner({ currentUser }) {
   const omrStudents = useMemo(() => (students || []).filter(s => BATCHES.includes(s.batchName)).map(s => ({ id: s.id, name: s.name, gcc: s.gcc_no, phone: s.phone, batch: s.batchName })), [students])
   const studentResRoster = useMemo(() => omrStudents.map(s => ({ ...s, batchKey: String(s.batch || '').toLowerCase() })), [omrStudents])
   const studentResRows = useMemo(() => marksAsResults({ tests, allPapersByTest, allMarks }), [tests, allPapersByTest, allMarks])
+  const goTab = id => { if (groups.some(g => g.tabs.some(t => t.id === id))) setTab(id); else flash('That screen is only in Mission Sainik.', true) }
   const groups = [
     { label: 'Plan', color: '#185FA5', tabs: [
+      { id: 'notices', label: 'Notices', icon: PIcon.file, hint: 'Latest notices; admins write them with the Notice Maker', badge: notices.unseen.length },
       { id: 'schedule', label: 'Schedule & syllabus', icon: PIcon.calendar, hint: '8 Monday tests, chapters and paper pattern' },
       { id: 'teachers', label: 'Teachers', icon: PIcon.users, hint: 'Who teaches and sets each subject' },
+      { id: 'rollcall', label: 'Roll call', icon: PIcon.list, hint: 'Daily attendance, groups and history' },
+      { id: 'pyq', label: 'PYQs', icon: PIcon.file, hint: 'Previous-year questions, weak areas' },
       { id: 'students', label: 'Students', icon: PIcon.cap, hint: 'Every Udaan and Pragati student, live from Students', badge: unplaced.length },
     ] },
     { label: 'Teach', color: '#0f7a4c', tabs: [
@@ -262,12 +290,15 @@ function MissionFoundationInner({ currentUser }) {
       { id: 'conduct', label: 'Test day', icon: PIcon.shield, hint: 'Checklist, attendance and marks sheets' },
       { id: 'admit', label: 'Admit cards', icon: PIcon.shield, hint: 'Print admit cards for a test' },
       { id: 'marks', label: 'Marks entry', icon: PIcon.list, hint: 'All subjects, one batch at a time' },
+      { id: 'arrange', label: 'Exam arrangement', icon: PIcon.shield, hint: 'Seating, rooms and invigilators duty chart' },
       { id: 'omr', label: 'OMR sheets', icon: PIcon.file, hint: 'Print sheets per student, scan and check answers, report cards' },
     ] },
     { label: 'Results & prizes', color: '#7c3aed', tabs: [
       { id: 'results', label: 'Results', icon: PIcon.report, hint: 'Rank list, Excel, print' },
       { id: 'studentres', label: 'Student results', icon: PIcon.cap, hint: 'One student: every test, rank, subjects, progress' },
       { id: 'analyser', label: 'Analyser', icon: PIcon.chart, hint: 'Subjects, batches, weak areas, progress' },
+      { id: 'groups', label: 'Merit groups', icon: PIcon.cap, hint: 'Rank the students into merit groups' },
+      { id: 'certs', label: 'Certificates', icon: PIcon.cap, hint: 'Rank students, result list, merit certificates' },
       { id: 'prizes', label: 'Prizes', icon: PIcon.cap, hint: 'Winners, certificates, ceremony list' },
     ] },
     { label: 'Team', color: '#0e7490', tabs: [
@@ -295,6 +326,7 @@ function MissionFoundationInner({ currentUser }) {
 
         {msg && <div role="status" style={{ position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 90, maxWidth: 'calc(100vw - 32px)', padding: '12px 18px', borderRadius: 14, fontWeight: 700, color: '#fff', background: msg.bad ? PX.bad : PX.ok, boxShadow: '0 12px 30px -10px rgba(0,0,0,.45)' }}>{msg.text}</div>}
 
+        {tab !== 'notices' && <NoticeFlash unseen={notices.unseen} isMobile={isMobile} onRead={() => { notices.markSeen(notices.unseen.map(n => n.id)); setTab('notices') }} onDismiss={() => notices.markSeen(notices.unseen.map(n => n.id))} />}
         <MissionSainikFlashAd id="foundation" count={stats.mine} onGo={() => setTab('mine')} />
         {setupNeeded ? (
           <PremiumCard title="One-time database setup needed" subtitle="The Mission Foundation tables are not in the database yet.">
@@ -327,6 +359,12 @@ function MissionFoundationInner({ currentUser }) {
               {tab === 'analyser' && <AnalyserTab {...{ tests, papersByTest, allMarks, today }} />}
               {tab === 'material' && <MaterialTab {...{ tests, me, isAdmin, flash }} />}
               {tab === 'chat' && <ChatTab {...{ me, isAdmin, flash }} />}
+              {tab === 'notices' && <MissionSainikNotices notices={notices} isAdmin={isAdmin} currentUser={currentUser} isMobile={isMobile} setMsg={flash} />}
+              {tab === 'rollcall' && <MissionSainikRollcall institute={getInstitute()} isMobile={isMobile} setMsg={flash} today={today} settings={settings} currentUser={currentUser} onGo={goTab} canEdit={isAdmin} putSetting={putSetting} staffNames={staffDir.map(x => x.name)} />}
+              {tab === 'pyq' && <MissionSainikPyq isMobile={isMobile} currentUser={currentUser} isAdmin={isAdmin} institute={getInstitute()} setMsg={flash} syl={{}} initial={{}} />}
+              {tab === 'arrange' && <MissionSainikArrange institute={getInstitute()} isMobile={isMobile} setMsg={flash} today={today} settings={settings} putSetting={putSetting} staffNames={staffDir.map(x => x.name)} staffInfo={staffDir} canEdit={isAdmin} />}
+              {tab === 'groups' && <MissionSainikGroups institute={getInstitute()} isMobile={isMobile} setMsg={flash} canSave={isAdmin} putSetting={putSetting} onGo={goTab} today={today} settings={settings} />}
+              {tab === 'certs' && <MissionSainikCertificates institute={getInstitute()} isMobile={isMobile} setMsg={flash} onGo={goTab} />}
               {tab === 'instbank' && isAdmin && <MissionSainikInstBank foundation isAdmin={isAdmin} photoOf={photoOf} staffDir={staffDir} institute={getInstitute()} setMsg={flash} />}
               {tab === 'audit' && isAdmin && <AuditTab {...{ flash }} />}
             </>}
