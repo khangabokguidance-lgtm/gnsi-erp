@@ -25,6 +25,10 @@ import { applyKeyFix, fixImpact, fixText } from './lib/omrKeyFix'
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '')
 const PAGE_W = 794, PAGE_H = 1123      // A4 at 96 dpi
 
+// a colour per class, so Achiever, Leader and Champion are easy to tell apart
+const CLASS_TONES = { achiever: ['#e8eefb', '#1e3a8a'], leader: ['#e8f5ee', '#0f6b43'], champion: ['#fff5e0', '#8a5300'], combined: ['#f3e8fb', '#6b21a8'] }
+const classTone = b => { const k = Object.keys(CLASS_TONES).find(x => String(b || '').toLowerCase().includes(x)); const [bg, fg] = CLASS_TONES[k] || ['#eef1f6', '#2e3b52']; return { bg, fg } }
+
 export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today = '', audit = () => {}, isAdmin = false, who = '', onGo = null }) {
   const [flt, setFlt] = useState(emptyFilter), [scanMeta, setScanMeta] = useState(() => new Map()), [scanCount, setScanCount] = useState({ shown: 0, total: 0 })
   const [repGrid, setRepGrid] = useState(true), [repAvg, setRepAvg] = useState(true)
@@ -73,6 +77,8 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
   const factsOfChecked = row => { const st = find(row.who), roll = st ? rollFromGcc(st.gcc).roll : /^\d+$/.test(String(row.who)) ? rollFromGcc(row.who).roll : ''; return checkedFacts(row, st, scanMeta.get(roll), { maxBy }) }
   const filterOn = isActive(flt, { testNo: test.no })
   const checked = useMemo(() => (filterOn ? filterItems(checkedAll, factsOfChecked, flt, { testNo: test.no }) : checkedAll), [checkedAll, flt, filterOn, scanMeta, find, maxBy, test.no]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the student's own class (Achiever, Leader, Champion …) from the Students module, for the results table and its chips
+  const classCounts = useMemo(() => { const m = new Map(); checkedAll.forEach(r => { const b = find(r.who)?.batch; if (b) m.set(b, (m.get(b) || 0) + 1) }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([b, n]) => [b, b, n]) }, [checkedAll, find])
   const batchNames = useMemo(() => [...new Set((roster || []).map(s => s.batch).filter(Boolean))].sort(), [roster])
   // progress from the earlier tests: reads the saved Mock marks once, when switched on
   useEffect(() => {
@@ -300,12 +306,18 @@ export default function OmrDesk({ P, roster, institute, isMobile, setMsg, today 
         <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Marked answers — one student per line
           <textarea className="px-input" rows={5} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder={'1114 BCADA-BC…\n0809,B,C,A,D,-,B …\nABHINAV LAISHRAM: BCAD…   (use - for blank, * for two bubbles)'} value={respText} onChange={e => setRespText(e.target.value)} />
         </label>
+        {checkedAll.length > 0 && classCounts.length > 1 && <div role="group" aria-label="Results by class" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
+          <span style={{ fontSize: 12, fontWeight: 800, color: PX.sub, letterSpacing: '.08em' }}>CLASS</span>
+          {[['', 'All', checkedAll.length], ...classCounts].map(([b, label, n]) => { const on = (flt.batch || '') === b, t = classTone(b)
+            return <button key={b || 'all'} type="button" aria-pressed={on} onClick={() => setFlt(f => ({ ...f, batch: b }))}
+              style={{ padding: '5px 12px', borderRadius: 99, fontSize: 12.5, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', border: `1.5px solid ${on ? t.fg : PX.line}`, background: on ? t.bg : '#fff', color: on ? t.fg : PX.ink2 }}>{label} <span style={{ opacity: .7 }}>· {n}</span></button> })}
+        </div>}
         {checked.length > 0 && <>
           <div style={{ overflowX: 'auto', marginTop: 10, border: `1px solid ${PX.line}`, borderRadius: 10 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-              <thead><tr style={{ background: '#f2f5fa', textAlign: 'left' }}><th style={{ padding: '6px 8px' }}>Student</th><th style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>GCC No.</th>{(checked[0].result.sections).map(s => <th key={s.label} style={{ padding: '6px 8px' }}>{s.label}</th>)}<th style={{ padding: '6px 8px' }}>Right</th><th style={{ padding: '6px 8px' }}>Wrong</th><th style={{ padding: '6px 8px' }}>Blank</th><th style={{ padding: '6px 8px' }}>Total</th></tr></thead>
+              <thead><tr style={{ background: '#f2f5fa', textAlign: 'left' }}><th style={{ padding: '6px 8px' }}>Student</th><th style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>GCC No.</th><th style={{ padding: '6px 8px' }}>Class</th>{(checked[0].result.sections).map(s => <th key={s.label} style={{ padding: '6px 8px' }}>{s.label}</th>)}<th style={{ padding: '6px 8px' }}>Right</th><th style={{ padding: '6px 8px' }}>Wrong</th><th style={{ padding: '6px 8px' }}>Blank</th><th style={{ padding: '6px 8px' }}>Total</th></tr></thead>
               <tbody>{checked.map((r, i) => <tr key={i} style={{ borderTop: `1px solid ${PX.line}`, cursor: 'pointer', background: openRow === i ? '#fffaf0' : undefined }} onClick={() => setOpenRow(openRow === i ? null : i)} title="Click to see every question">
-                <td style={{ padding: '4px 8px', fontWeight: 700 }}>{r.who}</td><td style={{ padding: '4px 8px', fontWeight: 700, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{find(r.who)?.gcc || <span style={{ color: PX.sub }}>—</span>}</td>{r.result.sections.map(s => <td key={s.label} style={{ padding: '4px 8px' }}>{s.right}/{s.q} · {s.marks}</td>)}
+                <td style={{ padding: '4px 8px', fontWeight: 700 }}>{r.who}</td><td style={{ padding: '4px 8px', fontWeight: 700, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{find(r.who)?.gcc || <span style={{ color: PX.sub }}>—</span>}</td><td style={{ padding: '4px 8px', whiteSpace: 'nowrap' }}>{(() => { const b = find(r.who)?.batch; if (!b) return <span style={{ color: PX.sub }}>—</span>; const t = classTone(b); return <span style={{ padding: '2px 10px', borderRadius: 99, fontSize: 11.5, fontWeight: 800, background: t.bg, color: t.fg }}>{b}</span> })()}</td>{r.result.sections.map(s => <td key={s.label} style={{ padding: '4px 8px' }}>{s.right}/{s.q} · {s.marks}</td>)}
                 <td style={{ padding: '4px 8px', color: '#0f7a4c', fontWeight: 700 }}>{r.result.right}</td><td style={{ padding: '4px 8px', color: '#b42318', fontWeight: 700 }}>{r.result.wrong}</td><td style={{ padding: '4px 8px' }}>{r.result.blank}</td><td style={{ padding: '4px 8px', fontWeight: 900, color: PX.navy }}>{r.result.score}</td></tr>)}</tbody>
             </table>
           </div>
