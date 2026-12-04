@@ -49,3 +49,11 @@ test('admin tools: duplicates, sort, teacher report, copy text, new filters', ()
   assert.deepEqual(teacherReportCsv(rows)[0], ['Teacher', 'GK', 'Maths', 'Total'])
   assert.equal(questionText({ question: 'Q?', option_a: 'x', option_b: 'y', answer: 'B' }), 'Q?\n(A) x\n(B) y\nAnswer: B')
 })
+
+test('bankRows never sends an empty subject (the table needs one)', () => {
+  const [r] = bankRows([{ q: { question: 'Q?' }, score: 1 }], { sectionKey: 'gk' })
+  assert.equal(r.subject, 'gk')
+  const [u] = bankRows([{ q: { question: 'Q?' }, score: 1 }], {})
+  assert.equal(u.subject, 'Unsorted')
+  assert.equal(u.section, 'Unsorted')
+})
