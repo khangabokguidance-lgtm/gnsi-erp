@@ -342,7 +342,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       list = items.filter(x => pick.has(x.i)).map(x => x.q); bankItems = items.filter(x => !pick.has(x.i))
     }
     if (bankItems.length) {
-      const { error: be } = await supabase.from(BANK_TABLE).insert(bankRows(bankItems, { section, sectionKey: sec.key, testNo, uploadedBy: upName }))
+      const { error: be } = await supabase.from(BANK_TABLE).insert(bankRows(bankItems, { section: section || sec?.label, sectionKey: sec?.key, testNo, uploadedBy: upName }))
       if (be) {
         if (!window.confirm(`The Institute Question bank could not be saved (${be.message}${/relation|does not exist|schema cache/i.test(be.message) ? ' — run supabase/migrations/20270109_institute_question_bank.sql' : ''}).\n\nUpload the ${list.length} chosen question${list.length === 1 ? '' : 's'} to the set anyway and leave the other ${bankItems.length} out?`)) return false
       } else bankSaved = bankItems.length

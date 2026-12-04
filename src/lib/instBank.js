@@ -4,9 +4,9 @@ export const BANK_TABLE = 'institute_question_bank'
 // items: [{ q, score, ref }] left over from an upload → rows for the table
 export function bankRows(items, { section, sectionKey = '', series = 'practice', testNo = null, uploadedBy = '', reason = 'extra on upload' } = {}) {
   return (items || []).map(({ q, score, ref }) => ({
-    subject: section, subject_key: sectionKey || null, question: q.question, option_a: q.option_a || null, option_b: q.option_b || null, option_c: q.option_c || null, option_d: q.option_d || null,
+    subject: section || sectionKey || 'Unsorted', subject_key: sectionKey || null, question: q.question, option_a: q.option_a || null, option_b: q.option_b || null, option_c: q.option_c || null, option_d: q.option_d || null,
     answer: /^[ABCD]$/.test(q.answer || '') ? q.answer : null, explanation: q.explanation || null, topic: q.topic || null, difficulty: q.difficulty || null, passage: q.passage || null, image_data: q.image_data || null,
-    series, test_no: testNo, section, uploaded_by: uploadedBy || null, pyq_score: Number.isFinite(score) ? Math.round(score) : null, pyq_ref: ref || null, reason,
+    series, test_no: testNo, section: section || sectionKey || 'Unsorted', uploaded_by: uploadedBy || null, pyq_score: Number.isFinite(score) ? Math.round(score) : null, pyq_ref: ref || null, reason,
   }))
 }
 
