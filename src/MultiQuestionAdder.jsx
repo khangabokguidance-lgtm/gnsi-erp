@@ -24,6 +24,10 @@ import { MATH_CSS, mathToHtml, mathPlain, hasPicture, pictureOf, withPicture, wi
 
 export const blankCard = () => ({ id: Math.random().toString(36).slice(2), question: '', a: '', b: '', c: '', d: '', ans: '', exp: '', topic: '', level: '', passage: '', type: 'normal', image: '', showMore: false, collapsed: false })
 const clean = s => String(s || '').replace(/\s*\n\s*/g, ' ').trim()
+// A picture question (figure / non-verbal / Venn) may carry its question in the picture: with no typed text it gets this standard line.
+export const FIGURE_PROMPT = 'Choose the correct option from the figure.'
+const picOnly = c => ['figure', 'nonverbal', 'venn'].includes(c.type) && !!(c.image || ['a', 'b', 'c', 'd'].every(k => hasPicture(c[k])))
+const questionOf = c => String(c.question || '').trim() || (picOnly(c) ? FIGURE_PROMPT : '')
 export const isEmptyCard = c => !(c.question.trim() || c.a.trim() || c.b.trim() || c.c.trim() || c.d.trim() || c.exp.trim() || c.topic.trim())
 
 export function cardsToText(cards) {
@@ -32,14 +36,14 @@ export function cardsToText(cards) {
     const p = c.type === 'passage' ? clean(c.passage) : ''
     let head = ''
     if (p !== lastPassage) { head = (lastPassage ? 'End passage\n' : '') + (p ? `Passage: ${p}\n` : ''); lastPassage = p }
-    return `${head}Q${i + 1}. ${String(c.question || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).join('\n')}\nA) ${clean(c.a)}\nB) ${clean(c.b)}\nC) ${clean(c.c)}\nD) ${clean(c.d)}${c.ans ? `\nAns: ${c.ans}` : ''}${c.exp.trim() ? `\nExp: ${c.exp.trim().split(/\r?\n/).map(clean).filter(Boolean).join(' ⏎ ')}` : ''}${c.topic.trim() ? `\nTopic: ${clean(c.topic)}` : ''}${c.level ? `\nLevel: ${c.level}` : ''}`
+    return `${head}Q${i + 1}. ${questionOf(c).split(/\r?\n/).map(x => x.trim()).filter(Boolean).join('\n')}\nA) ${clean(c.a)}\nB) ${clean(c.b)}\nC) ${clean(c.c)}\nD) ${clean(c.d)}${c.ans ? `\nAns: ${c.ans}` : ''}${c.exp.trim() ? `\nExp: ${c.exp.trim().split(/\r?\n/).map(clean).filter(Boolean).join(' ⏎ ')}` : ''}${c.topic.trim() ? `\nTopic: ${clean(c.topic)}` : ''}${c.level ? `\nLevel: ${c.level}` : ''}`
   }).join('\n')
 }
 
 const missingOf = (c, needAnswer = true) => {
   if (isEmptyCard(c)) return null
   const m = []
-  if (!c.question.trim()) m.push('question')
+  if (!questionOf(c)) m.push('question')
   ;['a', 'b', 'c', 'd'].forEach(k => { if (!c[k].trim()) m.push('option ' + k.toUpperCase()) })
   if (!c.ans && needAnswer) m.push('correct answer')
   if ((c.type === 'figure' || c.type === 'venn') && !c.image) m.push(c.type === 'venn' ? 'Venn diagram' : 'figure picture')
@@ -165,7 +169,7 @@ export function PaperPreview({ cards, startNo, title, showAns, numbers, zoom = 1
         const len = Math.max(...opts.map(o => mathPlain(o.text).length))
         const hasPic = opts.some(o => /\[\[img:/.test(o.text))
         const cls = hasPic ? 'pic' : book ? (len <= 9 ? 'four' : len <= 22 ? 'two' : 'one') : (len <= 11 ? 'four' : len <= 27 ? 'two' : 'one')
-        const ok = c.question.trim() && opts.every(o => o.text) && c.ans
+        const ok = questionOf(c) && opts.every(o => o.text) && c.ans
         return (
           <div key={c.id} id={'pq-' + no} style={{ marginBottom: book ? 7 : 12, breakInside: 'avoid', scrollMarginTop: 8 }}>
             {(showP || (c.type === 'passage' && c.image && !p)) && <><div style={{ fontStyle: 'italic', fontWeight: 700 }}>Read the following passage and answer the questions:</div>{p && <div style={{ textAlign: 'justify', margin: book ? '1px 0 3px' : '2px 0 6px', textIndent: book ? 12 : 18 }} dangerouslySetInnerHTML={{ __html: mathToHtml(p) }} />}</>}
