@@ -60,7 +60,14 @@ export function parseQuestions(text, { needAnswer = true } = {}) {
     for (const l of all.slice(i + 1, i + 4)) { if (/^\(?A\s*[.):]/i.test(l)) return true; if (/^(?:Q(?:uestion)?\s*\d*|\d+)\s*[.):-]/i.test(l)) return false }
     return false
   }
-  for (let li = 0; li < all.length; li++) {
+  // The first "Passage:" is easily lost when pasting. If the paste uses passage markers further down and opens with a long
+  // run of text before question 1, that text is the first passage; short titles and headings stay ignored.
+  const first = all.findIndex(l => /^(?:Q(?:uestion)?\s*\d*|\d+)\s*[.):-]/i.test(l))
+  const lead = first > 0 ? all.slice(0, first) : []
+  if (lead.join(' ').length >= 150 && !lead.some(l => /^(?:end\s*)?passage\s*[:-]/i.test(l)) && all.slice(first).some(l => /^(?:end\s*passage|passage\s*[:-])/i.test(l))) {
+    passage = lead.join(' '); field = 'passage'
+  }
+  for (let li = passage ? first : 0; li < all.length; li++) {
     const ln = all[li]
     let m
     if ((m = ln.match(/^passage\s*[:-]\s*(.*)$/i))) { push(); passage = /^(none|-)$/i.test(m[1].trim()) ? '' : m[1].trim(); field = 'passage'; continue }
