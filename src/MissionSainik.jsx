@@ -50,6 +50,7 @@ import { usePyqData } from './lib/usePyqData'
 import MissionSainikStudyBank from './MissionSainikStudyBank'
 import SmartPaperMaker from './SmartPaperMaker'
 import SetPrintDialog from './SetPrintDialog'
+import { hasClearance, CLEARANCE_KEY } from './lib/missionSainikClearance'
 import { materialDocHtml, renderMaterial, MATERIAL_CSS } from './lib/materialMarkup'
 import { MATH_CSS } from './lib/mathText'
 import { officialSubjects, subjectFamily } from './officialSyllabus'
@@ -413,6 +414,8 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   }, [])
 
   const isMe = name => matchesOne(currentUser?.matchName, name, staffDir)   // a panel name counts only when it points at exactly one staff member
+  // Printing whole practice sets (every teacher's questions) and the Smart Paper Maker: admin and staff cleared in Admin → Paper access only.
+  const paperCleared = hasClearance({ isAdmin: isRealAdmin, value: settings[CLEARANCE_KEY], isMe })
   // Where the logged-in teacher sits on the Panel: [{ subject, role }]. Home and Study material use it, so the panel setup carries through the other tabs.
   const myPanel = (panelRows.length ? panelRows.map(r => ({ key: r.subject_key, name: r.name, role: r.role }))
     : SUBJECTS.flatMap(x => [...PANEL[x.key].map(name => ({ key: x.key, name, role: 'setter' })), { key: x.key, name: PRACTICE_PANEL[x.key].verifier, role: 'verifier' }, ...PRACTICE_PANEL[x.key].assistants.map(name => ({ key: x.key, name, role: 'assistant' }))]))
@@ -1198,7 +1201,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             <div style={{ height: 8, borderRadius: 99, background: 'rgba(255,255,255,.18)', margin: '8px 0 4px', overflow: 'hidden' }}><div style={{ width: pct + '%', height: '100%', borderRadius: 99, background: 'linear-gradient(90deg,#b8923a,#f0e1b8)' }} /></div>
             <div style={{ fontSize: 12, color: 'rgba(255,255,255,.75)' }}>{pct}% complete · one practice set for every test · open any test to add, edit, preview or scan questions</div>
           </div>
-          <button type="button" onClick={() => setPaperMaker(true)} style={{ border: 'none', cursor: 'pointer', fontFamily: 'inherit', background: 'linear-gradient(180deg,#e9d9b0,#d9bf79)', color: '#132a4f', fontWeight: 800, fontSize: 14, padding: '12px 18px', borderRadius: 16, boxShadow: '0 10px 22px -12px rgba(0,0,0,.5)' }}>🧠 Smart paper maker</button>
+          {paperCleared && <button type="button" onClick={() => setPaperMaker(true)} style={{ border: 'none', cursor: 'pointer', fontFamily: 'inherit', background: 'linear-gradient(180deg,#e9d9b0,#d9bf79)', color: '#132a4f', fontWeight: 800, fontSize: 14, padding: '12px 18px', borderRadius: 16, boxShadow: '0 10px 22px -12px rgba(0,0,0,.5)' }}>🧠 Smart paper maker</button>}
           <div style={{ display: 'flex', gap: 8 }}>{[[done, 'Tests done'], [started, 'In progress'], [all.length - done - started, 'Empty']].map(([n, l]) => <div key={l} style={{ background: 'rgba(255,255,255,.12)', border: '1px solid rgba(255,255,255,.18)', borderRadius: 16, padding: '8px 14px', textAlign: 'center', minWidth: 74 }}><div style={{ font: '700 20px Georgia,serif' }}>{n}</div><div style={{ fontSize: 10, letterSpacing: '.1em', textTransform: 'uppercase', color: '#e9d9b0', fontWeight: 700 }}>{l}</div></div>)}</div>
         </div>
         {groups.map(g => (
@@ -1212,7 +1215,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
                   <Ring n={x.n} q={x.q} tone={g.tone} />
                   <span style={{ minWidth: 0 }}><span style={{ display: 'block', fontWeight: 800, fontSize: 14, color: PX.ink }}>PMT-{String(x.no).padStart(2, '0')}</span><span style={{ display: 'block', fontSize: 11.5, whiteSpace: 'nowrap', color: x.n >= x.q ? '#14633f' : PX.sub, fontWeight: 600 }}>{x.n >= x.q ? 'Complete' : x.n ? `${x.n}/${x.q} · ✎ Edit` : 'Empty · ＋ Add'}</span></span>
                 </button>
-                {x.n > 0 && <button type="button" title="Print this set (2 columns, space saver, class copies)" aria-label={`Print ${g.sub.label} practice set PB-${String(x.no).padStart(2, '0')}`} onClick={() => setPrintSet({ subject: g.sub.label, setNo: x.no })} style={{ position: 'absolute', top: 6, right: 6, width: 30, height: 30, borderRadius: 10, border: `1px solid ${PX.line}`, background: '#fff', cursor: 'pointer', fontSize: 14 }}>🖨</button>}</div>))}
+                {x.n > 0 && paperCleared && <button type="button" title="Print this set (2 columns, space saver, class copies)" aria-label={`Print ${g.sub.label} practice set PB-${String(x.no).padStart(2, '0')}`} onClick={() => setPrintSet({ subject: g.sub.label, setNo: x.no })} style={{ position: 'absolute', top: 6, right: 6, width: 30, height: 30, borderRadius: 10, border: `1px solid ${PX.line}`, background: '#fff', cursor: 'pointer', fontSize: 14 }}>🖨</button>}</div>))}
             </div>
           </div>))}
       </div>
@@ -1849,8 +1852,8 @@ function MissionSainikInner({ currentUser: sessionUser }) {
           </>
         )}
       </MissionSainikShell>
-      {printSet && <SetPrintDialog subject={printSet.subject} setNo={printSet.setNo} instName={institute?.name} staff={staffDir} userName={currentUser?.name || ''} isMobile={isMobile} setMsg={setMsg} onClose={() => setPrintSet(null)} />}
-      {paperMaker && <SmartPaperMaker subjects={SUBJECTS} institute={institute} staff={staffDir} userName={currentUser?.name || ''} isMobile={isMobile} isAdmin={isRealAdmin} setMsg={setMsg} onClose={() => setPaperMaker(false)} />}
+      {printSet && paperCleared && <SetPrintDialog subject={printSet.subject} setNo={printSet.setNo} instName={institute?.name} staff={staffDir} userName={currentUser?.name || ''} isMobile={isMobile} setMsg={setMsg} onClose={() => setPrintSet(null)} />}
+      {paperMaker && paperCleared && <SmartPaperMaker subjects={SUBJECTS} institute={institute} staff={staffDir} userName={currentUser?.name || ''} isMobile={isMobile} isAdmin={isRealAdmin} setMsg={setMsg} onClose={() => setPaperMaker(false)} />}
       {viewMat && (
         <div className="msx-overlay" onClick={() => setViewMat(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(14,32,63,.55)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div className="msx-dialog" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" style={{ width: 'min(720px,100%)', maxHeight: '88dvh', overflow: 'auto', background: '#fff', borderRadius: 18, padding: 22 }}>
