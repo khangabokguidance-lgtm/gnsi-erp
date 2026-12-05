@@ -29,9 +29,9 @@ export function suggestClass(sheet, sheets, studentOf, classes, { preferKey = ''
   const known = (sheets || []).map(r => ({ r, s: studentOf(r) })).filter(x => x.s)
   const sameSection = sheet.section ? known.filter(x => String(x.r.section || '') === String(sheet.section)) : []
   const ok = k => k && classes.some(c => c.key === k)
-  const a = top(sameSection.map(x => keyOf(x.s)))
+  const a = top(sameSection.map(x => keyOf(x.s)).filter(ok))      // only classes that can be chosen count
   if (ok(a)) return { key: a, why: `most sheets with section ${sheet.section} are this class` }
-  const b = top(known.map(x => keyOf(x.s)))
+  const b = top(known.map(x => keyOf(x.s)).filter(ok))
   if (ok(b)) return { key: b, why: 'most sheets in this scan are this class' }
   if (ok(preferKey)) return { key: preferKey, why: 'the class chosen in the filter' }
   const big = [...classes].sort((x, y) => y.n - x.n)[0]
