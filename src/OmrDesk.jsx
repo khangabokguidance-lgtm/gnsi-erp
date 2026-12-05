@@ -19,7 +19,7 @@ import MissionSainikOmrCompare from './MissionSainikOmrCompare'
 import MissionSainikOmrFilter from './MissionSainikOmrFilter'
 import MissionSainikOmrAdvanced from './MissionSainikOmrAdvanced'
 import { emptyFilter, isActive, filterItems, checkedFacts } from './lib/omrFilter'
-import { buildReports, reportCardsHtml, classSummaryHtml, meritListHtml, sectionMax, byClassHtml } from './lib/omrReport'
+import { buildReports, reportCardsHtml, classSummaryHtml, meritListHtml, sectionMax, byClassHtml, filterReports } from './lib/omrReport'
 import { similarPairs, similarityMatrix, similarityHtml } from './lib/omrSimilarity'
 import { analyseItems, analysisMatrix, analysisHtml, messagesOf, FLAG_TEXT } from './lib/omrAnalysis'
 import { roomOfStudent } from './lib/missionSainikSeating'
@@ -109,7 +109,8 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     let live = true; P.classAtTest(kind, test).then(f => live && setAtTest(() => f)).catch(() => live && setAtTest(null))
     return () => { live = false }
   }, [P, kind, test, savedTo])
-  const classCounts = useMemo(() => { const m = new Map(); checkedAll.forEach(r => { const b = find(r.who)?.batch; if (b) m.set(b, (m.get(b) || 0) + 1) }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([b, n]) => [b, b, n]) }, [checkedAll, find])
+  const clsOrder = b => { const i = ['achiever', 'champion', 'leader'].findIndex(k => String(b || '').toLowerCase().startsWith(k)); return i < 0 ? 9 : i }
+  const classCounts = useMemo(() => { const m = new Map(); checkedAll.forEach(r => { const b = find(r.who)?.batch; if (b) m.set(b, (m.get(b) || 0) + 1) }); return [...m.entries()].sort((a, b) => clsOrder(a[0]) - clsOrder(b[0]) || a[0].localeCompare(b[0])).map(([b, n]) => [b, b, n]) }, [checkedAll, find])
   const batchNames = useMemo(() => [...new Set((roster || []).map(s => s.batch).filter(Boolean))].sort(), [roster])
   // progress from the earlier tests: reads the saved Mock marks once, when switched on
   useEffect(() => {
@@ -271,6 +272,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     refreshFolders(); setMsg?.('🗑 Folder emptied')
   }
   const [byClass, setByClass] = useState(P.id === 'sainik')   // class summary and merit list: one section per class (Achiever, Champion, Leader)
+  const [pf, setPf] = useState({ result: '', top: 0 })   // print filters (the class comes from the CLASS chips)
   const printReports = (kind2) => {
     if (!keyCount) return setMsg?.('Type or load the answer key first.')
     if (!checked.length) return setMsg?.('There are no checked sheets to print.')
@@ -278,8 +280,13 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     const o = { institute: institute?.name || '', title: opts.title ? `${opts.title} · subject-wise report` : 'Subject-wise report', date: fmtDay(test.date), classAvg: repAvg, grid: repGrid,
       marksNote: `${marksCfg.by ? 'each section has its own marks per right answer' : `${marksCfg.right} mark${marksCfg.right === 1 ? '' : 's'} for a right answer`}${marksCfg.wrong ? `, ${marksCfg.wrong} for a wrong answer` : ', no negative marking'}` }
     o.cutText = [cut.total !== '' ? `overall cut-off ${cut.total}%` : '', cut.section !== '' ? `each subject ${cut.section}%` : ''].filter(Boolean).join(', ')
-    w.document.write(byClass && kind2 !== 'cards' && (kind2 === 'summary' || kind2 === 'merit') ? byClassHtml(kind2, reports, o) : kind2 === 'summary' ? classSummaryHtml(reports, o) : kind2 === 'merit' ? meritListHtml(reports, o) : reportCardsHtml(reports, o)); w.document.close()
-    audit(kind2 === 'summary' ? 'print_omr_summary' : 'print_omr_reports', `${kind}:${test.no}`, { students: reports.count })
+    // the class chips and the print filters choose the students; By class prints each class on its own (report cards in class order)
+    const rep = filterReports(reports, { result: pf.result, top: Number(pf.top) || 0, byClass })
+    if (!rep.count) { w.close(); return setMsg?.('No student matches the print filters.') }
+    const sel = [flt.batch || (byClass ? 'class-wise' : 'all classes'), pf.result === 'qualified' ? 'qualified' : pf.result === 'not' ? 'not qualified' : '', Number(pf.top) > 0 ? `top ${pf.top}${byClass || flt.batch ? ' of each class' : ''}` : ''].filter(Boolean).join(' · ')
+    o.title = `${o.title} · ${sel}`
+    w.document.write(byClass && (kind2 === 'summary' || kind2 === 'merit') ? byClassHtml(kind2, rep, o) : kind2 === 'summary' ? classSummaryHtml(rep, o) : kind2 === 'merit' ? meritListHtml(rep, o) : reportCardsHtml(rep, o)); w.document.close()
+    audit(kind2 === 'summary' ? 'print_omr_summary' : 'print_omr_reports', `${kind}:${test.no}`, { students: rep.count, filters: sel })
   }
   // the key is secret until the test day: only an admin may load it from the question bank before then
   const canKey = !P.keyLocked(test, today, isAdmin)
@@ -512,11 +519,23 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
           {openRow != null && checked[openRow] && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
             {checked[openRow].result.status.map((st, i) => <span key={i} title={`Q${i + 1}: key ${key[i] || '—'}`} style={{ width: 28, textAlign: 'center', borderRadius: 6, padding: '2px 0', fontSize: 11, fontWeight: 700, background: st === 'right' ? '#dcfce7' : st === 'wrong' ? '#fde8e8' : '#f1f5f9', color: st === 'right' ? '#166534' : st === 'wrong' ? '#b42318' : '#64748b' }}>{i + 1}</span>)}
           </div>}
+          <div role="group" aria-label="Print filters" style={{ marginTop: 12, padding: '9px 12px', borderRadius: 12, background: '#f6f8fc', border: `1px solid ${PX.line}`, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5 }}>
+            <b style={{ color: PX.navy }}>🖨 Print</b>
+            <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', fontWeight: 700, color: PX.sub }}>Class
+              <select className="px-input" style={{ width: 'auto', padding: '4px 8px' }} value={flt.batch || ''} onChange={e => setFlt(f => ({ ...f, batch: e.target.value }))}>
+                <option value="">All classes ({checkedAll.length})</option>{classCounts.map(([b, label, n]) => <option key={b} value={b}>{label} ({n})</option>)}</select></label>
+            <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontWeight: 700, color: PX.sub }}><input type="checkbox" checked={byClass} onChange={e => setByClass(e.target.checked)} /> Class-wise (each class separately, class rank)</label>
+            {(cut.total !== '' || cut.section !== '') && <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', fontWeight: 700, color: PX.sub }}>Result
+              <select className="px-input" style={{ width: 'auto', padding: '4px 8px' }} value={pf.result} onChange={e => setPf(p => ({ ...p, result: e.target.value }))}><option value="">Everyone</option><option value="qualified">Qualified only</option><option value="not">Not qualified only</option></select></label>}
+            <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', fontWeight: 700, color: PX.sub }}>Top
+              <input className="px-input" type="number" min="0" inputMode="numeric" style={{ width: 70, padding: '4px 8px' }} value={pf.top || ''} placeholder="all" onChange={e => setPf(p => ({ ...p, top: Math.max(0, parseInt(e.target.value, 10) || 0) }))} />{(byClass || flt.batch) && Number(pf.top) > 0 && <span>of each class</span>}</label>
+            <span style={{ color: PX.sub }}>{(() => { const n = filterReports(reports, { result: pf.result, top: Number(pf.top) || 0, byClass }).count; return `${n} student${n === 1 ? '' : 's'} will print` })()}</span>
+            {(flt.batch || pf.result || pf.top > 0) && <button type="button" className="px-hbtn" onClick={() => { setFlt(f => ({ ...f, batch: '' })); setPf({ result: '', top: 0 }) }}>✕ Clear</button>}
+          </div>
           <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <button type="button" className="px-btn gold" disabled={!keyCount || !checked.length} onClick={() => printReports('cards')} title="One page per student: marks, right / wrong / blank, percentage, rank, class average and the question grid, subject by subject">🧾 Report cards ({checked.length})</button>
+            <button type="button" className="px-btn gold" disabled={!keyCount || !checked.length} onClick={() => printReports('cards')} title="One page per student: marks, right / wrong / blank, percentage, rank, class average and the question grid, subject by subject. Class-wise: in class order, by class rank">🧾 Report cards</button>
             <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports('summary')}>📄 Class summary</button>
             <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports('merit')} title="Rank, batch rank, percentile and (with cut-offs) qualified or not">🏅 Merit list</button>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: PX.sub }} title="Class summary and merit list: each class on its own page with its class rank, average and topper"><input type="checkbox" checked={byClass} onChange={e => setByClass(e.target.checked)} /> By class{P.id === 'sainik' ? ' (Achiever · Champion · Leader)' : ''}</label>
             <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={copyMessages} title="A short result message for each student, ready to paste into WhatsApp">📱 Copy result messages</button>
             <button type="button" className="px-hbtn" disabled={!keyCount || !checked.length} onClick={messagesCsv} title="Name, GCC, phone and message — for a bulk-message tool">⬇ Messages CSV</button>
             {canSaveMarks && <button type="button" className="px-btn gold" disabled={saving || !keyCount} onClick={saveMarks} title="Writes each matched student's marks per subject into the saved marks">{saving ? 'Saving…' : '💾 Save to ' + (P.id === 'sainik' ? (kind === 'daily' ? 'Class test marks' : 'Mock marks') : P.noun)}</button>}

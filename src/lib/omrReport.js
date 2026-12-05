@@ -206,3 +206,15 @@ export function byClassHtml(kind, reports, o = {}, { autoPrint = true, accent = 
   })
   return `<!doctype html><html><head><meta charset="utf-8"><title>${kind === 'merit' ? 'Merit list' : 'Class summary'} by class – ${esc(o.title || '')}</title><style>${parts[0]?.style || ''}</style></head><body>${parts.map(p => p.body).join('')}${autoPrint ? '<script>window.onload=function(){setTimeout(function(){window.print()},400)}</script>' : ''}</body></html>`
 }
+
+// ── print filters: which students go into a printout ──
+// f: { cls: '' | class name, result: '' | 'qualified' | 'not', top: number (0 = all), byClass } — ranks stay as computed for everyone
+export function filterReports(reports, f = {}) {
+  let cards = reports.cards
+  if (f.cls) cards = cards.filter(c => (c.batch || '—') === f.cls)
+  if (f.result === 'qualified') cards = cards.filter(c => c.qualified?.ok)
+  if (f.result === 'not') cards = cards.filter(c => c.qualified && !c.qualified.ok)
+  if (f.top > 0) cards = f.byClass || f.cls ? cards.filter(c => c.batchRank <= f.top) : cards.filter(c => c.rank <= f.top)
+  if (f.byClass) cards = [...cards].sort((a, b) => classOrder(a.batch) - classOrder(b.batch) || String(a.batch).localeCompare(String(b.batch)) || a.batchRank - b.batchRank)
+  return { ...reports, cards, count: cards.length }
+}
