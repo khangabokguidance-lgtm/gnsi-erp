@@ -89,9 +89,30 @@ export default function MissionSainikResultClasses({ isAdmin = false, setMsg, is
     setPicks(p => ({ ...p, ...Object.fromEntries(res.filter(x => x.key).map(x => [x.s.id, x.key])) }))
     setMsg?.(`Split by marks: ${totals.size} students — top third Achiever, middle Champion, rest Leader. Check and save.`)
   }
+  // ⬆ the old class Excel files read right here: every Combined student found in them is set to that class at once,
+  // and the whole lists are kept with the placements when saved
+  const [panelLists, setPanelLists] = useState(null)
+  const fillFromFiles = async files => {
+    const XLSX = await import('xlsx')
+    const lists = {}, bad = []
+    for (const f of files) {
+      try {
+        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' })
+        const { list, error } = parseClassSheet(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' }))
+        const key = guessClassKey(f.name, CLASSES)
+        if (error || !key) { bad.push(f.name.replace(/^[0-9a-f]{6,}-/i, '')); continue }
+        lists[key] = [...(lists[key] || []), ...list]
+      } catch { bad.push(f.name) }
+    }
+    const find = oldClassFinder(lists)
+    setPicks(p => Object.fromEntries(Object.entries(p || {}).map(([id, v]) => { const st = combined.find(x => String(x.id) === String(id)); const k = st && find(st)?.key; return [id, k || v] })))
+    setPanelLists(l => { const m = { ...(l || {}) }; for (const [k, v] of Object.entries(lists)) m[k] = [...(m[k] || []), ...v]; return m })
+    setMsg?.(`⬆ ${Object.values(lists).reduce((a, l) => a + l.length, 0)} students read from ${files.length - bad.length} file${files.length - bad.length === 1 ? '' : 's'}${bad.length ? ` · ❌ class not recognised: ${bad.join(', ')} (name the file ACHIEVER / CHAMPION / LEADER)` : ''}. Check and save.`)
+  }
+  const mergeLists = (a, b) => { const m = Object.fromEntries(Object.entries(a || {}).map(([k, l]) => [k, [...l]])); for (const [k, l] of Object.entries(b || {})) { const have = new Set((m[k] || []).map(x => x.g || x.n)); m[k] = [...(m[k] || []), ...l.filter(x => !have.has(x.g || x.n))] } return m }
   const saveCombined = async () => {
     const list = combined.map(s => ({ s, key: picks[s.id] || '' }))
-    const value = { on: true, at: new Date().toISOString(), by: who, ...(cur || {}), classes: placeStudents(cur?.classes || {}, list) }
+    const value = { on: true, at: new Date().toISOString(), by: who, ...(cur || {}), classes: placeStudents(mergeLists(cur?.classes || {}, panelLists), list) }
     value.on = true
     if (await write(value)) { setCOpen(false); setMsg?.(`✅ ${list.filter(x => x.key).length} Combined students placed for results`) }
   }
@@ -185,6 +206,11 @@ export default function MissionSainikResultClasses({ isAdmin = false, setMsg, is
 
       {cOpen && picks && <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: '#f6f8fc', border: `1px solid ${PX.line}` }}>
         <b style={{ color: PX.navy, fontSize: 13.5 }}>Combined course students — the class each gets the result in</b>
+        {!cur?.classes && !panelLists && <div style={{ margin: '8px 0', padding: '9px 12px', borderRadius: 10, background: '#fff8d6', border: '1px solid #e6c84a', fontSize: 13, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          No old class list is saved yet, so no one is placed. Load the ACHIEVER, CHAMPION and LEADER Excel files and every Combined student in them is placed at once:
+          <label className="px-btn gold" style={{ cursor: 'pointer' }}>⬆ Fill from the old class Excel files<input type="file" accept=".xls,.xlsx,.csv" multiple hidden onChange={e => { fillFromFiles([...e.target.files]); e.target.value = '' }} /></label>
+        </div>}
+        {(cur?.classes || panelLists) && <label className="px-hbtn" style={{ cursor: 'pointer', display: 'inline-block', margin: '6px 0' }}>⬆ Fill from Excel files<input type="file" accept=".xls,.xlsx,.csv" multiple hidden onChange={e => { fillFromFiles([...e.target.files]); e.target.value = '' }} /></label>}
         <div style={{ fontSize: 12, color: PX.sub, margin: '4px 0 8px' }}>Only for results (OMR, Mock marks, Student results): their course in Students does not change. Achiever {pickCount('achiever')} · Champion {pickCount('champion')} · Leader {pickCount('leader')} · not placed {combined.length - pickCount('achiever') - pickCount('champion') - pickCount('leader')}</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, fontSize: 12.5 }}>
           <span style={{ fontWeight: 700, color: PX.sub }}>Split by marks of</span>
