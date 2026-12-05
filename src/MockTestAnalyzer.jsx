@@ -18,6 +18,7 @@ import { COURSES, OTHER_COURSE, courseOfBatch, filterByCourse, courseCounts } fr
 import { normalizeCuts, groupByCuts, defaultCuts, cutLabel } from './lib/mockTestExam';
 import { EXAMS, EXAM_IDS, examOfBatch, examStudents, qualifyProbability, qualifyBand, MIN_TESTS_SAFE, simulate, scoreNeeded, watchList, groupOfRank, seatPrediction, sectionAnalysis, compareSeries } from './lib/mockTestExam';
 import ResponsiveTables from './ResponsiveTables';
+import { toSainikClasses } from './useSainikRoster';
 import { loadAll, loadSettings, saveSettings, saveRows, deleteTest, resetSeries, resetAll, migrateLocalToCloud, localCount, loadFixes, migrateLocalFixes, localFixCount, loadGroupChoices, saveGroupChoice, clearGroupChoices, GROUP_BASIS_ALL, loadGroupMentors, saveGroupMentor, mentorKey, loadClassLanguages, saveClassLanguage, loadRemoved, saveRemoved, loadCustomGroups, saveCustomGroup, deleteCustomGroup, newGroupId, loadSchedule, saveScheduleEntry, resetSchedule, loadExamConfig, saveExamConfig } from './lib/mockTestStore';
 import { OMR_SOURCE } from './lib/missionSainikExam.js';
 import { applyFixes } from './lib/studentFixEngine';
@@ -141,6 +142,8 @@ export default function MockTestAnalyzer({ institute, currentUser, canUpload = t
   const [fixes, setFixes] = useState([]);
   const [fixMode, setFixMode] = useState('cloud');
 
+  // Mission Sainik Results: only Achiever, Champion and Leader (Combined students placed in the old class division join their class)
+  const loadMine = useCallback(async () => { const r = await loadAll(); return omrOnly ? toSainikClasses(r) : r; }, [omrOnly]);
   const apply = useCallback((r) => {
     if (omrOnly) r = { ...r, rows: r.rows.filter((x) => x.source_file === OMR_SOURCE) };   // Mission Sainik Results: only marks checked in the OMR tab
     setAllRows(r.rows); setMode(r.mode); setNote(r.note); setErr('');
@@ -149,16 +152,16 @@ export default function MockTestAnalyzer({ institute, currentUser, canUpload = t
   }, [scope, omrOnly]);
   const applyFix = useCallback((f) => { setFixes(f.fixes); setFixMode(f.mode); }, []);
   const reload = useCallback(async () => {
-    try { apply(await loadAll()); applyFix(await loadFixes()); } catch (e) { setErr(e.message || String(e)); }
-  }, [apply, applyFix]);
+    try { apply(await loadMine()); applyFix(await loadFixes()); } catch (e) { setErr(e.message || String(e)); }
+  }, [apply, applyFix, loadMine]);
   useEffect(() => {
     let live = true;
-    Promise.all([loadAll(), loadFixes().catch(() => ({ fixes: [], mode: 'local' })), loadSettings().catch(() => ({ settings: {}, mode: 'local' }))])
+    Promise.all([loadMine(), loadFixes().catch(() => ({ fixes: [], mode: 'local' })), loadSettings().catch(() => ({ settings: {}, mode: 'local' }))])
       .then(([r, f, st]) => { if (live) { apply(r); applyFix(f); cfgRef.current = st.settings; cfgMode.current = st.mode; setCfg(st.settings); } })
       .catch((e) => { if (live) setErr(e.message || String(e)); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [apply, applyFix]);
+  }, [apply, applyFix, loadMine]);
 
   const seriesNames = useMemo(() => [...new Set(allRows.map((r) => r.series))].filter((n) => inScope(n, scope)).sort(), [allRows, scope]);
   // uploaded rows -> saved Student Data Fix Engine rules -> identity matching

@@ -3,13 +3,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { Avatar, Pill } from './MissionSainikUI'
-import { useSainikRoster } from './useSainikRoster'
+import { useSainikRoster, toSainikClasses } from './useSainikRoster'
 import { loadAll } from './lib/mockTestStore'
 import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
 import { readSel, writeSel, handOff } from './lib/omrSync'
 import { EXAM_KINDS, examSections, withOnlyOmr, keyOf } from './lib/missionSainikExam'
 import { marksExcel, marksWord } from './lib/mockMarksExport'
 import MissionSainikResultClasses from './MissionSainikResultClasses'
+import { isResultClass } from './lib/resultClasses'
 
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '')
 
@@ -27,11 +28,13 @@ export default function MissionSainikMockMarks({ setMsg, isMobile, today = '', o
   const [stored, setStored] = useState({ rows: [], mode: 'cloud', note: '' })
   const [series, setSeries] = useState(EXAM_KINDS[k0].series)
   const [loaded, setLoaded] = useState(false)
-  useEffect(() => { loadAll().then(r => setStored(withOnlyOmr(r))).catch(e => setMsg?.('❌ Could not load saved marks: ' + (e.message || e))).finally(() => setLoaded(true)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadAll().then(r => toSainikClasses(withOnlyOmr(r))).then(setStored).catch(e => setMsg?.('❌ Could not load saved marks: ' + (e.message || e))).finally(() => setLoaded(true)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const counts = useMemo(() => rosterCounts(roster || [], 'all'), [roster])
+  // results are given out in Achiever, Champion and Leader only
+  const resultRoster = useMemo(() => (roster || []).filter(s => isResultClass(s.batchKey)), [roster])
+  const counts = useMemo(() => rosterCounts(resultRoster, 'all'), [resultRoster])
   const batch = counts.batches.find(b => b.key === batchKey)
-  const students = useMemo(() => filterRoster(roster || [], { batchKey }), [roster, batchKey])
+  const students = useMemo(() => filterRoster(resultRoster, { batchKey }), [resultRoster, batchKey])
   const seriesOptions = useMemo(() => [...new Set([EXAM_KINDS[kind].series, ...stored.rows.map(r => r.series).filter(n => (kind === 'mega') === /mega/i.test(n || ''))])], [stored, kind])
   const switchKind = k => { setKind(k); setSeries(EXAM_KINDS[k].series); const t = EXAM_KINDS[k].tests(); setTestNo((t.filter(x => x.date <= today).pop() || t[0]).no) }
 
@@ -47,7 +50,7 @@ export default function MissionSainikMockMarks({ setMsg, isMobile, today = '', o
   const [xBusy, setXBusy] = useState('')
   const exportMarks = async (fmt, all) => {
     const rows = stored.rows.filter(r => r.series === series && Number(r.test_no) === test.no)
-    const list = all ? (roster || []) : students
+    const list = all ? resultRoster : students
     if (!rows.length) return setMsg?.(`No saved marks for ${test.id} yet.`)
     setXBusy(fmt + (all ? ':all' : ''))
     try {
@@ -64,6 +67,8 @@ export default function MissionSainikMockMarks({ setMsg, isMobile, today = '', o
     <PremiumCard title="Mock test marks" subtitle="Marks of every student in a Pre Mock or Mega Mock test, as checked in the OMR tab. A student whose sheet was not checked shows as Absent."
       right={onGo && <button type="button" className="px-btn gold" onClick={toOmr} title="Scan the answer sheets of this test and save the marks here">⭕ Scan in OMR</button>}>
       {stored.mode === 'local' && <div role="note" style={{ padding: '9px 12px', borderRadius: 12, background: PX.warnBg, color: PX.warn, fontSize: 13, marginBottom: 12 }}>{stored.note || 'The results table is not created in Supabase yet, so marks are kept in this browser only.'}</div>}
+      {(stored.outside?.length > 0 || (roster || []).length > resultRoster.length) && <div role="note" style={{ padding: '9px 12px', borderRadius: 12, background: PX.warnBg, color: PX.warn, fontSize: 13, marginBottom: 12 }}>
+        Results show Achiever, Champion and Leader only. {(roster || []).length - resultRoster.length} student{(roster || []).length - resultRoster.length === 1 ? ' is' : 's are'} in another class (e.g. Combined) and {stored.outside?.length || 0} with saved marks {stored.outside?.length === 1 ? 'is' : 'are'} left out — place them with <b>🔀 Combined students</b> in the card above.</div>}
       <div data-ti-skip role="tablist" aria-label="Test series" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         {Object.entries(EXAM_KINDS).map(([k, v]) => <button key={k} type="button" role="tab" aria-selected={kind === k} style={chip(kind === k)} onClick={() => switchKind(k)}>{v.label}</button>)}
       </div>

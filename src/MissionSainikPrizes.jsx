@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { loadAll } from './lib/mockTestStore'
+import { toSainikClasses } from './useSainikRoster'
 import { EXAM_KINDS, withOnlyOmr } from './lib/missionSainikExam'
 import { prizeList, prizeCsv } from './lib/missionSainikPrizes'
 import { downloadCsv } from './lib/missionSainikExport'
@@ -13,7 +14,7 @@ const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 export default function MissionSainikPrizes({ institute, isMobile, setMsg, onGo }) {
   const hand0 = useMemo(() => { const h = takeHandoff('prizes'); return h && EXAM_KINDS[h.kind] ? h : null }, [])   // arrived from the OMR screen: open on its test
   const [stored, setStored] = useState(null), [kind, setKind] = useState(hand0 ? hand0.kind : 'pre'), [testNo, setTestNo] = useState(hand0 ? hand0.testNo : 0), [topN, setTopN] = useState(3)
-  useEffect(() => { loadAll().then(r => setStored(withOnlyOmr(r))).catch(e => { setStored({ rows: [] }); setMsg?.('❌ Could not load the saved marks: ' + (e.message || e)) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadAll().then(r => toSainikClasses(withOnlyOmr(r))).then(setStored).catch(e => { setStored({ rows: [] }); setMsg?.('❌ Could not load the saved marks: ' + (e.message || e)) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const series = EXAM_KINDS[kind].series
   const rows = useMemo(() => (stored?.rows || []).filter(r => r.series === series), [stored, series])
   const tests = useMemo(() => [...new Map(rows.map(r => [Number(r.test_no), r.test_name || `Test ${r.test_no}`])).entries()].sort((a, b) => a[0] - b[0]), [rows])

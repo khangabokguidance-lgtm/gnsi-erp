@@ -1,7 +1,7 @@
 // MissionSainikGroups.jsx — "Merit groups": rank the Sainik students by a monthly test of the Exams module (or a saved mock test) and split them into
 // Sainik A–E of 30 in merit order. Reads the Sainik roster (Students) and the saved mock results (the same store as Mock marks).
 import { useEffect, useMemo, useState } from 'react'
-import { useSainikRoster } from './useSainikRoster'
+import { useSainikRoster, toSainikClasses } from './useSainikRoster'
 import { PremiumCard, PX } from './premiumUI'
 import { Pill } from './MissionSainikUI'
 import { loadAll } from './lib/mockTestStore'
@@ -29,7 +29,7 @@ export default function MissionSainikGroups({ institute, isMobile, setMsg, canSa
   const [size, setSize] = useState(30)
   const [keepTies, setKeepTies] = useState(true)
   const [openG, setOpenG] = useState(null)                 // groups opened on a phone: null = only the first one
-  useEffect(() => { loadAll().then(r => setStored(withOnlyOmr(r))).catch(e => { setStored({ rows: [], mode: 'cloud', note: '' }); setMsg?.('❌ Could not load the mock results: ' + (e.message || e)) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadAll().then(r => toSainikClasses(withOnlyOmr(r))).then(setStored).catch(e => { setStored({ rows: [], mode: 'cloud', note: '' }); setMsg?.('❌ Could not load the mock results: ' + (e.message || e)) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Exams module: every exam type that has a schedule for a Sainik class, newest first.
   useEffect(() => {
