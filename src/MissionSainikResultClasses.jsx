@@ -97,6 +97,45 @@ export default function MissionSainikResultClasses({ isAdmin = false, setMsg, is
   }
   const pickCount = k => Object.values(picks || {}).filter(v => v === k).length
 
+  // ── 📝 write the placements into Students: Combined (and other non-Sainik) students placed in Achiever / Champion / Leader get
+  // course Sainik and that batch. Their old course and batch are kept (mission_sainik_settings 'class_move_backup') so it can be undone.
+  const BACKUP_KEY = 'class_move_backup'
+  const [dbOpen, setDbOpen] = useState(false), [backup, setBackup] = useState(null)
+  useEffect(() => { supabase.from('mission_sainik_settings').select('value').eq('key', BACKUP_KEY).maybeSingle().then(({ data }) => { try { setBackup(JSON.parse(data?.value || 'null')) } catch { setBackup(null) } }) }, [])
+  const toMove = useMemo(() => (roster || []).filter(s => !['achiever', 'champion', 'leader'].includes(s.batchKey)).map(s => ({ s, key: findOld(s)?.key })).filter(x => ['achiever', 'champion', 'leader'].includes(x.key)), [roster, findOld])
+  const writeDb = async () => {
+    if (!toMove.length) return
+    const n = k => toMove.filter(x => x.key === k).length
+    if (!window.confirm(`Update ${toMove.length} students in the Students database?\n\nAchiever ${n('achiever')} · Champion ${n('champion')} · Leader ${n('leader')}\n\nTheir course becomes "Sainik" and their batch the class shown. They will no longer be in the Combined course (Navodaya lists, fees by course and every other module follow the new course).\n\nTheir old course and batch are kept, so this can be undone with "↶ Undo".`)) return
+    setBusy(true)
+    try {
+      const prev = { at: new Date().toISOString(), by: who, rows: [...(backup?.rows || [])] }
+      let done = 0
+      for (const { s, key } of toMove) {
+        if (!prev.rows.some(r => r.id === s.id)) prev.rows.push({ id: s.id, name: s.name, course: s.raw?.course ?? null, batch: s.raw?.batch ?? null, class_name: s.raw?.class_name ?? null })
+        await supabase.from('mission_sainik_settings').upsert({ key: BACKUP_KEY, value: JSON.stringify(prev), updated_by: who, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+        const { error } = await supabase.from('students').update({ course: 'Sainik', batch: CLASS_LABELS[key] || key }).eq('id', s.id)
+        if (error) throw new Error(`${s.name}: ${error.message}`)
+        done++
+      }
+      setBackup(prev); setDbOpen(false)
+      setMsg?.(`✅ ${done} students updated in Students (course Sainik, batch Achiever / Champion / Leader)`)
+      window.dispatchEvent(new CustomEvent('gnsi:refresh'))
+    } catch (e) { setMsg?.('❌ Stopped: ' + (e.message || e) + ' — the students before this one were updated; press Update again to finish.') }
+    setBusy(false)
+  }
+  const undoDb = async () => {
+    if (!backup?.rows?.length || !window.confirm(`Put ${backup.rows.length} students back in their old course and batch?`)) return
+    setBusy(true)
+    try {
+      for (const r of backup.rows) { const { error } = await supabase.from('students').update({ course: r.course, batch: r.batch, class_name: r.class_name }).eq('id', r.id); if (error) throw new Error(`${r.name}: ${error.message}`) }
+      await supabase.from('mission_sainik_settings').delete().eq('key', BACKUP_KEY)
+      setBackup(null); setMsg?.(`↶ ${backup.rows.length} students are back in their old course and batch`)
+      window.dispatchEvent(new CustomEvent('gnsi:refresh'))
+    } catch (e) { setMsg?.('❌ Undo stopped: ' + (e.message || e)) }
+    setBusy(false)
+  }
+
   const on = !!cur?.on
   const counts = shown ? Object.entries(shown).map(([k, l]) => `${CLASS_LABELS[k] || k} ${l.length}`).join(' · ') : ''
   return (
@@ -108,6 +147,8 @@ export default function MissionSainikResultClasses({ isAdmin = false, setMsg, is
         {rep && !draft && <span style={{ color: PX.sub, fontSize: 12.5 }}>{rep.matched} of {rep.listed} found in the list · {rep.moved.length} in a different class today</span>}
         {cur && <button type="button" className="px-hbtn" onClick={() => setOpen(o => !o)}>{open ? 'Hide details' : 'Details'}</button>}
         {cur && <button type="button" className="px-hbtn" onClick={csv}>⬇ CSV</button>}
+        {isAdmin && toMove.length > 0 && <button type="button" className="px-btn gold" disabled={busy} onClick={() => setDbOpen(o => !o)} title="Write these classes into the Students database">📝 Update Students database ({toMove.length})</button>}
+        {isAdmin && backup?.rows?.length > 0 && <button type="button" className="px-hbtn" disabled={busy} onClick={undoDb} title={`Updated ${new Date(backup.at).toLocaleString('en-GB')}`}>↶ Undo database update ({backup.rows.length})</button>}
         {isAdmin && combined.length > 0 && <button type="button" className="px-btn ghost" onClick={() => (cOpen ? setCOpen(false) : startCombined())}>🔀 Combined students ({combined.length}) → Achiever / Champion / Leader</button>}
         {isAdmin && <label className="px-btn gold" style={{ cursor: 'pointer' }}>⬆ Upload class lists<input type="file" accept=".xls,.xlsx,.csv" multiple hidden onChange={e => { readFiles([...e.target.files]); e.target.value = '' }} /></label>}
         {isAdmin && cur && <button type="button" className="px-btn ghost" disabled={busy} onClick={toggle}>{on ? 'Switch off' : 'Switch on'}</button>}
@@ -127,6 +168,18 @@ export default function MissionSainikResultClasses({ isAdmin = false, setMsg, is
         <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
           <button type="button" className="px-btn gold" disabled={busy || !classesOfDraft || !Object.keys(classesOfDraft).length} onClick={save}>{busy ? 'Saving…' : `💾 Save ${cur ? '(replaces the saved lists)' : 'and use for results'}`}</button>
           <button type="button" className="px-hbtn" onClick={() => setDraft(null)}>Cancel</button>
+        </div>
+      </div>}
+
+      {dbOpen && <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: '#fff8ec', border: '1px solid #f0c27a' }}>
+        <b style={{ color: '#8a5a00', fontSize: 13.5 }}>📝 These {toMove.length} students will be changed in Students: course → Sainik, batch → the class shown</b>
+        <div style={{ maxHeight: 260, overflow: 'auto', marginTop: 8, display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: '2px 16px', fontSize: 12.5 }}>
+          {toMove.map(({ s, key }) => <div key={s.id}>{s.name} <small style={{ color: PX.sub }}>({s.gcc || '—'}) {s.batch} → <b style={{ color: PX.navy }}>{CLASS_LABELS[key]}</b></small></div>)}
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button type="button" className="px-btn gold" disabled={busy} onClick={writeDb}>{busy ? '⏳ Updating…' : `✅ Update ${toMove.length} students`}</button>
+          <button type="button" className="px-hbtn" onClick={() => setDbOpen(false)}>Cancel</button>
+          <span style={{ fontSize: 12, color: PX.sub }}>Their old course and batch are kept — “↶ Undo” puts them back.</span>
         </div>
       </div>}
 
