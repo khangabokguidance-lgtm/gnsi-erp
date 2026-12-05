@@ -1,12 +1,13 @@
 // MissionFoundationPaper.jsx — Question maker for the combined Mission Foundation paper.
 // All six subjects are written in one sitting, so every subject's questions go into one booklet:
 // Section A Mathematics I, Section B Mathematics II … numbered straight through, one total time, one answer key, one OMR sheet.
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { supabase } from './supabase'
 import { PremiumCard, PX } from './premiumUI'
 import { Pill, Avatar } from './MissionSainikUI'
 import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems, PastePreview } from './MultiQuestionAdder'
 import UploadTypeChooser, { UploadStartDialog } from './UploadTypeChooser'
+import { FailureCard, UploadHelpGuide, TextCheck } from './UploadHelp'
 import { applyAnswerKey } from './lib/questionPaste'
 import { setterKeyScope, setterKeyNote } from './lib/setterKey'
 import { extractDocx } from './lib/docxQuestions'
@@ -41,7 +42,10 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestId, papersByTest, allPapersByTest = {}, classNames = [], initialSet = null, photoOf = n => n, me, isAdmin, flash, savePaper, isMobile }) {
+export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestId, papersByTest, allPapersByTest = {}, classNames = [], initialSet = null, photoOf = n => n, me, isAdmin, flash: toast, savePaper, isMobile }) {
+  // Every message goes to the app's toast; a failure also stays on screen with why it happened and what to do.
+  const [failure, setFailure] = useState('')
+  const flash = useCallback((m, bad) => { toast(m, bad); setFailure(bad ? m : '') }, [toast])
   const test = tests.find(t => t.id === testId)
   // 📚 which question set: the common paper or a class's own set (Udaan, Pragati…), and the test paper or practice questions
   const [qset, setQset] = useState(() => ({ cls: '', kind: 'test', ...(initialSet || {}) }))
@@ -228,6 +232,8 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   return (
     <div className="msb" style={{ display: 'grid', gap: 14 }}>
       <style>{MATH_CSS + MSB_CSS}</style>
+      <FailureCard message={failure} onClose={() => setFailure('')} />
+      <UploadHelpGuide />
       {mayAddTo.length > 0 && <UploadStartDialog sections={mayAddTo} initial={adding || mayAddTo[0]} onClose={() => onAsked?.()}
         onPick={(subject, type) => { onAsked?.(); startAdding(subject); pickType(type) }} />}
       <div className="msb-wrap" style={{ marginBottom: 0 }}>
@@ -348,6 +354,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
               <span className="px-btn ghost">📄 Load a Word or text file</span>
             </label>
             <textarea className="px-input" aria-label="Paste questions" rows={10} style={{ width: '100%', fontFamily: 'ui-monospace,Consolas,monospace' }} value={pasteText} onChange={e => setPasteText(e.target.value)} placeholder="Paste questions here…" />
+            <TextCheck text={pasteText} parsed={parsedPaste} />
             {pasteText.trim() && <div style={{ marginTop: 10 }}><PastePreview questions={parsedPaste.questions} errors={parsedPaste.errors} startNo={section.start + section.items.length} title={`Section ${section.letter}: ${adding}`} /></div>}
           </>}
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 12, flexWrap: 'wrap' }}>
