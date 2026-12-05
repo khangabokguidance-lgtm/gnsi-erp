@@ -9,7 +9,7 @@ import { studentIndex } from './lib/omrMarks'
 import { loadAll } from './lib/mockTestStore'
 import { withOnlyOmr } from './lib/missionSainikExam'
 import { toSainikClasses, CLASS_LABELS } from './useSainikRoster'
-import { listFolders, loadFolder, saveFolder, uploadSheetPic, sheetPicUrls, keepSheet, sheetsForTest, removeSheetPics } from './lib/omrFolders'
+import { listFolders, loadFolder, saveFolder, uploadSheetPic, sheetPicUrls, keepSheet, sheetsForTest, removeSheetPics, loadPrivateKey, savePrivateKey } from './lib/omrFolders'
 import { PremiumCard, PX } from './premiumUI'
 import { keyToText } from './lib/omrKey'
 import { omrSheetsHtml, rollFromGcc } from './lib/omrSheet'
@@ -166,7 +166,10 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     setFSaving('saving')
     const mine = sheetsForTest(rows, s.no)
     // checked = sheets scored against the key: every read sheet once a key is there (the scan scores them), else the checker's list
-    const patch = { test_label: s.label, ...(s.keyOk ? { key_text: s.keyText } : {}), resp_text: s.respText, m_right: Number(s.mRight) || 0, m_wrong: Number(s.mWrong) || 0, checked_count: Math.max(s.checked, s.keyed ? mine.length : 0) }
+    // the key: an admin's goes to the admin-only key table (the folder is readable by all staff); a teacher's only on/after the test day
+    let keyInFolder = s.keyOk && !isAdmin
+    if (isAdmin) { const k = await savePrivateKey(P.id, s.kind, s.no, s.keyText, who); if (k.missing) keyInFolder = true }   // table not made yet: as before
+    const patch = { test_label: s.label, ...(keyInFolder ? { key_text: s.keyText } : isAdmin ? { key_text: '' } : {}), resp_text: s.respText, m_right: Number(s.mRight) || 0, m_wrong: Number(s.mWrong) || 0, checked_count: Math.max(s.checked, s.keyed ? mine.length : 0) }
     if (mine.length) {
       const sheets = []
       for (const r of mine) {
@@ -184,7 +187,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     if (res.ok && s.fKey === live.current.fKey) loaded.current = JSON.stringify([s.keyText, s.respText, Number(s.mRight), Number(s.mWrong)])
     setFSaving(res.ok ? `saved ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : res.missing ? '' : '❌ not saved')
     if (res.ok) refreshFolders()
-  }, [P.id, who, refreshFolders])
+  }, [P.id, who, refreshFolders, isAdmin])
   const touch = useCallback(() => { dirty.current = true; clearTimeout(timer.current); timer.current = setTimeout(() => flush(), 2500) }, [flush])
   // open the folder of the chosen test (the old one is saved first, by the clean-up just below)
   useEffect(() => {
@@ -195,10 +198,13 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
       if (!on) return
       if (!r.missing && !r.error) {
         const keyOk = !P.keyLocked(test, today, isAdmin)   // the answer key stays secret until the test day (admins always)
-        setKeyText(keyOk ? d?.key_text || '' : ''); setRespText(d?.resp_text || '')
+        let keyTxt = keyOk ? d?.key_text || '' : ''
+        if (isAdmin) { const pk = await loadPrivateKey(P.id, kind, test.no); if (!on) return; if (pk.key) keyTxt = pk.key }   // admins: the private key table
+        setKeyText(keyTxt); setRespText(d?.resp_text || '')
+        r.keyTxt = keyTxt
         setMRight(d?.m_right != null ? Number(d.m_right) : P.defaultRight); setMWrong(d?.m_wrong != null ? Number(d.m_wrong) : 0)
       }
-      loaded.current = !r.missing && !r.error ? JSON.stringify([!P.keyLocked(test, today, isAdmin) ? d?.key_text || '' : '', d?.resp_text || '', d?.m_right != null ? Number(d.m_right) : Number(P.defaultRight), d?.m_wrong != null ? Number(d.m_wrong) : 0]) : ''
+      loaded.current = !r.missing && !r.error ? JSON.stringify([r.keyTxt ?? '', d?.resp_text || '', d?.m_right != null ? Number(d.m_right) : Number(P.defaultRight), d?.m_wrong != null ? Number(d.m_wrong) : 0]) : ''
       dirty.current = false
       setFolder({ for: `${kind}:${test.no}`, data: d, urls, missing: r.missing })
     })
