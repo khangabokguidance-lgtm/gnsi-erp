@@ -9,13 +9,14 @@ import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
 import { readSel, writeSel, handOff } from './lib/omrSync'
 import { EXAM_KINDS, examSections, withOnlyOmr, keyOf } from './lib/missionSainikExam'
 import { marksExcel, marksWord } from './lib/mockMarksExport'
+import MissionSainikResultClasses from './MissionSainikResultClasses'
 
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '')
 
-export default function MissionSainikMockMarks({ setMsg, isMobile, today = '', onGo = null }) {
+export default function MissionSainikMockMarks({ setMsg, isMobile, today = '', onGo = null, isAdmin = false, currentUser = null }) {
   const sel0 = useMemo(() => readSel(), [])
   const k0 = sel0 && EXAM_KINDS[sel0.kind] ? sel0.kind : 'pre'
-  const roster = useSainikRoster({ photos: false })
+  const roster = useSainikRoster({ photos: false, resultClasses: true })
   const [kind, setKind] = useState(k0)
   const tests = useMemo(() => EXAM_KINDS[kind].tests(), [kind])
   const [testNo, setTestNo] = useState(() => (sel0 && EXAM_KINDS[k0].tests().some(t => t.no === sel0.testNo) ? sel0.testNo : (EXAM_KINDS[k0].tests().filter(t => t.date <= today).pop() || EXAM_KINDS[k0].tests()[0]).no))
@@ -58,7 +59,8 @@ export default function MissionSainikMockMarks({ setMsg, isMobile, today = '', o
   }
   const xBtn = (fmt, all, label) => <button type="button" className={fmt === 'excel' ? 'px-btn gold' : 'px-btn ghost'} disabled={!!xBusy || !loaded || (!all && !batchKey)} onClick={() => exportMarks(fmt, all)}>{xBusy === fmt + (all ? ':all' : '') ? '⏳ Making…' : label}</button>
 
-  return (
+  return (<>
+    <MissionSainikResultClasses isAdmin={isAdmin} setMsg={setMsg} isMobile={isMobile} who={currentUser?.name || ''} />
     <PremiumCard title="Mock test marks" subtitle="Marks of every student in a Pre Mock or Mega Mock test, as checked in the OMR tab. A student whose sheet was not checked shows as Absent."
       right={onGo && <button type="button" className="px-btn gold" onClick={toOmr} title="Scan the answer sheets of this test and save the marks here">⭕ Scan in OMR</button>}>
       {stored.mode === 'local' && <div role="note" style={{ padding: '9px 12px', borderRadius: 12, background: PX.warnBg, color: PX.warn, fontSize: 13, marginBottom: 12 }}>{stored.note || 'The results table is not created in Supabase yet, so marks are kept in this browser only.'}</div>}
@@ -107,7 +109,7 @@ export default function MissionSainikMockMarks({ setMsg, isMobile, today = '', o
                     const r = rowOf(s)
                     return (
                       <tr key={s.id} style={r ? undefined : { opacity: .55 }}>
-                        <td><span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Avatar name={s.name} size={30} staff={false} /><span><b>{s.name}</b><br /><small style={{ color: PX.sub }}>{s.gcc ? 'GCC ' + s.gcc : ''}</small></span></span></td>
+                        <td><span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Avatar name={s.name} size={30} staff={false} /><span><b>{s.name}</b><br /><small style={{ color: PX.sub }}>{s.gcc ? 'GCC ' + s.gcc : ''}{s.batchNow ? ` · now in ${s.batchNow}` : ''}</small></span></span></td>
                         {r ? sections.map(x => <td key={x.subject}>{r.marks?.[x.subject] ?? '—'}</td>) : <td colSpan={sections.length} style={{ color: PX.warn, fontWeight: 700 }}>Absent (no checked OMR sheet)</td>}
                         <td><b>{r ? r.total : '—'}</b></td><td>{r?.rank ?? '—'}</td>
                       </tr>)
@@ -118,5 +120,5 @@ export default function MissionSainikMockMarks({ setMsg, isMobile, today = '', o
           <div style={{ marginTop: 10, fontSize: 12.5, color: PX.sub }}>These marks cannot be typed here. To add or correct them, scan or re-check the sheets in the OMR tab and save again.</div>
         </>)}
     </PremiumCard>
-  )
+  </>)
 }

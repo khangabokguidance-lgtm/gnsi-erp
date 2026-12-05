@@ -37,7 +37,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   // students added from the scan (➕ new students) join the list at once, before the roster is loaded again
   const [addedStudents, setAddedStudents] = useState([])
   const rosterAll = useMemo(() => (rosterNow && addedStudents.length ? [...rosterNow.filter(s => !addedStudents.some(a => a.id === s.id)), ...addedStudents] : rosterNow), [rosterNow, addedStudents])
-  const roster = useMemo(() => (!rosterAll || !atTest ? rosterAll : rosterAll.map(s => { const b = atTest(s); return b && b !== s.batch ? { ...s, batch: b, batchNow: s.batch } : s })), [rosterAll, atTest])
+  const roster = useMemo(() => (!rosterAll || !atTest ? rosterAll : rosterAll.map(s => { const b = s.resultClass ? null : atTest(s); return b && b !== s.batch ? { ...s, batch: b, batchNow: s.batch } : s })), [rosterAll, atTest])
   const [flt, setFlt] = useState(emptyFilter), [scanMeta, setScanMeta] = useState(() => new Map()), [scanCount, setScanCount] = useState({ shown: 0, total: 0 })
   const [repGrid, setRepGrid] = useState(true), [repAvg, setRepAvg] = useState(true)
   const [cut, setCut] = useState({ total: '', section: '' }), [showTrend, setShowTrend] = useState(false), [history, setHistory] = useState(null)

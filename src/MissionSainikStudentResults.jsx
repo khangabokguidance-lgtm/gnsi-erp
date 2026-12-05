@@ -16,7 +16,7 @@ const tone = p => (p == null ? PX.sub : p < 40 ? '#b42318' : p >= 70 ? '#0f7a4c'
 
 // Used by Mission Sainik (reads the saved mock results) and by Mission Foundation (passes its own students and results).
 export default function MissionSainikStudentResults({ institute, isMobile, setMsg, onGo, students = null, results = null, noun = 'Mock Test', kindName = t => (t.kind === 'mega' ? 'Mega' : 'Pre'), marksTab = 'mockmarks', marksLabel = 'Mock marks' }) {
-  const own = useSainikRoster({ photos: false }), roster = students || own
+  const own = useSainikRoster({ photos: false, resultClasses: true }), roster = students || own
   const att = useRollAttendance()
   const [stored0, setStored] = useState(null), [q, setQ] = useState(''), [pick, setPick] = useState('')
   const stored = useMemo(() => (results ? { rows: results } : stored0), [results, stored0])
