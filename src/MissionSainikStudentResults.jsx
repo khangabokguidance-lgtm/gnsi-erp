@@ -2,7 +2,7 @@
 // tests missed. Reads the saved mock results (the same store as Mock marks and the OMR tab).
 import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
-import { useSainikRoster } from './useSainikRoster'
+import { useSainikRoster, toSainikClasses } from './useSainikRoster'
 import { useRollAttendance } from './useRollAttendance'
 import { LOW_ATTENDANCE } from './lib/missionSainikRollcall'
 import { loadAll } from './lib/mockTestStore'
@@ -20,7 +20,7 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
   const att = useRollAttendance()
   const [stored0, setStored] = useState(null), [q, setQ] = useState(''), [pick, setPick] = useState('')
   const stored = useMemo(() => (results ? { rows: results } : stored0), [results, stored0])
-  useEffect(() => { if (results) return; loadAll().then(r => setStored(withOnlyOmr(r))).catch(e => { setStored({ rows: [] }); setMsg?.('❌ Could not load the saved marks: ' + (e.message || e)) }) }, [results]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (results) return; loadAll().then(r => toSainikClasses(withOnlyOmr(r))).then(setStored).catch(e => { setStored({ rows: [] }); setMsg?.('❌ Could not load the saved marks: ' + (e.message || e)) }) }, [results]) // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => filterRoster(roster || [], { q }).slice(0, 60), [roster, q])
   const st = (roster || []).find(s => String(s.id) === String(pick))
   const sheet = useMemo(() => (st && stored ? studentSheet(stored.rows, st) : null), [st, stored])

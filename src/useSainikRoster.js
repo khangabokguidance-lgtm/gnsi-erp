@@ -5,7 +5,7 @@ import { supabase } from './supabase'
 import { getActiveStudents } from './studentQueries'
 import { sainikRoster, withGuests, parseGuests, GUESTS_KEY } from './lib/missionSainikStudents'
 import { CLASS_DEFS } from './lib/studentClass'
-import { RESULT_CLASSES_KEY, applyResultClasses, parseSetting } from './lib/resultClasses'
+import { RESULT_CLASSES_KEY, applyResultClasses, parseSetting, toResultClasses } from './lib/resultClasses'
 
 export const CLASS_LABELS = Object.fromEntries(CLASS_DEFS.map(d => [d.key, d.label]))
 // the old class division for results (see lib/resultClasses.js), or null
@@ -25,6 +25,12 @@ export async function withPhotoLinks(rows) {
     const by = new Map(data.filter(d => d.signedUrl).map(d => [d.path, d.signedUrl]))
     return rows.map(r => (r.photoPath && !r.photo && by.get(r.photoPath) ? { ...r, photo: by.get(r.photoPath) } : r))
   } catch { return rows }
+}
+
+// saved results → Achiever / Champion / Leader only (results are given out in these three classes); others in stored.outside
+export async function toSainikClasses(stored) {
+  const r = toResultClasses(stored?.rows || [], await loadResultClasses(), CLASS_LABELS)
+  return { ...stored, rows: r.rows, outside: r.outside }
 }
 
 export async function loadSainikRoster({ photos = true, resultClasses = false } = {}) {

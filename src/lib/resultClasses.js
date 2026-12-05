@@ -105,3 +105,21 @@ export function splitByMarks(students, totals, order) {
   const pick = new Map(have.map((s, i) => [s.id, order[i < cut1 ? 0 : i < cut2 ? 1 : 2]]))
   return students.map(s => ({ s, key: pick.get(s.id) || '' }))
 }
+
+// ── Results are given out in Achiever, Champion and Leader only ──
+export const RESULT_CLASS_KEYS = ['achiever', 'champion', 'leader']
+const keyOfLabel = b => { const t = String(b || '').toLowerCase(); return RESULT_CLASS_KEYS.find(k => t === k || t.startsWith(k)) || '' }
+// saved result rows → each in its result class (the old class division where it lists the student, else the saved class);
+// rows of any other class (Combined, Lakshya…) are left out and counted in `outside`
+export function toResultClasses(rows, setting, labels = {}) {
+  const find = setting?.on && setting.classes ? oldClassFinder(setting.classes) : null
+  const keep = [], outside = new Map()
+  for (const r of rows || []) {
+    const m = find ? find({ gcc: r.gcc_no, name: r.student_name }) : null
+    const k = (m && RESULT_CLASS_KEYS.includes(m.key) ? m.key : '') || keyOfLabel(r.batch)
+    if (k) keep.push(String(r.batch) === (labels[k] || k) ? r : { ...r, batch: labels[k] || k[0].toUpperCase() + k.slice(1), batchSaved: r.batch })
+    else outside.set(`${r.gcc_no || ''}|${r.student_name}`, { name: r.student_name, gcc: r.gcc_no || '', batch: r.batch })
+  }
+  return { rows: keep, outside: [...outside.values()] }
+}
+export const isResultClass = key => RESULT_CLASS_KEYS.includes(key)

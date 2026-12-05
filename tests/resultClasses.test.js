@@ -52,3 +52,18 @@ test('combined students are placed in one class only, and can be split by marks'
   const r = Object.fromEntries(splitByMarks(st, tot, ['achiever', 'champion', 'leader']).map(x => [x.s.id, x.key]))
   assert.deepEqual(r, { 2: 'achiever', 4: 'achiever', 6: 'champion', 3: 'champion', 5: 'leader', 1: 'leader', 7: '' })
 })
+
+import { toResultClasses } from '../src/lib/resultClasses.js'
+test('results keep only Achiever, Champion and Leader; placed Combined students move in', () => {
+  const rows = [
+    { gcc_no: '1', student_name: 'A', batch: 'Achiever' },
+    { gcc_no: '2', student_name: 'B', batch: 'Combined · Manipuri' },
+    { gcc_no: '3', student_name: 'C', batch: 'Combined · English' },
+    { gcc_no: '4', student_name: 'D', batch: 'Lakshya A' },
+  ]
+  const setting = { on: true, classes: { leader: [{ g: '2', n: 'B' }] } }
+  const r = toResultClasses(rows, setting, { achiever: 'Achiever', leader: 'Leader', champion: 'Champion' })
+  assert.deepEqual(r.rows.map(x => [x.student_name, x.batch]), [['A', 'Achiever'], ['B', 'Leader']])
+  assert.equal(r.rows[1].batchSaved, 'Combined · Manipuri')
+  assert.deepEqual(r.outside.map(x => x.name), ['C', 'D'])
+})
