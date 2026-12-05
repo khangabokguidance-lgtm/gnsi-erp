@@ -109,7 +109,7 @@ export function HomeDashboard({ photoOf = x => x, tests, ctx, today, me, isAdmin
         <ol>
           <li><b>Teachers</b>: check who teaches each subject. The timetable teachers are already filled in.</li>
           <li><b>Schedule</b>: {isAdmin ? 'press "Create schedule" to make the 8 Monday tests.' : 'an admin makes the 8 Monday tests.'}</li>
-          <li>Every teacher then uses <b>My papers</b> and <b>Teaching</b>. This screen shows what to do next.</li>
+          <li>Every teacher then uses <b>Tasks</b>, <b>Foundation paper</b> and <b>Syllabus</b>. This screen shows what to do next.</li>
         </ol>
         <button type="button" className="b" data-ti-skip onClick={() => setTab('schedule')}>Open Schedule</button>
         <button type="button" className="b g" data-ti-skip onClick={() => setTab('teachers')}>Open Teachers</button>

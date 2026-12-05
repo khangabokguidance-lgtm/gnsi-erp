@@ -213,7 +213,7 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPa
     download(fileBase + '.doc', wordWrap(style + inner, title), 'application/msword')
   }
 
-  if (!tests.length) return <PremiumCard title="Question maker" subtitle="Create the 8 tests in Schedule first." />
+  if (!tests.length) return <PremiumCard title="Foundation paper" subtitle="Create the tests in Plan → Schedule first." />
   if (missing) return (
     <PremiumCard title="One step to switch this on" subtitle="Run the Mission Foundation SQL file again in the Supabase SQL Editor. It adds the question table.">
       <code>supabase/migrations/20261216_mission_foundation.sql</code>

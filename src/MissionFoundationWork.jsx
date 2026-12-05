@@ -137,7 +137,7 @@ export function TeachingTab({ tests, testId, setTestId, papersByTest, teaching, 
           )
         })}
       </div>
-      {!papers.length && <PremiumCard title="This test has no papers" subtitle="Add subjects in Schedule & syllabus." />}
+      {!papers.length && <PremiumCard title="This test has no papers" subtitle="Add subjects in Plan → Schedule." />}
     </>
   )
 }
