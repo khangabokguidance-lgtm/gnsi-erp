@@ -38,10 +38,10 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPapersByTest = {}, classNames = [], me, isAdmin, flash, savePaper, isMobile }) {
+export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPapersByTest = {}, classNames = [], initialSet = null, me, isAdmin, flash, savePaper, isMobile }) {
   const test = tests.find(t => t.id === testId)
   // 📚 which question set: the common paper or a class's own set (Udaan, Pragati…), and the test paper or practice questions
-  const [qset, setQset] = useState({ cls: '', kind: 'test' })
+  const [qset, setQset] = useState(() => ({ cls: '', kind: 'test', ...(initialSet || {}) }))
   const papers = useMemo(() => (qset.cls ? papersForClass(allPapersByTest[testId] || papersByTest[testId] || [], qset.cls) : papersByTest[testId] || []), [papersByTest, allPapersByTest, testId, qset.cls])
   const [data, setData] = useState({ id: null, rows: [] })   // questions of the test that was loaded last
   const [missing, setMissing] = useState(false)
