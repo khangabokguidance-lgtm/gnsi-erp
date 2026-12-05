@@ -1,6 +1,8 @@
 // MissionSainikStudyBank.jsx — Mission Sainik → Study material: the bank of every question uploaded in the Practice Maker,
 // arranged as study material (subject → chapter), with answers and explanations.
-// A teacher sees only the questions they set; an admin sees every teacher's, can filter by teacher, and can print a selection.
+// Every staff member sees the whole bank — what each teacher has set, subject by subject and chapter by chapter — but only
+// the setter (and the admin) can open a question's parts: the question, options, answer and explanation. Others see a locked
+// line naming the setter. The admin can print any selection; a teacher prints only their own questions, with approval.
 // Read only: questions are added, changed and deleted in the Practice Maker ("Open in Practice Maker").
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
@@ -98,15 +100,17 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
     return () => { live = false }
   }, [])
 
-  // Teachers see only their own questions; the admin sees everyone's.
-  const mine = useMemo(() => (light || []).filter(r => isAdmin || isMe(r.uploaded_by)), [light, isAdmin, currentUser, staffNames]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Everyone sees every teacher's material; a question's parts open only for its setter and the admin.
+  const canOpen = r => isAdmin || isMe(r.uploaded_by)
+  const mine = useMemo(() => light || [], [light])
+  const ownCount = useMemo(() => (light || []).filter(r => isAdmin || isMe(r.uploaded_by)).length, [light, isAdmin, currentUser, staffNames]) // eslint-disable-line react-hooks/exhaustive-deps
   const teachers = useMemo(() => [...new Set(mine.map(r => r.uploaded_by).filter(Boolean))].sort((a, b) => fullName(a).localeCompare(fullName(b))), [mine])
   const subjCount = useMemo(() => Object.fromEntries(SUBJECTS.map(s => [s.label, mine.filter(r => r.section === s.label && (!teacher || r.uploaded_by === teacher)).length])), [mine, teacher])
   const base = useMemo(() => mine.filter(r => (!subj || r.section === subj) && (!test || r.test_no === test) && (!teacher || r.uploaded_by === teacher)), [mine, subj, test, teacher])
   const chapters = useMemo(() => [...new Set(base.map(chap))].sort(), [base])
   const order = SUBJECTS.map(s => s.label)
-  const hits = q.trim() && found.q === q.trim() ? found.ids : null
-  const filtered = useMemo(() => base.filter(r => (!chapter || chap(r) === chapter) && (!hits || hits.has(r.id)))
+  const hits = q.trim() && found.q === q.trim() ? found.ids : null   // search matches inside the text, so it only finds questions you can open
+  const filtered = useMemo(() => base.filter(r => (!chapter || chap(r) === chapter) && (!hits || (hits.has(r.id) && canOpen(r))))
     .sort((a, b) => order.indexOf(a.section) - order.indexOf(b.section) || chap(a).localeCompare(chap(b)) || a.test_no - b.test_no || a.id - b.id), [base, chapter, hits]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Search runs on the server (the bank is too big to download whole), over the question, options, explanation and chapter.
@@ -127,19 +131,19 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
   const lim = more.key === fkey ? more.n : PAGE   // a new filter starts from the first page
   const page = filtered.slice(0, lim)
   useEffect(() => {
-    const need = page.map(r => r.id).filter(id => !full[id])
+    const need = page.filter(canOpen).map(r => r.id).filter(id => !full[id])   // never download another teacher's questions
     if (!need.length) return undefined
     let live = true
     fullRows(need).then(got => { if (live) setFull(f => ({ ...f, ...got })) })
     return () => { live = false }
-  }, [page.map(r => r.id).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [page.filter(canOpen).map(r => r.id).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [preview, setPreview] = useState(null)
   const approved = !isAdmin && subj ? myReq(subj) : null
   const canPrint = isAdmin || approved?.status === 'approved'
   const print = async () => {
     if (!canPrint) return
-    const list = filtered.slice(0, 400)
+    const list = filtered.filter(canOpen).slice(0, 400)
     if (!list.length) return
     if (filtered.length > 400 && !window.confirm(`Only the first 400 of ${filtered.length} questions will be printed. Narrow the filters to print the rest. Continue?`)) return
     setBusy(true)
@@ -167,9 +171,9 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
         background: 'radial-gradient(500px 220px at 100% -20%, rgba(230,195,94,.3), transparent 60%), linear-gradient(140deg,#0b1d3d,#1e3a6e)', borderTop: '4px solid #e6c35e' }}>
         <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: '.18em', textTransform: 'uppercase', color: '#e6c35e' }}>Mission Sainik 2027 · Practice Maker</div>
         <h2 style={{ margin: '4px 0 4px', fontFamily: "'Fraunces','Playfair Display',Georgia,serif", fontSize: isMobile ? 24 : 30, color: '#fff' }}>Study Material Bank</h2>
-        <div style={{ fontSize: 13.5, color: 'rgba(255,255,255,.8)' }}>{isAdmin ? 'Every question uploaded in the Practice Maker, by subject and chapter, with answers.' : 'The questions you uploaded in the Practice Maker, by subject and chapter, with answers.'}</div>
+        <div style={{ fontSize: 13.5, color: 'rgba(255,255,255,.8)' }}>{isAdmin ? 'Every question uploaded in the Practice Maker, by subject and chapter, with answers.' : 'Every teacher’s study material, by subject and chapter. You can open the questions you set; the others show who set them.'}</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-          {[[mine.length, 'Questions'], [new Set(mine.map(r => r.section)).size, 'Subjects'], [new Set(mine.map(chap)).size, 'Chapters'], ...(isAdmin ? [[teachers.length, 'Teachers']] : [])].map(([v, l]) => (
+          {[[mine.length, 'Questions'], [new Set(mine.map(r => r.section)).size, 'Subjects'], [new Set(mine.map(chap)).size, 'Chapters'], [teachers.length, 'Teachers'], ...(isAdmin ? [] : [[ownCount, 'Set by you']])].map(([v, l]) => (
             <div key={l} style={{ minWidth: 84, padding: '6px 12px', borderRadius: 10, background: 'rgba(255,255,255,.09)', border: '1px solid rgba(230,195,94,.4)', textAlign: 'center' }}>
               <div style={{ fontSize: 20, fontWeight: 800, color: '#f1dca0' }}>{v}</div>
               <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,.75)' }}>{l}</div>
@@ -203,21 +207,21 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
           <button type="button" data-ti-skip style={chip(!subj)} onClick={() => { setSubj(''); setChapter('') }}>All · {Object.values(subjCount).reduce((a, b) => a + b, 0)}</button>
           {SUBJECTS.map(s => <button key={s.key} type="button" data-ti-skip style={chip(subj === s.label, HUE[s.key])} onClick={() => { setSubj(s.label); setChapter('') }}>{s.label} · {subjCount[s.label] || 0}</button>)}
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : `repeat(${isAdmin ? 4 : 3},minmax(0,1fr))`, gap: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4,minmax(0,1fr))', gap: 8 }}>
           <select aria-label="Practice set" style={field} value={test} onChange={e => setTest(Number(e.target.value))}>
             <option value={0}>All sets</option>{TESTS.map(t => <option key={t.no} value={t.no}>{pb(t.no)}</option>)}
           </select>
           <select aria-label="Chapter" style={field} value={chapter} onChange={e => setChapter(e.target.value)}>
             <option value="">All chapters</option>{chapters.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
-          {isAdmin && <select aria-label="Teacher" style={field} value={teacher} onChange={e => setTeacher(e.target.value)}>
-            <option value="">All teachers</option>{teachers.map(t => <option key={t} value={t}>{fullName(t)}</option>)}
+          {<select aria-label="Teacher" style={field} value={teacher} onChange={e => setTeacher(e.target.value)}>
+            <option value="">All teachers</option>{teachers.map(t => <option key={t} value={t}>{fullName(t)}{!isAdmin && isMe(t) ? " (you)" : ""}</option>)}
           </select>}
           <input type="search" aria-label="Search the bank" placeholder="Search questions…" style={{ ...field, gridColumn: isMobile ? '1 / -1' : undefined }} value={q} onChange={e => setQ(e.target.value)} />
         </div>
       </PremiumCard>
 
-      {!filtered.length && <PremiumCard><div style={{ color: PX.sub }}>{mine.length ? 'No question matches these filters.' : isAdmin ? 'No questions have been uploaded in the Practice Maker yet.' : 'You have not uploaded any questions in the Practice Maker yet. Your questions appear here as study material once you do.'}</div></PremiumCard>}
+      {!filtered.length && <PremiumCard><div style={{ color: PX.sub }}>{mine.length ? 'No question matches these filters.' : isAdmin ? 'No questions have been uploaded in the Practice Maker yet.' : 'No questions have been uploaded in the Practice Maker yet.'}</div></PremiumCard>}
       {!!filtered.length && (
         <PremiumCard>
           {page.map((l, i) => {
@@ -231,7 +235,12 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
                   <span style={{ color: PX.ink, fontWeight: 800, fontSize: 14 }}>· {chap(l)}</span>
                 </div>}
                 <div style={{ padding: '12px 4px', borderTop: head ? 'none' : `1px solid ${PX.line}`, fontSize: 15, lineHeight: 1.55 }}>
-                  {!full[l.id] ? <div style={{ color: PX.faint, fontSize: 13 }}>Loading…</div> : <>
+                  {!canOpen(l) ? <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 13.5, color: PX.sub }}>
+                    <b style={{ color: hue, flex: 'none' }}>{i + 1}.</b><span aria-hidden="true">🔒</span>
+                    <span>Set by <b style={{ color: PX.ink2 }}>{fullName(l.uploaded_by) || 'a teacher'}</b> · only the setter can open it</span>
+                    <Pill tone="info" dot={false}>{pb(l.test_no)}</Pill>
+                  </div>
+                  : !full[l.id] ? <div style={{ color: PX.faint, fontSize: 13 }}>Loading…</div> : <>
                     {r.passage && <div style={{ margin: '0 0 8px', padding: '8px 12px', borderLeft: `4px solid ${PX.navy}`, background: '#f7f8fb', borderRadius: 8, fontSize: 14, fontStyle: 'italic', color: PX.ink2 }}><Html html={mathToHtml(r.passage)} /></div>}
                     <div style={{ display: 'flex', gap: 8 }}>
                       <b style={{ color: hue, flex: 'none' }}>{i + 1}.</b>
@@ -247,7 +256,7 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
                         {showAns && r.explanation && <div style={{ marginTop: 6, fontSize: 13.5, color: PX.sub }}><b>Explanation:</b> <Html html={mathToHtml(r.explanation)} /></div>}
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 6, fontSize: 12, color: PX.faint }}>
                           <Pill tone="info" dot={false}>{pb(l.test_no)}</Pill>
-                          {isAdmin && <span>by <b style={{ color: PX.ink2 }}>{fullName(l.uploaded_by)}</b></span>}
+                          <span>by <b style={{ color: PX.ink2 }}>{isMe(l.uploaded_by) ? 'you' : fullName(l.uploaded_by)}</b></span>
                           {onOpenPractice && <button type="button" className="px-hbtn" style={{ marginLeft: 'auto' }} onClick={() => onOpenPractice(l.test_no, l.section)}>Open in Practice Maker</button>}
                         </div>
                       </div>
