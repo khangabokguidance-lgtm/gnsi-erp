@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { GUESTS_KEY, parseGuests } from './lib/missionSainikStudents'
-import { RESULT_CLASS_KEYS } from './lib/resultClasses'
+import { RESULT_CLASS_KEYS, studentKey } from './lib/resultClasses'
+import { loadAll } from './lib/mockTestStore'
+import { withOnlyOmr } from './lib/missionSainikExam'
+import { toSainikClasses, CLASS_LABELS } from './useSainikRoster'
 import { listFolders, loadFolder, saveFolder, uploadSheetPic, sheetPicUrls, keepSheet, sheetsForTest, removeSheetPics } from './lib/omrFolders'
 import { PremiumCard, PX } from './premiumUI'
 import { keyToText } from './lib/omrKey'
@@ -15,7 +18,7 @@ import MissionSainikOmrCompare from './MissionSainikOmrCompare'
 import MissionSainikOmrFilter from './MissionSainikOmrFilter'
 import MissionSainikOmrAdvanced from './MissionSainikOmrAdvanced'
 import { emptyFilter, isActive, filterItems, checkedFacts } from './lib/omrFilter'
-import { buildReports, reportCardsHtml, classSummaryHtml, meritListHtml, sectionMax } from './lib/omrReport'
+import { buildReports, reportCardsHtml, classSummaryHtml, meritListHtml, sectionMax, byClassHtml } from './lib/omrReport'
 import { similarPairs, similarityMatrix, similarityHtml } from './lib/omrSimilarity'
 import { analyseItems, analysisMatrix, analysisHtml, messagesOf, FLAG_TEXT } from './lib/omrAnalysis'
 import { studentIndex } from './lib/omrMarks'
@@ -40,7 +43,16 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   // students added from the scan (➕ new students) join the list at once, before the roster is loaded again
   const [addedStudents, setAddedStudents] = useState([])
   const rosterAll = useMemo(() => (rosterNow && addedStudents.length ? [...rosterNow.filter(s => !addedStudents.some(a => a.id === s.id)), ...addedStudents] : rosterNow), [rosterNow, addedStudents])
-  const roster = useMemo(() => (!rosterAll || !atTest ? rosterAll : rosterAll.map(s => { const b = s.resultClass ? null : atTest(s); return b && b !== s.batch ? { ...s, batch: b, batchNow: s.batch } : s })), [rosterAll, atTest])
+  const rosterT = useMemo(() => (!rosterAll || !atTest ? rosterAll : rosterAll.map(s => { const b = s.resultClass ? null : atTest(s); return b && b !== s.batch ? { ...s, batch: b, batchNow: s.batch } : s })), [rosterAll, atTest])
+  // Mission Sainik results are given out in Achiever, Champion and Leader only: a student in another class today (e.g. Combined)
+  // who is not in the old class lists is put in their PREVIOUS class (the latest of the three they were saved in)
+  const [prevClass, setPrevClass] = useState(null)
+  useEffect(() => { if (P.id !== 'sainik') return undefined; let on = true; loadAll().then(r => toSainikClasses(withOnlyOmr(r))).then(x => { if (on) setPrevClass(x.previous || new Map()) }).catch(() => {}); return () => { on = false } }, [P.id])
+  const roster = useMemo(() => (P.id !== 'sainik' || !rosterT || !prevClass ? rosterT : rosterT.map(s => {
+    if (RESULT_CLASS_KEYS.includes(s.batchKey) || RESULT_CLASS_KEYS.some(k => String(s.batch || '').toLowerCase().startsWith(k))) return s
+    const k = prevClass.get(studentKey(s.gcc, s.name))
+    return k ? { ...s, batch: CLASS_LABELS[k] || k, batchKey: k, batchNow: s.batchNow || s.batch, classFrom: 'previous' } : s
+  })), [P.id, rosterT, prevClass])
   const [flt, setFlt] = useState(emptyFilter), [scanMeta, setScanMeta] = useState(() => new Map()), [scanCount, setScanCount] = useState({ shown: 0, total: 0 })
   const [repGrid, setRepGrid] = useState(true), [repAvg, setRepAvg] = useState(true)
   const [cut, setCut] = useState({ total: '', section: '' }), [showTrend, setShowTrend] = useState(false), [history, setHistory] = useState(null)
@@ -213,6 +225,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     if (k === kind && no === test.no) { dirty.current = false; setKeyText(''); setRespText(''); setFolder(f => ({ ...f, data: null })) }
     refreshFolders(); setMsg?.('🗑 Folder emptied')
   }
+  const [byClass, setByClass] = useState(P.id === 'sainik')   // class summary and merit list: one section per class (Achiever, Champion, Leader)
   const printReports = (kind2) => {
     if (!keyCount) return setMsg?.('Type or load the answer key first.')
     if (!checked.length) return setMsg?.('There are no checked sheets to print.')
@@ -220,7 +233,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     const o = { institute: institute?.name || '', title: opts.title ? `${opts.title} · subject-wise report` : 'Subject-wise report', date: fmtDay(test.date), classAvg: repAvg, grid: repGrid,
       marksNote: `${marksCfg.by ? 'each section has its own marks per right answer' : `${marksCfg.right} mark${marksCfg.right === 1 ? '' : 's'} for a right answer`}${marksCfg.wrong ? `, ${marksCfg.wrong} for a wrong answer` : ', no negative marking'}` }
     o.cutText = [cut.total !== '' ? `overall cut-off ${cut.total}%` : '', cut.section !== '' ? `each subject ${cut.section}%` : ''].filter(Boolean).join(', ')
-    w.document.write(kind2 === 'summary' ? classSummaryHtml(reports, o) : kind2 === 'merit' ? meritListHtml(reports, o) : reportCardsHtml(reports, o)); w.document.close()
+    w.document.write(byClass && kind2 !== 'cards' && (kind2 === 'summary' || kind2 === 'merit') ? byClassHtml(kind2, reports, o) : kind2 === 'summary' ? classSummaryHtml(reports, o) : kind2 === 'merit' ? meritListHtml(reports, o) : reportCardsHtml(reports, o)); w.document.close()
     audit(kind2 === 'summary' ? 'print_omr_summary' : 'print_omr_reports', `${kind}:${test.no}`, { students: reports.count })
   }
   // the key is secret until the test day: only an admin may load it from the question bank before then
@@ -458,6 +471,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
             <button type="button" className="px-btn gold" disabled={!keyCount || !checked.length} onClick={() => printReports('cards')} title="One page per student: marks, right / wrong / blank, percentage, rank, class average and the question grid, subject by subject">🧾 Report cards ({checked.length})</button>
             <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports('summary')}>📄 Class summary</button>
             <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports('merit')} title="Rank, batch rank, percentile and (with cut-offs) qualified or not">🏅 Merit list</button>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: PX.sub }} title="Class summary and merit list: each class on its own page with its class rank, average and topper"><input type="checkbox" checked={byClass} onChange={e => setByClass(e.target.checked)} /> By class{P.id === 'sainik' ? ' (Achiever · Champion · Leader)' : ''}</label>
             <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={copyMessages} title="A short result message for each student, ready to paste into WhatsApp">📱 Copy result messages</button>
             <button type="button" className="px-hbtn" disabled={!keyCount || !checked.length} onClick={messagesCsv} title="Name, GCC, phone and message — for a bulk-message tool">⬇ Messages CSV</button>
             {canSaveMarks && <button type="button" className="px-btn gold" disabled={saving || !keyCount} onClick={saveMarks} title="Writes each matched student's marks per subject into the saved marks">{saving ? 'Saving…' : '💾 Save to ' + (P.id === 'sainik' ? (kind === 'daily' ? 'Class test marks' : 'Mock marks') : P.noun)}</button>}
