@@ -30,3 +30,8 @@ test('every printout renders', () => {
   assert.equal((resultSlipsHtml(R, o, { autoPrint: false }).match(/class="slip"/g) || []).length, 3)
   assert.equal((markRegisterHtml(R, o, { autoPrint: false }).match(/Mark register —/g) || []).length, 2)
 })
+
+test('subject toppers with more students than N (no crash, ties kept)', () => {
+  const cards = [9, 8, 8, 7, 6, 5].map((m, i) => ({ name: 'S' + i, batch: 'Achiever', subjects: [{ label: 'Maths', marks: m, max: 10, pct: m * 10, q: 5 }] }))
+  assert.deepEqual(subjectToppers(cards, 3)[0].top.map(x => [x.name, x.rank]), [['S0', 1], ['S1', 2], ['S2', 2]])
+})

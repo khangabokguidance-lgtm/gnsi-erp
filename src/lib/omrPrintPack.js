@@ -2,10 +2,10 @@
 //   subject toppers · class comparison · grade distribution · absentees · result slips (4 a page) · mark register
 //   and the RESULT PACK: several of them in one print (each on its own page).
 // Every builder takes the reports of buildReports (already narrowed by the print filters) and returns a whole HTML page.
-import { reportCss as CSS, reportHead as head, reportClassOrder as classOrder, reportEsc as esc, reportR1 as r1, reportR2 as r2 } from './omrReport.js'
+import { reportThSub as thSub, shortLabel, reportCss as CSS, reportHead as head, reportClassOrder as classOrder, reportEsc as esc, reportR1 as r1, reportR2 as r2 } from './omrReport.js'
 
 const PRINT = '<script>window.onload=function(){setTimeout(function(){window.print()},400)}</script>'
-const page = (title, body, extraCss = '', auto = true, accent = '#132a4f') => `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS(accent)}table{font-size:9.5pt}th,td{padding:3px 6px}tr{page-break-inside:avoid}thead{display:table-header-group}.sec{page-break-before:always;break-before:page}.sec:first-child{page-break-before:auto;break-before:auto}${extraCss}</style></head><body>${body}${auto ? PRINT : ''}</body></html>`
+const page = (title, body, extraCss = '', auto = true, accent = '#132a4f') => `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS(accent)}table{font-size:9pt}th,td{padding:3px 4px}th{white-space:normal;line-height:1.15}tr{page-break-inside:avoid}thead{display:table-header-group}.sec{page-break-before:always;break-before:page}.sec:first-child{page-break-before:auto;break-before:auto}${extraCss}</style></head><body>${body}${auto ? PRINT : ''}</body></html>`
 const avg = l => (l.length ? r2(l.reduce((a, b) => a + b, 0) / l.length) : 0)
 
 // the classes of the cards, Achiever → Champion → Leader → others
@@ -20,9 +20,9 @@ export function subjectToppers(cards, n = 5) {
   const labels = cards[0]?.subjects.map(s => s.label) || []
   return labels.map(l => {
     const list = cards.map(c => ({ c, s: c.subjects.find(x => x.label === l) })).filter(x => x.s && x.s.q > 0).sort((a, b) => b.s.marks - a.s.marks || a.c.name.localeCompare(b.c.name))
-    const out = []
-    list.forEach((x, i) => { const rank = i && list[i - 1].s.marks === x.s.marks ? out[i - 1].rank : i + 1; if (rank <= n) out.push({ rank, name: x.c.name, batch: x.c.batch, gcc: x.c.gcc, marks: x.s.marks, max: x.s.max, pct: x.s.pct }) })
-    return { label: l, top: out.filter(x => x.rank <= n) }
+    const out = []; let prev = 0
+    list.forEach((x, i) => { const rank = i && list[i - 1].s.marks === x.s.marks ? prev : i + 1; prev = rank; if (rank <= n) out.push({ rank, name: x.c.name, batch: x.c.batch, gcc: x.c.gcc, marks: x.s.marks, max: x.s.max, pct: x.s.pct }) })
+    return { label: l, top: out }
   })
 }
 function toppersBody(reports, o, byClass, n) {
@@ -47,8 +47,8 @@ function comparisonBody(reports, o) {
   const rows = classComparison(reports), labels = rows[0]?.subjects.map(s => s.label) || [], q = rows.some(r => r.qualified != null)
   const best = l => Math.max(...rows.map(r => r.subjects.find(s => s.label === l).avg))
   return `<div class="sec">${head(o, ['CLASSES', String(rows.length)])}<h2>Class comparison</h2>
-<table><thead><tr><th class="l">Class</th><th>Students</th>${labels.map(l => `<th>${esc(l)}<br><small>avg</small></th>`).join('')}<th>Avg total</th><th>Avg %</th><th>Highest</th><th>Lowest</th>${q ? '<th>Qualified</th>' : ''}<th class="l">Topper</th></tr></thead>
-<tbody>${rows.map(r => `<tr><td class="l"><b>${esc(r.batch)}</b></td><td>${r.n}</td>${r.subjects.map(s => `<td style="${s.avg === best(s.label) && rows.length > 1 ? 'background:#dcfce7;font-weight:800' : ''}">${s.avg}</td>`).join('')}<td><b>${r.avg}</b>/${reports.totalMax}</td><td>${r.avgPct}%</td><td>${r.high}</td><td>${r.low}</td>${q ? `<td>${r.qualified} / ${r.n}</td>` : ''}<td class="l">${esc(r.topper)}</td></tr>`).join('')}</tbody></table>
+<table><thead><tr><th class="l">Class</th><th>Students</th>${labels.map(l => `<th title="${esc(l)}">${esc(shortLabel(l))}<br><small>avg</small></th>`).join('')}<th>Avg total<br><small>/${reports.totalMax}</small></th><th>Avg %</th><th>High</th><th>Low</th>${q ? '<th>Qual.</th>' : ''}<th class="l" style="width:24%">Topper</th></tr></thead>
+<tbody>${rows.map(r => `<tr><td class="l"><b>${esc(r.batch)}</b></td><td>${r.n}</td>${r.subjects.map(s => `<td style="${s.avg === best(s.label) && rows.length > 1 ? 'background:#dcfce7;font-weight:800' : ''}">${s.avg}</td>`).join('')}<td><b>${r.avg}</b></td><td>${r.avgPct}%</td><td>${r.high}</td><td>${r.low}</td>${q ? `<td>${r.qualified} / ${r.n}</td>` : ''}<td class="l" style="font-size:8pt">${esc(r.topper)}</td></tr>`).join('')}</tbody></table>
 <div class="foot">Green = the best class average in that subject.</div></div>`
 }
 export const classComparisonHtml = (reports, o = {}, { autoPrint = true } = {}) => page(`Class comparison – ${o.title || ''}`, comparisonBody(reports, o), '', autoPrint)
@@ -84,7 +84,7 @@ export const absenteesHtml = (absent, o = {}, { autoPrint = true } = {}) => page
 function slipsBody(reports, o) {
   const slip = c => `<div class="slip"><div class="sh"><b>${esc(o.institute || '')}</b><span>${esc(o.title || '')}${o.date ? ' · ' + esc(o.date) : ''}</span></div>
 <div class="sw"><div><small>Name</small><b>${esc(c.name)}</b></div><div><small>Class</small><b>${esc(c.batch || '—')}</b></div><div><small>GCC</small><b>${esc(c.gcc || '—')}</b></div><div><small>Rank</small><b>${c.rank}/${c.of}${c.batchOf > 1 ? ` · class ${c.batchRank}/${c.batchOf}` : ''}</b></div></div>
-<table><tr>${c.subjects.map(s => `<th>${esc(s.label)}</th>`).join('')}<th>Total</th><th>%</th></tr><tr>${c.subjects.map(s => `<td>${r2(s.marks)}<small>/${s.max}</small></td>`).join('')}<td><b>${r2(c.total)}</b><small>/${c.max}</small></td><td><b>${c.pct ?? ''}</b></td></tr></table>
+<table><tr>${c.subjects.map(s => thSub(s.label)).join('')}<th>Total</th><th>%</th></tr><tr>${c.subjects.map(s => `<td>${r2(s.marks)}<small>/${s.max}</small></td>`).join('')}<td><b>${r2(c.total)}</b><small>/${c.max}</small></td><td><b>${c.pct ?? ''}</b></td></tr></table>
 <div class="sf"><span>${c.qualified ? (c.qualified.ok ? '✅ Qualified' : '❌ Not qualified') : esc(c.band?.label || '')}</span><span>Parent's signature ____________</span></div></div>`
   const pages = []; for (let i = 0; i < reports.cards.length; i += 4) pages.push(reports.cards.slice(i, i + 4))
   return pages.map(p => `<div class="slips">${p.map(slip).join('')}</div>`).join('')
@@ -98,7 +98,7 @@ export const resultSlipsHtml = (reports, o = {}, { autoPrint = true } = {}) => p
 function registerBody(reports, o) {
   const labels = reports.cards[0]?.subjects.map(s => s.label) || []
   return classesOf(reports).map(({ batch, cards }) => `<div class="sec">${head(o, ['REGISTER', batch])}<h2>Mark register — ${esc(batch)} (${cards.length})</h2>
-<table><thead><tr><th>Class rank</th><th class="l">Name</th><th>GCC no.</th>${labels.map(l => `<th>${esc(l)}</th>`).join('')}<th>Total</th><th>%</th><th>Overall rank</th><th style="width:22mm">Signature</th></tr></thead>
+<table><thead><tr><th>Class rank</th><th class="l">Name</th><th>GCC no.</th>${labels.map(thSub).join('')}<th>Total</th><th>%</th><th>Overall rank</th><th style="width:22mm">Signature</th></tr></thead>
 <tbody>${[...cards].sort((a, b) => a.batchRank - b.batchRank || a.name.localeCompare(b.name)).map(c => `<tr><td><b>${c.batchRank}</b></td><td class="l">${esc(c.name)}</td><td>${esc(c.gcc || '')}</td>${c.subjects.map(s => `<td>${r2(s.marks)}</td>`).join('')}<td><b>${r2(c.total)}</b></td><td>${c.pct ?? ''}</td><td>${c.rank}</td><td></td></tr>`).join('')}</tbody></table>
 <div class="sig" style="position:static;margin-top:18mm"><div>Class teacher</div><div>Exam controller</div><div>Principal</div></div></div>`).join('')
 }

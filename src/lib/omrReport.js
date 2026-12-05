@@ -7,6 +7,10 @@ import { rollFromGcc } from './omrSheet.js'
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const r1 = n => Math.round(n * 10) / 10
 const r2 = n => Math.round(n * 100) / 100
+// short subject names for wide tables, so a table with every subject fits the A4 page (full name in the tooltip)
+const SHORT = { 'mathematics': 'Maths', 'general knowledge': 'GK', 'english grammar': 'Grammar', 'english language': 'English', 'vocabulary': 'Vocab', 'mental ability': 'Mental Ab.', 'social science': 'Soc. Sci.' }
+export const shortLabel = l => SHORT[String(l || '').trim().toLowerCase()] || String(l || '')
+const thSub = l => `<th title="${esc(l)}">${esc(shortLabel(l))}</th>`
 
 // How good is a percentage? (the same words on every card)
 export function band(pct) {
@@ -164,9 +168,9 @@ export function classSummaryHtml(reports, o = {}, { autoPrint = true, accent = '
   const avg = `<tr class="tot"><td></td><td class="l">Class average</td><td></td><td></td>${labels.map(l => `<td>${reports.classAvg[l]}</td>`).join('')}<td>${r2(reports.cards.reduce((a, c) => a + c.total, 0) / Math.max(1, reports.count))}</td><td>${r1(reports.cards.reduce((a, c) => a + (c.pct || 0), 0) / Math.max(1, reports.count))}%</td></tr>
     <tr class="tot"><td></td><td class="l">Highest</td><td></td><td></td>${labels.map(l => `<td>${reports.top[l]}</td>`).join('')}<td>${reports.cards[0]?.total ?? ''}</td><td></td></tr>
     <tr class="tot"><td></td><td class="l">Maximum</td><td></td><td></td>${reports.cards[0]?.subjects.map(s => `<td>${s.max}</td>`).join('') || ''}<td>${reports.totalMax}</td><td></td></tr>`
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Class summary – ${esc(o.title || '')}</title><style>${CSS(accent)}table{font-size:9pt}th,td{padding:3px 5px}tr{page-break-inside:avoid}thead{display:table-header-group}</style></head><body>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Class summary – ${esc(o.title || '')}</title><style>${CSS(accent)}table{font-size:8.8pt}th,td{padding:3px 4px}th{white-space:normal;line-height:1.15}tr{page-break-inside:avoid}thead{display:table-header-group}</style></head><body>
 ${head(o, ['SHEETS', String(reports.count)])}<h2>Class summary — subject-wise marks</h2>
-<table><thead><tr><th>Rank</th><th class="l">Student</th><th>Roll</th><th class="l">Batch</th>${labels.map(l => `<th>${esc(l)}</th>`).join('')}<th>Total</th><th>%</th>${reports.cutoffs ? '<th>Result</th>' : ''}${reports.cards.some(c => c.trend) ? '<th>vs last</th>' : ''}</tr></thead><tbody>${rows}${avg}</tbody></table>
+<table><thead><tr><th>Rank</th><th class="l">Student</th><th>Roll</th><th class="l">Batch</th>${labels.map(thSub).join('')}<th>Total</th><th>%</th>${reports.cutoffs ? '<th>Result</th>' : ''}${reports.cards.some(c => c.trend) ? '<th>vs last</th>' : ''}</tr></thead><tbody>${rows}${avg}</tbody></table>
 <div class="foot">${esc(o.marksNote || '')}</div>${autoPrint ? '<script>window.onload=function(){setTimeout(function(){window.print()},400)}</script>' : ''}</body></html>`
 }
 
@@ -220,4 +224,4 @@ export function filterReports(reports, f = {}) {
 }
 
 // shared with lib/omrPrintPack.js (the other OMR printouts use the same look)
-export { CSS as reportCss, head as reportHead, classOrder as reportClassOrder, esc as reportEsc, r1 as reportR1, r2 as reportR2 }
+export { thSub as reportThSub, CSS as reportCss, head as reportHead, classOrder as reportClassOrder, esc as reportEsc, r1 as reportR1, r2 as reportR2 }
