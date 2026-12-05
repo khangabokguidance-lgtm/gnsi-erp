@@ -6,6 +6,7 @@ import { supabase } from './supabase'
 import { PremiumCard, PX } from './premiumUI'
 import { Pill, Avatar } from './MissionSainikUI'
 import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems, PastePreview } from './MultiQuestionAdder'
+import UploadTypeChooser from './UploadTypeChooser'
 import { applyAnswerKey } from './lib/questionPaste'
 import { setterKeyScope, setterKeyNote } from './lib/setterKey'
 import { extractDocx } from './lib/docxQuestions'
@@ -51,6 +52,8 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPa
   const [viewing, setViewing] = useState(null)      // subject whose questions are listed
   const [cards, setCards] = useState([blankCard()])
   const [addMode, setAddMode] = useState('cards')   // 'cards' | 'paste' (paste text or load a Word / text file), as in Mission Sainik
+  const [start, setStart] = useState(null)   // the type just picked in "What do you want to upload?"
+  const pickType = type => { setAddMode(type === 'paste' ? 'paste' : 'cards'); setStart(type === 'paste' ? null : { type }) }
   const [pasteText, setPasteText] = useState('')
   const [busy, setBusy] = useState(false)
   const [opt, setOpt] = useState({ set: 'A', columns: 2, size: 13, options: 'auto', instructions: PAPER_INSTRUCTIONS, explanations: false })
@@ -328,14 +331,12 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPa
       {adding && section && (
         <PremiumCard title={`Section ${section.letter} · ${adding}`} subtitle={`Numbering continues from Q${section.start + section.items.length}. ${Math.max(0, section.wanted - section.items.length)} more needed.`}
           right={<Btn onClick={() => setAdding(null)}>Close</Btn>}>
-          <div role="tablist" aria-label="How to add questions" style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-            {[['cards', '🃏 Many at once'], ['paste', '📋 Paste or file']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={addMode === k} className={'px-btn ' + (addMode === k ? 'gold' : 'ghost')} onClick={() => setAddMode(k)}>{l}</button>)}
-          </div>
-          {addMode === 'cards' ? <MultiQuestionAdder noExplanation key={`${testId}:${adding}`} draftKey={`mf-draft:${testId}:${setTag}:${adding}`} cards={cards} setCards={setCards}
+          <UploadTypeChooser picked={addMode === 'paste' ? 'paste' : addMode === 'cards' ? cards[cards.length - 1]?.type : null} onPick={pickType} />
+          {addMode === 'cards' ? <MultiQuestionAdder start={start} onStarted={() => setStart(null)} noExplanation key={`${testId}:${adding}`} draftKey={`mf-draft:${testId}:${setTag}:${adding}`} cards={cards} setCards={setCards}
             remaining={Math.max(0, section.wanted - section.items.length)} startNo={section.start + section.items.length}
             title={`Section ${section.letter}: ${adding}`} existing={section.items.map(q => q.question)} isMobile={isMobile} />
           : <>
-            <div style={{ fontSize: 12.5, color: PX.sub, marginBottom: 8 }}>Paste the questions, or load a Word (.docx) or text file. Options may be A–D, (1)–(4) or (i)–(iv); an answer key at the end (1-B 2-D …) is matched to the questions.
+            <div style={{ fontSize: 12.5, color: PX.sub, marginBottom: 8 }}>Paste the questions, or load a Word (.docx) or text file. Options may be A–D, (1)–(4) or (i)–(iv); an answer key at the end (1-B 2-D …) is matched to the questions. For a reading passage, start with “Passage: …”, then its questions, then “End passage”.
               <pre style={{ background: PX.tint, padding: 8, borderRadius: 8, fontSize: 12, margin: '6px 0', whiteSpace: 'pre-wrap' }}>{'Q1. What is 3/4 + 1/4?\nA) 1/2\nB) 1\nC) 3/4\nD) 2\nAns: B'}</pre>
             </div>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 8, cursor: 'pointer' }}>

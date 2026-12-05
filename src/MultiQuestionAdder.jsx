@@ -18,6 +18,7 @@ import { buildItems, previewStats, filterItems, answerKeyLine, nextProblem, plai
 const spliceAt = (el, ins) => { const v = el.value || '', st = el.selectionStart ?? v.length, en = el.selectionEnd ?? st; return v.slice(0, st) + ins + v.slice(en) }
 import WordPreview from './WordPreview'
 import ChartMaker from './ChartMaker'
+import { startCards, setPassage } from './lib/uploadTypes'
 import { splitPastedQuestion, countQuestionStarts, applyAnswerKey } from './lib/questionPaste'
 import { csvToQuestionText } from './lib/missionSainikPaper'
 import { MATH_CSS, mathToHtml, mathPlain, hasPicture, pictureOf, withPicture, withoutPicture, withPictureRaw, withoutPictureRaw } from './lib/mathText'
@@ -74,7 +75,7 @@ const field = { width: '100%', boxSizing: 'border-box', border: `1px solid ${PX.
 const norm = x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim()
 const readDraft = key => { try { const d = JSON.parse(localStorage.getItem(key) || 'null'); return Array.isArray(d) && d.length ? d.map(c => ({ ...blankCard(), ...c, type: c.type || (c.passage ? 'passage' : 'normal'), image: c.image || '' })) : null } catch { return null } }
 const writeDraft = (key, cards) => {
-  try { if (cards.every(isEmptyCard)) { localStorage.removeItem(key); return }; localStorage.setItem(key, JSON.stringify(cards)) }
+  try { if (cards.every(c => isEmptyCard(c) && !c.passage && !c.image)) { localStorage.removeItem(key); return }; localStorage.setItem(key, JSON.stringify(cards)) }
   catch { try { localStorage.setItem(key, JSON.stringify(cards.map(c => ({ ...c, image: '' })))) } catch { /* storage unavailable */ } }   // pictures are large: keep the text if they do not fit
 }
 
@@ -192,7 +193,7 @@ export function PaperPreview({ cards, startNo, title, showAns, numbers, zoom = 1
 }
 
 export const ADDER_CSS = ''
-export default function MultiQuestionAdder({ cards, setCards, remaining, startNo = 1, title = 'Section', existing = [], draftKey, isMobile, chapters = [], noExplanation = false, needAnswer = true, atLeast = false }) {
+export default function MultiQuestionAdder({ start = null, onStarted, cards, setCards, remaining, startNo = 1, title = 'Section', existing = [], draftKey, isMobile, chapters = [], noExplanation = false, needAnswer = true, atLeast = false }) {
   const refs = useRef({})
   const [view, setView] = useState(isMobile ? 'edit' : 'split')   // edit | split | preview
   const [showAns, setShowAns] = useState(true)
@@ -291,6 +292,12 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
   }, [cards, draftKey])
 
   const upd = (id, patch) => setCards(cs => cs.map(c => (c.id === id ? { ...c, ...patch } : c)))
+  // The type picked in "What do you want to upload?". Declared after the draft loader, so it adds to a restored draft.
+  useEffect(() => {
+    if (!start) return
+    setCards(cs => startCards(cs, start.type, blankCard, start.type === 'statement' ? STATEMENT_CARD : null))
+    onStarted?.()
+  }, [start]) // eslint-disable-line react-hooks/exhaustive-deps
   // ✨ Smart solution: works out fraction / decimal questions and writes the steps into the explanation.
   const [solNote, setSolNote] = useState({}), [solAll, setSolAll] = useState('')
   const looksMaths = c => /\\frac|\d\s*[/÷×+\-*]\s*\d|\d\.\d|[½¼¾⅓⅔]|reciprocal|fraction|decimal/i.test(`${c.question} ${c.a} ${c.b} ${c.c} ${c.d}`)
@@ -310,7 +317,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
   }
   const addAfter = (id, n = 1, copyFrom) => setCards(cs => {
     const i = id ? cs.findIndex(c => c.id === id) : cs.length - 1
-    const fresh = Array.from({ length: n }, () => ({ ...blankCard(), ...(copyFrom ? { topic: copyFrom.topic, level: copyFrom.level, type: copyFrom.type === 'passage' ? 'passage' : 'normal', passage: copyFrom.type === 'passage' ? copyFrom.passage : '', showMore: copyFrom.showMore } : {}) }))
+    const fresh = Array.from({ length: n }, () => ({ ...blankCard(), ...(copyFrom ? { topic: copyFrom.topic, level: copyFrom.level, type: copyFrom.type === 'passage' ? 'passage' : 'normal', passage: copyFrom.type === 'passage' ? copyFrom.passage : '', group: copyFrom.type === 'passage' ? copyFrom.group : undefined, showMore: copyFrom.showMore } : {}) }))
     const next = [...cs.slice(0, i + 1), ...fresh, ...cs.slice(i + 1)]
     setTimeout(() => refs.current[fresh[0].id]?.focus(), 30)
     return next
@@ -579,7 +586,7 @@ export default function MultiQuestionAdder({ cards, setCards, remaining, startNo
                             style={{ padding: '5px 11px', borderRadius: 99, border: `1.5px solid ${c.type === k ? PX.navy : PX.line}`, background: c.type === k ? '#e4ebf6' : '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>{l}</button>)}
                           <button type="button" title="Start a 'Consider the following statements' question: statement lines, the question line and the usual options" onClick={() => upd(c.id, STATEMENT_CARD(c))} style={{ padding: '5px 11px', borderRadius: 99, border: `1.5px dashed ${PX.navy}`, background: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', color: PX.navy }}>🧩 Statements</button>
                         </div>
-                        {c.type === 'passage' && <textarea rows={3} style={{ ...field, resize: 'vertical', fontSize: isMobile ? 16 : 14 }} placeholder="Reading passage text — add the same text to each question that shares it (or upload the passage as a picture below)" aria-label="Passage" value={c.passage} onChange={e => upd(c.id, { passage: e.target.value })} onFocus={track(c.id, 'passage')} />}
+                        {c.type === 'passage' && <textarea rows={3} style={{ ...field, resize: 'vertical', fontSize: isMobile ? 16 : 14 }} placeholder="Reading passage text — typed once for the questions that share it (or upload the passage as a picture below)" aria-label="Passage" value={c.passage} onChange={e => { const v = e.target.value; setCards(cs => setPassage(cs, c.id, v)) }} onFocus={track(c.id, 'passage')} />}
                         {c.type !== 'normal' && (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 10px', borderRadius: 12, border: `1.5px dashed ${c.image ? '#bfe3cc' : '#d9c28a'}`, background: c.image ? '#f7fcf9' : '#fffaf0' }}>
                             {c.image ? <img src={c.image} alt="Attached" style={{ maxHeight: 64, maxWidth: 110, objectFit: 'contain', borderRadius: 6, border: `1px solid ${PX.line}`, background: '#fff' }} /> : <span style={{ fontSize: 22 }}>{c.type === 'passage' ? '📖' : c.type === 'venn' ? '🔵' : c.type === 'nonverbal' ? '🔷' : '🖼️'}</span>}
