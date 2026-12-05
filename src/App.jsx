@@ -622,7 +622,7 @@ function Sidebar({ activePage, setActivePage, onLogout, currentUser, permMap, co
           <div style={{ fontSize: 14, fontWeight: 700, color: D.textPrimary, lineHeight: 1.1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><BrandTitle accent={D.accent} /></div>
           <div style={{ fontSize: 9, color: D.textFaint, textTransform: 'uppercase', letterSpacing: '.07em' }}>School Management</div>
         </div>
-        {activePage !== 'missionsainik' && <div style={{ fontSize: 11, color: D.accentLight, fontWeight: 600, background: D.accentGlow, border: `1px solid ${D.accentBorder}`, borderRadius: 6, padding: '3px 8px', maxWidth: 80, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>
+        {activePage !== 'missionsainik' && activePage !== 'missionfoundation' && <div style={{ fontSize: 11, color: D.accentLight, fontWeight: 600, background: D.accentGlow, border: `1px solid ${D.accentBorder}`, borderRadius: 6, padding: '3px 8px', maxWidth: 80, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>
           <span style={{ display: 'inline-flex', verticalAlign: 'middle', marginRight: 6 }}><NavIcon id={activePage} size={14} /></span>{ALL_ITEMS.find(i => i.id === activePage)?.label || activePage}
         </div>}
         <button type="button" onClick={e => refreshModule(e)} aria-label="Refresh this module" title="Refresh this module" style={{ background: D.accentGlow, border: `1px solid ${D.accentBorder}`, borderRadius: 8, padding: '6px 9px', cursor: 'pointer', color: D.accentLight, fontSize: 16, flexShrink: 0, lineHeight: 1 }}>⟳</button>
@@ -1273,7 +1273,7 @@ function AppInner() {
           </div>
         </div>
       )}
-      <main className="app-content" style={{ flex: 1, ...(active === 'missionsainik' ? { overflowX: 'clip' } : { overflowY: 'auto' }), '--app-bar': (isMobile ? 56 : 60) + 'px', minHeight: '100vh', paddingLeft: isMobile ? 0 : sidebarW, paddingTop: isMobile ? 56 : 60, transition: 'padding-left 0.22s cubic-bezier(0.4,0,0.2,1)' }}>
+      <main className="app-content" style={{ flex: 1, ...(active === 'missionsainik' || active === 'missionfoundation' ? { overflowX: 'clip' } : { overflowY: 'auto' }), '--app-bar': (isMobile ? 56 : 60) + 'px', minHeight: '100vh', paddingLeft: isMobile ? 0 : sidebarW, paddingTop: isMobile ? 56 : 60, transition: 'padding-left 0.22s cubic-bezier(0.4,0,0.2,1)' }}>
         {secureOff && currentUser && (
           <div role="alert" style={{ margin: isMobile ? '10px 12px 0' : '16px 28px 0', padding: '12px 16px', borderRadius: 14, background: '#fff4e5', border: '1px solid #f5c26b', color: '#7a4a00', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontFamily: UI_FONT }}>
             <span style={{ fontSize: 20 }}>⚠️</span>
