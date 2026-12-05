@@ -30,7 +30,7 @@ export async function withPhotoLinks(rows) {
 // saved results → Achiever / Champion / Leader only (results are given out in these three classes); others in stored.outside
 export async function toSainikClasses(stored) {
   const r = toResultClasses(stored?.rows || [], await loadResultClasses(), CLASS_LABELS)
-  return { ...stored, rows: r.rows, outside: r.outside }
+  return { ...stored, rows: r.rows, outside: r.outside, previous: r.previous }
 }
 
 export async function loadSainikRoster({ photos = true, resultClasses = false } = {}) {

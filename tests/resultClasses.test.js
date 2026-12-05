@@ -67,3 +67,17 @@ test('results keep only Achiever, Champion and Leader; placed Combined students 
   assert.equal(r.rows[1].batchSaved, 'Combined · Manipuri')
   assert.deepEqual(r.outside.map(x => x.name), ['C', 'D'])
 })
+
+test('a student now in Combined is grouped in the class of their previous test', () => {
+  const rows = [
+    { gcc_no: '9', student_name: 'Nao', batch: 'Champion', test_no: 1, test_date: '2026-11-10' },
+    { gcc_no: '9', student_name: 'Nao', batch: 'Leader', test_no: 2, test_date: '2026-11-20' },
+    { gcc_no: '9', student_name: 'Nao', batch: 'Combined · English', test_no: 3, test_date: '2026-12-01' },
+    { gcc_no: '8', student_name: 'New', batch: 'Combined · English', test_no: 3, test_date: '2026-12-01' },
+  ]
+  const r = toResultClasses(rows, null, {})
+  const t3 = r.rows.find(x => x.test_no === 3)
+  assert.equal(t3.batch, 'Leader'); assert.equal(t3.classFrom, 'previous'); assert.equal(t3.batchSaved, 'Combined · English')
+  assert.deepEqual(r.outside.map(x => x.name), ['New'])
+  assert.equal(r.previous.get('9'), 'leader')
+})
