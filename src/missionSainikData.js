@@ -170,6 +170,19 @@ export function matchesOne(who, token, directory = []) {
   if (!(directory || []).length) return true            // no staff list to check against: behave as before
   return staffMatching(token, directory).length <= 1
 }
+// Is this question uploader (uploaded_by: a full staff name like "Pawan Nongthombam", or a panel name like "Pawan") the
+// logged-in person? Titles (Sir, Miss …) are ignored; the shorter name's words must all appear in the longer one, and a
+// one-word name only counts when it points at a single staff member. (matchesOne alone never matched full two-word names.)
+const TITLE_WORD = /^(sir|miss|mr|mrs|ms|dr|madam)\.?$/i
+const nameWords = n => String(n || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !TITLE_WORD.test(w))
+export function isOwnUpload(me, uploadedBy, directory = []) {
+  const a = nameWords(me), b = nameWords(uploadedBy)
+  if (!a.length || !b.length) return false
+  if (a.join(' ') === b.join(' ')) return true
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a]
+  if (!short.every(w => long.includes(w))) return false
+  return short.length > 1 || !(directory || []).length || staffMatching(short[0], directory).length <= 1
+}
 // Only http(s) links may be stored or opened (blocks javascript: / data: URLs).
 export function safeUrl(u) {
   try { const x = new URL(String(u || '').trim()); return x.protocol === 'http:' || x.protocol === 'https:' ? x.href : '' } catch { return '' }
