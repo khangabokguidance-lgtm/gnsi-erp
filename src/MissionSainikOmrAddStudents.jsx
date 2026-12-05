@@ -7,7 +7,7 @@ import { supabase } from './supabase'
 import { classesOf, suggestClass, newStudentRow, tidyName } from './lib/omrNewStudents'
 import { suggestStudents } from './lib/omrFix'
 import { sameName } from './lib/resultClasses'
-import { guestRow } from './lib/missionSainikStudents'
+import { guestRow, sainikRow } from './lib/missionSainikStudents'
 
 export default function MissionSainikOmrAddStudents({ list, sheets, studentOf, roster, preferKey = '', onClose, onAdded, onMatch, setMsg, isMobile, saveGuests = null }) {
   const classes = useMemo(() => classesOf(roster).filter(c => c.raw), [roster])
@@ -48,9 +48,21 @@ export default function MissionSainikOmrAddStudents({ list, sheets, studentOf, r
     let done = []
     if (olds.length) {
       const keyFor = p => (p.v.own ? '' : p.v.cls)
-      const entries = olds.map(p => { const k = keyFor(p), c = classes.find(x => x.key === k); return { sheetId: p.r.id, student: guestRow(p.x, k, c?.label) } })
-      if (!window.confirm(`${olds.length} sheet${olds.length === 1 ? ' is' : 's are'} of student${olds.length === 1 ? '' : 's'} already in Students. Put ${olds.length === 1 ? 'this student' : 'them'} in the Mission Sainik list?\n\n${entries.slice(0, 12).map(e => `• ${e.student.name} · GCC ${e.student.gcc} (${e.student.ownClass}) → result in ${e.student.batch}`).join('\n')}`)) { setBusy(false); return }
-      try { if (saveGuests) await saveGuests(olds.map(p => ({ id: p.x.id, key: keyFor(p) }))) } catch (e) { setMsg?.('❌ Could not keep them in the list: ' + (e.message || e)); setBusy(false); return }
+      const movers = olds.filter(p => !p.v.own && p.v.move && classes.find(x => x.key === p.v.cls)?.raw)
+      const entries = olds.map(p => { const k = keyFor(p), c = classes.find(x => x.key === k); return { sheetId: p.r.id, move: movers.includes(p), to: c, student: guestRow(p.x, k, c?.label) } })
+      if (!window.confirm(`${olds.length} sheet${olds.length === 1 ? ' is' : 's are'} of student${olds.length === 1 ? '' : 's'} already in Students. Put ${olds.length === 1 ? 'this student' : 'them'} in the Mission Sainik list?\n\n${entries.slice(0, 12).map(e => `• ${e.student.name} · GCC ${e.student.gcc} (${e.student.ownClass}) → ${e.move ? `COURSE CHANGED to ${e.to.raw.course || ''} · ${e.to.label}` : `result in ${e.student.batch}`}`).join('\n')}`)) { setBusy(false); return }
+      try {
+        // 🔁 change course: the student moves to the chosen class in Students (course and batch), so they are in it everywhere
+        for (const e of entries.filter(x => x.move)) {
+          const p = olds.find(o => o.r.id === e.sheetId)
+          const upd = { course: e.to.raw.course || null, batch: e.to.raw.batch || null, ...(e.to.raw.class_name ? { class_name: e.to.raw.class_name } : {}) }
+          const { data: u, error } = await supabase.from('students').update(upd).eq('id', p.x.id).select('id,name,gcc_no,admission_no,phone,course,batch,class_name,status').single()
+          if (error) throw error
+          e.student = sainikRow(u) || guestRow(u)
+        }
+        const stay = entries.filter(x => !x.move).map(x => olds.find(o => o.r.id === x.sheetId))
+        if (saveGuests && stay.length) await saveGuests(stay.map(p => ({ id: p.x.id, key: keyFor(p) })))
+      } catch (e) { setMsg?.('❌ Could not keep them in the list: ' + (e.message || e)); setBusy(false); return }
       done = entries
       if (!plans.length) { onAdded(done); setMsg?.(`✅ ${done.length} student${done.length === 1 ? '' : 's'} put in the list (already in Students)${saveGuests ? '' : ' for this scan'}`); setBusy(false); onClose(); return }
     }
@@ -116,7 +128,10 @@ export default function MissionSainikOmrAddStudents({ list, sheets, studentOf, r
                         {(() => { const x = existingOf(r); return x ? <>
                           <select className="px-input" value={v.own === false ? v.cls : ''} onChange={e => put(r.id, e.target.value ? { own: false, cls: e.target.value } : { own: true })} aria-label="Class for the result">
                             <option value="">Own class · {guestRow(x).ownClass}</option>{classes.map(c => <option key={c.key} value={c.key}>Result in {c.label}</option>)}</select>
-                          <div style={{ fontSize: 11.5, color: '#0f7a4c', fontWeight: 700, marginTop: 3 }}>✓ Already a student: {x.name} ({[x.course, x.batch].filter(Boolean).join(', ')}){inList(x) ? '' : ' — will be put in this list, no new student is made'}</div>
+                          {v.own === false && classes.find(c => c.key === v.cls)?.raw && <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, fontWeight: 700, color: v.move ? '#8a5a00' : PX.sub, marginTop: 4 }}>
+                            <input type="checkbox" checked={!!v.move} onChange={e => put(r.id, { move: e.target.checked })} />
+                            🔁 Change course in Students to {classes.find(c => c.key === v.cls).raw.course || ''} · {classes.find(c => c.key === v.cls).label}</label>}
+                          <div style={{ fontSize: 11.5, color: '#0f7a4c', fontWeight: 700, marginTop: 3 }}>✓ Already a student: {x.name} ({[x.course, x.batch].filter(Boolean).join(', ')}){v.move ? ' — will move to this course and class' : inList(x) ? '' : ' — will be put in this list, no new student is made'}</div>
                         </> : <>
                           <select className="px-input" value={v.cls} onChange={e => put(r.id, { cls: e.target.value, why: '' })} aria-label="Class">{classes.map(c => <option key={c.key} value={c.key}>{c.label} · {c.n}</option>)}</select>
                           {v.why && <div style={{ fontSize: 11, color: PX.sub, marginTop: 2 }}>💡 {v.why}</div>}
@@ -131,7 +146,7 @@ export default function MissionSainikOmrAddStudents({ list, sheets, studentOf, r
         </div>
         <div style={{ padding: '12px 18px', borderTop: `1px solid ${PX.line}`, display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
           <button type="button" className="px-hbtn" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="button" className="px-btn gold" disabled={busy || !chosen.length || !classes.length} onClick={save}>{busy ? '⏳ Adding…' : (() => { const o = chosen.filter(r => existingOf(r)).length, n = chosen.length - o; return [n ? `➕ Add ${n} new` : '', o ? `✓ Put ${o} existing in the list` : ''].filter(Boolean).join(' · ') || 'Add' })()}</button>
+          <button type="button" className="px-btn gold" disabled={busy || !chosen.length || !classes.length} onClick={save}>{busy ? '⏳ Adding…' : (() => { const o = chosen.filter(r => existingOf(r)).length, n = chosen.length - o; return [n ? `➕ Add ${n} new` : '', o ? `✓ ${o} existing${chosen.some(r => existingOf(r) && form[r.id].move) ? ' (course change)' : ''}` : ''].filter(Boolean).join(' · ') || 'Add' })()}</button>
         </div>
       </div>
     </div>)
