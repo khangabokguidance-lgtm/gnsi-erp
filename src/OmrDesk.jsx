@@ -406,19 +406,32 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   }
   const chip = on => ({ padding: '6px 14px', borderRadius: 99, border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? PX.navy : '#fff', color: on ? '#fff' : PX.navy, fontWeight: 800, fontSize: 13, cursor: 'pointer' })
 
+  // The OMR page in five steps, so staff see one job at a time (the work of every step stays as it is when you switch)
+  const OMR_STEPS = [['print', '1', 'Print sheets'], ['scan', '2', 'Scan'], ['check', '3', 'Key & check'], ['results', '4', 'Results & print'], ['analysis', '5', 'Analysis']]
+  const [step, setStepRaw] = useState(() => { try { return localStorage.getItem(`omr-step:${P.id}`) || 'scan' } catch { return 'scan' } })
+  const setStep = v => { setStepRaw(v); try { localStorage.setItem(`omr-step:${P.id}`, v) } catch { /* storage blocked */ } }
+  const show = (...ids) => (ids.includes(step) ? undefined : { display: 'none' })
   return (
     <>
-      <PremiumCard title="OMR answer sheets" subtitle={`The same sheet layout as the printed Pre Mock sheet: name, roll number, test number, ${P.groupWord.toLowerCase()} and the answer boxes.`}>
+      <div className="omr-steps" style={{ position: 'sticky', top: 'calc(var(--app-bar, 56px) + 4px)', zIndex: 5, background: '#fff', border: `1px solid ${PX.line}`, borderRadius: 16, padding: isMobile ? '10px' : '12px 16px', marginBottom: 14, boxShadow: '0 8px 20px -14px rgba(19,42,79,.45)' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
+          {P.kinds.length > 1 && P.kinds.map(k => <button key={k.id} type="button" style={chip(kind === k.id)} onClick={() => setKind(k.id)}>{k.label}</button>)}
+          <select className="px-input" aria-label="Test" style={{ width: 'auto', minWidth: isMobile ? 0 : 220, flex: isMobile ? '1 1 100%' : '0 1 auto', fontWeight: 800 }} value={test.no} onChange={e => setTestNo(Number(e.target.value))}>
+            {tests.map(t => <option key={t.no} value={t.no}>{t.id} · {fmtDay(t.date)}</option>)}
+          </select>
+          {!isMobile && <span style={{ fontSize: 12.5, color: PX.sub }}>{total} questions · {checkedAll.length} checked{savedTo ? ' · ✅ marks saved' : ''}</span>}
+        </div>
+        <div role="tablist" aria-label="OMR steps" style={{ display: 'grid', gridTemplateColumns: `repeat(${OMR_STEPS.length}, minmax(0, 1fr))`, gap: 6 }}>
+          {OMR_STEPS.map(([id, n, label]) => { const on = step === id
+            const badge = id === 'check' && checkedAll.length ? checkedAll.length : id === 'results' && keyCount && checked.length ? '✓' : ''
+            return <button key={id} type="button" role="tab" aria-selected={on} onClick={() => setStep(id)} style={{ padding: isMobile ? '8px 4px' : '9px 10px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'center', border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? PX.navy : '#fff', color: on ? '#fff' : PX.ink, lineHeight: 1.15 }}>
+              <b style={{ display: 'block', fontSize: isMobile ? 15 : 13 }}>{n}{badge ? <span style={{ marginLeft: 5, fontSize: 10.5, padding: '1px 6px', borderRadius: 99, background: on ? 'rgba(255,255,255,.2)' : PX.goldBg, color: on ? '#fff' : PX.navy }}>{badge}</span> : null}</b>
+              <span style={{ fontSize: isMobile ? 10.5 : 12.5, fontWeight: 700 }}>{label}</span></button> })}
+        </div>
+      </div>
+      <PremiumCard style={show('print')} title="OMR answer sheets" subtitle={`The same sheet layout as the printed Pre Mock sheet: name, roll number, test number, ${P.groupWord.toLowerCase()} and the answer boxes.`}>
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(280px, 1fr) minmax(0, 1.1fr)', gap: 18, alignItems: 'start' }}>
           <div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-              {P.kinds.length > 1 && P.kinds.map(k => <button key={k.id} type="button" style={chip(kind === k.id)} onClick={() => setKind(k.id)}>{k.label}</button>)}
-            </div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub, marginBottom: 10 }}>Test
-              <select className="px-input" style={{ width: '100%', marginTop: 3 }} value={test.no} onChange={e => setTestNo(Number(e.target.value))}>
-                {tests.map(t => <option key={t.no} value={t.no}>{t.id} · {fmtDay(t.date)}</option>)}
-              </select>
-            </label>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, marginBottom: 12 }}>
               <input type="checkbox" checked={prefill} onChange={e => setPrefill(e.target.checked)} /> Darken this test’s number on the sheet
             </label>
@@ -443,20 +456,20 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
         </div>
       </PremiumCard>
 
-      <PremiumCard title="OMR sheet for each student" subtitle={`${test.id} · roll number from the GCC number and the name already written and darkened`}>
+      <PremiumCard style={show('print')} title="OMR sheet for each student" subtitle={`${test.id} · roll number from the GCC number and the name already written and darkened`}>
         <OmrStudentsPanel onPrint={print} isMobile={isMobile} placeOf={placeOf} roster={roster} groups={P.groups} groupWord={P.groupWord} autoGroup={P.autoGroup} simple={P.id !== 'sainik'} />
         {!hasPlan && P.id === 'sainik' && kind !== 'daily' && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: save a seating plan for this test in <b>Exam arrangement</b> and the room and seat can be printed on each sheet, and the sheets sorted in seating order.</div>}
       </PremiumCard>
 
-      <PremiumCard title="Filter" subtitle="Narrow the scanned sheets and the checked results by the details on the sheet — what you see here is what the report cards, CSV downloads and Mock marks save use">
+      <PremiumCard style={show('scan', 'check', 'results')} title="Filter" subtitle="Narrow the scanned sheets and the checked results by the details on the sheet — what you see here is what the report cards, CSV downloads and Mock marks save use">
         <MissionSainikOmrFilter groups={P.groups} groupWord={P.groupWord} value={flt} onChange={setFlt} batches={batchNames} sections={[...new Set(sections.map(s => s.label))]} testNo={test.no} isMobile={isMobile}
           shown={scanCount.total ? scanCount.shown : checked.length} total={scanCount.total || checkedAll.length} />
       </PremiumCard>
 
-      {P.id === 'sainik' && onGo && <MissionSainikOmrResults kind={kind} test={test} checkedCount={checkedAll.length} savedTo={savedTo} onGo={onGo} isMobile={isMobile} />}
+      {P.id === 'sainik' && onGo && step === 'results' && <MissionSainikOmrResults kind={kind} test={test} checkedCount={checkedAll.length} savedTo={savedTo} onGo={onGo} isMobile={isMobile} />}
 
       <div id="omr-folders" style={{ scrollMarginTop: 80 }} />
-      <PremiumCard title="📁 Test folders" subtitle="Every test keeps its own folder in the cloud: scanned sheets with their pictures, the answer key, the checked answers and whether the marks were saved. Open a folder to carry on from any device.">
+      <PremiumCard style={show('scan')} title="📁 Test folders" subtitle="Every test keeps its own folder in the cloud: scanned sheets with their pictures, the answer key, the checked answers and whether the marks were saved. Open a folder to carry on from any device.">
         {folders.missing || folder.missing
           ? <div style={{ fontSize: 13, color: '#8a5a00', background: '#fff8d6', border: '1px solid #e6c84a', borderRadius: 10, padding: '9px 12px' }}>The test folders are not set up yet: an admin must run <b>supabase/migrations/20270112_omr_test_folders.sql</b> once in the Supabase SQL editor. Until then the work is kept only in this browser.</div>
           : <>
@@ -486,7 +499,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
           </>}
       </PremiumCard>
 
-      <PremiumCard title="Scan answer sheets" subtitle="Read candidates’ filled sheets from photos, scans or a PDF — roll number, name and every answer">
+      <PremiumCard style={show('scan')} title="Scan answer sheets" subtitle="Read candidates’ filled sheets from photos, scans or a PDF — roll number, name and every answer">
         <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount} groups={P.groups} groupWord={P.groupWord} onFilter={patch => setFlt(f => ({ ...f, ...patch }))} onOkSave={okAndSave} folder={folder.for === fKey ? folder : null} onRows={onRows} jobKey={`omr:${P.id}`} canAddStudents={isAdmin} saveGuests={P.id === 'sainik' ? saveGuests : null} onlyClasses={P.id === 'sainik' ? RESULT_CLASS_KEYS : null} onSetClass={P.id === 'sainik' && isAdmin ? setResultClass : null} classChoices={classChoices} onAddStudents={list => { setAddedStudents(a => [...a, ...list]); audit('omr_add_students', `${kind}:${test.no}`, { students: list.length }) }}
           onPrintStudents={list => print(list.map(s => { const p = placeOf ? placeOf(s.id) : null; return { name: s.name, gcc: s.gcc, section: P.autoGroup(s), ...(p ? { room: p.room, seat: p.seat } : {}) } }))}
           onUse={lines => { setRespText(t => mergeSheetLines(t, lines)); setMsg?.('✅ Sent to the checker below'); setTimeout(() => document.getElementById('omr-checker')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />
@@ -499,7 +512,9 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
         <button type="button" className="px-hbtn" onClick={() => { try { localStorage.removeItem(draftKey) } catch { /* ignore */ } setDraft(null) }}>Discard</button>
       </div>}
       <div id="omr-checker" style={{ scrollMarginTop: 80 }} />
-      <PremiumCard title="Answer key & checker" subtitle="Print a master key sheet, and check marked answers against the key (scores per subject, wrong and blank counts)">
+      {step === 'scan' && checkedAll.length > 0 && <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '10px 14px', borderRadius: 14, background: PX.okBg, border: '1px solid #bfe5cf', marginBottom: 14, fontSize: 13 }}>✅ {checkedAll.length} sheet{checkedAll.length === 1 ? '' : 's'} sent to the checker. <button type="button" className="px-btn gold" onClick={() => setStep(keyCount ? 'results' : 'check')}>{keyCount ? 'Next: 4 · Results & print →' : 'Next: 3 · Key & check →'}</button></div>}
+      <PremiumCard style={show('check', 'results')} title={step === 'results' ? 'Results & printouts' : 'Answer key & checker'} subtitle={step === 'results' ? 'Choose who to print with the Print filters, then print report cards, the class summary, merit list and more. Save the marks when they are right.' : 'Type or load the answer key, then check the marked answers (scan sheets in step 2, or type / paste them here)'}>
+        <div style={show('check')}>
         <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Answer key — {total} questions
           <textarea className="px-input" rows={2} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder="1B 2C 3A 4D …   or just   BCAD…   ·   12*  = bonus (everyone gets it)   ·   15AB = either A or B is right" value={keyText} onChange={e => setKeyText(e.target.value)} />
         </label>
@@ -537,6 +552,8 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
         <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Marked answers — one student per line
           <textarea className="px-input" rows={5} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder={'1114 BCADA-BC…\n0809,B,C,A,D,-,B …\nABHINAV LAISHRAM: BCAD…   (use - for blank, * for two bubbles)'} value={respText} onChange={e => setRespText(e.target.value)} />
         </label>
+        </div>
+        {step === 'results' && !checked.length && <div style={{ padding: 14, borderRadius: 12, background: PX.warnBg, color: PX.warn, fontSize: 13 }}>No checked sheets yet. Scan the sheets in <b>step 2</b> and set the answer key in <b>step 3</b>; the results appear here.</div>}
         {checkedAll.length > 0 && classCounts.length > 1 && <div role="group" aria-label="Results by class" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
           <span style={{ fontSize: 12, fontWeight: 800, color: PX.sub, letterSpacing: '.08em' }}>CLASS</span>
           {[['', 'All', checkedAll.length], ...classCounts].map(([b, label, n]) => { const on = (flt.batch || '') === b, t = classTone(b)
@@ -555,6 +572,8 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
           {openRow != null && checked[openRow] && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
             {checked[openRow].result.status.map((st, i) => <span key={i} title={`Q${i + 1}: key ${key[i] || '—'}`} style={{ width: 28, textAlign: 'center', borderRadius: 6, padding: '2px 0', fontSize: 11, fontWeight: 700, background: st === 'right' ? '#dcfce7' : st === 'wrong' ? '#fde8e8' : '#f1f5f9', color: st === 'right' ? '#166534' : st === 'wrong' ? '#b42318' : '#64748b' }}>{i + 1}</span>)}
           </div>}
+          {step === 'check' && keyCount > 0 && <div style={{ marginTop: 12, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '10px 12px', borderRadius: 12, background: PX.okBg, fontSize: 13 }}>✅ {checked.length} sheet{checked.length === 1 ? '' : 's'} checked. <button type="button" className="px-btn gold" onClick={() => setStep('results')}>Next: 4 · Results & print →</button></div>}
+          <div style={show('results')}>
           <div role="group" aria-label="Print filters" style={{ marginTop: 12, padding: '9px 12px', borderRadius: 12, background: '#f6f8fc', border: `1px solid ${PX.line}`, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5 }}>
             <b style={{ color: PX.navy }}>🖨 Print</b>
             <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', fontWeight: 700, color: PX.sub }}>Class
@@ -596,10 +615,11 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
             </div>
             <div style={{ fontSize: 11.5, color: PX.sub, marginTop: 6 }}>Every printout follows the Print filters above (class, class-wise, result, top N).</div>
           </div>
+          </div>
         </>}
       </PremiumCard>
 
-      <PremiumCard title="Question analysis" subtitle="Which questions were hard, skipped or look wrong — from the checked sheets shown above"
+      <PremiumCard style={show('analysis')} title="Question analysis" subtitle="Which questions were hard, skipped or look wrong — from the checked sheets shown above"
         right={analysis ? <span style={{ display: 'flex', gap: 6 }}><button type="button" className="px-hbtn" onClick={printAnalysis}>🖨 Print</button><button type="button" className="px-hbtn" onClick={() => downloadCsv(`Question_analysis_${test.id}.csv`.replace(/\s+/g, '_'), analysisMatrix(analysis))}>⬇ CSV</button></span> : null}>
         {!analysis ? <div style={{ color: PX.sub, fontSize: 13 }}>Check some sheets first (type or load the answer key, then scan or paste the marked answers). At least 10 sheets give a reliable picture.</div> : <>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
@@ -617,10 +637,11 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
         </>}
       </PremiumCard>
 
+      <div style={show('analysis')}>{step === 'analysis' && !(keyCount > 0 && checked.length) && <div className="px-card" style={{ padding: 16, color: PX.sub, fontSize: 13 }}>The analysis appears once sheets are checked against the answer key (steps 2 and 3).</div>}
       {keyCount > 0 && checked.length >= 2 && <MissionSainikOmrCompare checked={checked} scanMeta={scanMeta} find={find} maxBy={maxBy} groupWord={P.groupWord} test={test} institute={institute} isMobile={isMobile} />}
 
-      <MissionSainikOmrAdvanced rows={checked} keyArr={key} find={find} testId={test.id} isMobile={isMobile} />
-      <PremiumCard title="Answer similarity" subtitle="Pairs of students who chose the same WRONG answers on many questions — an indicator to look at, never proof"
+      <MissionSainikOmrAdvanced rows={checked} keyArr={key} find={find} testId={test.id} isMobile={isMobile} /></div>
+      <PremiumCard style={show('analysis')} title="Answer similarity" subtitle="Pairs of students who chose the same WRONG answers on many questions — an indicator to look at, never proof"
         right={sim ? <span style={{ display: 'flex', gap: 6 }}><button type="button" className="px-hbtn" onClick={() => { const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print'); w.document.write(similarityHtml(sim, { title: `${opts.title || ''} · answer similarity`, institute: institute?.name || '' })); w.document.close() }}>🖨 Print</button><button type="button" className="px-hbtn" onClick={() => downloadCsv(`Answer_similarity_${test.id}.csv`.replace(/\s+/g, '_'), similarityMatrix(sim))}>⬇ CSV</button></span> : null}>
         {!sim ? <div style={{ color: PX.sub, fontSize: 13 }}>Needs the answer key and at least 6 checked sheets.</div> : sim.pairs.length === 0 ? <div style={{ color: '#0f7a4c', fontSize: 13 }}>✓ No pair of the {sim.students} sheets stands out.</div> : <>
           <div style={{ fontSize: 12.5, color: PX.sub, marginBottom: 8 }}>{sim.total} pair{sim.total === 1 ? '' : 's'} stand out among {sim.students} sheets{placeOf ? '; seating comes from the saved plan' : ' (save a seating plan in Exam arrangement to see who sat together)'}.</div>
