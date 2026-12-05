@@ -34,6 +34,7 @@ import MissionSainikOmrStudents from './MissionSainikOmrStudents'
 import MissionSainikDupCheck from './MissionSainikDupCheck'
 import { makeVersion, paperHealth, csvToQuestionText, CSV_TEMPLATE, wordWrap, mergePaperConfig, orderedSections, FONT_STACKS } from './lib/missionSainikPaper'
 import PaperPreview from './PaperPreview'
+import { withPrintAllowed } from './lib/printGuard'
 import { bookCss as bookCssOf, previewCss as previewCssOf } from './lib/missionSainikPaperCss'
 import QuestionFilterBar from './QuestionFilterBar'
 import { EMPTY_FILTER, filterQuestions } from './lib/questionFilter'
@@ -617,6 +618,8 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const ordSecs = orderedSections(cfg.sections, pc)                       // printed order, hidden sections removed
   // keyOnly: while a setter's own answer key is built, only these sections are printed (numbers stay as in the full paper).
   let keyOnly = null
+  // ownBook: while a setter's own question book is built, each section holds only the questions they uploaded (all of them)
+  let ownBook = null
   const printLive = t => ordSecs.filter(sc => avail(t, sc) && (!keyOnly || keyOnly.includes(sc.label)))
   const printTotal = t => printLive(t).reduce((a, sc) => a + sc.q, 0)
   const startOf = label => {
@@ -631,7 +634,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   let mergeNow = byVersion && !!ver.merge
   const mergedOf = (t, label) => { const sc = cfg.sections.find(x => x.label === label); return mergeTeacherSets(setRows(t, label), sc?.q || 0, settersOf(t, label), (who, name) => matchesOne(who, name, staffNames)) }
   const nSets = () => (mergeNow ? 1 : ver.sets)
-  const assemble = (t, setIdx = 0) => mergeNow ? (() => {
+  const assemble = (t, setIdx = 0) => mergeNow && !ownBook ? (() => {
     let no = 1
     return printLive(t).map(sc => {
       const m = mergedOf(t, sc.label)
@@ -644,8 +647,8 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     })
   })() : printLive(t).map(sc => {
     // Practice bank: Version A is the first teacher's own set, B the second's … Other series: the admin's chosen questions (or the first q).
-    let items = byVersion ? flavourItems(setRows(t, sc.label), sc.q, setIdx) : usedQuestions(get(t, sc.label), sc.q)
-    if (ver.shuffleQ || ver.shuffleOpts) items = makeVersion(items, { seed: `${series}|${t}|${sc.label}|${SET_LETTERS[setIdx]}`, shuffleQ: ver.shuffleQ, shuffleOpts: ver.shuffleOpts })
+    let items = ownBook ? ownBook(t, sc.label) : byVersion ? flavourItems(setRows(t, sc.label), sc.q, setIdx) : usedQuestions(get(t, sc.label), sc.q)
+    if (!ownBook && (ver.shuffleQ || ver.shuffleOpts)) items = makeVersion(items, { seed: `${series}|${t}|${sc.label}|${SET_LETTERS[setIdx]}`, shuffleQ: ver.shuffleQ, shuffleOpts: ver.shuffleOpts })
     return { ...sc, from: startOf(sc.label), items: items.map((q, i) => ({ ...q, no: startOf(sc.label) + i })) }
   })
   const qTotal = (t, secs) => (mergeNow ? secs.reduce((a, x) => a + x.q, 0) : printTotal(t))
@@ -836,6 +839,44 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
       audit('view_key_setter', `${series}:${t}`, { sections: sc.sections, full: sc.full })
       setPreview({ html: shell(allBodies(t, true), title, false), title, t, key: true })
     } finally { keyOnly = null }
+  }
+  // 📖 A setter's own questions as a printed book: GNSI logo cover, the questions in the two-column exam-book style, then their
+  // answer key. Only the setter of a section (never other staff) — printing stays switched off for everything else.
+  const mySections = t => live(t).filter(s => settersOf(t, s.label).some(isMe)).map(s => s.label)
+  const mineOf = (t, label) => get(t, label).filter(q => q.uploaded_by === myName || isOwnUpload(myName, q.uploaded_by, staffNames))
+  const setterBook = t => {
+    const secs0 = mySections(t)
+    if (!secs0.length) return setMsg('🔒 Only the setter of a section can print its questions.')
+    const n = secs0.reduce((a, l) => a + mineOf(t, l).length, 0)
+    if (!n) return setMsg('❌ You have not uploaded any questions in your section yet.')
+    const gnsiLogo = `${location.origin}/gnsi-logo-top.webp`, mark = `${location.origin}/gnsi-mark.webp`
+    const id = `${cfg.prefix}-${String(t).padStart(2, '0')}${series === 'practice' ? ` (for PMT-${String(t).padStart(2, '0')})` : ''}`
+    const date = cfg.tests.find(x => x.no === t)?.date
+    const secTitles = secs0.map(l => cfg.sections.find(x => x.label === l)?.title || l)
+    const who = fullName(myName) || myName
+    let qBody, kBody
+    keyOnly = secs0; ownBook = mineOf
+    try { qBody = bookBody(t, false, 0, false); kBody = bookBody(t, true, 0, false) } finally { keyOnly = null; ownBook = null }
+    const cover = `<div class="sbk-cover"><img class="sbk-logo" src="${esc(gnsiLogo)}" alt="GNSI" onerror="this.src='${esc(mark)}'">
+<div class="sbk-inst">${esc(instName)}</div><div class="sbk-tag">${esc(brand.tagline || 'Excellence in Guidance')}</div>
+<div class="sbk-title">QUESTION BOOK</div><div class="sbk-sub">${esc(paperName)} 2027 · ${esc(id)}</div>
+<div class="sbk-sec">${secTitles.map(esc).join(' · ')}</div>
+<div class="sbk-tiles"><div><b>${n}</b><span>Questions</span></div><div><b>${esc(who)}</b><span>Question setter</span></div>${date ? `<div><b>${esc(fmtShort(date))}</b><span>Test date</span></div>` : ''}</div>
+<div class="sbk-conf">CONFIDENTIAL · FOR THE SETTER'S OWN USE · NOT TO BE SHARED BEFORE THE TEST</div></div>`
+    const bookShell = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(`${id} · ${secTitles.join(', ')} · Question book`)}</title><style>${bookCss}${figCss}${brandCss}
+.sbk-cover{min-height:255mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:4mm;font-family:${F};page-break-after:always}
+.sbk-logo{max-width:120mm;max-height:42mm;object-fit:contain}.sbk-inst{font:800 20pt ${F};color:#132a4f}.sbk-tag{font:600 11pt ${F};color:#8a6a1c;letter-spacing:.08em}
+.sbk-title{margin-top:10mm;padding:5mm 18mm;border-radius:6mm;background:linear-gradient(160deg,#16243d,#0b1424);color:#fff;font:800 30pt ${F};letter-spacing:.08em;border-bottom:2mm solid #c9a24a;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sbk-sub{font:800 15pt ${F};color:#132a4f}.sbk-sec{font:700 13pt ${F};color:#333;padding:2mm 8mm;border:1.4pt solid #132a4f;border-radius:3mm}
+.sbk-tiles{display:flex;gap:4mm;margin-top:6mm}.sbk-tiles div{padding:3mm 6mm;border:.8pt solid #dde3ee;border-left:2mm solid #132a4f;border-radius:3mm;text-align:left}.sbk-tiles b{display:block;font:800 13pt ${F}}.sbk-tiles span{font:600 8.5pt ${F};color:#5d6b82;text-transform:uppercase;letter-spacing:.06em}
+.sbk-conf{margin-top:10mm;font:800 9.5pt ${F};color:#8a1c1c;letter-spacing:.08em}
+.sbk-run{display:flex;align-items:center;gap:3mm;border-bottom:1.2pt solid #132a4f;padding-bottom:1.5mm;margin-bottom:3mm;font:700 9pt ${F};color:#132a4f}.sbk-run img{height:8mm}
+.sbk-key{page-break-before:always}</style></head><body>${cover}
+<div class="sbk-run"><img src="${esc(mark)}" alt=""><span>${esc(instName)} · ${esc(id)} · ${secTitles.map(esc).join(', ')} · set by ${esc(who)}</span></div>${qBody}
+<div class="sbk-key"><div class="sbk-run"><img src="${esc(mark)}" alt=""><span>Answer key · ${esc(id)} · ${secTitles.map(esc).join(', ')}</span></div>${kBody}</div>
+<script>window.onload=function(){setTimeout(function(){window.print()},500)}</script></body></html>`
+    audit('print_setter_book', `${series}:${t}`, { sections: secs0, questions: n })
+    withPrintAllowed(() => { const w = window.open('', '_blank'); if (!w) { setMsg('❌ Allow pop-ups to print'); return } w.document.write(bookShell); w.document.close() })
   }
   // Word (.docx): the paper (or the answer key) as a real Word file — letterhead, sections, questions, figures, sets one after another.
   const exportWord = async (t, key, o = {}) => {
@@ -1166,6 +1207,9 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                 <button type="button" onClick={() => exportWord(testNo, true)} title="The answer key as a Word (.docx) file"><Icon name="certs" size={16} />Key .docx</button>
                 <button type="button" onClick={() => exportWord(testNo, false, { answers: true })} title="Every question of this test with its answer, as a Word (.docx) file"><Icon name="upload" size={16} style={{ transform: 'rotate(180deg)' }} />Bank .docx</button>
               </>}
+            </div>}
+            {mySections(testNo).length > 0 && <div className="acts">
+              <button type="button" onClick={() => setterBook(testNo)} title="Print the questions you set, as a book with the GNSI logo (cover, questions in two columns, your answer key)"><Icon name="print" size={16} />📖 Print my questions (book)</button>
             </div>}
             {!cleared && myKey(testNo).sections.length > 0 && <div className="acts">
               <button type="button" className="gold" onClick={() => setterKey(testNo)} title="The answers of the questions you set for this test"><Icon name="certs" size={16} />Answer key</button>
