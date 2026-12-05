@@ -180,3 +180,29 @@ ${head(o, ['MERIT LIST', cut ? `${qn} / ${reports.count}` : String(reports.count
 <div class="foot">${esc(o.marksNote || '')}${cut && o.cutText ? ' · ' + esc(o.cutText) : ''}. Percentile = share of the group that scored below the student (ties count half).</div>
 <div class="sig" style="position:static;margin-top:30mm"><div>Exam controller</div><div>Principal</div></div>${autoPrint ? '<script>window.onload=function(){setTimeout(function(){window.print()},400)}</script>' : ''}</body></html>`
 }
+
+// ── by class: one section per class (Achiever, Champion, Leader …), each with its class rank, class average and topper ──
+const CLASS_ORDER = ['achiever', 'champion', 'leader']
+const classOrder = b => { const i = CLASS_ORDER.findIndex(k => String(b || '').toLowerCase().startsWith(k)); return i < 0 ? 9 : i }
+// the cards of one class as a report of their own: rank = class rank, overall rank kept as overall
+export function reportsByClass(reports) {
+  const by = new Map(); reports.cards.forEach(c => { const l = by.get(c.batch || '—') || []; l.push(c); by.set(c.batch || '—', l) })
+  return [...by].sort((a, b) => classOrder(a[0]) - classOrder(b[0]) || a[0].localeCompare(b[0])).map(([batch, list]) => {
+    const labels = list[0]?.subjects.map(x => x.label) || [], classAvg = {}, top = {}
+    for (const l of labels) { const v = list.map(c => c.subjects.find(x => x.label === l)?.marks ?? 0); classAvg[l] = r2(v.reduce((a, b) => a + b, 0) / Math.max(1, v.length)); top[l] = Math.max(...v) }
+    const cards = list.map(c => ({ ...c, overall: c.rank, rank: c.batchRank, batchRank: c.rank, batchOf: reports.count }))   // the merit list's 2nd rank column shows the overall rank
+    return { batch, report: { ...reports, cards, classAvg, top, count: cards.length } }
+  })
+}
+const bodyOf = html => html.slice(html.indexOf('<body>') + 6, html.lastIndexOf('</body>')).replace(/<script>[\s\S]*?<\/script>/g, '')
+const styleOf = html => html.slice(html.indexOf('<style>') + 7, html.indexOf('</style>'))
+// class summary / merit list with every class on its own page(s)
+export function byClassHtml(kind, reports, o = {}, { autoPrint = true, accent = '#132a4f' } = {}) {
+  const make = kind === 'merit' ? meritListHtml : classSummaryHtml
+  const parts = reportsByClass(reports).map(({ batch, report }, i) => {
+    const html = make(report, { ...o, title: `${o.title || ''} · ${batch}` }, { autoPrint: false, accent })
+    const body = bodyOf(html).replace('<th>Batch rank</th>', '<th>Overall rank</th>').replace(/<h2>([^<]*)<\/h2>/, `<h2>$1 — ${esc(batch)} (${report.count} students · class rank)</h2>`)
+    return { style: styleOf(html), body: `<section style="${i ? 'page-break-before:always' : ''}">${body}</section>` }
+  })
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${kind === 'merit' ? 'Merit list' : 'Class summary'} by class – ${esc(o.title || '')}</title><style>${parts[0]?.style || ''}</style></head><body>${parts.map(p => p.body).join('')}${autoPrint ? '<script>window.onload=function(){setTimeout(function(){window.print()},400)}</script>' : ''}</body></html>`
+}
