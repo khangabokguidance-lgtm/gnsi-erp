@@ -323,7 +323,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     if (!canKey) return setMsg?.('🔒 The answer key is locked until the test date.')
     setKBusy(true)
     try {
-      const { key: k, short } = await P.loadKey({ kind, test, sections, set: kSet, shuffleQ: kShufQ, shuffleOpts: kShufO })
+      const { key: k, short } = await P.loadKey({ kind, test, sections, set: kSet, shuffleQ: kShufQ, shuffleOpts: kShufO, cls: flt.batch || "" })
       if (!k.some(Boolean)) setMsg?.('❌ No questions with answers are saved for this test yet.')
       else { setKeyText(keyToText(k)); setMsg?.(short.length ? `✅ Key loaded — still missing: ${short.map(x => `${x.label} (${x.have}/${x.need})`).join(', ')}` : `✅ Key loaded from the question bank (${total} answers, Set ${kSet})`) }
     } catch (e) { setMsg?.('❌ Could not load the questions: ' + (e.message || e)) }
@@ -353,7 +353,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     if (!keyCount) {
       if (!canKey) { setMsg?.('🔒 The answer key is locked until the test date. Type it in the card below and press OK again.'); return }
       try {
-        const { key: k } = await P.loadKey({ kind, test, sections, set: kSet, shuffleQ: kShufQ, shuffleOpts: kShufO })
+        const { key: k } = await P.loadKey({ kind, test, sections, set: kSet, shuffleQ: kShufQ, shuffleOpts: kShufO, cls: flt.batch || "" })
         if (!k.some(Boolean)) { setMsg?.('❌ No answer key yet: type it in the card below (or save the questions with answers) and press OK again.'); return }
         setKeyText(keyToText(k))
       } catch (e) { setMsg?.('❌ Could not load the answer key: ' + (e.message || e)); return }

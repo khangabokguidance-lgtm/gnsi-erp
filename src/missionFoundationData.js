@@ -419,3 +419,16 @@ export function copyForClass(sharedPapers, className, existing = []) {
     duration_min: p.duration_min ?? null, setter: p.setter || null, setter2: p.setter2 || null, verifier: p.verifier || null, status: 'Pending',
   }))
 }
+
+// ── Question sets: the common paper, a class's own set, and practice questions ──
+// A class sits its own questions for a subject when it has any, otherwise the common questions (class_name '').
+// Practice questions (set_kind 'practice') never go into a test paper or its OMR key.
+export const setKindOf = q => (q?.set_kind === 'practice' ? 'practice' : 'test')
+export function questionsForSet(all, { cls = '', kind = 'test', fallback = true } = {}) {
+  const rows = (all || []).filter(q => setKindOf(q) === kind)
+  if (!cls) return rows.filter(q => !q.class_name)
+  const own = rows.filter(q => q.class_name === cls)
+  if (!fallback) return own
+  const ownSubjects = new Set(own.map(q => q.subject))
+  return [...own, ...rows.filter(q => !q.class_name && !ownSubjects.has(q.subject))]
+}
