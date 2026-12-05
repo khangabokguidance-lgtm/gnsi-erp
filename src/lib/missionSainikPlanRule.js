@@ -18,10 +18,26 @@ const STOP = new Set(['and', 'of', 'the', 'a', 'an', 'in', 'on', 'to', 'for', 'w
 const stem = w => w.replace(/(ies)$/, 'y').replace(/(ches|shes|sses|xes)$/, m => m.slice(0, -2)).replace(/([^s])s$/, '$1')
 const wordsOf = memo1(x => norm(x).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(w => w && !STOP.has(w)).map(stem))
 const within = (chapter, topic) => { const c = wordsOf(chapter), t = new Set(wordsOf(topic)); return c.length > 0 && c.every(w => t.has(w)) }
+// Sub-topics that do not name their chapter: "Comparison of Degrees" is part of Adjectives, "Present Perfect Tense" of
+// "Tense Forms", "Collective Nouns" of "Kinds of Nouns". [a word of the chapter, the sub-topics it covers]
+const SUBTOPICS = [
+  ['adjective', /\b(degrees? of comparison|comparison of (the )?degrees?|comparatives?|superlatives?|positive degree|order of adjectives?)\b/],
+  ['noun', /\b(common|proper|collective|abstract|material|countable|uncountable|compound) nouns?\b|\b(gender|singular and plural|singular|plural|possessive case)\b/],
+  ['pronoun', /\b(personal|reflexive|emphatic|relative|demonstrative|interrogative|indefinite|distributive|possessive) pronouns?\b/],
+  ['verb', /\b(transitive|intransitive|auxiliary|helping|modal|main|phrasal|regular|irregular) verbs?\b|\bforms? of (the )?verbs?\b/],
+  ['tense', /\b(present|past|future)( (simple|continuous|progressive|perfect|perfect continuous))? tenses?\b|\b(simple|continuous|progressive|perfect) tenses?\b/],
+  ['article', /\b(a,? an,? (and )?the|definite articles?|indefinite articles?|use of articles?)\b/],
+  ['preposition', /\bprepositions? of (time|place|direction|movement)\b/],
+  ['conjunction', /\b(coordinating|subordinating|correlative) conjunctions?\b/],
+  ['adverb', /\badverbs? of (manner|place|time|frequency|degree)\b/],
+  ['fraction', /\b(proper|improper|mixed|like|unlike|equivalent|unit) fractions?\b/],
+]
+const bySubtopic = (list, topic) => { const t = norm(topic); return list.find(c => { const cw = wordsOf(c); return SUBTOPICS.some(([k, re]) => cw.includes(k) && re.test(t)) }) }
+
 export const matchChapter = (chapters, topic) => {
   const list = chapters || [], want = canon(topic); if (!want) return null
   return list.find(c => norm(c) === norm(topic)) || list.find(c => canon(c) === want) || list.find(c => partsOf(c).includes(want))
-    || list.find(c => within(c, topic)) || list.find(c => partsOf(c).some(p => within(p, topic))) || null
+    || list.find(c => within(c, topic)) || list.find(c => partsOf(c).some(p => within(p, topic))) || bySubtopic(list, topic) || null
 }
 
 // list: questions being uploaded · chapters: planned for this test+section · defTopic: chapter picked / the only planned chapter · room: places left in the paper.

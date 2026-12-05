@@ -82,3 +82,15 @@ test('a sub-topic of a planned chapter matches it (Relative Pronoun → Pronouns
   const r = routePreMock({ list: [{ question: 'x', topic: 'Relative Pronoun' }], chapters: plan, room: 25 })
   assert.equal(r.error, undefined); assert.equal(r.paper[0].topic, 'Pronouns')
 })
+
+test('sub-topics that do not name their chapter still match it', async () => {
+  const { matchChapter, routePreMock } = await import('../src/lib/missionSainikPlanRule.js')
+  assert.equal(matchChapter(['Adjectives'], 'Comparison of Degrees'), 'Adjectives')
+  assert.equal(matchChapter(['Adjectives'], 'Degrees of Comparison'), 'Adjectives')
+  assert.equal(matchChapter(['Tense Forms'], 'Present Perfect Tense'), 'Tense Forms')
+  assert.equal(matchChapter(['Kinds of Nouns'], 'Collective Nouns'), 'Kinds of Nouns')
+  assert.equal(matchChapter(['Adjectives'], 'Tense Forms'), null)
+  assert.equal(matchChapter(['Adjectives'], 'Collective Nouns'), null)
+  const r = routePreMock({ list: [{ topic: 'Comparison of Degrees' }], chapters: ['Adjectives'], room: Infinity })
+  assert.equal(r.paper[0].topic, 'Adjectives')
+})
