@@ -97,7 +97,7 @@ function readCanvas(canvas, layout, total, dark) {
   return out
 }
 
-export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport, groups = [], groupWord = 'Section', onFilter, onOkSave, folder = null, onRows, jobKey = 'omr', canAddStudents = false, onAddStudents, saveGuests = null, onlyClasses = null }) {
+export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport, groups = [], groupWord = 'Section', onFilter, onOkSave, folder = null, onRows, jobKey = 'omr', canAddStudents = false, onAddStudents, saveGuests = null, onlyClasses = null, onSetClass = null, classChoices = null }) {
   const input = useRef(null)
   // the scan lives in a background job (lib/omrScanJobs): leaving this screen does not stop it or lose what is read
   const job = useScanJob(jobKey)
@@ -365,7 +365,12 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
                 <td style={{ padding: '4px 8px' }}><input className="px-input" style={{ width: 70, fontWeight: 800 }} value={r.roll} onChange={e => patch(r.id, { roll: e.target.value.replace(/[^0-9?]/g, '').slice(0, 4) })} aria-label="Roll number" /></td>
                 <td style={{ padding: '4px 8px', fontWeight: 700, whiteSpace: 'nowrap' }}>{st ? (st.gcc || <span style={{ color: PX.sub }}>—</span>) : <span style={{ color: PX.sub }}>—</span>}</td>
                 <td style={{ padding: '4px 8px' }}>{st
-                  ? <span style={{ color: '#0f7a4c', fontWeight: 700 }}>✓ {st.name}{st.batch && <small style={{ color: PX.sub, fontWeight: 600 }}> · {st.batch}</small>}</span>
+                  ? <span style={{ color: '#0f7a4c', fontWeight: 700 }}>✓ {st.name}{onSetClass && classChoices?.length
+                    ? <> · <select value={classChoices.some(c => c.key === st.batchKey) ? st.batchKey : ''} onChange={e => e.target.value && onSetClass(st, e.target.value)} onClick={e => e.stopPropagation()} title={st.batchNow ? `Today in ${st.batchNow}` : 'The class this student’s result goes in'} aria-label={`Result class of ${st.name}`}
+                        style={{ fontSize: 11.5, fontWeight: 700, color: PX.navy, border: `1px solid ${PX.line}`, borderRadius: 6, padding: '1px 4px', background: '#fff' }}>
+                        {!classChoices.some(c => c.key === st.batchKey) && <option value="">{st.batch || 'choose…'}</option>}
+                        {classChoices.map(c => <option key={c.key} value={c.key}>{c.label}</option>)}</select></>
+                    : st.batch && <small style={{ color: PX.sub, fontWeight: 600 }}> · {st.batch}</small>}</span>
                   : <span style={{ color: '#8a5a00' }}>no student with this roll{sg && <> · <button type="button" className="px-hbtn" title={`Fits the ${sg.why}`} onClick={() => { patch(r.id, { roll: sg.roll }) }}>Is it {sg.s.name} ({sg.roll})?</button></>}</span>}{r.section && <small style={{ color: PX.sub }}> · sec {r.section}</small>}</td>
                 <td style={{ padding: '4px 8px', color: PX.sub }}>{r.name || '—'}</td>
                 <td style={{ padding: '4px 8px', color: PX.sub }}>{total - c.blank - c.multi} answered{c.blank ? ` · ${c.blank} blank` : ''}{c.multi ? <b style={{ color: '#b42318' }}> · {c.multi} double</b> : ''}</td>

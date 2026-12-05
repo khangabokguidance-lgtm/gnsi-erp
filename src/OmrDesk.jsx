@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { GUESTS_KEY, parseGuests } from './lib/missionSainikStudents'
-import { RESULT_CLASS_KEYS, studentKey } from './lib/resultClasses'
+import { RESULT_CLASS_KEYS, studentKey, placeStudents, parseSetting, RESULT_CLASSES_KEY } from './lib/resultClasses'
 import { loadAll } from './lib/mockTestStore'
 import { withOnlyOmr } from './lib/missionSainikExam'
 import { toSainikClasses, CLASS_LABELS } from './useSainikRoster'
@@ -48,11 +48,14 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   // who is not in the old class lists is put in their PREVIOUS class (the latest of the three they were saved in)
   const [prevClass, setPrevClass] = useState(null)
   useEffect(() => { if (P.id !== 'sainik') return undefined; let on = true; loadAll().then(r => toSainikClasses(withOnlyOmr(r))).then(x => { if (on) setPrevClass(x.previous || new Map()) }).catch(() => {}); return () => { on = false } }, [P.id])
-  const roster = useMemo(() => (P.id !== 'sainik' || !rosterT || !prevClass ? rosterT : rosterT.map(s => {
+  const rosterP = useMemo(() => (P.id !== 'sainik' || !rosterT || !prevClass ? rosterT : rosterT.map(s => {
     if (RESULT_CLASS_KEYS.includes(s.batchKey) || RESULT_CLASS_KEYS.some(k => String(s.batch || '').toLowerCase().startsWith(k))) return s
     const k = prevClass.get(studentKey(s.gcc, s.name))
     return k ? { ...s, batch: CLASS_LABELS[k] || k, batchKey: k, batchNow: s.batchNow || s.batch, classFrom: 'previous' } : s
   })), [P.id, rosterT, prevClass])
+  // ✎ the class chosen by hand on a scanned sheet (saved in the old class division, so every result screen follows it)
+  const [classSet, setClassSet] = useState({})
+  const roster = useMemo(() => (!rosterP || !Object.keys(classSet).length ? rosterP : rosterP.map(s => { const k = classSet[s.id]; return k && k !== s.batchKey ? { ...s, batch: CLASS_LABELS[k] || k, batchKey: k, batchNow: s.batchNow || s.batch, resultClass: true } : s })), [rosterP, classSet])
   const [flt, setFlt] = useState(emptyFilter), [scanMeta, setScanMeta] = useState(() => new Map()), [scanCount, setScanCount] = useState({ shown: 0, total: 0 })
   const [repGrid, setRepGrid] = useState(true), [repAvg, setRepAvg] = useState(true)
   const [cut, setCut] = useState({ total: '', section: '' }), [showTrend, setShowTrend] = useState(false), [history, setHistory] = useState(null)
@@ -215,6 +218,21 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     if (error) throw error
     audit('omr_keep_guests', `${kind}:${test.no}`, { students: add.length })
   }
+  const setResultClass = async (st, key) => {
+    if (!isAdmin) return setMsg?.('Only an admin can change a student’s class.')
+    try {
+      const { data, error: e1 } = await supabase.from('mission_sainik_settings').select('value').eq('key', RESULT_CLASSES_KEY).maybeSingle()
+      if (e1) throw e1
+      const cur = parseSetting(data?.value) || { classes: {} }
+      const value = { ...cur, on: true, at: new Date().toISOString(), by: who, classes: placeStudents(cur.classes || {}, [{ s: st, key }]) }
+      const { error } = await supabase.from('mission_sainik_settings').upsert({ key: RESULT_CLASSES_KEY, value: JSON.stringify(value), updated_by: who, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+      if (error) throw error
+      setClassSet(m => ({ ...m, [st.id]: key }))
+      audit('omr_set_class', `${kind}:${test.no}`, { student: st.name, to: key })
+      setMsg?.(`✅ ${st.name} → ${CLASS_LABELS[key] || key} (results and reports use this class)`)
+    } catch (e) { setMsg?.('❌ Could not change the class: ' + (e.message || e)) }
+  }
+  const classChoices = useMemo(() => RESULT_CLASS_KEYS.map(k => ({ key: k, label: CLASS_LABELS[k] || k })), [])
   const emptyFolder = async (k, no) => {
     if (!isAdmin) return
     if (!window.confirm(`Empty the folder of this test?\n\nIts saved sheets, pictures, answer key and checked answers are removed from the cloud. Marks already saved stay.`)) return
@@ -399,7 +417,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
       </PremiumCard>
 
       <PremiumCard title="Scan answer sheets" subtitle="Read candidates’ filled sheets from photos, scans or a PDF — roll number, name and every answer">
-        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount} groups={P.groups} groupWord={P.groupWord} onFilter={patch => setFlt(f => ({ ...f, ...patch }))} onOkSave={okAndSave} folder={folder.for === fKey ? folder : null} onRows={onRows} jobKey={`omr:${P.id}`} canAddStudents={isAdmin} saveGuests={P.id === 'sainik' ? saveGuests : null} onlyClasses={P.id === 'sainik' ? RESULT_CLASS_KEYS : null} onAddStudents={list => { setAddedStudents(a => [...a, ...list]); audit('omr_add_students', `${kind}:${test.no}`, { students: list.length }) }}
+        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount} groups={P.groups} groupWord={P.groupWord} onFilter={patch => setFlt(f => ({ ...f, ...patch }))} onOkSave={okAndSave} folder={folder.for === fKey ? folder : null} onRows={onRows} jobKey={`omr:${P.id}`} canAddStudents={isAdmin} saveGuests={P.id === 'sainik' ? saveGuests : null} onlyClasses={P.id === 'sainik' ? RESULT_CLASS_KEYS : null} onSetClass={P.id === 'sainik' && isAdmin ? setResultClass : null} classChoices={classChoices} onAddStudents={list => { setAddedStudents(a => [...a, ...list]); audit('omr_add_students', `${kind}:${test.no}`, { students: list.length }) }}
           onPrintStudents={list => print(list.map(s => { const p = placeOf ? placeOf(s.id) : null; return { name: s.name, gcc: s.gcc, section: P.autoGroup(s), ...(p ? { room: p.room, seat: p.seat } : {}) } }))}
           onUse={lines => { setRespText(t => mergeSheetLines(t, lines)); setMsg?.('✅ Sent to the checker below'); setTimeout(() => document.getElementById('omr-checker')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />
         {keyCount === 0 && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: type the answer key in the card below first and each sheet is scored as soon as it is read.</div>}
