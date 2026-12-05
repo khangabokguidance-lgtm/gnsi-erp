@@ -5,7 +5,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { supabase } from './supabase'
 import { useSainikRoster, CLASS_LABELS } from './useSainikRoster'
-import { RESULT_CLASSES_KEY, guessClassKey, parseClassSheet, matchReport, parseSetting } from './lib/resultClasses'
+import { RESULT_CLASSES_KEY, guessClassKey, parseClassSheet, matchReport, parseSetting, oldClassFinder, placeStudents, splitByMarks } from './lib/resultClasses'
+import { loadAll } from './lib/mockTestStore'
+import { withOnlyOmr, keyOf } from './lib/missionSainikExam'
 import { downloadCsv } from './lib/missionSainikExport'
 
 const CLASSES = ['achiever', 'champion', 'leader'].map(key => ({ key, label: CLASS_LABELS[key] || key }))
@@ -58,6 +60,40 @@ export default function MissionSainikResultClasses({ isAdmin = false, setMsg, is
   }
   const csv = () => downloadCsv('Old_class_division.csv', [['Old class', 'GCC No', 'Name'], ...Object.entries(shown || {}).flatMap(([k, l]) => l.map(x => [CLASS_LABELS[k] || k, x.g, x.n]))])
 
+  // ── Combined course students: each into Achiever, Champion or Leader for results ──
+  const [cOpen, setCOpen] = useState(false), [picks, setPicks] = useState(null), [marks, setMarks] = useState(null), [testSel, setTestSel] = useState('')
+  const combined = useMemo(() => (roster || []).filter(s => s.group === 'combined'), [roster])
+  const findOld = useMemo(() => oldClassFinder(cur?.classes || {}), [cur])
+  const startCombined = () => {
+    setPicks(Object.fromEntries(combined.map(s => [s.id, findOld(s)?.key || ''])))
+    setCOpen(true)
+    if (!marks) loadAll().then(r => setMarks(withOnlyOmr(r).rows)).catch(() => setMarks([]))
+  }
+  const testsWithMarks = useMemo(() => {
+    if (!marks) return []
+    const ck = new Set(combined.map(s => keyOf({ gcc_no: s.gcc, student_name: s.name })))
+    const m = new Map()
+    for (const r of marks) if (ck.has(keyOf(r))) { const k = `${r.series}|${r.test_no}`; m.set(k, { k, label: `${r.test_name || r.series + ' · Test ' + r.test_no}`, n: (m.get(k)?.n || 0) + 1, date: r.test_date || '' }) }
+    return [...m.values()].sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.k.localeCompare(a.k))
+  }, [marks, combined])
+  const autoSplit = () => {
+    const t = testSel || testsWithMarks[0]?.k
+    if (!t) return setMsg?.('No OMR marks of the Combined students yet.')
+    const [series, no] = t.split('|')
+    const byKey = new Map(marks.filter(r => r.series === series && String(r.test_no) === no).map(r => [keyOf(r), Number(r.total) || 0]))
+    const totals = new Map(combined.map(s => [s.id, byKey.get(keyOf({ gcc_no: s.gcc, student_name: s.name }))]).filter(x => x[1] != null))
+    const res = splitByMarks(combined, totals, ['achiever', 'champion', 'leader'])
+    setPicks(p => ({ ...p, ...Object.fromEntries(res.filter(x => x.key).map(x => [x.s.id, x.key])) }))
+    setMsg?.(`Split by marks: ${totals.size} students — top third Achiever, middle Champion, rest Leader. Check and save.`)
+  }
+  const saveCombined = async () => {
+    const list = combined.map(s => ({ s, key: picks[s.id] || '' }))
+    const value = { on: true, at: new Date().toISOString(), by: who, ...(cur || {}), classes: placeStudents(cur?.classes || {}, list) }
+    value.on = true
+    if (await write(value)) { setCOpen(false); setMsg?.(`✅ ${list.filter(x => x.key).length} Combined students placed for results`) }
+  }
+  const pickCount = k => Object.values(picks || {}).filter(v => v === k).length
+
   const on = !!cur?.on
   const counts = shown ? Object.entries(shown).map(([k, l]) => `${CLASS_LABELS[k] || k} ${l.length}`).join(' · ') : ''
   return (
@@ -69,6 +105,7 @@ export default function MissionSainikResultClasses({ isAdmin = false, setMsg, is
         {rep && !draft && <span style={{ color: PX.sub, fontSize: 12.5 }}>{rep.matched} of {rep.listed} found in the list · {rep.moved.length} in a different class today</span>}
         {cur && <button type="button" className="px-hbtn" onClick={() => setOpen(o => !o)}>{open ? 'Hide details' : 'Details'}</button>}
         {cur && <button type="button" className="px-hbtn" onClick={csv}>⬇ CSV</button>}
+        {isAdmin && combined.length > 0 && <button type="button" className="px-btn ghost" onClick={() => (cOpen ? setCOpen(false) : startCombined())}>🔀 Combined students ({combined.length}) → Achiever / Champion / Leader</button>}
         {isAdmin && <label className="px-btn gold" style={{ cursor: 'pointer' }}>⬆ Upload class lists<input type="file" accept=".xls,.xlsx,.csv" multiple hidden onChange={e => { readFiles([...e.target.files]); e.target.value = '' }} /></label>}
         {isAdmin && cur && <button type="button" className="px-btn ghost" disabled={busy} onClick={toggle}>{on ? 'Switch off' : 'Switch on'}</button>}
         {isAdmin && cur && <button type="button" className="px-hbtn" disabled={busy} onClick={remove}>🗑 Remove</button>}
@@ -87,6 +124,27 @@ export default function MissionSainikResultClasses({ isAdmin = false, setMsg, is
         <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
           <button type="button" className="px-btn gold" disabled={busy || !classesOfDraft || !Object.keys(classesOfDraft).length} onClick={save}>{busy ? 'Saving…' : `💾 Save ${cur ? '(replaces the saved lists)' : 'and use for results'}`}</button>
           <button type="button" className="px-hbtn" onClick={() => setDraft(null)}>Cancel</button>
+        </div>
+      </div>}
+
+      {cOpen && picks && <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: '#f6f8fc', border: `1px solid ${PX.line}` }}>
+        <b style={{ color: PX.navy, fontSize: 13.5 }}>Combined course students — the class each gets the result in</b>
+        <div style={{ fontSize: 12, color: PX.sub, margin: '4px 0 8px' }}>Only for results (OMR, Mock marks, Student results): their course in Students does not change. Achiever {pickCount('achiever')} · Champion {pickCount('champion')} · Leader {pickCount('leader')} · not placed {combined.length - pickCount('achiever') - pickCount('champion') - pickCount('leader')}</div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, fontSize: 12.5 }}>
+          <span style={{ fontWeight: 700, color: PX.sub }}>Split by marks of</span>
+          <select className="px-input" style={{ width: 'auto' }} value={testSel} onChange={e => setTestSel(e.target.value)} disabled={!marks}>{!marks ? <option>Loading marks…</option> : testsWithMarks.length ? testsWithMarks.map(t => <option key={t.k} value={t.k}>{t.label} · {t.n} students</option>) : <option value="">No marks yet</option>}</select>
+          <button type="button" className="px-hbtn" disabled={!testsWithMarks.length} onClick={autoSplit}>⚡ Top third Achiever · middle Champion · rest Leader</button>
+          <span style={{ color: PX.sub }}>Put all in</span>{CLASSES.map(c => <button key={c.key} type="button" className="px-hbtn" onClick={() => setPicks(Object.fromEntries(combined.map(s => [s.id, c.key])))}>{c.label}</button>)}
+        </div>
+        <div style={{ maxHeight: 360, overflow: 'auto', display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: '4px 16px' }}>
+          {combined.map(s => <div key={s.id} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, padding: '3px 0', borderBottom: `1px dashed ${PX.line}` }}>
+            <span style={{ flex: 1, minWidth: 0 }}><b>{s.name}</b> <small style={{ color: PX.sub }}>{s.gcc || '—'} · {s.batchNow || s.batch}</small></span>
+            <div style={{ display: 'flex', gap: 3 }}>{CLASSES.map(c => <button key={c.key} type="button" onClick={() => setPicks(p => ({ ...p, [s.id]: p[s.id] === c.key ? '' : c.key }))} style={{ padding: '3px 9px', borderRadius: 99, fontSize: 11.5, fontWeight: 800, cursor: 'pointer', border: `1.5px solid ${picks[s.id] === c.key ? PX.navy : PX.line}`, background: picks[s.id] === c.key ? PX.navy : '#fff', color: picks[s.id] === c.key ? '#fff' : PX.navy }}>{c.label[0]}{isMobile ? '' : c.label.slice(1)}</button>)}</div>
+          </div>)}
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+          <button type="button" className="px-btn gold" disabled={busy} onClick={saveCombined}>{busy ? 'Saving…' : '💾 Save and use for results'}</button>
+          <button type="button" className="px-hbtn" onClick={() => setCOpen(false)}>Cancel</button>
         </div>
       </div>}
 

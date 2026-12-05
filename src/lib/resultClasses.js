@@ -84,3 +84,24 @@ export function matchReport(roster, classes) {
 }
 
 export const parseSetting = v => { try { const d = JSON.parse(v || 'null'); return d && d.classes ? d : null } catch { return null } }
+
+// ── Combined course students → Achiever / Champion / Leader for results ──
+// Put (or move) students into classes of the setting: they are taken out of every other class first.
+// picks: [{ s: roster student, key: 'achiever' | 'champion' | 'leader' | '' }] ('' = take out)
+export function placeStudents(classes, picks) {
+  const out = Object.fromEntries(Object.entries(classes || {}).map(([k, l]) => [k, [...(l || [])]]))
+  for (const { s, key } of picks) {
+    const g = digits(s.gcc), n = normName(s.name)
+    for (const k of Object.keys(out)) out[k] = out[k].filter(x => !(g ? x.g === g : normName(x.n) === n))
+    if (key) (out[key] = out[key] || []).push({ g, n: String(s.name || '').toUpperCase() })
+  }
+  return out
+}
+// split students by their total in one test: top third → first class, middle → second, rest → third (no marks → '')
+// totals: Map(student id → total); order: e.g. ['achiever', 'champion', 'leader']
+export function splitByMarks(students, totals, order) {
+  const have = students.filter(s => totals.has(s.id)).sort((a, b) => totals.get(b.id) - totals.get(a.id))
+  const n = have.length, cut1 = Math.ceil(n / 3), cut2 = Math.ceil(2 * n / 3)
+  const pick = new Map(have.map((s, i) => [s.id, order[i < cut1 ? 0 : i < cut2 ? 1 : 2]]))
+  return students.map(s => ({ s, key: pick.get(s.id) || '' }))
+}
