@@ -28,6 +28,7 @@ import MissionFoundationOmr from './MissionFoundationOmr'
 import MissionFoundationAdmit from './MissionFoundationAdmit'
 import MissionFoundationGuide from './MissionFoundationGuide'
 import MissionSainikShell from './MissionSainikShell'
+import MissionSainikArrange from './MissionSainikArrange'
 import MissionSainikStudentResults from './MissionSainikStudentResults'
 import { marksAsResults } from './lib/omrFoundation'
 import { getInstitute } from './systemSettings'
@@ -243,7 +244,22 @@ function MissionFoundationInner({ currentUser }) {
     return { done, late, next, mine }
   }, [papers, tests, testById, today, me])
 
+  // Exam arrangement (rooms, seating, door lists, invigilator duty), the same screen as Mission Sainik, for the weekly tests.
+  // Its plans are saved as mission_sainik_settings rows "arrange:foundation:<test no>" (admin only, like Mission Sainik's).
+  const [arrSettings, setArrSettings] = useState({})
+  const loadArr = useCallback(async () => {
+    const { data } = await supabase.from('mission_sainik_settings').select('key,value').like('key', 'arrange:foundation:%')
+    setArrSettings(Object.fromEntries((data || []).map(r => [r.key, r.value])))
+  }, [])
+  useEffect(() => { loadArr() }, [loadArr])
+  const putArr = async (key, value) => {
+    const { error } = await supabase.from('mission_sainik_settings').upsert({ key, value: String(value), updated_by: me || '', updated_at: new Date().toISOString() }, { onConflict: 'key' })
+    if (error) { flash('Not saved: ' + error.message + ' (admins only)', true); return false }
+    await loadArr(); return true
+  }
+  const arrKinds = useMemo(() => ({ foundation: { label: 'Foundation Test', series: MISSION_NAME, tests: () => tests.map(t => ({ no: t.test_no, id: t.title || 'Test ' + String(t.test_no).padStart(2, '0'), date: t.test_date })) } }), [tests])
   const omrStudents = useMemo(() => (students || []).filter(s => BATCHES.includes(s.batchName)).map(s => ({ id: s.id, name: s.name, gcc: s.gcc_no, phone: s.phone, batch: s.batchName })), [students])
+  const arrStudents = useMemo(() => omrStudents.map(x => ({ ...x, batchKey: String(x.batch || '').toLowerCase(), group: 'foundation' })), [omrStudents])
   const studentResRoster = useMemo(() => omrStudents.map(s => ({ ...s, batchKey: String(s.batch || '').toLowerCase() })), [omrStudents])
   const studentResRows = useMemo(() => marksAsResults({ tests, allPapersByTest, allMarks }), [tests, allPapersByTest, allMarks])
   const groups = [
@@ -261,6 +277,7 @@ function MissionFoundationInner({ currentUser }) {
     { label: 'Test day', color: '#a7771f', tabs: [
       { id: 'conduct', label: 'Test day', icon: PIcon.shield, hint: 'Checklist, attendance and marks sheets' },
       { id: 'admit', label: 'Admit cards', icon: PIcon.shield, hint: 'Print admit cards for a test' },
+      { id: 'arrange', label: 'Exam arrangement', icon: PIcon.users, hint: 'Rooms, seating plan, door lists and the invigilator duty chart with photos' },
       { id: 'marks', label: 'Marks entry', icon: PIcon.list, hint: 'All subjects, one batch at a time' },
       { id: 'omr', label: 'OMR sheets', icon: PIcon.file, hint: 'Print sheets per student, scan and check answers, report cards' },
     ] },
@@ -280,7 +297,7 @@ function MissionFoundationInner({ currentUser }) {
 
   // Same portal frame as Mission Sainik (grouped top menu, search, pins, phone bottom bar, breadcrumbs, display options);
   // Foundation keeps its own sections, tests and exam style.
-  const ICON = { schedule: '📅', teachers: '👥', students: '🎓', teaching: '📘', material: '📚', mine: '✅', maker: '🧱', conduct: '🛡️', admit: '🪪', marks: '📝', omr: '🧾', results: '🏆', studentres: '👤', analyser: '📊', prizes: '🥇', guide: '❓', chat: '💬', instbank: '🗂️', audit: '📜' }
+  const ICON = { arrange: '🪑', schedule: '📅', teachers: '👥', students: '🎓', teaching: '📘', material: '📚', mine: '✅', maker: '🧱', conduct: '🛡️', admit: '🪪', marks: '📝', omr: '🧾', results: '🏆', studentres: '👤', analyser: '📊', prizes: '🥇', guide: '❓', chat: '💬', instbank: '🗂️', audit: '📜' }
   const navGroups = [{ title: 'Home', items: [['home', '🏠', 'Home']] }, ...groups.map(g => ({ title: g.label, items: g.tabs.map(t => [t.id, ICON[t.id] || '•', t.label]) }))]
   const brand = {
     key: 'foundation', name: 'Mission Foundation', tagline: 'Foundation · Udaan & Pragati', year: '2026-27', home: 'home', tasks: 'mine', builders: ['maker'],
@@ -329,6 +346,9 @@ function MissionFoundationInner({ currentUser }) {
               {tab === 'mine' && <MineTab {...{ photoOf, papers, testById, me, isAdmin, allTeachers, savePaper, today, goMaker: id => { openWork(id); setTab('maker') } }} />}
               {tab === 'teachers' && <TeachersTab {...{ panel, panelFromDb, staffDir, tests, papersByTest, savePaper, isAdmin, me, load, flash }} />}
               {tab === 'marks' && <MarksTab {...{ allPapersByTest, tests, papersByTest, me, flash, students, isAdmin, audit, initialTest: activeTest, onSaved: loadMarks }} />}
+              {tab === 'arrange' && <MissionSainikArrange kinds={arrKinds} lastKey="gnsi_arrange_last_foundation" settings={arrSettings} putSetting={putArr} canEdit={isAdmin}
+                students={arrStudents}
+                staffNames={staffDir.map(x => x.name)} staffInfo={staffDir} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} isMobile={isMobile} today={today} institute={getInstitute()} />}
               {tab === 'admit' && <MissionFoundationAdmit institute={getInstitute()} setMsg={flash} isMobile={isMobile} today={today} students={omrStudents} tests={tests} allPapersByTest={allPapersByTest} initialTest={activeTest} />}
               {tab === 'studentres' && <MissionSainikStudentResults institute={getInstitute()} isMobile={isMobile} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} onGo={setTab} students={studentResRoster} results={studentResRows} noun="Foundation" kindName={() => 'Test'} marksTab="marks" marksLabel="Marks entry" />}
               {tab === 'guide' && <MissionFoundationGuide onGo={setTab} isMobile={isMobile} isAdmin={isAdmin} />}

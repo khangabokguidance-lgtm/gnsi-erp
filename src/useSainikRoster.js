@@ -31,6 +31,7 @@ export async function loadSainikRoster({ photos = true } = {}) {
 export function useSainikRoster(opts) {
   const [roster, setRoster] = useState(null)
   useEffect(() => {
+    if (opts?.skip) return undefined   // the caller brings its own students (Mission Foundation)
     let live = true
     // a stalled connection must not leave "Loading…" on screen for ever: after 20 s show the screen with an empty roster
     Promise.race([loadSainikRoster(opts), new Promise(res => setTimeout(() => res([]), 20000))]).then(r => { if (live) setRoster(r) }).catch(() => { if (live) setRoster([]) })
