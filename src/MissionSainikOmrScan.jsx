@@ -94,7 +94,7 @@ function readCanvas(canvas, layout, total, dark) {
   return out
 }
 
-export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport, groups = [], groupWord = 'Section', onFilter, onOkSave }) {
+export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport, groups = [], groupWord = 'Section', onFilter, onOkSave, folder = null, onRows }) {
   const input = useRef(null)
   const [rows, setRows] = useState([]), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [open, setOpen] = useState(null)
   const find = useMemo(() => studentIndex(roster || []), [roster])
@@ -150,7 +150,14 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
     const t = setTimeout(() => { try { const keep = rows.filter(r => r.ok).map(r => ({ id: r.id, label: r.label, roll: r.roll, name: r.name, test: r.test, section: r.section, answers: r.answers, faint: r.faint, flipped: r.flipped, manual: r.manual, confirmed: r.confirmed })); if (keep.length) localStorage.setItem(saveKey, JSON.stringify({ at: Date.now(), rows: keep })) } catch { /* storage full: the work simply is not kept */ } }, 1200)
     return () => clearTimeout(t)
   }, [rows, saveKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  const restore = () => { setRows(saved.rows.map(r => ({ ...r, ok: true, error: '', thumb: null, src: null, turns: 0, T: null, layout: null, k: 1, fw: 0, fitError: 0, faint: r.faint || [], answers: Array.from({ length: total }, (_, i) => r.answers?.[i] || '') }))); setSaved(null); setMsg?.('✅ Sheets from your last session restored (without their pictures)') }
+  const revive = (r, thumb = null) => ({ ...r, ok: true, error: '', thumb, src: null, turns: 0, T: null, layout: null, k: 1, fw: 0, fitError: 0, faint: r.faint || [], answers: Array.from({ length: total }, (_, i) => r.answers?.[i] || '') })
+  const restore = () => { setRows(saved.rows.map(r => revive(r))); setSaved(null); setMsg?.('✅ Sheets from your last session restored (without their pictures)') }
+  // 📁 the test's folder in the cloud: its saved sheets (with their pictures) open by themselves when nothing is on screen
+  useEffect(() => { onRows?.(rows) }, [rows]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [fromFolder, setFromFolder] = useState('')
+  const folderSheets = folder?.data?.sheets || []
+  const openFolder = () => { setRows(folderSheets.map(r => revive(r, folder.urls?.[r.pic] || null))); setOpen(null); setFromFolder(folder.for); setSaved(null); setMsg?.(`📁 ${folderSheets.length} sheet${folderSheets.length === 1 ? '' : 's'} opened from this test’s folder`) }
+  useEffect(() => { if (folder?.for && folderSheets.length && fromFolder !== folder.for && !rows.length) openFolder() }, [folder]) // eslint-disable-line react-hooks/exhaustive-deps
   const discard = () => { try { localStorage.removeItem(saveKey) } catch { /* ignore */ } setSaved(null) }
   const patch = (id, p) => setRows(rs => rs.map(r => (r.id === id ? { ...r, ...p, ...('confirmed' in p ? {} : { confirmed: false }) } : r)))
   const setAnswers = (id, text) => patch(id, { answers: parseResponses(text, total) })
@@ -260,6 +267,11 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
         {busy && busy !== 'Preparing…' && <button type="button" className="px-hbtn" onClick={() => { stopRef.current = true }} title="Stop after this page; the sheets read so far are kept">⏹ Stop</button>}
       </div>
       <div style={{ fontSize: 12, color: PX.sub, lineHeight: 1.5, marginBottom: 8 }}>One sheet per page. A flat scan at 150–300 dpi works best; phone photos are fine if the whole page and all the black edge marks are in the picture and it is not in shadow. Upside-down and sideways pages are turned automatically; open 🛠 Studio to turn a page by hand, correct who it belongs to, fix any answer, or fill in a page that cannot be read. Pink printing is ignored, so only the pen marks are read.</div>
+      {rows.length > 0 && folderSheets.length > 0 && folder?.for && fromFolder !== folder.for && <div role="status" style={{ marginBottom: 8, padding: '9px 12px', borderRadius: 10, background: '#eaf3ff', border: '1px solid #9cc3f5', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
+        📁 This test’s folder has {folderSheets.length} saved sheet{folderSheets.length === 1 ? '' : 's'}.
+        <button type="button" className="px-btn gold" onClick={openFolder}>Open them</button>
+        <span style={{ color: PX.sub, fontSize: 12 }}>(replaces the sheets on screen)</span>
+      </div>}
       {!rows.length && saved && <div role="status" style={{ marginBottom: 8, padding: '9px 12px', borderRadius: 10, background: '#fff8d6', border: '1px solid #e6c84a', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>💾 {saved.rows.length} sheet{saved.rows.length === 1 ? '' : 's'} from your last session on this test ({new Date(saved.at).toLocaleString('en-GB')}) — the details and answers are kept, the pictures are not.
         <button type="button" className="px-btn gold" onClick={restore}>Restore</button><button type="button" className="px-hbtn" onClick={discard}>Discard</button></div>}
       {err && <div role="alert" style={{ color: '#b42318', fontSize: 13, marginBottom: 8 }}>❌ {err}</div>}

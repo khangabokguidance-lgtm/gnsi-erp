@@ -1,6 +1,7 @@
 // OmrDesk.jsx — the OMR tab, shared by Mission Sainik and Mission Foundation. Everything that differs between the two (series, tests, sections, marks,
 // where the key comes from, where marks are saved) comes from the program adapter `P` (see omrPrograms.js).
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { listFolders, loadFolder, saveFolder, uploadSheetPic, sheetPicUrls, keepSheet, sheetsForTest, removeSheetPics } from './lib/omrFolders'
 import { PremiumCard, PX } from './premiumUI'
 import { keyToText } from './lib/omrKey'
 import { omrSheetsHtml, rollFromGcc } from './lib/omrSheet'
@@ -124,6 +125,79 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     const t = setTimeout(() => { try { localStorage.setItem(draftKey, JSON.stringify({ keyText, respText, mRight, mWrong, at: Date.now() })) } catch { /* storage full or blocked */ } }, 800)
     return () => clearTimeout(t)
   }, [keyText, respText, mRight, mWrong, draftKey])
+  // 📁 A FOLDER PER TEST, kept in the cloud (table omr_test_folders + private bucket omr-sheets): the answer key, the marks
+  // rule, the checked answers and every scanned sheet with its picture. Choosing a test opens its folder on any staff device;
+  // every change is saved to it a moment later, and to the old folder before another test is opened.
+  const fKey = `${kind}:${test.no}`
+  const [folder, setFolder] = useState({ for: '', data: null, urls: {}, missing: false })
+  const [folders, setFolders] = useState({ rows: [], missing: false, error: '' })
+  const [fSaving, setFSaving] = useState(''), [fOpen, setFOpen] = useState(false)
+  const scanRows = useRef([]), loaded = useRef(''), pics = useRef(new Map()), dirty = useRef(false), timer = useRef(null), live = useRef({})
+  useEffect(() => { live.current = { fKey, kind, no: test.no, label: test.id, keyText, respText, mRight, mWrong, checked: checkedAll.length } })
+  const refreshFolders = useCallback(async () => setFolders(await listFolders(P.id)), [P.id])
+  useEffect(() => { let on = true; listFolders(P.id).then(r => { if (on) setFolders(r) }); return () => { on = false } }, [P.id])
+  const flush = useCallback(async (s = live.current, rows = scanRows.current) => {
+    if (!dirty.current || !s.fKey) return
+    dirty.current = false; clearTimeout(timer.current)
+    setFSaving('saving')
+    const patch = { test_label: s.label, key_text: s.keyText, resp_text: s.respText, m_right: Number(s.mRight) || 0, m_wrong: Number(s.mWrong) || 0, checked_count: s.checked }
+    const mine = sheetsForTest(rows, s.no)
+    if (mine.length) {
+      const sheets = []
+      for (const r of mine) {
+        const k = `${s.fKey}|${r.id}`
+        let p = pics.current.get(k)
+        if (r.thumb && /^data:/.test(r.thumb) && (!p || p.thumb !== r.thumb)) {
+          const path = await uploadSheetPic(P.id, s.kind, s.no, r.id, r.thumb).catch(() => '')
+          p = { thumb: r.thumb, path: path || p?.path || '' }; pics.current.set(k, p)
+        }
+        sheets.push(keepSheet(r, p?.path || r.pic || ''))
+      }
+      patch.sheets = sheets; patch.sheet_count = sheets.length
+    }
+    const res = await saveFolder(P.id, s.kind, s.no, patch, who)
+    if (res.ok && s.fKey === live.current.fKey) loaded.current = JSON.stringify([s.keyText, s.respText, Number(s.mRight), Number(s.mWrong)])
+    setFSaving(res.ok ? `saved ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : res.missing ? '' : '❌ not saved')
+    if (res.ok) refreshFolders()
+  }, [P.id, who, refreshFolders])
+  const touch = useCallback(() => { dirty.current = true; clearTimeout(timer.current); timer.current = setTimeout(() => flush(), 2500) }, [flush])
+  // open the folder of the chosen test (the old one is saved first, by the clean-up just below)
+  useEffect(() => {
+    let on = true
+    loadFolder(P.id, kind, test.no).then(async r => {
+      const d = r.folder
+      const urls = d?.sheets?.length ? await sheetPicUrls(d.sheets.map(x => x.pic)).catch(() => ({})) : {}
+      if (!on) return
+      if (!r.missing && !r.error) {
+        setKeyText(d?.key_text || ''); setRespText(d?.resp_text || '')
+        setMRight(d?.m_right != null ? Number(d.m_right) : P.defaultRight); setMWrong(d?.m_wrong != null ? Number(d.m_wrong) : 0)
+      }
+      loaded.current = !r.missing && !r.error ? JSON.stringify([d?.key_text || '', d?.resp_text || '', d?.m_right != null ? Number(d.m_right) : Number(P.defaultRight), d?.m_wrong != null ? Number(d.m_wrong) : 0]) : ''
+      dirty.current = false
+      setFolder({ for: `${kind}:${test.no}`, data: d, urls, missing: r.missing })
+    })
+    return () => { on = false; if (dirty.current) flush() }
+  }, [P.id, kind, test.no]) // eslint-disable-line react-hooks/exhaustive-deps
+  const folderBy = useMemo(() => new Map(folders.rows.map(f => [`${f.kind}:${f.test_no}`, f])), [folders])
+  const folderReady = folder.for === fKey && !folder.missing
+  // a change is anything that differs from what the folder held when it was opened
+  const snap = () => JSON.stringify([keyText, respText, Number(mRight), Number(mWrong)])
+  useEffect(() => {
+    if (!folderReady) return
+    if (snap() !== loaded.current) touch()
+  }, [keyText, respText, mRight, mWrong, folderReady]) // eslint-disable-line react-hooks/exhaustive-deps
+  const onRows = useCallback(rows => { const had = scanRows.current.length; scanRows.current = rows; if (folderReady && (rows.length || had)) touch() }, [folderReady, touch])
+  useEffect(() => () => { if (dirty.current) flush() }, [flush])
+  const emptyFolder = async (k, no) => {
+    if (!isAdmin) return
+    if (!window.confirm(`Empty the folder of this test?\n\nIts saved sheets, pictures, answer key and checked answers are removed from the cloud. Marks already saved stay.`)) return
+    const { folder: d } = await loadFolder(P.id, k, no)
+    await removeSheetPics((d?.sheets || []).map(x => x.pic)).catch(() => {})
+    await saveFolder(P.id, k, no, { sheets: [], sheet_count: 0, key_text: '', resp_text: '', checked_count: 0 }, who)
+    audit('omr_folder_empty', `${k}:${no}`, null)
+    if (k === kind && no === test.no) { dirty.current = false; setKeyText(''); setRespText(''); setFolder(f => ({ ...f, data: null })) }
+    refreshFolders(); setMsg?.('🗑 Folder emptied')
+  }
   const printReports = (kind2) => {
     if (!keyCount) return setMsg?.('Type or load the answer key first.')
     if (!checked.length) return setMsg?.('There are no checked sheets to print.')
@@ -157,6 +231,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
       if (!window.confirm(`Save to ${kind === 'daily' ? 'Class test marks' : P.noun === 'marks' ? 'Mock marks' : P.noun} · ${test.id}?\n\n${plan.summary}${plan.unmatched.length ? `\n\n${plan.unmatched.length} sheet(s) could not be matched and are skipped.` : ''}`)) { setSaving(false); return }
       await plan.commit()
       audit('omr_save_marks', `${kind}:${test.no}`, { students: plan.matchedCount }); setSavedTo(test.id)
+      saveFolder(P.id, kind, test.no, { marks_saved_at: new Date().toISOString(), marks_saved_by: who }, who).then(r => { if (r.ok) refreshFolders() })
       setMsg?.(`✅ ${plan.matchedCount} student${plan.matchedCount === 1 ? '' : 's'} saved to ${kind === 'daily' ? 'Class test marks' : P.noun === 'marks' ? 'Mock marks' : P.noun} for ${test.id}${plan.unmatched.length ? ` · ${plan.unmatched.length} skipped (not matched)` : ''} · fix or replace any sheet and press OK again to save the corrected marks`)
     } catch (e) { setMsg?.('❌ ' + (e.message || e)) }
     setSaving(false)
@@ -264,8 +339,39 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
 
       {P.id === 'sainik' && onGo && <MissionSainikOmrResults kind={kind} test={test} checkedCount={checkedAll.length} savedTo={savedTo} onGo={onGo} isMobile={isMobile} />}
 
+      <div id="omr-folders" style={{ scrollMarginTop: 80 }} />
+      <PremiumCard title="📁 Test folders" subtitle="Every test keeps its own folder in the cloud: scanned sheets with their pictures, the answer key, the checked answers and whether the marks were saved. Open a folder to carry on from any device.">
+        {folders.missing || folder.missing
+          ? <div style={{ fontSize: 13, color: '#8a5a00', background: '#fff8d6', border: '1px solid #e6c84a', borderRadius: 10, padding: '9px 12px' }}>The test folders are not set up yet: an admin must run <b>supabase/migrations/20270112_omr_test_folders.sql</b> once in the Supabase SQL editor. Until then the work is kept only in this browser.</div>
+          : <>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, fontSize: 12.5, color: PX.sub, fontWeight: 700 }}>
+              <span>Open now: <b style={{ color: PX.navy }}>{test.id}</b></span>
+              <span style={{ padding: '2px 10px', borderRadius: 99, background: fSaving.startsWith('❌') ? '#fde8e8' : '#e9f7ef', color: fSaving.startsWith('❌') ? '#b42318' : '#0f7a4c' }}>{!folderReady ? '⏳ opening…' : fSaving === 'saving' ? '⏳ saving…' : fSaving ? `☁ ${fSaving}` : '☁ kept in the cloud'}</span>
+              <button type="button" className="px-hbtn" onClick={() => { dirty.current = true; flush() }} disabled={!folderReady}>💾 Save now</button>
+              <button type="button" className="px-hbtn" onClick={() => setFOpen(o => !o)}>{fOpen ? 'Hide all folders' : `Show all folders (${folders.rows.filter(f => f.kind === kind).length})`}</button>
+              {folders.error && <span style={{ color: '#b42318' }}>❌ {folders.error}</span>}
+            </div>
+            {fOpen && <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(170px, 1fr))', gap: 10 }}>
+                {tests.map(t => {
+                  const f = folderBy.get(`${kind}:${t.no}`), on = t.no === test.no, has = f && (f.sheet_count || f.checked_count)
+                  return <div key={t.no} style={{ borderRadius: 12, border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? '#f1f5ff' : has ? '#fff' : '#fafbfc', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <button type="button" onClick={() => { setTestNo(t.no); setTimeout(() => document.getElementById('omr-folders')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60) }} style={{ all: 'unset', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 3 }} title={`Open the folder of ${t.id}`}>
+                      <span style={{ fontSize: 22, lineHeight: 1 }}>{has ? '📂' : '📁'}</span>
+                      <b style={{ color: PX.navy, fontSize: 13.5 }}>{t.id}</b>
+                      <span style={{ fontSize: 11.5, color: PX.sub }}>{fmtDay(t.date) || '—'}</span>
+                      <span style={{ fontSize: 12, color: has ? '#0f4c81' : PX.sub, fontWeight: 700 }}>{f ? `${f.sheet_count || 0} sheet${f.sheet_count === 1 ? '' : 's'} · ${f.checked_count || 0} checked` : 'empty'}</span>
+                      {f?.marks_saved_at && <span style={{ fontSize: 11.5, color: '#0f7a4c', fontWeight: 700 }}>✅ marks saved {new Date(f.marks_saved_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>}
+                      {f?.updated_at && <span style={{ fontSize: 11, color: PX.sub }}>updated {new Date(f.updated_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{f.updated_by ? ` · ${f.updated_by}` : ''}</span>}
+                    </button>
+                    {isAdmin && has && <button type="button" className="px-hbtn" style={{ alignSelf: 'flex-start', fontSize: 11.5 }} onClick={() => emptyFolder(kind, t.no)}>🗑 Empty</button>}
+                  </div>
+                })}
+              </div>}
+          </>}
+      </PremiumCard>
+
       <PremiumCard title="Scan answer sheets" subtitle="Read candidates’ filled sheets from photos, scans or a PDF — roll number, name and every answer">
-        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount} groups={P.groups} groupWord={P.groupWord} onFilter={patch => setFlt(f => ({ ...f, ...patch }))} onOkSave={okAndSave}
+        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount} groups={P.groups} groupWord={P.groupWord} onFilter={patch => setFlt(f => ({ ...f, ...patch }))} onOkSave={okAndSave} folder={folder.for === fKey ? folder : null} onRows={onRows}
           onPrintStudents={list => print(list.map(s => { const p = placeOf ? placeOf(s.id) : null; return { name: s.name, gcc: s.gcc, section: P.autoGroup(s), ...(p ? { room: p.room, seat: p.seat } : {}) } }))}
           onUse={lines => { setRespText(t => mergeSheetLines(t, lines)); setMsg?.('✅ Sent to the checker below'); setTimeout(() => document.getElementById('omr-checker')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />
         {keyCount === 0 && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: type the answer key in the card below first and each sheet is scored as soon as it is read.</div>}
