@@ -12,12 +12,10 @@ $$;
 create or replace function public.qbank_is_staff() returns boolean language sql stable security definer set search_path = public as $$
   select public.qbank_actor_role() is not null
 $$;
-create or replace function public.qbank_is_admin() returns boolean language sql stable security definer set search_path = public as $$
-  select coalesce(public.qbank_actor_role() in ('Admin', 'Administrator', 'Co-Admin'), false)
-$$;
+-- qbank_is_admin() is NOT redefined here: it must keep the Mission Sainik delegates and Computer Staffs
+-- (20261225_mission_sainik_delegates.sql / 20270113_restore_admin_delegates.sql). Redefining it took their admin rights away.
 grant execute on function public.qbank_actor_role() to anon, authenticated;
 grant execute on function public.qbank_is_staff()   to anon, authenticated;
-grant execute on function public.qbank_is_admin()   to anon, authenticated;
 
 create table if not exists public.institute_question_bank (
   id           bigserial primary key,
