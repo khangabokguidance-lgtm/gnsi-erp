@@ -625,7 +625,7 @@ function Sidebar({ activePage, setActivePage, onLogout, currentUser, permMap, co
         {activePage !== 'missionsainik' && <div style={{ fontSize: 11, color: D.accentLight, fontWeight: 600, background: D.accentGlow, border: `1px solid ${D.accentBorder}`, borderRadius: 6, padding: '3px 8px', maxWidth: 80, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>
           <span style={{ display: 'inline-flex', verticalAlign: 'middle', marginRight: 6 }}><NavIcon id={activePage} size={14} /></span>{ALL_ITEMS.find(i => i.id === activePage)?.label || activePage}
         </div>}
-        <button type="button" onClick={() => window.location.reload()} aria-label="Refresh this page" title="Refresh" style={{ background: D.accentGlow, border: `1px solid ${D.accentBorder}`, borderRadius: 8, padding: '6px 9px', cursor: 'pointer', color: D.accentLight, fontSize: 16, flexShrink: 0, lineHeight: 1 }}>⟳</button>
+        <button type="button" onClick={e => refreshModule(e)} aria-label="Refresh this module" title="Refresh this module" style={{ background: D.accentGlow, border: `1px solid ${D.accentBorder}`, borderRadius: 8, padding: '6px 9px', cursor: 'pointer', color: D.accentLight, fontSize: 16, flexShrink: 0, lineHeight: 1 }}>⟳</button>
         <button type="button" onClick={openPalette} aria-label="Go to a module or action" title="Go to…" style={{ background: D.accentGlow, border: `1px solid ${D.accentBorder}`, borderRadius: 8, padding: '6px 8px', cursor: 'pointer', color: D.accentLight, flexShrink: 0, lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><NavIcon id="search" size={18} /></button>
         <button onClick={onLogout} style={{ background: 'rgba(220,38,38,.12)', border: '1px solid rgba(220,38,38,.25)', borderRadius: 8, padding: '7px 10px', cursor: 'pointer', color: '#fca5a5', fontSize: 16, flexShrink: 0, lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>🚪</button>
       </div>
@@ -724,18 +724,28 @@ function AppInner() {
     }
     // Shared fee-ledger link (…/?ledger=<GCC>) opens that student's ledger.
     if (ledgerGccFromUrl()) return 'studentfeeledger'
+    // A reload (refresh button, pull-to-refresh, browser reload) opens the module that was open, while still signed in.
+    try {
+      const sess = JSON.parse(localStorage.getItem('gnsi_session') || 'null'), last = JSON.parse(sessionStorage.getItem('gnsi_open') || 'null')
+      if (sess?.expiry > Date.now() && last?.active) return last.active
+    } catch { /* storage unavailable */ }
     return 'dashboard'
   })
   // Learning Hub: the five academic-content modules are tabs of one page. Any
   // navigation to one of their old ids ('questionbank', 'entrance', …) opens the
   // hub on that tab, so existing links and deep links keep working.
-  const [hubTab, setHubTab] = useState(HUB_TABS[0])
+  const lastOpen = (() => { try { return JSON.parse(sessionStorage.getItem('gnsi_open') || 'null') || {} } catch { return {} } })()
+  const [hubTab, setHubTab] = useState(() => (HUB_TABS.includes(lastOpen.hubTab) ? lastOpen.hubTab : HUB_TABS[0]))
   // hubHome: the hub opens on its home screen from the menu, but straight on a tab for deep links
-  const [hubHome, setHubHome] = useState(true)
+  const [hubHome, setHubHome] = useState(() => lastOpen.hubHome ?? true)
   // HR: Staff, Time Table, Leave and Notice are its sections; links to those old modules open them there.
-  const [hrSection, setHrSection] = useState(null)
+  const [hrSection, setHrSection] = useState(() => lastOpen.hrSection ?? null)
   // Module hubs (moduleHubs.js): the open tab of each; links to a tab's old module id open it there
-  const [hubSections, setHubSections] = useState({})
+  const [hubSections, setHubSections] = useState(() => lastOpen.hubSections || {})
+  useEffect(() => { try { sessionStorage.setItem('gnsi_open', JSON.stringify({ active, hubTab, hubHome, hrSection, hubSections })) } catch { /* storage unavailable */ } }, [active, hubTab, hubHome, hrSection, hubSections])
+  // Soft refresh: remount the open module so it loads its data again (refresh buttons and pull-to-refresh).
+  const [reloadKey, setReloadKey] = useState(0)
+  useEffect(() => { const on = () => setReloadKey(k => k + 1); window.addEventListener('gnsi:refresh', on); return () => window.removeEventListener('gnsi:refresh', on) }, [])
   const setActive = useCallback(id => {
     if (isHubTab(id)) { setHubTab(id); setHubHome(false); setActiveRaw(HUB_ID) }
     else if (HR_SECTIONS[id]) { setHrSection(HR_SECTIONS[id]); setActiveRaw('hr') }
@@ -888,6 +898,7 @@ function AppInner() {
     localStorage.removeItem('gnsi_session')
     // End the Supabase Auth session too (Security Phase 1)
     supabase.auth.signOut().catch(() => {})
+    try { sessionStorage.removeItem('gnsi_open') } catch { /* storage unavailable */ }
     setCurrentUser(null); setActive('dashboard'); setPermMap({})
   }
 
@@ -1243,7 +1254,7 @@ function AppInner() {
             </button>
             <button type="button" onClick={toggleFullscreen} title={isFs ? 'Exit full screen (F11 / Esc)' : 'Full screen (F11)'} aria-label={isFs ? 'Exit full screen' : 'Full screen'}
               data-ti-skip className="tb-btn" style={{ background: '#fff', border: '1px solid #E8E1D0', borderRadius: 999, padding: '7px 13px', cursor: 'pointer', color: '#0B1E3D', fontSize: 12.5, fontWeight: 700 }}>{isFs ? <>🗗<span className="tbx"> Exit full screen</span></> : <>⛶<span className="tbx"> Full screen</span></>}</button>
-            <button type="button" onClick={() => window.location.reload()} title="Refresh this page" aria-label="Refresh this page"
+            <button type="button" onClick={e => refreshModule(e)} title="Refresh this module (Shift-click: reload the whole page)" aria-label="Refresh this module"
               data-ti-skip className="tb-btn" style={{ background: '#fff', border: '1px solid #E8E1D0', borderRadius: 999, padding: '7px 13px', cursor: 'pointer', color: '#0B1E3D', fontSize: 12.5, fontWeight: 700 }}>⟳<span className="tbx"> Refresh</span></button>
             {active !== 'help' && (
               <button type="button" title="Step-by-step guide for this page" aria-label="Help for this page" onClick={() => { try { sessionStorage.setItem('gnsi_help_open', active) } catch { /* storage unavailable */ } setActive('help') }}
@@ -1283,7 +1294,8 @@ function AppInner() {
           <WhatsNewBanner isAdmin={isAdminRole(currentUser.role)} onOpenPage={setActive}
             onOpenFeesTab={tabId => { try { sessionStorage.setItem('gnsi_fees_open_tab', tabId) } catch { /* storage unavailable */ } window.dispatchEvent(new CustomEvent('gnsi:fees-tab', { detail: tabId })); setActive('fees') }} />
         )}
-        {renderContent()}
+        <PullToRefresh />
+        <React.Fragment key={active + ':' + reloadKey}>{renderContent()}</React.Fragment>
       </main>
     </div>
   )
@@ -1291,6 +1303,37 @@ function AppInner() {
 
 // Staff (non-admin) home — premium welcome + one-tap tiles for the
 // modules this person is allowed to open.
+// Refresh = reload the OPEN module's data and stay on it (App remounts the module). Shift-click reloads the whole page,
+// which also comes back to the same module (it is remembered for this browser tab).
+// Pull down at the top of any module (phones/tablets) to refresh it — the module stays open.
+function PullToRefresh() {
+  const [pull, setPull] = useState(0)
+  const st = useRef({ y: 0, on: false, d: 0 })
+  useEffect(() => {
+    const atTop = el => { for (let n = el; n && n !== document.body; n = n.parentElement) if (n.scrollTop > 0) return false; return (window.scrollY || document.documentElement.scrollTop) <= 0 }
+    const start = e => { if (e.touches.length !== 1 || !atTop(e.target) || e.target.closest?.('input,textarea,select,[contenteditable="true"],canvas,[data-no-pull]')) return; st.current = { y: e.touches[0].clientY, on: true, d: 0 } }
+    const move = e => { if (!st.current.on) return; const d = e.touches[0].clientY - st.current.y; if (d <= 0) { st.current.d = 0; setPull(0); return } st.current.d = d; setPull(Math.min(90, d * 0.45)) }
+    const end = () => { if (!st.current.on) return; const go = st.current.d > 150; st.current.on = false; setPull(go ? 60 : 0); if (go) { refreshModule(); setTimeout(() => setPull(0), 650) } }
+    document.addEventListener('touchstart', start, { passive: true }); document.addEventListener('touchmove', move, { passive: true })
+    document.addEventListener('touchend', end); document.addEventListener('touchcancel', end)
+    const prev = document.documentElement.style.overscrollBehaviorY; document.documentElement.style.overscrollBehaviorY = 'contain'   // our refresh, not the browser's full reload
+    return () => { document.removeEventListener('touchstart', start); document.removeEventListener('touchmove', move); document.removeEventListener('touchend', end); document.removeEventListener('touchcancel', end); document.documentElement.style.overscrollBehaviorY = prev }
+  }, [])
+  if (!pull) return null
+  const ready = pull >= 60
+  return (
+    <div role="status" aria-live="polite" style={{ position: 'fixed', top: 64 + pull - 40, left: '50%', transform: 'translateX(-50%)', zIndex: 2000, width: 40, height: 40, borderRadius: '50%', background: '#fff', boxShadow: '0 6px 18px rgba(11,30,61,.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: ready ? '#b8923a' : '#5d6b82', fontSize: 20, fontWeight: 800, transition: 'color .15s' }}>
+      <span style={{ display: 'inline-block', transform: `rotate(${pull * 4}deg)` }} aria-hidden="true">⟳</span>
+      <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{ready ? 'Release to refresh' : 'Pull to refresh'}</span>
+    </div>
+  )
+}
+
+function refreshModule(e) {
+  if (e?.shiftKey) { window.location.reload(); return }
+  window.dispatchEvent(new CustomEvent('gnsi:refresh'))
+}
+
 // Staff home: a phone-style app launcher on every screen size — colourful app icons with the name underneath,
 // a dock of the first few modules, one section per group, and a search that filters the icons.
 const UD_CSS = `
