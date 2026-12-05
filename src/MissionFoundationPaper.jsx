@@ -11,7 +11,8 @@ import { setterKeyScope, setterKeyNote } from './lib/setterKey'
 import { extractDocx } from './lib/docxQuestions'
 import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { omrHtml, wordWrap } from './lib/missionSainikPaper'
-import { mathToHtml } from './lib/mathText'
+import { mathToHtml, MATH_CSS } from './lib/mathText'
+import { MSB_CSS } from './lib/msbCss'
 import { paperModel, paperHtml, answerKeyHtml, nextPosition, PAPER_INSTRUCTIONS, auditPaper } from './lib/missionFoundationPaper'
 import { TestPicker } from './MissionFoundationWork'
 import { MISSION_NAME, DEFAULT_TEST_MINUTES, isSetter, settersOf, nameMatches, titled, papersForClass, questionsForSet } from './missionFoundationData'
@@ -21,6 +22,7 @@ import QuestionFilterBar from './QuestionFilterBar'
 import { EMPTY_FILTER, filterQuestions } from './lib/questionFilter'
 
 const T_QUESTIONS = 'mission_foundation_questions'
+const TILE_COLORS = ['#2f6fe0', '#17b37b', '#f08a24', '#e8477e', '#7c3aed', '#0e7490']   // one colour per section, as in the Mission Sainik builder
 const INSTITUTE = 'Guidance Navodaya & Sainik Institute'
 const Btn = ({ kind = 'ghost', children, ...p }) => <button type="button" className={'px-btn ' + kind} {...p}>{children}</button>
 const fmtLong = iso => iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''
@@ -98,7 +100,6 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPa
   const canSeeAll = isAdmin || papers.some(p => p?.verifier && nameMatches(me, p.verifier))
   // A setter's answer key: their own section(s) always; from the test date on, the whole test's key (as in Mission Sainik).
   const keyScope = setterKeyScope({ mine: papers.filter(p => isSetter(me, p)).map(p => p.subject), all: papers.map(p => p.subject), testDate: test?.test_date || '', today: new Date().toLocaleDateString('en-CA') })
-  const pct = model.wanted ? Math.min(100, Math.round((model.total / model.wanted) * 100)) : 0
   const title = test ? (test.title || 'Test ' + String(test.test_no).padStart(2, '0')) : ''
   const minutes = test?.duration_min || DEFAULT_TEST_MINUTES
   const head = { institute: INSTITUTE, title: `${MISSION_NAME} · ${title}${qset.cls ? ' · ' + qset.cls : ''}${isPractice ? ' · Practice questions' : ''}`, subtitle: 'Combined paper · ' + papers.map(p => p.subject).join(', '), date: fmtLong(test?.test_date), minutes, columns: opt.columns, size: opt.size, options: opt.options, set: opt.set, instructions: opt.instructions, explanations: opt.explanations }
@@ -177,6 +178,19 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPa
     flash(`${ins.length} question(s) copied into ${qset.cls}.`); reload()
   }
 
+  // 📖 a setter's own questions: their section(s) as a paper, then their answer key, in one print
+  const myBookSections = papers.filter(p => isSetter(me, p)).map(p => p.subject)
+  const myBook = () => {
+    const m = { ...printModel, sections: printModel.sections.filter(sec => myBookSections.includes(sec.subject)) }
+    if (!m.sections.some(sec => sec.items.length)) return flash('You have not added questions in your section yet.', true)
+    const h = { ...head, title: `${head.title} · ${myBookSections.join(', ')} · set by ${me}` }
+    const a = paperHtml(m, h), k = answerKeyHtml(m, h)
+    const body = x => x.slice(x.indexOf('<body>') + 6, x.lastIndexOf('</body>'))
+    const style = x => x.slice(x.indexOf('<style>'), x.indexOf('</style>') + 8)
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${h.title}</title>${style(a)}${style(k)}</head><body>${body(a)}<div style="page-break-before:always"></div>${body(k)}<script>window.onload=function(){setTimeout(function(){window.print()},400)}</script></body></html>`
+    if (!openDoc(html)) flash('Allow pop-ups to print.', true)
+  }
+
   // ── outputs ──
   const needAll = () => {
     if (!model.total) { flash('Add questions first.', true); return false }
@@ -207,8 +221,48 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPa
   )
 
   return (
-    <div style={{ display: 'grid', gap: 14 }}>
-      <div role="group" aria-label="Question set" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '10px 14px', borderRadius: 16, background: '#fff', border: `1px solid ${PX.line}` }}>
+    <div className="msb" style={{ display: 'grid', gap: 14 }}>
+      <style>{MATH_CSS + MSB_CSS}</style>
+      <div className="msb-wrap" style={{ marginBottom: 0 }}>
+        <div className={'msb-hero' + (audit.ready ? ' ready' : '')}>
+          <div className="l">
+            <div className="k">{isPractice ? 'Practice Maker · practice questions, not the test paper' : `${MISSION_NAME} · paper builder`}</div>
+            <h2>{title || 'Choose a test'}{qset.cls && <span style={{ fontSize: 22, opacity: .85 }}>· {qset.cls}</span>}{audit.ready && !isPractice && <span className="rd">✓ Ready to print</span>}</h2>
+            <div className="chips">
+              {test?.test_date && <span className="ch">📅 {new Date(test.test_date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>}
+              {(() => { if (!test?.test_date) return null; const d = Math.round((new Date(test.test_date + 'T00:00:00') - new Date(new Date().toLocaleDateString('en-CA') + 'T00:00:00')) / 864e5); return <span className={'ch' + (d >= 0 && d <= 3 ? ' hot' : '')}>⏱ {d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : d > 1 ? `In ${d} days` : `${-d} days ago`}</span> })()}
+              <span className="ch">🧩 {model.sections.length} sections</span>
+              <span className="ch">⏳ {minutes} min · {model.sections.reduce((n, s) => n + s.wanted * s.marksEach, 0)} marks</span>
+              <span className="ch">📚 {setTag}</span>
+            </div>
+            <div className="acts">
+              {canSeeAll && <button type="button" className="gold" onClick={() => setPreview(v => !v)} disabled={!model.total}>👁 {preview ? 'Hide paper' : 'Question paper'}</button>}
+              {canSeeAll && <button type="button" onClick={printPaper}>🖨 Print paper</button>}
+              {canSeeAll && <button type="button" className="gold" onClick={printKey}>🔑 Answer key</button>}
+              {!canSeeAll && keyScope.sections.length > 0 && <button type="button" className="gold" onClick={myKey} disabled={!model.total}>🔑 Answer key</button>}
+              {canSeeAll && <button type="button" onClick={wordFile}>📄 Paper .doc</button>}
+              {!isPractice && <button type="button" onClick={printOmr}>🟢 OMR sheet</button>}
+              {isAdmin && <button type="button" onClick={() => setEditor(true)} disabled={!model.total}>✏️ Advanced editor</button>}
+            </div>
+            {myBookSections.length > 0 && <div className="acts" style={{ marginTop: 8 }}>
+              <button type="button" onClick={myBook} title="Print the questions you set, with your answer key">📖 Print my questions (book)</button>
+            </div>}
+          </div>
+          <div className="r" role="img" aria-label={`${model.total} of ${model.wanted} questions in`}>
+            {(() => { const pctR = model.wanted ? Math.min(100, (model.total / model.wanted) * 100) : 0, R = 52, C = 2 * Math.PI * R; return (
+              <div className="ring"><svg width="132" height="132" viewBox="0 0 132 132" style={{ transform: 'rotate(-90deg)' }}>
+                <circle cx="66" cy="66" r={R} fill="none" stroke="rgba(255,255,255,.16)" strokeWidth="11" />
+                <circle cx="66" cy="66" r={R} fill="none" stroke="url(#mfg)" strokeWidth="11" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pctR / 100)} style={{ transition: 'stroke-dashoffset .9s ease' }} />
+                <defs><linearGradient id="mfg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#b8923a" /><stop offset="1" stopColor="#f6e3a8" /></linearGradient></defs></svg>
+                <div className="c"><b>{model.total}</b><span>of {model.wanted}</span></div></div>) })()}
+            <div className="cap">questions in</div>
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '12px 16px', borderBottom: `1px solid ${PX.line}`, background: PX.tint }}>
+          <b style={{ fontSize: 13, color: PX.ink }}>Test</b>
+          <TestPicker tests={tests} value={testId} onChange={setTestId} />
+        </div>
+      <div role="group" aria-label="Question set" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '12px 16px', borderBottom: `1px solid ${PX.line}`, background: '#fff' }}>
         <b style={{ fontSize: 13, color: PX.ink }}>📚 Question set</b>
         {[['', 'Common paper'], ...classNames.map(c => [c, c])].map(([c, l]) => { const on = qset.cls === c
           return <button key={c || 'common'} type="button" aria-pressed={on} onClick={() => { setQset(q => ({ ...q, cls: c })); setAdding(null); setViewing(null) }} style={{ padding: '6px 14px', borderRadius: 99, fontWeight: 800, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit', border: `1.5px solid ${on ? '#132a4f' : PX.line}`, background: on ? '#132a4f' : '#fff', color: on ? '#fff' : PX.ink }}>{l} <span style={{ opacity: .7 }}>· {setCount(c, qset.kind)}</span></button> })}
@@ -218,26 +272,7 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPa
         {qset.cls && <Btn onClick={copyCommon} disabled={busy}>⧉ Copy common {isPractice ? 'practice' : 'questions'} into {qset.cls}</Btn>}
         <span style={{ flexBasis: '100%', fontSize: 12, color: PX.sub }}>{qset.cls ? `${qset.cls} sits its own questions in a subject once any are added here; until then it sits the common ones.` : 'The common paper is sat by every class that has no own questions in a subject.'}{isPractice ? ' Practice questions never go into the test paper or its OMR key.' : ''}</span>
       </div>
-      <PremiumCard title={`Question maker · ${setTag}`} subtitle="All subjects in one booklet and one sitting. Each teacher adds their section; the paper numbers itself."
-        right={<TestPicker tests={tests} value={testId} onChange={setTestId} />}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
-          <div style={{ flex: '1 1 260px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: PX.sub, marginBottom: 6 }}>
-              <span><b style={{ color: PX.ink, fontSize: 18 }}>{model.total}</b> / {model.wanted} questions</span>
-              <span>{minutes} min · {model.sections.reduce((n, s) => n + s.wanted * s.marksEach, 0)} marks</span>
-            </div>
-            <div style={{ height: 10, borderRadius: 5, background: PX.line, overflow: 'hidden' }}><div style={{ width: pct + '%', height: '100%', background: pct >= 100 ? PX.ok : PX.gold, transition: 'width .3s' }} /></div>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {canSeeAll && <Btn kind="gold" onClick={() => setPreview(v => !v)} disabled={!model.total}>{preview ? 'Hide paper' : '👁 See full paper'}</Btn>}
-            {isAdmin && <Btn onClick={() => setEditor(true)} disabled={!model.total}>✏️ Advanced editor</Btn>}
-            {canSeeAll && <Btn onClick={printPaper}>🖨 Print paper</Btn>}
-            {canSeeAll && <Btn onClick={printKey}>🔑 Answer key</Btn>}
-            {!canSeeAll && keyScope.sections.length > 0 && <Btn onClick={myKey} disabled={!model.total}>🔑 Answer key</Btn>}
-            <Btn onClick={printOmr}>🟢 OMR sheet</Btn>
-            {canSeeAll && <Btn onClick={wordFile}>📄 Word</Btn>}
-          </div>
-        </div>
+        <div style={{ padding: '0 16px 14px' }}>
         {!canSeeAll && keyScope.sections.length > 0 && <div style={{ marginTop: 8, color: PX.sub, fontSize: 12.5 }}>{setterKeyNote({ ...keyScope, testDate: test?.test_date || '' }, fmtLong)}</div>}
         {loading && <div style={{ marginTop: 8, color: PX.sub, fontSize: 13 }}>Loading questions…</div>}
         {!loading && (
@@ -249,22 +284,23 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPa
             {audit.issues.length > 0 && <div style={{ marginTop: 6, fontSize: 12.5 }}>{audit.issues.slice(0, 8).map(i => `Q${i.no} (${i.subject}) ${i.problem}`).join(' · ')}{audit.issues.length > 8 ? ` · +${audit.issues.length - 8} more` : ''}</div>}
           </div>
         )}
-      </PremiumCard>
+        </div>
+      </div>
 
       <MissionSainikStaffBoard label={MISSION_NAME} unit="test" storageKey="mf_staff_board" tests={tests.map(t => ({ no: String(t.id) }))} currentTest={String(testId)} tid={testName}
         sectionsOf={id => [...new Map((papersByTest[id] || []).map(p => [p.subject, { label: p.subject, q: Number(p.questions) || 0 }])).values()]}
         settersOf={(id, subject) => (papersByTest[id] || []).filter(p => p.subject === subject).flatMap(settersOf)}
         byVersion={false} rows={boardRows} signoffs={boardSignoffs} same={(who, name) => nameMatches(who, name)} displayName={titled} isMobile={isMobile} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
+      <div className="msb-tiles" style={{ '--cols': isMobile ? 1 : Math.min(3, Math.max(1, model.sections.length)) }}>
         {model.sections.map(s => {
           const p = papers.find(x => x.subject === s.subject)
           const done = s.wanted && s.items.length >= s.wanted
           const edit = canEdit(p)
           return (
-            <div key={s.subject} style={{ border: `1.5px solid ${adding === s.subject ? PX.gold : done ? '#bfe5cf' : PX.line}`, borderRadius: 16, padding: 14, background: done ? PX.okBg : '#fff' }}>
+            <div key={s.subject} className={'msb-tile' + (adding === s.subject || viewing === s.subject ? ' on' : '')} style={{ '--c': TILE_COLORS[model.sections.indexOf(s) % TILE_COLORS.length], cursor: 'default' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ width: 30, height: 30, borderRadius: 10, background: '#132a4f', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>{s.letter}</span>
+                <span className="mk">{s.letter}</span>
                 <div style={{ flex: 1 }}>
                   <b>{s.subject}</b>
                   <div style={{ fontSize: 12, color: PX.sub }}>{s.items.length ? `Q ${s.start}–${s.end}` : 'No questions yet'} · {s.marksEach} mark{s.marksEach === 1 ? '' : 's'} each · {p?.setter || 'no setter'}</div>
