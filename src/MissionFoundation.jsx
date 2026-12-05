@@ -264,49 +264,53 @@ function MissionFoundationInner({ currentUser }) {
   const arrStudents = useMemo(() => omrStudents.map(x => ({ ...x, batchKey: String(x.batch || '').toLowerCase(), group: 'foundation' })), [omrStudents])
   const studentResRoster = useMemo(() => omrStudents.map(s => ({ ...s, batchKey: String(s.batch || '').toLowerCase() })), [omrStudents])
   const studentResRows = useMemo(() => marksAsResults({ tests, allPapersByTest, allMarks }), [tests, allPapersByTest, allMarks])
+  // The same menu as Mission Sainik (Plan · My work · Practice Maker · Build papers · Results · Help); Foundation keeps its own tabs.
   const groups = [
     { label: 'Plan', color: '#185FA5', tabs: [
+      { id: 'home', label: 'Home', icon: PIcon.home || PIcon.calendar, hint: 'Today, this week and what is due' },
       { id: 'notices', label: 'Notices', icon: PIcon.file, hint: 'Latest institute notices; admins write new ones with the Notice Maker', badge: notices.unseen.length },
-      { id: 'schedule', label: 'Schedule & syllabus', icon: PIcon.calendar, hint: '8 Monday tests, chapters and paper pattern' },
-      { id: 'teachers', label: 'Teachers', icon: PIcon.users, hint: 'Who teaches and sets each subject' },
+      { id: 'schedule', label: 'Schedule', icon: PIcon.calendar, hint: '8 Monday tests, chapters and paper pattern' },
+      { id: 'teachers', label: 'Allotment', icon: PIcon.users, hint: 'Who teaches and sets each subject' },
+      { id: 'teaching', label: 'Syllabus', icon: PIcon.cap, hint: 'Tick chapters as they are taught' },
       { id: 'students', label: 'Students', icon: PIcon.cap, hint: 'Every Udaan and Pragati student, live from Students', badge: unplaced.length },
     ] },
-    { label: 'Teach', color: '#0f7a4c', tabs: [
-      { id: 'teaching', label: 'Teaching', icon: PIcon.cap, hint: 'Tick chapters as they are taught' },
+    { label: 'My work', color: '#0f7a4c', tabs: [
+      { id: 'mine', label: 'Tasks', icon: PIcon.pen, hint: 'Set and check question papers', badge: stats.mine },
       { id: 'material', label: 'Study material', icon: PIcon.folder, hint: 'Notes, worksheets and links' },
-      { id: 'mine', label: 'My papers', icon: PIcon.pen, hint: 'Set and check question papers', badge: stats.mine },
-      { id: 'maker', label: 'Question maker', icon: PIcon.file, hint: 'One combined paper for all 6 subjects' },
     ] },
-    { label: 'Test day', color: '#a7771f', tabs: [
+    { label: 'Practice Maker', color: '#7c3aed', tabs: [
+      { id: 'practice', label: 'Practice Maker', icon: PIcon.file, hint: 'Practice questions for each test — common, Udaan or Pragati' },
+      ...(isAdmin ? [{ id: 'instbank', label: 'Institute bank', icon: PIcon.folder, hint: 'Every question each teacher made, top contributors (admin)' }] : []),
+    ] },
+    { label: 'Build papers', color: '#a7771f', tabs: [
+      { id: 'maker', label: 'Foundation paper', icon: PIcon.file, hint: 'One combined paper for all 6 subjects — common, Udaan or Pragati' },
       { id: 'conduct', label: 'Test day', icon: PIcon.shield, hint: 'Checklist, attendance and marks sheets' },
       { id: 'admit', label: 'Admit cards', icon: PIcon.shield, hint: 'Print admit cards for a test' },
       { id: 'arrange', label: 'Exam arrangement', icon: PIcon.users, hint: 'Rooms, seating plan, door lists and the invigilator duty chart with photos' },
-      { id: 'marks', label: 'Marks entry', icon: PIcon.list, hint: 'All subjects, one batch at a time' },
       { id: 'omr', label: 'OMR sheets', icon: PIcon.file, hint: 'Print sheets per student, scan and check answers, report cards' },
     ] },
-    { label: 'Results & prizes', color: '#7c3aed', tabs: [
+    { label: 'Results', color: '#e8477e', tabs: [
+      { id: 'marks', label: 'Marks entry', icon: PIcon.list, hint: 'All subjects, one batch at a time' },
       { id: 'results', label: 'Results', icon: PIcon.report, hint: 'Rank list, Excel, print' },
       { id: 'studentres', label: 'Student results', icon: PIcon.cap, hint: 'One student: every test, rank, subjects, progress' },
       { id: 'analyser', label: 'Analyser', icon: PIcon.chart, hint: 'Subjects, batches, weak areas, progress' },
       { id: 'prizes', label: 'Prizes', icon: PIcon.cap, hint: 'Winners, certificates, ceremony list' },
     ] },
-    { label: 'Team', color: '#0e7490', tabs: [
+    { label: 'Help', color: '#0e7490', tabs: [
       { id: 'guide', label: 'How to use', icon: PIcon.file, hint: 'What every tab is for, step by step' },
       { id: 'chat', label: 'Group chat', icon: PIcon.whatsapp, hint: 'Messages and files for all teachers' },
-      ...(isAdmin ? [{ id: 'instbank', label: 'Question bank', icon: PIcon.folder, hint: 'Every question each teacher made, top contributors (admin)' }] : []),
       ...(isAdmin ? [{ id: 'audit', label: 'Audit log', icon: PIcon.shield, hint: 'Who changed what, and when (admin)' }] : []),
     ] },
   ]
 
   // Same portal frame as Mission Sainik (grouped top menu, search, pins, phone bottom bar, breadcrumbs, display options);
   // Foundation keeps its own sections, tests and exam style.
-  const ICON = { notices: '📣', arrange: '🪑', schedule: '📅', teachers: '👥', students: '🎓', teaching: '📘', material: '📚', mine: '✅', maker: '🧱', conduct: '🛡️', admit: '🪪', marks: '📝', omr: '🧾', results: '🏆', studentres: '👤', analyser: '📊', prizes: '🥇', guide: '❓', chat: '💬', instbank: '🗂️', audit: '📜' }
-  const navGroups = [{ title: 'Home', items: [['home', '🏠', 'Home']] }, ...groups.map(g => ({ title: g.label, items: g.tabs.map(t => [t.id, ICON[t.id] || '•', t.label]) }))]
+  const ICON = { home: '🏠', notices: '📢', schedule: '📅', teachers: '👥', teaching: '📘', students: '🎓', mine: '✅', material: '📚', practice: '🧩', instbank: '🏛️', maker: '🧱', conduct: '🛡️', admit: '🪪', arrange: '🪑', omr: '⭕', marks: '📝', results: '🏆', studentres: '🧑‍🎓', analyser: '📊', prizes: '🥇', guide: '❓', chat: '💬', audit: '🧾' }
+  const navGroups = groups.map(g => ({ title: g.label, items: g.tabs.map(t => [t.id, ICON[t.id] || '•', t.label]) }))
   const brand = {
-    key: 'foundation', name: 'Mission Foundation', tagline: 'Foundation · Udaan & Pragati', year: '2026-27', home: 'home', tasks: 'mine', builders: ['maker'],
-    bottom: [['home', 'Home'], ['mine', 'Papers'], ['maker', 'Build'], ['marks', 'Marks'], ['results', 'Results'], ['guide', 'Help']],
+    key: 'foundation', name: 'Mission Foundation', tagline: 'Foundation · Udaan & Pragati', year: '2026-27', home: 'home', tasks: 'mine', builders: ['maker', 'practice'],
+    bottom: [['home', 'Home'], ['mine', 'Tasks'], ['maker', 'Build'], ['omr', 'OMR'], ['results', 'Results'], ['guide', 'Help']],
     hints: Object.fromEntries(groups.flatMap(g => g.tabs.map(t => [t.id, t.hint]))),
-    tones: { Plan: ['#2f6fe0', '#173c8a'], Teach: ['#17b37b', '#0b6e4c'], 'Test day': ['#f08a24', '#b14d0b'], 'Results & prizes': ['#e8477e', '#9b1648'], Team: ['#5b6b86', '#2c3a55'] },
   }
   const badges = Object.fromEntries(groups.flatMap(g => g.tabs.filter(t => t.badge).map(t => [t.id, t.badge])))
   const tabLabel = id => groups.flatMap(g => g.tabs).find(t => t.id === id)?.label || 'Mission Foundation'
@@ -339,7 +343,7 @@ function MissionFoundationInner({ currentUser }) {
           <>
             {loading ? <PremiumCard><div style={{ color: PX.sub }}>Loading…</div></PremiumCard> : <>
               {tab === 'home' && <>
-                <HomeDashboard sections={groups.flatMap(g => g.tabs)} {...{ photoOf, tests, ctx: { papersByTest, students, teaching, prizes, marksCount, allMarks }, today, me, isAdmin, papers, testById, setTab, setOpenTest: openWork }} />
+                <HomeDashboard sections={groups.flatMap(g => g.tabs).filter(t => t.id !== 'home')} {...{ photoOf, tests, ctx: { papersByTest, students, teaching, prizes, marksCount, allMarks }, today, me, isAdmin, papers, testById, setTab, setOpenTest: openWork }} />
               </>}
               {tab === 'teaching' && <TeachingTab {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, teaching, setTeaching, savePaper, me, flash, panel, isAdmin }} />}
               {tab === 'conduct' && <ConductTab {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, students, marksCount, saveTest, lockTest, me, isAdmin, flash, setTab }} />}
@@ -347,6 +351,7 @@ function MissionFoundationInner({ currentUser }) {
               {tab === 'schedule' && <ScheduleTab {...{ photoOf, allPapersByTest, classNames, classRows, batchOptions: [...new Set([...(students || []), ...unplaced].map(x => x.batchName).filter(Boolean))], reloadStudents, tests, papersByTest, panel, today, isAdmin, me, openTest, setOpenTest, savePaper, saveTest, peopleFor, load, flash }} />}
               {tab === 'students' && <StudentsTab {...{ students, unplaced, allMarks, tests, isAdmin, flash, reloadStudents }} />}
               {tab === 'maker' && <QuestionMakerTab key={activeTest || 'none'} {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, allPapersByTest, classNames, me, isAdmin, flash, savePaper, isMobile }} />}
+              {tab === 'practice' && <QuestionMakerTab key={'practice:' + (activeTest || 'none')} initialSet={{ cls: '', kind: 'practice' }} {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, allPapersByTest, classNames, me, isAdmin, flash, savePaper, isMobile }} />}
               {tab === 'mine' && <MineTab {...{ photoOf, papers, testById, me, isAdmin, allTeachers, savePaper, today, goMaker: id => { openWork(id); setTab('maker') } }} />}
               {tab === 'teachers' && <TeachersTab {...{ panel, panelFromDb, staffDir, tests, papersByTest, savePaper, isAdmin, me, load, flash }} />}
               {tab === 'marks' && <MarksTab {...{ allPapersByTest, tests, papersByTest, me, flash, students, isAdmin, audit, initialTest: activeTest, onSaved: loadMarks }} />}
