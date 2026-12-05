@@ -301,7 +301,7 @@ function MissionFoundationInner({ currentUser }) {
       { id: 'omr', label: 'OMR sheets', icon: PIcon.file, hint: 'Print sheets per student, scan and check answers, report cards' },
     ] },
     { label: 'Results', color: '#e8477e', tabs: [
-      { id: 'marks', label: 'Marks entry', icon: PIcon.list, hint: 'All subjects, one batch at a time' },
+      { id: 'marks', label: 'Marks entry', icon: PIcon.list, hint: 'Type marks for one class — all subjects, or one subject at a time' },
       { id: 'results', label: 'Results', icon: PIcon.report, hint: 'Rank list, Excel, print' },
       { id: 'studentres', label: 'Student results', icon: PIcon.cap, hint: 'One student: every test, rank, subjects, progress' },
       { id: 'analyser', label: 'Analyser', icon: PIcon.chart, hint: 'Subjects, batches, weak areas, progress' },
@@ -723,7 +723,7 @@ function MineTab({ photoOf = x => x, papers, testById, me, isAdmin, allTeachers,
           <div>Question paper
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 4 }}>
               <Pill tone={(made[p.test_id + '|' + p.subject]?.n || 0) >= (Number(p.questions) || 1) ? 'ok' : 'warn'}>{made[p.test_id + '|' + p.subject]?.n || 0} / {p.questions || '?'} questions made</Pill>
-              <Btn onClick={() => goMaker(p.test_id)}>{setter ? 'Open Question maker' : 'View questions'}</Btn>
+              <Btn onClick={() => goMaker(p.test_id)}>{setter ? 'Open Foundation paper' : 'View questions'}</Btn>
             </div>
           </div>
           <label>Remarks<BlurField label="Remarks" value={p.remarks} onSave={v => savePaper(p.id, { remarks: v })} /></label>
@@ -744,7 +744,7 @@ function MineTab({ photoOf = x => x, papers, testById, me, isAdmin, allTeachers,
         <PremiumCard title="See a teacher's papers" right={<select className="px-input" aria-label="Teacher" value={who} onChange={e => setWho(e.target.value)} style={{ width: 'auto' }}><option value="">Me ({me || 'unknown'})</option>{allTeachers.map(n => <option key={n} value={n}>{titled(n)}</option>)}</select>} />
       )}
       <PremiumCard title={`To do · ${open.length}`} subtitle="Set the paper, add the link, submit; the checker marks it checked; an admin approves" bodyStyle={{ padding: 0 }}>
-        {open.length ? open.map(row) : <div style={{ padding: 20, color: PX.sub }}>{mine.length ? 'All your papers are approved. 🎉' : 'No papers are assigned to this name. Ask an admin to add you in the Teachers tab.'}</div>}
+        {open.length ? open.map(row) : <div style={{ padding: 20, color: PX.sub }}>{mine.length ? 'All your papers are approved. 🎉' : 'No papers are assigned to this name. Ask an admin to add you in Plan → Allotment.'}</div>}
       </PremiumCard>
       {done.length > 0 && <PremiumCard title={`Approved · ${done.length}`} bodyStyle={{ padding: 0 }}>{done.map(row)}</PremiumCard>}
     </>
@@ -921,7 +921,9 @@ function MarksTab({ allPapersByTest, tests, papersByTest, me, flash, students, i
   const testPapers = useMemo(() => (batch !== 'Both' && allPapersByTest ? papersForClass(allPapersByTest[testId] || [], batch) : papersByTest[testId] || []), [papersByTest, allPapersByTest, testId, batch])
   // A teacher who sets exactly one subject of this test opens on that subject; everyone else on the full sheet.
   const mine = testPapers.filter(p => isSetter(me, p))
-  const subject = subjectPick ?? (mine.length === 1 ? mine[0].subject : 'all')
+  // on a phone the full sheet of every subject is very long: open on one subject (the setter's own, else the first)
+  const phone = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches
+  const subject = subjectPick ?? (mine.length === 1 ? mine[0].subject : phone && testPapers.length ? (mine[0] || testPapers[0]).subject : 'all')
   const single = subject !== 'all' && testPapers.some(p => p.subject === subject)
   const papers = useMemo(() => (single ? testPapers.filter(p => p.subject === subject) : testPapers), [single, testPapers, subject])
   const list = (students || []).filter(s => (batch === 'Both' ? BATCHES.includes(s.batchName) : s.batchName === batch))
