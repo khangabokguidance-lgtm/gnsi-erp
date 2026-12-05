@@ -14,7 +14,7 @@ import { splitStatementLines } from './lib/statementQuestions'
 import { studyBankPaperHtml } from './lib/studyBankPaper'
 import PaperPreview from './PaperPreview'
 import { withPrintAllowed } from './lib/printGuard'
-import { TESTS, SUBJECTS, fullName, matchesOne } from './missionSainikData'
+import { TESTS, SUBJECTS, fullName, matchesOne, isOwnUpload } from './missionSainikData'
 
 const TABLE = 'mission_sainik_questions'
 const LIGHT = 'id,test_no,section,uploaded_by,topic,created_at'
@@ -52,7 +52,7 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
   const [more, setMore] = useState({ key: '', n: PAGE })
   const [full, setFull] = useState({})
   const [busy, setBusy] = useState(false)
-  const isMe = n => matchesOne(currentUser?.matchName || currentUser?.name, n, staffNames)
+  const isMe = n => [currentUser?.name, currentUser?.matchName].some(me => me && isOwnUpload(me, n, staffNames)) || matchesOne(currentUser?.matchName || currentUser?.name, n, staffNames)
   const me = currentUser?.name || ''
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
   // Print requests: a teacher asks to print their own questions of one subject; an admin approves it for that day.

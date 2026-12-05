@@ -9,7 +9,7 @@ import { Pill, MiniBar, PersonCell } from './MissionSainikUI'
 import { fetchAll } from './lib/missionSainikQuestions'
 import { mathToHtml, MATH_CSS } from './lib/mathText'
 import { splitStatementLines } from './lib/statementQuestions'
-import { TESTS, fullName, nameMatches, matchesOne } from './missionSainikData'
+import { TESTS, fullName, nameMatches, matchesOne, isOwnUpload } from './missionSainikData'
 
 const pb = n => 'PB-' + String(n).padStart(2, '0')
 const LIGHT = 'id,test_no,section,uploaded_by,created_at'
@@ -23,7 +23,7 @@ export default function MissionSainikPracticePreview({ teachers, isAdmin, curren
   const [light, setLight] = useState(null)       // every practice question, without the heavy text/figure columns
   const [signoffs, setSignoffs] = useState([])
   const [err, setErr] = useState('')
-  const isMe = n => matchesOne(currentUser?.matchName || currentUser?.name, n, staffNames)
+  const isMe = n => [currentUser?.name, currentUser?.matchName].some(me => me && isOwnUpload(me, n, staffNames)) || matchesOne(currentUser?.matchName || currentUser?.name, n, staffNames)
   const visible = useMemo(() => (isAdmin ? teachers : teachers.filter(t => isMe(t.name))), [teachers, isAdmin, currentUser]) // eslint-disable-line react-hooks/exhaustive-deps
   const [pick, setPick] = useState(null)         // index into visible
   const [test, setTest] = useState(0)            // 0 = all sets
