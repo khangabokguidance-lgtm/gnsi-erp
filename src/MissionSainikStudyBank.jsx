@@ -17,10 +17,13 @@ import { withPrintAllowed } from './lib/printGuard'
 import { TESTS, SUBJECTS, fullName, matchesOne, isOwnUpload } from './missionSainikData'
 
 const TABLE = 'mission_sainik_questions'
-const LIGHT = 'id,test_no,section,uploaded_by,topic,created_at'
+const LIGHT = 'id,series,test_no,section,uploaded_by,topic,created_at'
+// Study material covers the Practice sets (PB-01…) and the Pre Mock Test papers (PMT-01…); the same rule applies to both:
+// everyone sees the list, only the setter (and the admin) opens a question.
+const SERIES = [['practice', 'Practice sets', 'PB'], ['pre', 'Pre Mock Test', 'PMT']]
 const IMG = /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/
 const HUE = { maths: '#1d4f91', reasoning: '#6d28d9', science: '#0f7a4c', gk: '#c2410c', grammar: '#be185d', vocab: '#0e7490' }
-const pb = n => 'PB-' + String(n).padStart(2, '0')
+const tag = (series, n) => (series === 'pre' ? 'PMT-' : 'PB-') + String(n).padStart(2, '0')
 const chap = r => String(r.topic || '').trim() || 'Chapter not set'
 const field = { height: 40, padding: '0 12px', borderRadius: 10, border: `1px solid ${PX.line2 || '#dfe4ee'}`, background: '#fff', fontSize: 14, fontFamily: 'inherit', color: PX.ink, minWidth: 0 }
 const Html = ({ html, style }) => <span style={style} dangerouslySetInnerHTML={{ __html: html }} />
@@ -91,8 +94,8 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
   useEffect(() => {
     let live = true
     ;(async () => {
-      let { data, error } = await fetchAll(() => supabase.from(TABLE).select(LIGHT).eq('series', 'practice').is('deleted_at', null).order('id'))
-      if (error && /deleted_at/.test(error.message || '')) ({ data, error } = await fetchAll(() => supabase.from(TABLE).select(LIGHT).eq('series', 'practice').order('id')))
+      let { data, error } = await fetchAll(() => supabase.from(TABLE).select(LIGHT).in('series', ['practice', 'pre']).is('deleted_at', null).order('id'))
+      if (error && /deleted_at/.test(error.message || '')) ({ data, error } = await fetchAll(() => supabase.from(TABLE).select(LIGHT).in('series', ['practice', 'pre']).order('id')))
       if (!live) return
       if (error) setErr(error.message)
       setLight(data || [])
@@ -102,8 +105,10 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
 
   // Everyone sees every teacher's material; a question's parts open only for its setter and the admin.
   const canOpen = r => isAdmin || isMe(r.uploaded_by)
-  const mine = useMemo(() => light || [], [light])
-  const ownCount = useMemo(() => (light || []).filter(r => isAdmin || isMe(r.uploaded_by)).length, [light, isAdmin, currentUser, staffNames]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [series, setSeries] = useState('practice')
+  const pb = n => tag(series, n)
+  const mine = useMemo(() => (light || []).filter(r => (r.series || 'practice') === series), [light, series])
+  const ownCount = useMemo(() => mine.filter(r => isAdmin || isMe(r.uploaded_by)).length, [mine, isAdmin, currentUser, staffNames]) // eslint-disable-line react-hooks/exhaustive-deps
   const teachers = useMemo(() => [...new Set(mine.map(r => r.uploaded_by).filter(Boolean))].sort((a, b) => fullName(a).localeCompare(fullName(b))), [mine])
   const subjCount = useMemo(() => Object.fromEntries(SUBJECTS.map(s => [s.label, mine.filter(r => r.section === s.label && (!teacher || r.uploaded_by === teacher)).length])), [mine, teacher])
   const base = useMemo(() => mine.filter(r => (!subj || r.section === subj) && (!test || r.test_no === test) && (!teacher || r.uploaded_by === teacher)), [mine, subj, test, teacher])
@@ -120,14 +125,14 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
     let live = true
     const t = setTimeout(async () => {
       const like = `%${needle.replace(/[%_,()]/g, ' ')}%`
-      const { data } = await supabase.from(TABLE).select('id').eq('series', 'practice').is('deleted_at', null)
+      const { data } = await supabase.from(TABLE).select('id').in('series', ['practice', 'pre']).is('deleted_at', null)
         .or(['question', 'option_a', 'option_b', 'option_c', 'option_d', 'explanation', 'topic'].map(c => `${c}.ilike.${like}`).join(',')).limit(2000)
       if (live) setFound({ q: needle, ids: new Set((data || []).map(r => r.id)) })
     }, 350)
     return () => { live = false; clearTimeout(t) }
   }, [q])
 
-  const fkey = [subj, test, chapter, teacher, q.trim()].join('|')
+  const fkey = [series, subj, test, chapter, teacher, q.trim()].join('|')
   const lim = more.key === fkey ? more.n : PAGE   // a new filter starts from the first page
   const page = filtered.slice(0, lim)
   useEffect(() => {
@@ -148,7 +153,7 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
     if (filtered.length > 400 && !window.confirm(`Only the first 400 of ${filtered.length} questions will be printed. Narrow the filters to print the rest. Continue?`)) return
     setBusy(true)
     const got = { ...full, ...(await fullRows(list.map(r => r.id).filter(id => !full[id]))) }
-    const cfgRow = await supabase.from('mission_sainik_paper_cfg').select('config').eq('series', 'practice').maybeSingle().then(r => r, () => ({}))
+    const cfgRow = await supabase.from('mission_sainik_paper_cfg').select('config').eq('series', series).maybeSingle().then(r => r, () => ({}))
     setBusy(false)
     const rows = list.map(l => got[l.id]).filter(Boolean).map(r => ({ ...r, topic: r.topic }))
     const title = `Study Material${subj ? ' · ' + subj : ''}${chapter ? ' · ' + chapter : ''}`
@@ -169,9 +174,9 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
       <style>{MATH_CSS}</style>
       <section style={{ position: 'relative', overflow: 'hidden', borderRadius: 16, marginBottom: 16, padding: isMobile ? '18px 16px' : '22px 26px', color: '#fff',
         background: 'radial-gradient(500px 220px at 100% -20%, rgba(230,195,94,.3), transparent 60%), linear-gradient(140deg,#0b1d3d,#1e3a6e)', borderTop: '4px solid #e6c35e' }}>
-        <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: '.18em', textTransform: 'uppercase', color: '#e6c35e' }}>Mission Sainik 2027 · Practice Maker</div>
+        <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: '.18em', textTransform: 'uppercase', color: '#e6c35e' }}>Mission Sainik 2027 · Practice sets & Pre Mock Test</div>
         <h2 style={{ margin: '4px 0 4px', fontFamily: "'Fraunces','Playfair Display',Georgia,serif", fontSize: isMobile ? 24 : 30, color: '#fff' }}>Study Material Bank</h2>
-        <div style={{ fontSize: 13.5, color: 'rgba(255,255,255,.8)' }}>{isAdmin ? 'Every question uploaded in the Practice Maker, by subject and chapter, with answers.' : 'Every teacher’s study material, by subject and chapter. You can open the questions you set; the others show who set them.'}</div>
+        <div style={{ fontSize: 13.5, color: 'rgba(255,255,255,.8)' }}>{isAdmin ? 'Every Practice set and Pre Mock Test question, by subject and chapter, with answers.' : 'Every teacher’s study material, by subject and chapter. You can open the questions you set; the others show who set them.'}</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
           {[[mine.length, 'Questions'], [new Set(mine.map(r => r.section)).size, 'Subjects'], [new Set(mine.map(chap)).size, 'Chapters'], [teachers.length, 'Teachers'], ...(isAdmin ? [] : [[ownCount, 'Set by you']])].map(([v, l]) => (
             <div key={l} style={{ minWidth: 84, padding: '6px 12px', borderRadius: 10, background: 'rgba(255,255,255,.09)', border: '1px solid rgba(230,195,94,.4)', textAlign: 'center' }}>
@@ -205,6 +210,8 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
         </span>}>
         <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4, marginBottom: 10 }}>
           <button type="button" data-ti-skip style={chip(!subj)} onClick={() => { setSubj(''); setChapter('') }}>All · {Object.values(subjCount).reduce((a, b) => a + b, 0)}</button>
+          {SERIES.map(([k, label, short]) => <button key={k} type="button" data-ti-skip aria-pressed={series === k} style={chip(series === k, '#0b1d3d')} onClick={() => { setSeries(k); setTest(0); setChapter('') }}>{short} · {label} · {(light || []).filter(r => (r.series || 'practice') === k).length}</button>)}
+          <span aria-hidden="true" style={{ width: 1, alignSelf: 'stretch', background: PX.line, margin: '0 2px' }} />
           {SUBJECTS.map(s => <button key={s.key} type="button" data-ti-skip style={chip(subj === s.label, HUE[s.key])} onClick={() => { setSubj(s.label); setChapter('') }}>{s.label} · {subjCount[s.label] || 0}</button>)}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4,minmax(0,1fr))', gap: 8 }}>
@@ -257,7 +264,7 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 6, fontSize: 12, color: PX.faint }}>
                           <Pill tone="info" dot={false}>{pb(l.test_no)}</Pill>
                           <span>by <b style={{ color: PX.ink2 }}>{isMe(l.uploaded_by) ? 'you' : fullName(l.uploaded_by)}</b></span>
-                          {onOpenPractice && <button type="button" className="px-hbtn" style={{ marginLeft: 'auto' }} onClick={() => onOpenPractice(l.test_no, l.section)}>Open in Practice Maker</button>}
+                          {onOpenPractice && series === 'practice' && <button type="button" className="px-hbtn" style={{ marginLeft: 'auto' }} onClick={() => onOpenPractice(l.test_no, l.section)}>Open in Practice Maker</button>}
                         </div>
                       </div>
                     </div>
