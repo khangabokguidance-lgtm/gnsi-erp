@@ -47,3 +47,13 @@ export async function removeSheetPics(paths) {
   const list = (paths || []).filter(Boolean)
   if (list.length) await supabase.storage.from(SHEET_BUCKET).remove(list)
 }
+
+// ── answer keys: admins' keys live in the admin-only table omr_test_keys (migration 20270115), never in the folder ──
+export async function loadPrivateKey(program, kind, testNo) {
+  const { data, error } = await supabase.from('omr_test_keys').select('key_text').eq('program', program).eq('kind', kind).eq('test_no', testNo).maybeSingle()
+  return error ? { key: null, missing: missing(error) } : { key: data?.key_text || '', missing: false }
+}
+export async function savePrivateKey(program, kind, testNo, keyText, by = '') {
+  const { error } = await supabase.from('omr_test_keys').upsert({ program, kind, test_no: testNo, key_text: keyText || '', updated_by: by, updated_at: new Date().toISOString() }, { onConflict: 'program,kind,test_no' })
+  return error ? { ok: false, missing: missing(error), error: error.message } : { ok: true }
+}
