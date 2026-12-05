@@ -9,7 +9,7 @@ const num = v => (v == null || v === '' ? null : Number(v))
 
 // students: roster entries ({ id, name, gcc, phone, batch }); rows: the saved results of THIS test (any batch)
 // → { head, lines: [{ cells, present, batch }], summary }
-export function mockMarksTable({ students = [], rows = [], sections = [] }) {
+export function mockMarksTable({ students = [], rows = [], sections = [], phones = true }) {
   const byKey = new Map(), byKeyBatch = new Map()
   for (const r of rows) { byKey.set(keyOf(r), r); byKeyBatch.set(`${r.batch}|${keyOf(r)}`, r) }
   const maxTotal = sections.reduce((a, x) => a + x.max, 0)
@@ -49,5 +49,6 @@ export function mockMarksTable({ students = [], rows = [], sections = [] }) {
     topper: sat[0] ? sat[0].s.name : '',
     subjects: sections.map(x => { const ms = sat.map(i => num(i.r.marks?.[x.subject])).filter(v => v != null); return { subject: x.subject, max: x.max, average: ms.length ? Math.round(ms.reduce((a, b) => a + b, 0) / ms.length * 10) / 10 : null, highest: ms.length ? Math.max(...ms) : null } }),
   }
+  if (!phones) { const k = head.indexOf('Phone'); if (k >= 0) { head.splice(k, 1); lines.forEach(l => l.cells.splice(k, 1)) } }   // teachers' copies carry no phone numbers
   return { head, lines, summary }
 }
