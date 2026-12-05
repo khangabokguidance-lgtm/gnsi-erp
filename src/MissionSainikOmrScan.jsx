@@ -97,7 +97,7 @@ function readCanvas(canvas, layout, total, dark) {
   return out
 }
 
-export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport, groups = [], groupWord = 'Section', onFilter, onOkSave, folder = null, onRows, jobKey = 'omr', canAddStudents = false, onAddStudents, saveGuests = null }) {
+export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport, groups = [], groupWord = 'Section', onFilter, onOkSave, folder = null, onRows, jobKey = 'omr', canAddStudents = false, onAddStudents, saveGuests = null, onlyClasses = null }) {
   const input = useRef(null)
   // the scan lives in a background job (lib/omrScanJobs): leaving this screen does not stop it or lose what is read
   const job = useScanJob(jobKey)
@@ -382,7 +382,7 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
           <button type="button" className="px-btn ghost" disabled={!shownGood.length} onClick={csv}>⬇ Download what was read (CSV)</button>
         </div>
       </>}
-      {adding && <MissionSainikOmrAddStudents list={adding} sheets={good} studentOf={student} roster={roster} preferKey={filter?.batch || ''} isMobile={isMobile} setMsg={setMsg} onClose={() => setAdding(null)} onAdded={addedNow} onMatch={matchTo} saveGuests={saveGuests} />}
+      {adding && <MissionSainikOmrAddStudents list={adding} sheets={good} studentOf={student} roster={roster} preferKey={filter?.batch || ''} isMobile={isMobile} setMsg={setMsg} onClose={() => setAdding(null)} onAdded={addedNow} onMatch={matchTo} saveGuests={saveGuests} onlyClasses={onlyClasses} />}
       {open && shown[idx] && <MissionSainikOmrStudio row={shown[idx]} index={idx} count={shown.length} cols={cols} total={total} roster={roster || []} student={student} score={scored} attention={attention} busy={busy} isMobile={isMobile}
         onClose={() => setOpen(null)} onPrev={() => go(-1)} onNext={() => go(1)} onNextCheck={nextCheck} onOk={okOne} patch={patch} setOne={setOne} setAnswers={setAnswers} rotate={rotate} retry={retry} manual={manual} />}
     </div>

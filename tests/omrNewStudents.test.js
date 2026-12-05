@@ -30,3 +30,11 @@ test('the new row is in the chosen class and needs a name', () => {
   assert.ok(newStudentRow({ name: 'Ok Name', cls: null }).error)
   assert.equal(tidyName("o'neil  DEV"), "O'Neil Dev")
 })
+
+test('only the classes that can be chosen are suggested', () => {
+  const r2 = [...roster, { id: 9, name: 'K', gcc: '3001', batch: 'Combined', batchKey: 'combined', raw: { course: 'Combined Course' } }, { id: 10, name: 'L', gcc: '3002', batch: 'Combined', batchKey: 'combined', raw: { course: 'Combined Course' } }]
+  const only = classesOf(r2).filter(c => c.key !== 'combined')
+  const by = { 3001: r2[3], 3002: r2[4], 2001: r2[2] }
+  const sheets = [{ roll: '3001', section: 'E' }, { roll: '3002', section: 'E' }, { roll: '2001', section: 'E' }]
+  assert.equal(suggestClass({ roll: '0848', section: 'E' }, sheets, r => by[r.roll] || null, only).key, 'leader')
+})

@@ -9,11 +9,12 @@ import { suggestStudents } from './lib/omrFix'
 import { sameName } from './lib/resultClasses'
 import { guestRow, sainikRow } from './lib/missionSainikStudents'
 
-export default function MissionSainikOmrAddStudents({ list, sheets, studentOf, roster, preferKey = '', onClose, onAdded, onMatch, setMsg, isMobile, saveGuests = null }) {
-  const classes = useMemo(() => classesOf(roster).filter(c => c.raw), [roster])
+export default function MissionSainikOmrAddStudents({ list, sheets, studentOf, roster, preferKey = '', onClose, onAdded, onMatch, setMsg, isMobile, saveGuests = null, onlyClasses = null }) {
+  // Mission Sainik: results are given out in Achiever, Champion and Leader only, so a student can only be put in one of them
+  const classes = useMemo(() => classesOf(roster).filter(c => c.raw && (!onlyClasses || onlyClasses.includes(c.key))), [roster, onlyClasses])
   const [form, setForm] = useState(() => Object.fromEntries(list.map(r => {
     const g = suggestClass(r, sheets, studentOf, classes, { preferKey })
-    return [r.id, { on: true, own: true, name: tidyName(r.name), gcc: /^\d+$/.test(r.roll || '') ? r.roll : '', cls: g.key, why: g.why, err: '' }]
+    return [r.id, { on: true, own: !onlyClasses, name: tidyName(r.name), gcc: /^\d+$/.test(r.roll || '') ? r.roll : '', cls: g.key, why: g.why, err: '' }]
   })))
   const [busy, setBusy] = useState(false)
   // a GCC number that is already a student (e.g. a Navodaya student who sat this test): no new student is made —
@@ -21,15 +22,15 @@ export default function MissionSainikOmrAddStudents({ list, sheets, studentOf, r
   const [found, setFound] = useState({})     // gcc → student row from Students
   const gccKey = list.map(r => (form[r.id]?.gcc || '').replace(/^0+(?=\d)/, '')).join(',')
   useEffect(() => {
-    const gccs = [...new Set(gccKey.split(',').filter(Boolean).map(Number))]
+    const gccs = [...new Set(gccKey.split(',').filter(Boolean).flatMap(g => [Number(g), g, g.padStart(4, '0')]))]
     if (!gccs.length) return undefined
     let on = true
     const t = setTimeout(() => {
       supabase.from('students').select('id,name,gcc_no,admission_no,phone,course,batch,class_name,status').in('gcc_no', gccs)
-        .then(({ data }) => { if (on) setFound(Object.fromEntries((data || []).map(x => [String(x.gcc_no), x]))) })
+        .then(({ data, error }) => { if (on) { if (error) setMsg?.('❌ Could not look up the GCC numbers: ' + error.message); setFound(Object.fromEntries((data || []).map(x => [String(x.gcc_no).replace(/^0+(?=\d)/, ''), x]))) } })
     }, 350)
     return () => { on = false; clearTimeout(t) }
-  }, [gccKey])
+  }, [gccKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const existingOf = r => { const v = form[r.id], g = String(v?.gcc || '').replace(/^0+(?=\d)/, ''); const x = g && found[g]; return x && sameName(v.name, x.name) ? x : null }
   const inList = x => (roster || []).some(s => s.id === x.id)
   const put = (id, p) => setForm(f => ({ ...f, [id]: { ...f[id], ...p, err: '' } }))
@@ -120,14 +121,14 @@ export default function MissionSainikOmrAddStudents({ list, sheets, studentOf, r
                       <td style={{ ...cell, maxWidth: 170 }}>
                         {r.thumb && <img src={r.thumb} alt="" style={{ width: 120, maxHeight: 60, objectFit: 'cover', objectPosition: 'top', borderRadius: 6, border: `1px solid ${PX.line}`, display: 'block', marginBottom: 3 }} />}
                         <small style={{ color: PX.sub }}>{r.label} · roll {r.roll || '—'}{r.section ? ` · section ${r.section}` : ''}</small>
-                        {sg && <div style={{ marginTop: 4, fontSize: 11.5 }}>Maybe <b>{sg.name}</b> ({sg.gcc || 'no GCC'}, {sg.batch})? <button type="button" className="px-hbtn" style={{ fontSize: 11 }} onClick={() => { onMatch(r.id, sg); put(r.id, { on: false }) }}>Match</button></div>}
+                        {sg?.name && <div style={{ marginTop: 4, fontSize: 11.5 }}>Maybe <b>{sg.name}</b> ({sg.gcc || 'no GCC'}, {sg.batch})? <button type="button" className="px-hbtn" style={{ fontSize: 11 }} onClick={() => { onMatch(r.id, sg); put(r.id, { on: false }) }}>Match</button></div>}
                       </td>
                       <td style={cell}><input className="px-input" value={v.name} onChange={e => put(r.id, { name: e.target.value })} aria-label="Name" style={{ minWidth: 150 }} /></td>
                       <td style={cell}><input className="px-input" value={v.gcc} inputMode="numeric" onChange={e => put(r.id, { gcc: e.target.value.replace(/\D/g, '') })} aria-label="GCC number" style={{ width: 90 }} /></td>
                       <td style={cell}>
                         {(() => { const x = existingOf(r); return x ? <>
-                          <select className="px-input" value={v.own === false ? v.cls : ''} onChange={e => put(r.id, e.target.value ? { own: false, cls: e.target.value } : { own: true })} aria-label="Class for the result">
-                            <option value="">Own class · {guestRow(x).ownClass}</option>{classes.map(c => <option key={c.key} value={c.key}>Result in {c.label}</option>)}</select>
+                          <select className="px-input" value={v.own === false || onlyClasses ? v.cls : ''} onChange={e => put(r.id, e.target.value ? { own: false, cls: e.target.value } : { own: true })} aria-label="Class for the result">
+                            {!onlyClasses && <option value="">Own class · {guestRow(x).ownClass}</option>}{classes.map(c => <option key={c.key} value={c.key}>Result in {c.label}</option>)}</select>
                           {v.own === false && classes.find(c => c.key === v.cls)?.raw && <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, fontWeight: 700, color: v.move ? '#8a5a00' : PX.sub, marginTop: 4 }}>
                             <input type="checkbox" checked={!!v.move} onChange={e => put(r.id, { move: e.target.checked })} />
                             🔁 Change course in Students to {classes.find(c => c.key === v.cls).raw.course || ''} · {classes.find(c => c.key === v.cls).label}</label>}
