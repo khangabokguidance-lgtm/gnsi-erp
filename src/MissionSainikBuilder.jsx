@@ -1035,6 +1035,8 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
   const overview = !mayAdd || (!isComputer && byVersion && myCount === 0 && secList.length > 0 && !settersOf(testNo, section).some(isMe))   // an admin / verifier looking at the section, not a setter with a set of their own
   // Practice: several teachers share a subject; each previews only their own set (the admin, desk and verifier see all).
   const ownOnly = isPractice && !(isAdmin || isComputer || cleared || verifiersOf(testNo, section).some(isMe))
+  // The recycle bin shows only what you could see before it was deleted (your sections; in the Practice Maker, your own set).
+  const binSeen = (bin || []).filter(q => canPreview(q.test_no, q.section) && (!(isPractice && !(isAdmin || isComputer || cleared || verifiersOf(q.test_no, q.section).some(isMe))) || q.uploaded_by === myName || isOwnUpload(myName, q.uploaded_by, staffNames)))
   const listShown = (() => { const at = new Map(secList.map((q, i) => [q.id, i])); return filterQuestions(secList, qf, { offIds: new Set(offList.map(q => q.id)) }).filter(q => !ownOnly || q.uploaded_by === myName || isOwnUpload(myName, q.uploaded_by, staffNames)).map(q => ({ q, i: at.get(q.id) })) })()
   const limN = lim.k === `${testNo}|${section}|${qKey}` ? lim.n : 10
   const ready = testReady(testNo)
@@ -1629,7 +1631,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
         {listShown.length > limN && <div style={{ textAlign: 'center', paddingTop: 10, borderTop: `1px solid ${line}` }}><button type="button" className="px-btn ghost" onClick={() => setLim({ k: `${testNo}|${section}|${qKey}`, n: limN + 15 })}>Show {Math.min(15, listShown.length - limN)} more · {limN} of {listShown.length} shown</button></div>}
       </PremiumCard>
       {binCount > 0 && (!showBin ? <button type="button" className="px-btn ghost" style={{ display: 'flex', width: '100%', justifyContent: 'space-between', margin: '0 0 14px', padding: '12px 16px', textAlign: 'left' }} onClick={() => setShowBin(true)}><span><b>🗑 Recycle bin ({binCount})</b> <span style={{ color: PX.sub, fontSize: 12.5 }}>· restore deleted questions</span></span><span>▸</span></button> : <PremiumCard title={`Recycle bin (${binCount})`} subtitle="Deleted questions can be restored by the setter or an admin" right={<button className="px-hbtn" onClick={() => setShowBin(v => !v)}>{showBin ? 'Hide' : 'Show'}</button>}>
-        {showBin && (bin === null ? <div style={{ padding: 12, color: PX.sub, fontSize: 13 }}>Loading…</div> : !bin.length ? <div style={{ padding: 12, color: PX.sub, fontSize: 13 }}>Empty.</div> : bin.slice(0, 100).map(q => (
+        {showBin && (bin === null ? <div style={{ padding: 12, color: PX.sub, fontSize: 13 }}>Loading…</div> : !binSeen.length ? <div style={{ padding: 12, color: PX.sub, fontSize: 13 }}>{bin.length ? 'Nothing of yours here — deleted questions of other sections are visible only to their setters and the admin.' : 'Empty.'}</div> : binSeen.slice(0, 100).map(q => (
           <div key={q.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0', borderTop: `1px solid ${line}`, fontSize: 13 }}>
             <span style={{ flex: 1 }}>{embargoed(q.test_no, q.section) ? '(hidden until test date)' : q.question.slice(0, 90)} <span style={{ color: PX.sub, fontSize: 11 }}>· {tid(q.test_no)} · {q.section} · deleted by {q.deleted_by || '?'}</span></span>
             {canModify(q) && <button className="px-hbtn" onClick={() => restore(q)}>↩ Restore</button>}
