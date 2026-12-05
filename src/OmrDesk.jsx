@@ -157,7 +157,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   const [folders, setFolders] = useState({ rows: [], missing: false, error: '' })
   const [fSaving, setFSaving] = useState(''), [fOpen, setFOpen] = useState(false)
   const scanRows = useRef([]), loaded = useRef(''), pics = useRef(new Map()), dirty = useRef(false), timer = useRef(null), live = useRef({})
-  useEffect(() => { live.current = { fKey, kind, no: test.no, label: test.id, keyText, respText, mRight, mWrong, checked: checkedAll.length, keyed: keyCount > 0 } })
+  useEffect(() => { live.current = { fKey, kind, no: test.no, label: test.id, keyText, respText, mRight, mWrong, checked: checkedAll.length, keyed: keyCount > 0, keyOk: !P.keyLocked(test, today, isAdmin) } })
   const refreshFolders = useCallback(async () => setFolders(await listFolders(P.id)), [P.id])
   useEffect(() => { let on = true; listFolders(P.id).then(r => { if (on) setFolders(r) }); return () => { on = false } }, [P.id])
   const flush = useCallback(async (s = live.current, rows = scanRows.current) => {
@@ -166,7 +166,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     setFSaving('saving')
     const mine = sheetsForTest(rows, s.no)
     // checked = sheets scored against the key: every read sheet once a key is there (the scan scores them), else the checker's list
-    const patch = { test_label: s.label, key_text: s.keyText, resp_text: s.respText, m_right: Number(s.mRight) || 0, m_wrong: Number(s.mWrong) || 0, checked_count: Math.max(s.checked, s.keyed ? mine.length : 0) }
+    const patch = { test_label: s.label, ...(s.keyOk ? { key_text: s.keyText } : {}), resp_text: s.respText, m_right: Number(s.mRight) || 0, m_wrong: Number(s.mWrong) || 0, checked_count: Math.max(s.checked, s.keyed ? mine.length : 0) }
     if (mine.length) {
       const sheets = []
       for (const r of mine) {
@@ -194,10 +194,11 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
       const urls = d?.sheets?.length ? await sheetPicUrls(d.sheets.map(x => x.pic)).catch(() => ({})) : {}
       if (!on) return
       if (!r.missing && !r.error) {
-        setKeyText(d?.key_text || ''); setRespText(d?.resp_text || '')
+        const keyOk = !P.keyLocked(test, today, isAdmin)   // the answer key stays secret until the test day (admins always)
+        setKeyText(keyOk ? d?.key_text || '' : ''); setRespText(d?.resp_text || '')
         setMRight(d?.m_right != null ? Number(d.m_right) : P.defaultRight); setMWrong(d?.m_wrong != null ? Number(d.m_wrong) : 0)
       }
-      loaded.current = !r.missing && !r.error ? JSON.stringify([d?.key_text || '', d?.resp_text || '', d?.m_right != null ? Number(d.m_right) : Number(P.defaultRight), d?.m_wrong != null ? Number(d.m_wrong) : 0]) : ''
+      loaded.current = !r.missing && !r.error ? JSON.stringify([!P.keyLocked(test, today, isAdmin) ? d?.key_text || '' : '', d?.resp_text || '', d?.m_right != null ? Number(d.m_right) : Number(P.defaultRight), d?.m_wrong != null ? Number(d.m_wrong) : 0]) : ''
       dirty.current = false
       setFolder({ for: `${kind}:${test.no}`, data: d, urls, missing: r.missing })
     })
@@ -567,7 +568,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
             <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports('summary')}>📄 Class summary</button>
             <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports('merit')} title="Rank, batch rank, percentile and (with cut-offs) qualified or not">🏅 Merit list</button>
             <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={copyMessages} title="A short result message for each student, ready to paste into WhatsApp">📱 Copy result messages</button>
-            <button type="button" className="px-hbtn" disabled={!keyCount || !checked.length} onClick={messagesCsv} title="Name, GCC, phone and message — for a bulk-message tool">⬇ Messages CSV</button>
+            {isAdmin && <button type="button" className="px-hbtn" disabled={!keyCount || !checked.length} onClick={messagesCsv} title="Name, GCC, phone and message — for a bulk-message tool">⬇ Messages CSV</button>}
             {canSaveMarks && <button type="button" className="px-btn gold" disabled={saving || !keyCount} onClick={saveMarks} title="Writes each matched student's marks per subject into the saved marks">{saving ? 'Saving…' : '💾 Save to ' + (P.id === 'sainik' ? (kind === 'daily' ? 'Class test marks' : 'Mock marks') : P.noun)}</button>}
             <button type="button" className="px-btn ghost" onClick={() => downloadCsv(`OMR_results_${test.id}.csv`.replace(/\s+/g, '_'), resultsMatrix(checked, sections))}>⬇ Download results (CSV)</button>
             <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={repGrid} onChange={e => setRepGrid(e.target.checked)} /> question grid</label>

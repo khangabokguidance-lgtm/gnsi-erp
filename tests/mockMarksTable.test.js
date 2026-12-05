@@ -34,3 +34,9 @@ test('equal totals share a rank; grades follow the bands', () => {
   assert.deepEqual(lines.map(l => l.cells[0]), [1, 1])
   assert.deepEqual([95, 80, 65, 50, 40, 10].map(gradeOf), ['A+', 'A', 'B', 'C', 'D', 'E'])
 })
+
+test('teachers’ export has no phone column', () => {
+  const { head, lines } = mockMarksTable({ students, rows, sections, phones: false })
+  assert.equal(head.includes('Phone'), false)
+  assert.equal(lines[0].cells.length, head.length)
+})

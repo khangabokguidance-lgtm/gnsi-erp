@@ -59,7 +59,7 @@ export default function MissionSainikMockMarks({ setMsg, isMobile, today = '', o
     if (!rows.length) return setMsg?.(`No saved marks for ${test.id} yet.`)
     setXBusy(fmt + (all ? ':all' : ''))
     try {
-      const opt = { title: test.id, date: fmtDay(test.date), series, scope: all ? 'All classes' : (batch?.label || ''), students: list, rows: all ? rows : rows.filter(r => r.batch === (batch?.label || '')), sections }
+      const opt = { phones: isAdmin, title: test.id, date: fmtDay(test.date), series, scope: all ? 'All classes' : (batch?.label || ''), students: list, rows: all ? rows : rows.filter(r => r.batch === (batch?.label || '')), sections }
       await (fmt === 'word' ? marksWord(opt) : marksExcel(opt))
       setMsg?.(`✅ ${fmt === 'word' ? 'Word file' : 'Excel sheet'} downloaded · ${opt.scope}`)
     } catch (e) { setMsg?.('❌ Could not make the file: ' + (e.message || e)) }
