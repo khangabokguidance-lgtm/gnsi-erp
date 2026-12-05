@@ -41,3 +41,14 @@ test('a GCC whose name is completely different is reported', () => {
   const rep = matchReport(roster, setting.classes)
   assert.equal(rep.matched, 3); assert.equal(rep.moved.length, 2); assert.equal(rep.listed, 3); assert.equal(rep.notFound.length, 0)
 })
+
+import { placeStudents, splitByMarks } from '../src/lib/resultClasses.js'
+test('combined students are placed in one class only, and can be split by marks', () => {
+  const c = placeStudents({ achiever: [{ g: '5', n: 'A' }], leader: [] }, [{ s: { gcc: '5', name: 'A' }, key: 'leader' }, { s: { gcc: '', name: 'Bembem' }, key: 'champion' }])
+  assert.deepEqual(c.achiever, []); assert.deepEqual(c.leader, [{ g: '5', n: 'A' }]); assert.deepEqual(c.champion, [{ g: '', n: 'BEMBEM' }])
+  assert.deepEqual(placeStudents(c, [{ s: { gcc: '5', name: 'A' }, key: '' }]).leader, [])
+  const st = [1, 2, 3, 4, 5, 6, 7].map(id => ({ id }))
+  const tot = new Map([[1, 10], [2, 90], [3, 50], [4, 70], [5, 30], [6, 60]])
+  const r = Object.fromEntries(splitByMarks(st, tot, ['achiever', 'champion', 'leader']).map(x => [x.s.id, x.key]))
+  assert.deepEqual(r, { 2: 'achiever', 4: 'achiever', 6: 'champion', 3: 'champion', 5: 'leader', 1: 'leader', 7: '' })
+})
