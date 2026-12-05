@@ -891,6 +891,24 @@ function AppInner() {
     setCurrentUser(null); setActive('dashboard'); setPermMap({})
   }
 
+  // Don't trust the role stored in the browser: anyone can edit localStorage and make themselves "Admin". Once a secure
+  // session exists, ask the database for the real role of this login (qbank_actor_role) and use that everywhere.
+  // When the database can't tell (no session, function missing, offline) the stored role stays; the database still
+  // checks every protected write on its own.
+  useEffect(() => {
+    if (!currentUser?.username) return undefined
+    let live = true
+    supabase.auth.getSession()
+      .then(({ data }) => (data?.session ? supabase.rpc('qbank_actor_role') : null))
+      .then(r => {
+        if (!live || !r || r.error || !r.data || r.data === currentUser.role) return
+        setCurrentUser(u => (u ? { ...u, role: r.data } : u))
+        try { const p = JSON.parse(localStorage.getItem('gnsi_session') || 'null'); if (p?.user) { p.user.role = r.data; localStorage.setItem('gnsi_session', JSON.stringify(p)) } } catch { /* storage blocked */ }
+      })
+      .catch(() => {})
+    return () => { live = false }
+  }, [currentUser?.username, currentUser?.role]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // 24-hour auto lock-out: checked every minute and whenever the tab
   // becomes visible again (e.g. phone unlocked next morning).
   useEffect(() => {
