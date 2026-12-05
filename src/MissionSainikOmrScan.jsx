@@ -191,7 +191,17 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
   const nameDiff = r => { const st = student(r); return !!st && nameMatchesSheet(r.name, st.name) === false }
   // the advanced filter (details on the sheet, batch, how it was read, how it scored): the table and every action below it use what is shown
   const factsOf = r => (r.ok ? scanFacts(r, student(r), scored(r), { total, maxBy, flags: { nameDiff: nameDiff(r), dup: dups.has(r.roll) } }) : { text: String(r.label).toLowerCase(), roll: null, section: '', test: null, batch: '', matched: false, score: null, pct: null, multi: 0, blank: 0, review: true, flipped: false, subjectPct: {} })
-  const shown = useMemo(() => (filter && isActive(filter, { testNo }) ? filterItems(rows, factsOf, filter, { testNo }) : rows), [rows, filter, testNo, find, keyArr, marks, dups]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 🔍 search by GCC / roll number or name (the name read on the sheet or the student it is matched to)
+  const [q, setQ] = useState('')
+  const hit = useCallback(r => {
+    const t = q.trim().toLowerCase(); if (!t) return true
+    const st = r.ok ? student(r) : null, d = t.replace(/\D/g, '')
+    if (d && d.length === t.replace(/\s/g, '').length) return [r.roll, st?.gcc].some(v => String(v || '').replace(/\D/g, '').replace(/^0+(?=\d)/, '').includes(d.replace(/^0+(?=\d)/, '')))
+    const words = t.split(/\s+/).filter(Boolean), hay = [r.name, st?.name, r.label].join(' ').toLowerCase()
+    return words.every(w => hay.includes(w))
+  }, [q, find]) // eslint-disable-line react-hooks/exhaustive-deps
+  const shownAll = useMemo(() => (filter && isActive(filter, { testNo }) ? filterItems(rows, factsOf, filter, { testNo }) : rows), [rows, filter, testNo, find, keyArr, marks, dups]) // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => (q.trim() ? shownAll.filter(hit) : shownAll), [shownAll, q, hit])
   const shownGood = shown.filter(r => r.ok)
   useEffect(() => { onReport?.({ shown: shown.length, total: rows.length }) }, [shown.length, rows.length]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { onMeta?.(new Map(good.filter(r => /^\d{4}$/.test(r.roll)).map(r => [r.roll, { section: r.section, test: r.test, name: r.name, flipped: r.flipped, faint: r.faint.length }]))) }, [rows]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -320,6 +330,15 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
           {[['', 'All', rows.filter(r => r.ok).length], ...groups.map(g => [g, g, secCounts.get(g) || 0]), ['none', 'None marked', secCounts.get('') || 0]].filter(([k, , n]) => k !== 'none' || n > 0 || secNow === k).map(([k, l, n]) => (
             <button key={k || 'all'} type="button" aria-pressed={secNow === k} onClick={() => onFilter({ section: secNow === k ? '' : k })} style={{ padding: '5px 12px', borderRadius: 99, border: `1.5px solid ${secNow === k ? PX.navy : PX.line}`, background: secNow === k ? PX.navy : '#fff', color: secNow === k ? '#fff' : PX.navy, fontWeight: 800, fontSize: 12.5, cursor: 'pointer' }}>{l} <span style={{ opacity: .7, fontWeight: 700 }}>{n}</span></button>))}
         </div>}
+        <div role="search" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+          <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: 420 }}>
+            <span aria-hidden="true" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', fontSize: 14, opacity: .6 }}>🔍</span>
+            <input className="px-input" type="search" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setQ('') }} placeholder="Search GCC / roll number or name…" aria-label="Search the sheets by GCC number or name" style={{ width: '100%', paddingLeft: 32 }} />
+          </div>
+          {q && <><span style={{ fontSize: 12.5, fontWeight: 700, color: shown.length ? PX.navy : '#b42318' }}>{shown.length ? `${shown.length} of ${shownAll.length} sheet${shownAll.length === 1 ? '' : 's'}` : 'No sheet found'}</span>
+            {shown.length === 1 && <button type="button" className="px-btn gold" onClick={() => setOpen(shown[0].id)}>🛠 Open it</button>}
+            <button type="button" className="px-hbtn" onClick={() => setQ('')}>✕ Clear</button></>}
+        </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
           <span style={{ fontSize: 12, fontWeight: 800, color: PX.sub }}>Turn all shown:</span>
           {canAddStudents && newSheets.length > 0 && <button type="button" className="px-btn gold" disabled={!!busy} onClick={() => setAdding(newSheets)} title="These sheets match no student in the list: add them as new students in the right class">➕ Add {newSheets.length} new student{newSheets.length === 1 ? '' : 's'} to the list</button>}
