@@ -5,7 +5,9 @@ import { useState, useEffect, useMemo } from 'react'
 import { supabase } from './supabase'
 import { PremiumCard, PX } from './premiumUI'
 import { Pill } from './MissionSainikUI'
-import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems } from './MultiQuestionAdder'
+import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems, PastePreview } from './MultiQuestionAdder'
+import { applyAnswerKey } from './lib/questionPaste'
+import { extractDocx } from './lib/docxQuestions'
 import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { omrHtml, wordWrap } from './lib/missionSainikPaper'
 import { mathToHtml } from './lib/mathText'
@@ -43,6 +45,8 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
   const [adding, setAdding] = useState(null)        // subject being typed
   const [viewing, setViewing] = useState(null)      // subject whose questions are listed
   const [cards, setCards] = useState([blankCard()])
+  const [addMode, setAddMode] = useState('cards')   // 'cards' | 'paste' (paste text or load a Word / text file), as in Mission Sainik
+  const [pasteText, setPasteText] = useState('')
   const [busy, setBusy] = useState(false)
   const [opt, setOpt] = useState({ set: 'A', columns: 2, size: 13, options: 'auto', instructions: PAPER_INSTRUCTIONS, explanations: false })
   const [preview, setPreview] = useState(false)
@@ -79,6 +83,10 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
   const audit = useMemo(() => auditPaper(model), [model])   // what the paper really holds: sections, options, answers, repeats
   const printModel = useMemo(() => (opt.set === 'A' ? model : paperModel(papers, rows, { set: opt.set, seed: testId })), [model, papers, rows, opt.set, testId])
   const canEdit = p => isAdmin || isSetter(me, p)
+  // As in Mission Sainik: a section's questions are seen only by its setter(s), its checker and the admin; the whole paper and
+  // its key only by the admin and the checker. Other teachers see how many questions are in, nothing more.
+  const canSee = p => canEdit(p) || (!!p?.verifier && nameMatches(me, p.verifier))
+  const canSeeAll = isAdmin || papers.some(p => p?.verifier && nameMatches(me, p.verifier))
   const pct = model.wanted ? Math.min(100, Math.round((model.total / model.wanted) * 100)) : 0
   const title = test ? (test.title || 'Test ' + String(test.test_no).padStart(2, '0')) : ''
   const minutes = test?.duration_min || DEFAULT_TEST_MINUTES
@@ -87,16 +95,27 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
 
   // ── adding questions to one subject ──
   const section = adding ? model.sections.find(s => s.subject === adding) : null
-  const parsed = useMemo(() => {
+  const parsedCards = useMemo(() => {
     const base = parseQuestions(cardsToText(cards))
     const filled = cards.filter(c => !isEmptyCard(c))
     const problems = cardsProblems(cards)
     return { errors: problems && !base.errors.length ? [`${problems} question card(s) are not complete. See the red notes.`] : base.errors, questions: base.questions.map((q, i) => (filled[i]?.image && filled[i].type !== 'normal' ? { ...q, image_data: filled[i].image } : q)) }
   }, [cards])
-  const startAdding = subject => { setCards([blankCard()]); setViewing(null); setAdding(subject) }
+  // Paste or file: the same reader as Mission Sainik (A–D or (1)–(4) options, Ans:, an answer key at the end, passages).
+  const parsedPaste = useMemo(() => parseQuestions(applyAnswerKey(pasteText)), [pasteText])
+  const loadFile = async f => {
+    if (!f) return
+    try {
+      const text = /\.docx$/i.test(f.name) ? (await extractDocx(await f.arrayBuffer())).lines.join('\n') : await f.text()
+      setPasteText(t => (t.trim() ? t.trimEnd() + '\n\n' : '') + text)
+      flash(`Loaded ${f.name}. Check the preview, then save.`)
+    } catch (e) { flash('Could not read the file: ' + (e?.message || e), true) }
+  }
+  const parsed = addMode === 'paste' ? parsedPaste : parsedCards
+  const startAdding = subject => { setCards([blankCard()]); setPasteText(''); setViewing(null); setAdding(subject) }
   const saveCards = async () => {
     if (parsed.errors.length) return flash(parsed.errors.slice(0, 2).join(' · '), true)
-    if (!parsed.questions.length) return flash('Type at least one question first.', true)
+    if (!parsed.questions.length) return flash(addMode === 'paste' ? 'Paste or load at least one question first.' : 'Type at least one question first.', true)
     const have = new Set(rows.filter(r => r.subject === adding).map(r => norm(r.question)))
     const dup = parsed.questions.find((q, i) => have.has(norm(q.question)) || parsed.questions.findIndex(z => norm(z.question) === norm(q.question)) !== i)
     // Allowed on purpose (admin decision): a repeat is fine, just ask first.
@@ -111,7 +130,7 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
     if (error) return flash('Not saved: ' + error.message, true)
     try { localStorage.removeItem(`mf-draft:${testId}:${adding}`) } catch { /* storage unavailable */ }
     flash(`${ins.length} question(s) saved to ${adding}.`)
-    setCards([blankCard()]); setAdding(null)
+    setCards([blankCard()]); setPasteText(''); setAdding(null)
     reload()
   }
   const removeQ = async q => {
@@ -169,12 +188,12 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
             <div style={{ height: 10, borderRadius: 5, background: PX.line, overflow: 'hidden' }}><div style={{ width: pct + '%', height: '100%', background: pct >= 100 ? PX.ok : PX.gold, transition: 'width .3s' }} /></div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <Btn kind="gold" onClick={() => setPreview(v => !v)} disabled={!model.total}>{preview ? 'Hide paper' : '👁 See full paper'}</Btn>
+            {canSeeAll && <Btn kind="gold" onClick={() => setPreview(v => !v)} disabled={!model.total}>{preview ? 'Hide paper' : '👁 See full paper'}</Btn>}
             {isAdmin && <Btn onClick={() => setEditor(true)} disabled={!model.total}>✏️ Advanced editor</Btn>}
-            <Btn onClick={printPaper}>🖨 Print paper</Btn>
-            <Btn onClick={printKey}>🔑 Answer key</Btn>
+            {canSeeAll && <Btn onClick={printPaper}>🖨 Print paper</Btn>}
+            {canSeeAll && <Btn onClick={printKey}>🔑 Answer key</Btn>}
             <Btn onClick={printOmr}>🟢 OMR sheet</Btn>
-            <Btn onClick={wordFile}>📄 Word</Btn>
+            {canSeeAll && <Btn onClick={wordFile}>📄 Word</Btn>}
           </div>
         </div>
         {loading && <div style={{ marginTop: 8, color: PX.sub, fontSize: 13 }}>Loading questions…</div>}
@@ -212,7 +231,8 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
               <div style={{ height: 6, borderRadius: 3, background: PX.line, margin: '10px 0', overflow: 'hidden' }}><div style={{ width: (s.wanted ? Math.min(100, (s.items.length / s.wanted) * 100) : 0) + '%', height: '100%', background: done ? PX.ok : PX.gold }} /></div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {edit && <Btn kind={adding === s.subject ? 'gold' : 'ghost'} onClick={() => (adding === s.subject ? setAdding(null) : startAdding(s.subject))}>{adding === s.subject ? 'Close' : '＋ Add questions'}</Btn>}
-                <Btn onClick={() => { setAdding(null); setViewing(v => (v === s.subject ? null : s.subject)) }} disabled={!s.items.length}>{viewing === s.subject ? 'Hide' : `View (${s.items.length})`}</Btn>
+                {canSee(p) ? <Btn onClick={() => { setAdding(null); setViewing(v => (v === s.subject ? null : s.subject)) }} disabled={!s.items.length}>{viewing === s.subject ? 'Hide' : `View (${s.items.length})`}</Btn>
+                  : s.items.length > 0 && <span style={{ fontSize: 12, color: PX.sub, alignSelf: 'center' }}>🔒 Only the setter and checker can preview</span>}
                 {edit && done && p?.status === 'Pending' && <Btn kind="gold" onClick={() => savePaper(p.id, { status: 'Submitted', questions: s.wanted })}>Send for checking</Btn>}
                 {p && p.status !== 'Pending' && <Pill tone={p.status === 'Approved' ? 'ok' : 'info'}>{p.status}</Pill>}
               </div>
@@ -225,9 +245,23 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
       {adding && section && (
         <PremiumCard title={`Section ${section.letter} · ${adding}`} subtitle={`Numbering continues from Q${section.start + section.items.length}. ${Math.max(0, section.wanted - section.items.length)} more needed.`}
           right={<Btn onClick={() => setAdding(null)}>Close</Btn>}>
-          <MultiQuestionAdder noExplanation key={`${testId}:${adding}`} draftKey={`mf-draft:${testId}:${adding}`} cards={cards} setCards={setCards}
+          <div role="tablist" aria-label="How to add questions" style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+            {[['cards', '🃏 Many at once'], ['paste', '📋 Paste or file']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={addMode === k} className={'px-btn ' + (addMode === k ? 'gold' : 'ghost')} onClick={() => setAddMode(k)}>{l}</button>)}
+          </div>
+          {addMode === 'cards' ? <MultiQuestionAdder noExplanation key={`${testId}:${adding}`} draftKey={`mf-draft:${testId}:${adding}`} cards={cards} setCards={setCards}
             remaining={Math.max(0, section.wanted - section.items.length)} startNo={section.start + section.items.length}
             title={`Section ${section.letter}: ${adding}`} existing={section.items.map(q => q.question)} isMobile={isMobile} />
+          : <>
+            <div style={{ fontSize: 12.5, color: PX.sub, marginBottom: 8 }}>Paste the questions, or load a Word (.docx) or text file. Options may be A–D, (1)–(4) or (i)–(iv); an answer key at the end (1-B 2-D …) is matched to the questions.
+              <pre style={{ background: PX.tint, padding: 8, borderRadius: 8, fontSize: 12, margin: '6px 0', whiteSpace: 'pre-wrap' }}>{'Q1. What is 3/4 + 1/4?\nA) 1/2\nB) 1\nC) 3/4\nD) 2\nAns: B'}</pre>
+            </div>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 8, cursor: 'pointer' }}>
+              <input type="file" accept=".docx,.txt,.csv" style={{ display: 'none' }} onChange={e => { loadFile(e.target.files?.[0]); e.target.value = '' }} />
+              <span className="px-btn ghost">📄 Load a Word or text file</span>
+            </label>
+            <textarea className="px-input" aria-label="Paste questions" rows={10} style={{ width: '100%', fontFamily: 'ui-monospace,Consolas,monospace' }} value={pasteText} onChange={e => setPasteText(e.target.value)} placeholder="Paste questions here…" />
+            {pasteText.trim() && <div style={{ marginTop: 10 }}><PastePreview questions={parsedPaste.questions} errors={parsedPaste.errors} startNo={section.start + section.items.length} title={`Section ${section.letter}: ${adding}`} /></div>}
+          </>}
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 12, flexWrap: 'wrap' }}>
             <Btn kind="gold" onClick={saveCards} disabled={busy || !parsed.questions.length}>{busy ? 'Saving…' : `💾 Save ${parsed.questions.length || ''} question${parsed.questions.length === 1 ? '' : 's'} to ${adding}`}</Btn>
             {parsed.errors.length > 0 && <span style={{ color: PX.bad, fontSize: 13 }}>{parsed.errors[0]}</span>}
@@ -239,7 +273,7 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
         const s = model.sections.find(x => x.subject === viewing)
         const p = papers.find(x => x.subject === viewing)
         const edit = canEdit(p)
-        if (!s) return null
+        if (!s || !canSee(p)) return null
         const shown = filterQuestions(s.items, qf).map(q => ({ q, i: s.items.indexOf(q) }))
         return (
           <PremiumCard title={`Section ${s.letter} · ${s.subject}`} subtitle={`${s.items.length} questions · Q ${s.start}–${s.end}`} right={<Btn onClick={() => setViewing(null)}>Close</Btn>}>
@@ -273,7 +307,7 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
 
       {editor && <PaperPreview html={paperHtml(printModel, head)} title={`${MISSION_NAME} · ${title}${opt.set !== 'A' ? ' · Set ' + opt.set : ''}`} isAdmin={isAdmin} onClose={() => setEditor(false)} />}
 
-      {preview && (
+      {preview && canSeeAll && (
         <PremiumCard title="Full paper" subtitle="This is what prints. Change the layout here.">
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, fontSize: 13 }}>
             <label>Set <select className="px-input" style={{ width: 'auto' }} value={opt.set} onChange={e => setOpt({ ...opt, set: e.target.value })}>
