@@ -19,6 +19,7 @@ import MissionSainikOmrCompare from './MissionSainikOmrCompare'
 import MissionSainikOmrFilter from './MissionSainikOmrFilter'
 import MissionSainikOmrAdvanced from './MissionSainikOmrAdvanced'
 import { emptyFilter, isActive, filterItems, checkedFacts } from './lib/omrFilter'
+import { subjectToppersHtml, classComparisonHtml, gradeDistributionHtml, absenteesHtml, resultSlipsHtml, markRegisterHtml, resultPackHtml } from './lib/omrPrintPack'
 import { buildReports, reportCardsHtml, classSummaryHtml, meritListHtml, sectionMax, byClassHtml, filterReports } from './lib/omrReport'
 import { similarPairs, similarityMatrix, similarityHtml } from './lib/omrSimilarity'
 import { analyseItems, analysisMatrix, analysisHtml, messagesOf, FLAG_TEXT } from './lib/omrAnalysis'
@@ -272,7 +273,9 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     refreshFolders(); setMsg?.('🗑 Folder emptied')
   }
   const [byClass, setByClass] = useState(P.id === 'sainik')   // class summary and merit list: one section per class (Achiever, Champion, Leader)
-  const [pf, setPf] = useState({ result: '', top: 0 })   // print filters (the class comes from the CLASS chips)
+  const [pf, setPf] = useState({ result: '', top: 0, topN: 5 })
+  const PACK = [['comparison', 'Class comparison'], ['grades', 'Grade distribution'], ['toppers', 'Subject toppers'], ['register', 'Mark register'], ['absent', 'Absentees'], ['slips', 'Result slips']]
+  const [packParts, setPackParts] = useState({ comparison: true, grades: true, toppers: true, register: true, absent: true, slips: false })   // print filters (the class comes from the CLASS chips)
   const printReports = (kind2) => {
     if (!keyCount) return setMsg?.('Type or load the answer key first.')
     if (!checked.length) return setMsg?.('There are no checked sheets to print.')
@@ -285,8 +288,23 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     if (!rep.count) { w.close(); return setMsg?.('No student matches the print filters.') }
     const sel = [flt.batch || (byClass ? 'class-wise' : 'all classes'), pf.result === 'qualified' ? 'qualified' : pf.result === 'not' ? 'not qualified' : '', Number(pf.top) > 0 ? `top ${pf.top}${byClass || flt.batch ? ' of each class' : ''}` : ''].filter(Boolean).join(' · ')
     o.title = `${o.title} · ${sel}`
-    w.document.write(byClass && (kind2 === 'summary' || kind2 === 'merit') ? byClassHtml(kind2, rep, o) : kind2 === 'summary' ? classSummaryHtml(rep, o) : kind2 === 'merit' ? meritListHtml(rep, o) : reportCardsHtml(rep, o)); w.document.close()
-    audit(kind2 === 'summary' ? 'print_omr_summary' : 'print_omr_reports', `${kind}:${test.no}`, { students: rep.count, filters: sel })
+    // students of the list (the chosen class) with no checked sheet
+    const seen = new Set(reports.cards.map(c => c.id).filter(v => v != null))
+    const absent = (roster || []).filter(x => !seen.has(x.id) && (!flt.batch || x.batch === flt.batch)).map(x => ({ name: x.name, gcc: x.gcc, batch: x.batch, phone: x.phone }))
+    const html = {
+      summary: () => (byClass ? byClassHtml('summary', rep, o) : classSummaryHtml(rep, o)),
+      merit: () => (byClass ? byClassHtml('merit', rep, o) : meritListHtml(rep, o)),
+      cards: () => reportCardsHtml(rep, o),
+      toppers: () => subjectToppersHtml(rep, o, { byClass, n: Number(pf.topN) || 5 }),
+      comparison: () => classComparisonHtml(rep, o),
+      grades: () => gradeDistributionHtml(rep, o),
+      absent: () => absenteesHtml(absent, o),
+      slips: () => resultSlipsHtml(rep, o),
+      register: () => markRegisterHtml(rep, o),
+      pack: () => resultPackHtml(rep, o, { parts: PACK.filter(([k]) => packParts[k]).map(([k]) => k), absent, byClass, n: Number(pf.topN) || 5 }),
+    }[kind2] || (() => reportCardsHtml(rep, o))
+    w.document.write(html()); w.document.close()
+    audit(kind2 === 'summary' ? 'print_omr_summary' : kind2 === 'cards' || kind2 === 'merit' ? 'print_omr_reports' : 'print_omr_' + kind2, `${kind}:${test.no}`, { students: rep.count, filters: sel })
   }
   // the key is secret until the test day: only an admin may load it from the question bank before then
   const canKey = !P.keyLocked(test, today, isAdmin)
@@ -544,6 +562,20 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
             <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={repAvg} onChange={e => setRepAvg(e.target.checked)} /> class average</label>
             {canSaveMarks && savedTo && onGo && <button type="button" className="px-btn ghost" onClick={() => onGo(kind === 'daily' ? 'marks' : 'mockmarks')}>✍️ Open {savedTo} in {kind === 'daily' ? 'Class test marks' : 'Mock marks'} →</button>}
             {canSaveMarks && <span style={{ fontSize: 12, color: PX.sub }}>Matches students by roll number (GCC) or name. Only these students change; everyone else’s saved marks stay.</span>}
+          </div>
+          <div role="group" aria-label="More printouts" style={{ marginTop: 10, padding: '10px 12px', borderRadius: 12, border: `1px solid ${PX.line}`, background: '#fff' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <b style={{ fontSize: 12.5, color: PX.navy }}>📚 More printouts</b>
+              {[['toppers', '🥇 Subject toppers'], ['comparison', '📊 Class comparison'], ['grades', '🎚 Grade distribution'], ['register', '📋 Mark register'], ['slips', '✂ Result slips (4 a page)'], ['absent', '🚫 Absentees']].map(([k, l]) =>
+                <button key={k} type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports(k)}>{l}</button>)}
+              <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', fontSize: 12, fontWeight: 700, color: PX.sub }}>toppers per subject <input className="px-input" type="number" min="1" max="50" style={{ width: 58, padding: '3px 6px' }} value={pf.topN} onChange={e => setPf(p => ({ ...p, topN: Math.max(1, parseInt(e.target.value, 10) || 5) }))} /></label>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 8, paddingTop: 8, borderTop: `1px dashed ${PX.line}` }}>
+              <b style={{ fontSize: 12.5, color: PX.navy }}>📦 Result pack</b>
+              {PACK.map(([k, l]) => <label key={k} style={{ display: 'inline-flex', gap: 4, alignItems: 'center', fontSize: 12.5, fontWeight: 600 }}><input type="checkbox" checked={!!packParts[k]} onChange={e => setPackParts(p => ({ ...p, [k]: e.target.checked }))} />{l}</label>)}
+              <button type="button" className="px-btn gold" disabled={!keyCount || !checked.length || !Object.values(packParts).some(Boolean)} onClick={() => printReports('pack')} title="The ticked printouts in one print, each on a new page">🖨 Print the pack</button>
+            </div>
+            <div style={{ fontSize: 11.5, color: PX.sub, marginTop: 6 }}>Every printout follows the Print filters above (class, class-wise, result, top N).</div>
           </div>
         </>}
       </PremiumCard>

@@ -218,3 +218,6 @@ export function filterReports(reports, f = {}) {
   if (f.byClass) cards = [...cards].sort((a, b) => classOrder(a.batch) - classOrder(b.batch) || String(a.batch).localeCompare(String(b.batch)) || a.batchRank - b.batchRank)
   return { ...reports, cards, count: cards.length }
 }
+
+// shared with lib/omrPrintPack.js (the other OMR printouts use the same look)
+export { CSS as reportCss, head as reportHead, classOrder as reportClassOrder, esc as reportEsc, r1 as reportR1, r2 as reportR2 }
