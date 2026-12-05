@@ -135,9 +135,13 @@ function MissionFoundationInner({ currentUser }) {
 
   const flash = useCallback((text, bad) => { setMsg({ text, bad }); setTimeout(() => setMsg(null), bad ? 6000 : 3000) }, [])
 
-  const load = useCallback(async () => {
+  // The first load must always finish, and a first attempt that fails or never answers is tried again by itself: right after
+  // logging in the secure database session can still be settling, and the module used to stay on "Loading…" until it was reopened.
+  const load = useCallback(async (attempt = 1) => {
     setLoading(true)
-    const [t, p, pn, st, tc, pz, cl] = await Promise.all([
+    let res
+    try {
+      res = await Promise.race([Promise.all([
       supabase.from(T_TESTS).select('*').order('test_date').order('test_no'),
       supabase.from(T_PAPERS).select('*'),
       supabase.from(T_PANEL).select('*').order('teacher'),
@@ -145,8 +149,15 @@ function MissionFoundationInner({ currentUser }) {
       supabase.from('mission_foundation_teaching').select('*'),
       supabase.from('mission_foundation_prizes').select('*'),
       supabase.from('mission_foundation_classes').select('*').order('sort_no').order('name'),
-    ])
+    ]), new Promise((_, rej) => setTimeout(() => rej(new Error('The server took too long to answer.')), 15000))])
+    } catch (e) {
+      if (attempt < 3) { setTimeout(() => load(attempt + 1), 1200 * attempt); return }
+      flash('Could not load: ' + (e?.message || e) + ' Press ↻ Refresh.', true); setLoading(false); return
+    }
+    const [t, p, pn, st, tc, pz, cl] = res
     const err = t.error || p.error || pn.error || tc.error || pz.error
+    // nothing at all came back (no tests, no error) on the first try: the session may not have been ready — try once more
+    if (!err && attempt === 1 && !(t.data || []).length && !(p.data || []).length) { setTimeout(() => load(2), 1500); return }
     setTeaching(tc.data || []); setPrizes(pz.data || [])
     // classes: the admin's list when it exists (table missing or empty → Udaan and Pragati); BATCHES is updated in place for every screen
     const cls = cl && !cl.error ? cl.data || [] : []
@@ -159,7 +170,7 @@ function MissionFoundationInner({ currentUser }) {
     setStaffDir(st.data || [])
     setLoading(false)
   }, [flash])
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load(1) }, [load])
 
   const loadMarks = useCallback(async () => {
     const out = []
@@ -325,7 +336,7 @@ function MissionFoundationInner({ currentUser }) {
         {tab === 'home' && <PremiumHero isMobile={isMobile} icon={<span style={{ fontSize: isMobile ? 22 : 26 }}>🚀</span>}
           eyebrow="GNSI · Foundation · Udaan & Pragati" title={MISSION_NAME}
           subtitle={isMobile && tab !== 'home' ? '' : '8 Monday tests · 7 Dec 2026 – 25 Jan 2027 · teach, set papers, conduct, mark, analyse, award'}
-          actions={<button className="px-hbtn" onClick={load}>↻ Refresh</button>}
+          actions={<button className="px-hbtn" onClick={() => load(1)}>↻ Refresh</button>}
           stats={isMobile && tab !== 'home' ? [] : [   // on a phone only Home shows the big stat tiles, so the work on every other screen is not pushed off the screen
             { label: 'Tests', value: tests.length, sub: `${tests.filter(t => t.test_date < today).length} done` },
             { label: 'Next test', value: stats.next ? fmt(stats.next.test_date) : '—', sub: stats.next ? (papersByTest[stats.next.id] || []).map(p => subjectByLabel(p.subject)?.short || p.subject).join(', ') : 'none planned', tone: PX.goldLt },

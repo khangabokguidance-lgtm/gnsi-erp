@@ -745,6 +745,20 @@ function AppInner() {
   useEffect(() => { try { sessionStorage.setItem('gnsi_open', JSON.stringify({ active, hubTab, hubHome, hrSection, hubSections })) } catch { /* storage unavailable */ } }, [active, hubTab, hubHome, hrSection, hubSections])
   // Soft refresh: remount the open module so it loads its data again (refresh buttons and pull-to-refresh).
   const [reloadKey, setReloadKey] = useState(0)
+  // The open screen loads again when the secure database session arrives or changes user (a first login, or a session that was
+  // still being restored / refreshed when the screen first asked for its data and so got nothing back).
+  const [authEpoch, setAuthEpoch] = useState(0)
+  useEffect(() => {
+    let lastUser, started = Date.now()
+    supabase.auth.getSession().then(({ data }) => { if (lastUser === undefined) lastUser = data?.session?.user?.id || null }).catch(() => {})
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      const uid = session?.user?.id || null
+      const changed = lastUser !== undefined && uid && uid !== lastUser
+      lastUser = uid
+      if (changed && Date.now() - started > 800) setTimeout(() => setAuthEpoch(n => n + 1), 0)   // outside the auth callback
+    })
+    return () => sub?.subscription?.unsubscribe?.()
+  }, [])
   useEffect(() => { const on = () => setReloadKey(k => k + 1); window.addEventListener('gnsi:refresh', on); return () => window.removeEventListener('gnsi:refresh', on) }, [])
   const setActive = useCallback(id => {
     if (isHubTab(id)) { setHubTab(id); setHubHome(false); setActiveRaw(HUB_ID) }
@@ -1295,7 +1309,7 @@ function AppInner() {
             onOpenFeesTab={tabId => { try { sessionStorage.setItem('gnsi_fees_open_tab', tabId) } catch { /* storage unavailable */ } window.dispatchEvent(new CustomEvent('gnsi:fees-tab', { detail: tabId })); setActive('fees') }} />
         )}
         <PullToRefresh />
-        <React.Fragment key={active + ':' + reloadKey}>{renderContent()}</React.Fragment>
+        <React.Fragment key={active + ':' + reloadKey + ':' + authEpoch}>{renderContent()}</React.Fragment>
       </main>
     </div>
   )

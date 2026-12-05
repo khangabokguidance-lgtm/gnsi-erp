@@ -432,14 +432,17 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   }, [rows]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadedAt = useRef(Date.now())
-  const load = useCallback(async quiet => {
+  const load = useCallback(async (quiet, attempt = 1) => {
     if (quiet !== true) setLoading(true)
+    let retry = false
     // The first load must always finish: a request that throws or never answers used to leave "Loading…" on screen for ever.
     try {
       const { data, error } = await Promise.race([
         fetchAll(() => supabase.from(TABLE).select('*').order('kind').order('test_no').order('id')),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('The server took too long to answer. Check your connection and press refresh.')), 20000)),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('The server took too long to answer. Check your connection and press refresh.')), attempt === 1 ? 12000 : 20000)),
       ])
+      // right after logging in the secure session can still be settling: an empty answer on the first try is asked again once
+      if (!error && attempt === 1 && quiet !== true && !(data || []).length) { retry = true; return }
       if (error) {
         const text = `${error.code || ''} ${error.message || ''}`
         if (/42P01|PGRST205|does not exist|schema cache/i.test(text)) setSetup(true)
@@ -447,10 +450,11 @@ function MissionSainikInner({ currentUser: sessionUser }) {
         if (quiet !== true) setRows([])
       } else { setSetup(false); setRows(data || []) }
     } catch (e) {
+      if (attempt < 3) { retry = true; return }   // a first try that fails or hangs is tried again by itself
       if (quiet !== true) { setMsg('Could not load: ' + (e?.message || e)); setRows([]) }
     } finally {
-      loadedAt.current = Date.now()
-      setLoading(false)
+      if (retry) setTimeout(() => load(quiet, attempt + 1), 1200 * attempt)
+      else { loadedAt.current = Date.now(); setLoading(false) }
     }
   }, [])
   useEffect(() => { load() }, [load])
