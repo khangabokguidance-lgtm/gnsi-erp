@@ -109,17 +109,35 @@ export function splitByMarks(students, totals, order) {
 // ── Results are given out in Achiever, Champion and Leader only ──
 export const RESULT_CLASS_KEYS = ['achiever', 'champion', 'leader']
 const keyOfLabel = b => { const t = String(b || '').toLowerCase(); return RESULT_CLASS_KEYS.find(k => t === k || t.startsWith(k)) || '' }
-// saved result rows → each in its result class (the old class division where it lists the student, else the saved class);
-// rows of any other class (Combined, Lakshya…) are left out and counted in `outside`
+// the student's key for history: GCC digits, else the name
+export const studentKey = (gcc, name) => digits(gcc) || normName(name)
+// the PREVIOUS class of every student: the latest Achiever / Champion / Leader they were saved in (any test, any series)
+export function previousClasses(rows) {
+  const best = new Map()
+  for (const r of rows || []) {
+    const k = keyOfLabel(r.batch); if (!k) continue
+    const id = studentKey(r.gcc_no, r.student_name), when = `${r.test_date || ''}|${r.created_at || ''}|${String(r.test_no ?? '').padStart(4, '0')}`
+    const b = best.get(id); if (!b || when > b.when) best.set(id, { key: k, when })
+  }
+  return new Map([...best].map(([id, v]) => [id, v.key]))
+}
+// saved result rows → each in its result class, in this order:
+//  1. the old class division (uploaded lists / placed Combined students),
+//  2. the class saved with the marks, when it is Achiever, Champion or Leader,
+//  3. the PREVIOUS class: the latest of those three the student was saved in for another test.
+// rows still in no class (Combined, Lakshya… never in the three) are left out and counted in `outside`
 export function toResultClasses(rows, setting, labels = {}) {
   const find = setting?.on && setting.classes ? oldClassFinder(setting.classes) : null
+  const prev = previousClasses(rows)
+  const label = k => labels[k] || k[0].toUpperCase() + k.slice(1)
   const keep = [], outside = new Map()
   for (const r of rows || []) {
     const m = find ? find({ gcc: r.gcc_no, name: r.student_name }) : null
-    const k = (m && RESULT_CLASS_KEYS.includes(m.key) ? m.key : '') || keyOfLabel(r.batch)
-    if (k) keep.push(String(r.batch) === (labels[k] || k) ? r : { ...r, batch: labels[k] || k[0].toUpperCase() + k.slice(1), batchSaved: r.batch })
+    const fromList = m && RESULT_CLASS_KEYS.includes(m.key) ? m.key : ''
+    const k = fromList || keyOfLabel(r.batch) || prev.get(studentKey(r.gcc_no, r.student_name)) || ''
+    if (k) keep.push(String(r.batch) === label(k) ? r : { ...r, batch: label(k), batchSaved: r.batch, classFrom: fromList ? 'list' : 'previous' })
     else outside.set(`${r.gcc_no || ''}|${r.student_name}`, { name: r.student_name, gcc: r.gcc_no || '', batch: r.batch })
   }
-  return { rows: keep, outside: [...outside.values()] }
+  return { rows: keep, outside: [...outside.values()], previous: prev }
 }
 export const isResultClass = key => RESULT_CLASS_KEYS.includes(key)

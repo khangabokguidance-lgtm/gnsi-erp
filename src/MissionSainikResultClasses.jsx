@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { supabase } from './supabase'
 import { useSainikRoster, CLASS_LABELS } from './useSainikRoster'
-import { RESULT_CLASSES_KEY, guessClassKey, parseClassSheet, matchReport, parseSetting, oldClassFinder, placeStudents, splitByMarks } from './lib/resultClasses'
+import { RESULT_CLASSES_KEY, guessClassKey, parseClassSheet, matchReport, parseSetting, oldClassFinder, placeStudents, splitByMarks, previousClasses, studentKey } from './lib/resultClasses'
 import { loadAll } from './lib/mockTestStore'
 import { withOnlyOmr, keyOf } from './lib/missionSainikExam'
 import { downloadCsv } from './lib/missionSainikExport'
@@ -64,10 +64,13 @@ export default function MissionSainikResultClasses({ isAdmin = false, setMsg, is
   const [cOpen, setCOpen] = useState(false), [picks, setPicks] = useState(null), [marks, setMarks] = useState(null), [testSel, setTestSel] = useState('')
   const combined = useMemo(() => (roster || []).filter(s => s.group === 'combined'), [roster])
   const findOld = useMemo(() => oldClassFinder(cur?.classes || {}), [cur])
+  // students not placed yet start in their PREVIOUS class (the latest Achiever / Champion / Leader they were saved in)
+  const fillPrevious = m => { const prev = previousClasses(m); setPicks(p => Object.fromEntries(Object.entries(p || {}).map(([id, v]) => { if (v) return [id, v]; const s = combined.find(x => String(x.id) === String(id)); return [id, (s && prev.get(studentKey(s.gcc, s.name))) || ''] }))) }
   const startCombined = () => {
     setPicks(Object.fromEntries(combined.map(s => [s.id, findOld(s)?.key || ''])))
     setCOpen(true)
-    if (!marks) loadAll().then(r => setMarks(withOnlyOmr(r).rows)).catch(() => setMarks([]))
+    if (marks) fillPrevious(marks)
+    else loadAll().then(r => { const m = withOnlyOmr(r).rows; setMarks(m); fillPrevious(m) }).catch(() => setMarks([]))
   }
   const testsWithMarks = useMemo(() => {
     if (!marks) return []

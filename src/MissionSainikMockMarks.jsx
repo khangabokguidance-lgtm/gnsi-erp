@@ -3,14 +3,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { Avatar, Pill } from './MissionSainikUI'
-import { useSainikRoster, toSainikClasses } from './useSainikRoster'
+import { useSainikRoster, toSainikClasses, CLASS_LABELS } from './useSainikRoster'
 import { loadAll } from './lib/mockTestStore'
 import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
 import { readSel, writeSel, handOff } from './lib/omrSync'
 import { EXAM_KINDS, examSections, withOnlyOmr, keyOf } from './lib/missionSainikExam'
 import { marksExcel, marksWord } from './lib/mockMarksExport'
 import MissionSainikResultClasses from './MissionSainikResultClasses'
-import { isResultClass } from './lib/resultClasses'
+import { isResultClass, studentKey } from './lib/resultClasses'
 
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '')
 
@@ -31,7 +31,12 @@ export default function MissionSainikMockMarks({ setMsg, isMobile, today = '', o
   useEffect(() => { loadAll().then(r => toSainikClasses(withOnlyOmr(r))).then(setStored).catch(e => setMsg?.('❌ Could not load saved marks: ' + (e.message || e))).finally(() => setLoaded(true)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // results are given out in Achiever, Champion and Leader only
-  const resultRoster = useMemo(() => (roster || []).filter(s => isResultClass(s.batchKey)), [roster])
+  // a student in another class today (e.g. Combined) is grouped in their PREVIOUS class: the latest of the three they were saved in
+  const resultRoster = useMemo(() => (roster || []).map(s => {
+    if (isResultClass(s.batchKey)) return s
+    const k = stored.previous?.get(studentKey(s.gcc, s.name))
+    return k ? { ...s, batch: CLASS_LABELS[k] || k, batchKey: k, batchNow: s.batchNow || s.batch, classFrom: 'previous' } : null
+  }).filter(Boolean), [roster, stored])
   const counts = useMemo(() => rosterCounts(resultRoster, 'all'), [resultRoster])
   const batch = counts.batches.find(b => b.key === batchKey)
   const students = useMemo(() => filterRoster(resultRoster, { batchKey }), [resultRoster, batchKey])
@@ -114,7 +119,7 @@ export default function MissionSainikMockMarks({ setMsg, isMobile, today = '', o
                     const r = rowOf(s)
                     return (
                       <tr key={s.id} style={r ? undefined : { opacity: .55 }}>
-                        <td><span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Avatar name={s.name} size={30} staff={false} /><span><b>{s.name}</b><br /><small style={{ color: PX.sub }}>{s.gcc ? 'GCC ' + s.gcc : ''}{s.batchNow ? ` · now in ${s.batchNow}` : ''}</small></span></span></td>
+                        <td><span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Avatar name={s.name} size={30} staff={false} /><span><b>{s.name}</b><br /><small style={{ color: PX.sub }}>{s.gcc ? 'GCC ' + s.gcc : ''}{s.batchNow ? ` · now in ${s.batchNow}${s.classFrom === 'previous' ? ' (previous class used)' : ''}` : ''}</small></span></span></td>
                         {r ? sections.map(x => <td key={x.subject}>{r.marks?.[x.subject] ?? '—'}</td>) : <td colSpan={sections.length} style={{ color: PX.warn, fontWeight: 700 }}>Absent (no checked OMR sheet)</td>}
                         <td><b>{r ? r.total : '—'}</b></td><td>{r?.rank ?? '—'}</td>
                       </tr>)
