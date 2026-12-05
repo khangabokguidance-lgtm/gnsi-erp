@@ -103,5 +103,6 @@ export function keepSheet(r, picPath = '') {
     answers: r.answers || [], faint: r.faint || [], flipped: !!r.flipped, manual: !!r.manual, confirmed: !!r.confirmed, pic: picPath || r.pic || '',
   }
 }
-// The read sheets that belong in the folder of test `no`: read OK, and marked for this test (or with no test number read).
-export const sheetsForTest = (rows, no) => (rows || []).filter(r => r && r.ok && (!r.test || Number(r.test) === Number(no)))
+// The read sheets that go in the folder of the open test: every sheet read OK. A sheet whose test bubble was misread
+// (or left blank) still belongs to the test it was scanned for — leaving it out kept the folder's count from updating after a rescan.
+export const sheetsForTest = rows => (rows || []).filter(r => r && r.ok)

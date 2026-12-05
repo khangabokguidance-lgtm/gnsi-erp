@@ -154,15 +154,16 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   const [folders, setFolders] = useState({ rows: [], missing: false, error: '' })
   const [fSaving, setFSaving] = useState(''), [fOpen, setFOpen] = useState(false)
   const scanRows = useRef([]), loaded = useRef(''), pics = useRef(new Map()), dirty = useRef(false), timer = useRef(null), live = useRef({})
-  useEffect(() => { live.current = { fKey, kind, no: test.no, label: test.id, keyText, respText, mRight, mWrong, checked: checkedAll.length } })
+  useEffect(() => { live.current = { fKey, kind, no: test.no, label: test.id, keyText, respText, mRight, mWrong, checked: checkedAll.length, keyed: keyCount > 0 } })
   const refreshFolders = useCallback(async () => setFolders(await listFolders(P.id)), [P.id])
   useEffect(() => { let on = true; listFolders(P.id).then(r => { if (on) setFolders(r) }); return () => { on = false } }, [P.id])
   const flush = useCallback(async (s = live.current, rows = scanRows.current) => {
     if (!dirty.current || !s.fKey) return
     dirty.current = false; clearTimeout(timer.current)
     setFSaving('saving')
-    const patch = { test_label: s.label, key_text: s.keyText, resp_text: s.respText, m_right: Number(s.mRight) || 0, m_wrong: Number(s.mWrong) || 0, checked_count: s.checked }
     const mine = sheetsForTest(rows, s.no)
+    // checked = sheets scored against the key: every read sheet once a key is there (the scan scores them), else the checker's list
+    const patch = { test_label: s.label, key_text: s.keyText, resp_text: s.respText, m_right: Number(s.mRight) || 0, m_wrong: Number(s.mWrong) || 0, checked_count: Math.max(s.checked, s.keyed ? mine.length : 0) }
     if (mine.length) {
       const sheets = []
       for (const r of mine) {
