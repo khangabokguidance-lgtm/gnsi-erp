@@ -9,6 +9,9 @@ import { lineChart, barChart, radarChart, hBars, subjColor } from './mockTestCha
 import { FONT_LINKS, FONT_STACK, SERIF_STACK, PRINT_NOW, DESIGN_CREDIT, logoSrc } from './printPremium';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// short subject names for table headings, so a table with every subject fits the A4 page (full name on hover)
+const SHORT_SUB = { 'mathematics': 'Maths', 'general knowledge': 'GK', 'english grammar': 'Grammar', 'english language': 'English', 'vocabulary': 'Vocab', 'reasoning': 'Reasoning', 'mental ability': 'Mental Ab.', 'intelligence': 'Intellig.', 'social science': 'Soc. Sci.' };
+const shortSub = (s) => SHORT_SUB[String(s || '').trim().toLowerCase()] || String(s || '');
 const fx = (n, d = 1) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : (Math.round(n * 10 ** d) / 10 ** d).toString());
 const sgn = (n, d = 1) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : `${n > 0 ? '+' : ''}${fx(n, d)}`);
 const ord = (n) => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
@@ -47,8 +50,8 @@ body{font-family:${FONT_STACK};color:var(--ink);background:#e2e8f0;font-size:11.
 .kpi i{display:block;font-style:normal;font-size:9.5px;color:var(--mut)}
 h3{font-size:11.5px;text-transform:uppercase;letter-spacing:1.4px;color:var(--navy);border-bottom:1.5px solid var(--navy);padding-bottom:3px;margin:12px 0 7px}
 table{width:100%;border-collapse:collapse;font-size:10.5px;margin-bottom:6px}
-th{background:var(--navy);color:#fff;padding:5px 5px;font-size:9px;text-transform:uppercase;letter-spacing:.6px;text-align:center}
-td{padding:4px 5px;border-bottom:1px solid var(--line);text-align:center}
+th{background:var(--navy);color:#fff;padding:5px 4px;font-size:8.5px;text-transform:uppercase;letter-spacing:.3px;text-align:center;line-height:1.15;white-space:normal}
+td{padding:4px 4px;border-bottom:1px solid var(--line);text-align:center}td.l{font-size:.95em}
 td.l,th.l{text-align:left}
 tbody tr:nth-child(even){background:#f8fafc}
 tr.tot td{background:#e0e7ff;font-weight:700}
@@ -156,7 +159,7 @@ export function studentReportHTML(a, ctx = {}) {
     ${kpi('Next Test (proj.)', S.predictedTotal === null ? '—' : fx(S.predictedTotal), S.predictedPct === null ? '' : `${fx(S.predictedPct)}%`)}
   </div>
   <h3>1 · Test-wise performance</h3>
-  <table><thead><tr><th>Test</th><th class="l">Batch</th>${subs.map((s) => `<th>${esc(s)}</th>`).join('')}<th>Total</th><th>%</th><th>Rank</th><th>Pctile</th><th>Batch Avg</th><th>± Avg</th></tr></thead>
+  <table><thead><tr><th>Test</th><th class="l">Batch</th>${subs.map((s) => `<th title="${esc(s)}">${esc(shortSub(s))}</th>`).join('')}<th>Total</th><th>%</th><th>Rank</th><th>Pctile</th><th>Batch Avg</th><th>± Avg</th></tr></thead>
   <tbody>${testRows}${avgRow}</tbody></table>
   <div class="grid2 avoid"><div class="box">${scoreChart}</div><div class="box">${rankChart}</div></div>
   <h3>2 · Where the marks are being lost</h3>
@@ -243,7 +246,7 @@ export function batchReportHTML(b, ctx = {}) {
     ${kpi('Weakest', `<span style="font-size:12px">${esc(b.toughest?.subject || '—')}</span>`, b.toughest ? fx(b.toughest.avgPct) + '%' : '', '#b91c1c')}
   </div>
   <h3>1 · Test-wise summary</h3>
-  <table><thead><tr><th>Test</th><th>N</th><th>Avg</th><th>Avg %</th><th>Median</th><th>High</th><th>Low</th><th>SD</th><th>Pass</th>${subs.map((s) => `<th>${esc(s)}</th>`).join('')}<th class="l">Topper</th></tr></thead><tbody>${testRows}</tbody></table>
+  <table><thead><tr><th>Test</th><th>N</th><th>Avg</th><th>Avg %</th><th>Median</th><th>High</th><th>Low</th><th>SD</th><th>Pass</th>${subs.map((s) => `<th title="${esc(s)}">${esc(shortSub(s))}</th>`).join('')}<th class="l">Topper</th></tr></thead><tbody>${testRows}</tbody></table>
   <div class="grid2 avoid">${trendChart ? `<div class="box">${trendChart}</div>` : ''}<div class="box">${subjBars}</div></div>
   <h3>2 · Subject-wise analysis</h3>
   <table><thead><tr><th class="l">Subject</th><th>Avg</th><th>Avg %</th><th>Median</th><th>Highest</th><th>Lowest</th><th>SD</th><th>Pass</th><th>Full</th><th>Trend</th><th>Status</th></tr></thead><tbody>${subjRows}</tbody></table>
@@ -252,7 +255,7 @@ export function batchReportHTML(b, ctx = {}) {
 
   <div class="page">${letterhead(inst)}
   <h3 style="margin-top:0">4 · Student ranking (by average ${b.testNo ? 'in this test' : 'across tests'})</h3>
-  <table><thead><tr><th>Rank</th><th class="l">Student</th><th>GCC</th>${b.batch ? '' : '<th class="l">Batch</th>'}<th>Tests</th><th>Avg</th><th>Avg %</th><th>Best</th>${subs.map((s) => `<th>${esc(s)}</th>`).join('')}<th>Trend</th></tr></thead><tbody>${stuRows}</tbody></table>
+  <table><thead><tr><th>Rank</th><th class="l">Student</th><th>GCC</th>${b.batch ? '' : '<th class="l">Batch</th>'}<th>Tests</th><th>Avg</th><th>Avg %</th><th>Best</th>${subs.map((s) => `<th title="${esc(s)}">${esc(shortSub(s))}</th>`).join('')}<th>Trend</th></tr></thead><tbody>${stuRows}</tbody></table>
   ${stamp(inst)}</div>
 
   <div class="page">${letterhead(inst)}
