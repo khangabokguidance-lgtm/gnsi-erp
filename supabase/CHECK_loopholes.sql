@@ -1,8 +1,8 @@
 -- CHECK_loopholes.sql — read-only. Run in the Supabase SQL editor; every row should say OK.
 -- 1. Tables still open to the public key (anyone with the website's key, not logged in)
-select 'public access' as check, t.tbl as item, case when count(p.policyname) = 0 then 'OK' else 'OPEN — run 20270110' end as result
+select 'public access' as check, t.tbl as item, case when count(p.policyname) = 0 then 'OK' else 'OPEN — run 20270116' end as result
 from (values ('mock_test_results'), ('mission_sainik_marks'), ('mission_sainik_tasks'), ('mission_sainik_syllabus'), ('mock_test_settings')) t(tbl)
-left join pg_policies p on p.schemaname = 'public' and p.tablename = t.tbl and 'anon' = any(p.roles)
+left join pg_policies p on p.schemaname = 'public' and p.tablename = t.tbl and ('anon' = any(p.roles) or 'public' = any(p.roles))
 group by t.tbl
 union all
 -- 2. Buckets that list their files publicly
