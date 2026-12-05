@@ -358,7 +358,14 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     let paperList = list.map(q => ({ ...q, topic: q.topic || defTopic || q.topic })), extra = []
     if (chapterRule && planState(chs) === 'multi') { setMsg(`❌ ${tid(testNo)} · ${section} has ${chs.length} chapters in the Syllabus Plan. Every teacher must set the one same chapter, so an admin must keep just one (Mission Sainik → Syllabus).`); return false }
     if (chapterRule) {
-      const r = routePreMock({ list, chapters: chs, defTopic, room: strictPlan ? sec.q - have : Infinity })   // Practice has no 25-cap: only the chapter rule
+      let r = routePreMock({ list, chapters: chs, defTopic, room: strictPlan ? sec.q - have : Infinity })   // Practice has no 25-cap: only the chapter rule
+      // One planned chapter and some questions carry another topic name (often a sub-topic the rule does not know): the teacher
+      // may confirm they belong to the planned chapter, and they are saved under it. Cancel keeps the old refusal.
+      if (r.error && chs.length === 1 && r.bad.some(q => q.topic)) {
+        const names = [...new Set(r.bad.map(q => String(q.topic || '').trim()).filter(Boolean))]
+        if (window.confirm(`${tid(testNo)} · ${section} is planned as “${chs[0]}”.\n\n${r.bad.length} question${r.bad.length === 1 ? ' is' : 's are'} tagged ${names.slice(0, 4).map(n => `“${n}”`).join(', ')}${names.length > 4 ? ' …' : ''}.\n\nAre they part of ${chs[0]}? OK saves them under “${chs[0]}”. Cancel to fix the Topic lines first.`))
+          r = routePreMock({ list: list.map(q => ({ ...q, topic: chs[0] })), chapters: chs, defTopic, room: strictPlan ? sec.q - have : Infinity })
+      }
       if (r.error) { setMsg(`❌ ${tid(testNo)} · ${section} follows the Syllabus Plan: ${r.planned.join(' / ')}. ${r.bad[0].topic ? `“${r.bad[0].topic}” is not planned for this test.` : 'Choose the chapter first.'}${r.bad.length > 1 ? ` (${r.bad.length} questions)` : ''}`); return false }
       paperList = r.paper; extra = r.extra
       // The practice bank has no upper limit (only a minimum per teacher), so extras from a full Pre Mock paper always fit.
@@ -436,14 +443,17 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     await removeRows(x => { const r = x.eq('series', series).eq('test_no', testNo).eq('section', section); return soft ? r.is('deleted_at', null) : r }, `${series}:${testNo}:${section}`, list.length)
   }
   const saveEdit = async () => {
-    const d = editQ
+    let d = editQ
     if (!canModify(d)) return setMsg('❌ Only the teacher who set this question (or an admin) can edit it.')
     if (!d.question.trim() || !d.option_a.trim() || !d.option_b.trim() || !d.option_c.trim() || !d.option_d.trim()) return setMsg('❌ The question and all four options are required.')
     if (needAnswer ? !['A', 'B', 'C', 'D'].includes(d.answer) : d.answer && !['A', 'B', 'C', 'D'].includes(d.answer)) return setMsg('❌ Choose the correct answer.')
     if (get(d.test_no, d.section).some(q => q.id !== d.id && (!byVersion || q.uploaded_by === d.uploaded_by) && dupKey(q) === dupKey(d)))   // several sets (Practice): only the same teacher's own set counts as a duplicate
      return setMsg(byVersion ? '❌ Another question in this set has the same text.' : '❌ Another question in this section has the same text.')
     const planned = chapterRule ? chaptersOf(d.test_no, d.section) : []
-    if (planned.length && d.topic?.trim() && !matchChapter(planned, d.topic)) return setMsg(`❌ “${d.topic.trim()}” is not planned for this test. Use: ${planned.join(' / ')}`)
+    if (planned.length && d.topic?.trim() && !matchChapter(planned, d.topic)) {
+      if (planned.length === 1 && window.confirm(`“${d.topic.trim()}” is not the planned chapter. Is it part of “${planned[0]}”? OK saves it under “${planned[0]}”.`)) d = { ...d, topic: planned[0] }
+      else return setMsg(`❌ “${d.topic.trim()}” is not planned for this test. Use: ${planned.join(' / ')}`)
+    }
     const patch = { question: d.question.trim(), option_a: d.option_a.trim(), option_b: d.option_b.trim(), option_c: d.option_c.trim(), option_d: d.option_d.trim(), answer: d.answer || null, explanation: d.explanation?.trim() || null, topic: (planned.length && matchChapter(planned, d.topic)) || d.topic?.trim() || null, difficulty: d.difficulty || null }
     if ('passage' in d) patch.passage = d.passage?.trim() || null
     if ('image_data' in d) patch.image_data = d.image_data || null
@@ -456,7 +466,10 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const saveQuestionPatch = async (q, patch) => {
     if (!canModify(q)) { setMsg('❌ Only the teacher who set this question (or an admin) can edit it.'); return false }
     const planned = chapterRule && 'topic' in patch ? chaptersOf(q.test_no, q.section) : []
-    if (planned.length && patch.topic && !matchChapter(planned, patch.topic)) { setMsg(`❌ “${patch.topic}” is not planned for this test. Use: ${planned.join(' / ')}`); return false }
+    if (planned.length && patch.topic && !matchChapter(planned, patch.topic)) {
+      if (planned.length === 1 && window.confirm(`“${patch.topic}” is not the planned chapter. Is it part of “${planned[0]}”? OK saves it under “${planned[0]}”.`)) patch = { ...patch, topic: planned[0] }
+      else { setMsg(`❌ “${patch.topic}” is not planned for this test. Use: ${planned.join(' / ')}`); return false }
+    }
     if (planned.length && patch.topic) patch = { ...patch, topic: matchChapter(planned, patch.topic) }
     const { error } = await supabase.from(TABLE).update(patch).eq('id', q.id)
     if (error) { setMsg('❌ ' + error.message + (/passage|image_data/.test(error.message) ? ' (run migration 20261211 for passages and figures)' : '')); return false }
