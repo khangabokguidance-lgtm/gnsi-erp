@@ -4,6 +4,14 @@ import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import { getActiveStudents } from './studentQueries'
 import { sainikRoster } from './lib/missionSainikStudents'
+import { CLASS_DEFS } from './lib/studentClass'
+import { RESULT_CLASSES_KEY, applyResultClasses, parseSetting } from './lib/resultClasses'
+
+export const CLASS_LABELS = Object.fromEntries(CLASS_DEFS.map(d => [d.key, d.label]))
+// the old class division for results (see lib/resultClasses.js), or null
+export async function loadResultClasses() {
+  try { const { data } = await supabase.from('mission_sainik_settings').select('value').eq('key', RESULT_CLASSES_KEY).maybeSingle(); return parseSetting(data?.value) } catch { return null }
+}
 
 const PHOTO_BUCKET = 'gnsi'
 
@@ -19,15 +27,17 @@ export async function withPhotoLinks(rows) {
   } catch { return rows }
 }
 
-export async function loadSainikRoster({ photos = true } = {}) {
+export async function loadSainikRoster({ photos = true, resultClasses = false } = {}) {
   let rows = null
   try { rows = await getActiveStudents('id,name,gcc_no,admission_no,phone,course,batch,class_name,status,photo_url,photo_path') } catch { rows = null }
   if (!rows || !rows.length) { try { rows = await getActiveStudents('id,name,gcc_no,admission_no,phone,course,batch,class_name,status') } catch { rows = [] } }   // a database without the photo columns
-  const list = sainikRoster(rows || [])
+  let list = sainikRoster(rows || [])
+  // result screens: students in the old class division where it is switched on (today's class kept as batchNow)
+  if (resultClasses) list = applyResultClasses(list, await loadResultClasses(), CLASS_LABELS)
   return photos ? withPhotoLinks(list) : list
 }
 
-// null while loading, then the roster.
+// null while loading, then the roster. opts: { photos, skip, resultClasses } — resultClasses: put students in the old class division for results.
 export function useSainikRoster(opts) {
   const [roster, setRoster] = useState(null)
   useEffect(() => {

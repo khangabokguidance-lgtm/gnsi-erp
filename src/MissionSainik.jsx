@@ -1838,7 +1838,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'rollcall' && <MissionSainikRollcall institute={institute} isMobile={isMobile} setMsg={setMsg} today={today} settings={settings} currentUser={currentUser} onGo={setTab} canEdit={isRealAdmin} putSetting={putSetting} staffNames={staffDir.map(x => x.name)} />}
             {tab === 'prizes' && <MissionSainikPrizes institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'studentres' && <MissionSainikStudentResults institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
-            {tab === 'mockmarks' && <MissionSainikMockMarks onGo={setTab} currentUser={currentUser} isMobile={isMobile} setMsg={setMsg} today={today} />}
+            {tab === 'mockmarks' && <MissionSainikMockMarks onGo={setTab} currentUser={currentUser} isAdmin={isRealAdmin} isMobile={isMobile} setMsg={setMsg} today={today} />}
             {tab === 'certs' && <MissionSainikCertificates institute={institute} isMobile={isMobile} setMsg={setMsg} onGo={setTab} />}
             {tab === 'league' && (seesLeague ? leagueView() : <PremiumCard title="Teacher League"><div style={{ color: PX.sub }}>🔒 The Teacher League is for the admin only.</div></PremiumCard>)}
             {tab === 'practicekey' && <MissionSainikPracticeKey subjects={SUBJECTS} optional={answerOptional} syllabus={syl} institute={institute} isMobile={isMobile} />}

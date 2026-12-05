@@ -5,7 +5,7 @@ import { sainikProgram } from './omrPrograms'
 import { useSainikRoster } from './useSainikRoster'
 
 export default function MissionSainikOmr({ settings = {}, today = '', ...rest }) {
-  const roster = useSainikRoster({ photos: false })
+  const roster = useSainikRoster({ photos: false, resultClasses: true })
   const P = useMemo(() => sainikProgram({ settings }), [settings])
   return <OmrDesk P={P} roster={roster} today={today} {...rest} />
 }

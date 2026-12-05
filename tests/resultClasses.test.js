@@ -1,0 +1,43 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { guessClassKey, parseClassSheet, applyResultClasses, matchReport, oldClassFinder } from '../src/lib/resultClasses.js'
+
+const classes = [{ key: 'achiever', label: 'Achiever' }, { key: 'champion', label: 'Champion' }, { key: 'leader', label: 'Leader' }]
+
+test('class from the file name, misspelt too', () => {
+  assert.equal(guessClassKey('8e9fdd21-ACHIEVER_result.xls', classes), 'achiever')
+  assert.equal(guessClassKey('3dfd44e5-CHAMPION_RESULT.xls', classes), 'champion')
+  assert.equal(guessClassKey('d6e8a67e-LEDER_RESULT.xls', classes), 'leader')
+  assert.equal(guessClassKey('marks.xls', classes), '')
+})
+
+test('the list is read below the GCC / Name header', () => {
+  const { list } = parseClassSheet([['Result'], ['SL No', 'GCC No', 'Name of the Student', 'MATHS'], [1, 910, 'SALAINGANBI L', 144], [2, '0054', 'SUPREME', 1], [null, null, null]])
+  assert.deepEqual(list, [{ g: '910', n: 'SALAINGANBI L' }, { g: '54', n: 'SUPREME' }])
+  assert.ok(parseClassSheet([['a', 'b']]).error)
+})
+
+const setting = { on: true, classes: { achiever: [{ g: '1073', n: 'SH LUXMI' }], leader: [{ g: '1103', n: 'UMAKANTA L' }, { g: '', n: 'ANGAMBA' }] } }
+const roster = [
+  { id: 1, name: 'Shagolsem Luxmi', gcc: '1073', batch: 'Champion', batchKey: 'champion' },     // moved since: back to Achiever
+  { id: 2, name: 'Umakanta Laishram', gcc: '1103', batch: 'Leader', batchKey: 'leader' },       // same class
+  { id: 3, name: 'Angamba', gcc: '', batch: 'Achiever', batchKey: 'achiever' },                 // by name
+  { id: 4, name: 'Someone Else', gcc: '777', batch: 'Leader', batchKey: 'leader' },             // not listed
+]
+const labels = { achiever: 'Achiever', champion: 'Champion', leader: 'Leader' }
+
+test('listed students are put in their old class for results', () => {
+  const r = applyResultClasses(roster, setting, labels)
+  assert.equal(r[0].batch, 'Achiever'); assert.equal(r[0].batchNow, 'Champion'); assert.ok(r[0].resultClass)
+  assert.equal(r[1].batch, 'Leader'); assert.ok(r[1].resultClass)
+  assert.equal(r[2].batchKey, 'leader')
+  assert.equal(r[3].batch, 'Leader'); assert.equal(r[3].resultClass, undefined)
+  assert.equal(applyResultClasses(roster, { ...setting, on: false }, labels), roster)
+})
+
+test('a GCC whose name is completely different is reported', () => {
+  const f = oldClassFinder({ leader: [{ g: '5', n: 'TOMBA SINGH' }] })
+  assert.equal(f({ gcc: '5', name: 'Bembem Devi' }).how, 'gcc-name-differs')
+  const rep = matchReport(roster, setting.classes)
+  assert.equal(rep.matched, 3); assert.equal(rep.moved.length, 2); assert.equal(rep.listed, 3); assert.equal(rep.notFound.length, 0)
+})
