@@ -8,6 +8,7 @@ import { loadAll } from './lib/mockTestStore'
 import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
 import { readSel, writeSel, handOff } from './lib/omrSync'
 import { EXAM_KINDS, examSections, withOnlyOmr, keyOf } from './lib/missionSainikExam'
+import { marksExcel, marksWord } from './lib/mockMarksExport'
 
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '')
 
@@ -41,6 +42,21 @@ export default function MissionSainikMockMarks({ setMsg, isMobile, today = '', o
   const toOmr = () => { handOff('omr', kind, test.no); onGo?.('omr') }
   const chip = on => ({ padding: '7px 14px', borderRadius: 99, border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? PX.navy : '#fff', color: on ? '#fff' : PX.navy, fontWeight: 800, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' })
   const lab = { fontSize: 12, fontWeight: 700, color: PX.sub, display: 'block' }
+  // ⬇ every student's marks with details, as an Excel sheet or a Word file — this class, or all classes
+  const [xBusy, setXBusy] = useState('')
+  const exportMarks = async (fmt, all) => {
+    const rows = stored.rows.filter(r => r.series === series && Number(r.test_no) === test.no)
+    const list = all ? (roster || []) : students
+    if (!rows.length) return setMsg?.(`No saved marks for ${test.id} yet.`)
+    setXBusy(fmt + (all ? ':all' : ''))
+    try {
+      const opt = { title: test.id, date: fmtDay(test.date), series, scope: all ? 'All classes' : (batch?.label || ''), students: list, rows: all ? rows : rows.filter(r => r.batch === (batch?.label || '')), sections }
+      await (fmt === 'word' ? marksWord(opt) : marksExcel(opt))
+      setMsg?.(`✅ ${fmt === 'word' ? 'Word file' : 'Excel sheet'} downloaded · ${opt.scope}`)
+    } catch (e) { setMsg?.('❌ Could not make the file: ' + (e.message || e)) }
+    setXBusy('')
+  }
+  const xBtn = (fmt, all, label) => <button type="button" className={fmt === 'excel' ? 'px-btn gold' : 'px-btn ghost'} disabled={!!xBusy || !loaded || (!all && !batchKey)} onClick={() => exportMarks(fmt, all)}>{xBusy === fmt + (all ? ':all' : '') ? '⏳ Making…' : label}</button>
 
   return (
     <PremiumCard title="Mock test marks" subtitle="Marks of every student in a Pre Mock or Mega Mock test, as checked in the OMR tab. A student whose sheet was not checked shows as Absent."
@@ -53,6 +69,12 @@ export default function MissionSainikMockMarks({ setMsg, isMobile, today = '', o
         <label style={lab}>Test<select className="px-input" value={test.no} onChange={e => setTestNo(Number(e.target.value))}>{tests.map(t => <option key={t.no} value={t.no}>{t.id} · {fmtDay(t.date)}</option>)}</select></label>
         <label style={lab}>Series<select className="px-input" value={series} onChange={e => setSeries(e.target.value)}>{seriesOptions.map(n => <option key={n}>{n}</option>)}</select></label>
         <label style={lab}>Batch<select className="px-input" value={batchKey} onChange={e => setBatchKey(e.target.value)}><option value="">Choose a batch…</option>{counts.batches.map(b => <option key={b.key} value={b.key}>{b.label} · {b.n}</option>)}</select></label>
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12, padding: '10px 12px', borderRadius: 14, background: '#f6f8fc', border: `1px solid ${PX.line}` }}>
+        <b style={{ fontSize: 12.5, color: PX.navy }}>⬇ Export marks with details</b>
+        {batchKey && <>{xBtn('excel', false, `📊 Excel · ${batch?.label || 'this class'}`)}{xBtn('word', false, `📝 Word · ${batch?.label || 'this class'}`)}</>}
+        {xBtn('excel', true, '📊 Excel · all classes')}{xBtn('word', true, '📝 Word · all classes')}
+        <span style={{ fontSize: 11.5, color: PX.sub }}>Rank, class rank, GCC, phone, class, every subject, total, %, grade, best and weakest subject, present / absent</span>
       </div>
       {!batchKey ? <div style={{ padding: 18, color: PX.sub }}>{roster === null || !loaded ? 'Loading…' : 'Choose a batch to see its students.'}</div> : (
         <>
