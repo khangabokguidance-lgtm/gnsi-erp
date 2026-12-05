@@ -81,3 +81,12 @@ test('a student now in Combined is grouped in the class of their previous test',
   assert.deepEqual(r.outside.map(x => x.name), ['New'])
   assert.equal(r.previous.get('9'), 'leader')
 })
+
+import { autoPlaceFromScan } from '../src/lib/resultClasses.js'
+test('Combined students on a scan are placed: previous class first, else their section', () => {
+  const st = { 1: { id: 1, batchKey: 'leader' }, 2: { id: 2, batchKey: 'leader' }, 3: { id: 3, batchKey: 'achiever' }, 4: { id: 4, batchKey: 'combined-eng' }, 5: { id: 5, batchKey: 'champion', classFrom: 'previous' }, 6: { id: 6, batchKey: 'combined' } }
+  const sheets = [{ roll: 1, section: 'E', ok: true }, { roll: 2, section: 'E', ok: true }, { roll: 3, section: 'D', ok: true }, { roll: 4, section: 'E', ok: true }, { roll: 5, section: 'D', ok: true }, { roll: 6, section: 'Z', ok: true }]
+  const r = autoPlaceFromScan(sheets, x => st[x.roll])
+  assert.deepEqual(r.map(x => [x.s.id, x.key]), [[4, 'leader'], [5, 'champion'], [6, 'leader']])
+  assert.equal(autoPlaceFromScan(sheets, x => st[x.roll], new Set([4, 5, 6])).length, 0)
+})

@@ -141,3 +141,23 @@ export function toResultClasses(rows, setting, labels = {}) {
   return { rows: keep, outside: [...outside.values()], previous: prev }
 }
 export const isResultClass = key => RESULT_CLASS_KEYS.includes(key)
+
+// ── OMR scan: place every student outside Achiever / Champion / Leader (e.g. Combined) automatically ──
+// sheets: scanned rows [{ roll, section, ok }]; studentOf(sheet) → roster student (batchKey, classFrom)
+// A student whose class was only worked out (previous class) keeps it; one with no class gets the class most of the
+// placed sheets with the SAME section belong to, else the class most of this scan belongs to. → [{ s, key, why }]
+export function autoPlaceFromScan(sheets, studentOf, done = new Set()) {
+  const placed = s => s && RESULT_CLASS_KEYS.includes(s.batchKey) && s.classFrom !== 'previous'
+  const known = (sheets || []).filter(r => r.ok).map(r => ({ r, s: studentOf(r) })).filter(x => x.s)
+  const top = l => { const c = new Map(); l.forEach(k => c.set(k, (c.get(k) || 0) + 1)); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] || '' }
+  const out = [], seen = new Set()
+  for (const { r, s } of known) {
+    if (placed(s) || done.has(s.id) || seen.has(s.id)) continue
+    seen.add(s.id)
+    if (s.classFrom === 'previous' && RESULT_CLASS_KEYS.includes(s.batchKey)) { out.push({ s, key: s.batchKey, why: 'previous class' }); continue }
+    const same = r.section ? top(known.filter(x => placed(x.s) && String(x.r.section || '') === String(r.section)).map(x => x.s.batchKey)) : ''
+    const any = same || top(known.filter(x => placed(x.s)).map(x => x.s.batchKey))
+    if (any) out.push({ s, key: any, why: same ? `section ${r.section}` : 'most of this scan' })
+  }
+  return out
+}

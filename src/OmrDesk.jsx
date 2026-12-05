@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { GUESTS_KEY, parseGuests } from './lib/missionSainikStudents'
-import { RESULT_CLASS_KEYS, studentKey, placeStudents, parseSetting, RESULT_CLASSES_KEY } from './lib/resultClasses'
+import { RESULT_CLASS_KEYS, studentKey, placeStudents, parseSetting, RESULT_CLASSES_KEY, autoPlaceFromScan } from './lib/resultClasses'
+import { studentIndex } from './lib/omrMarks'
 import { loadAll } from './lib/mockTestStore'
 import { withOnlyOmr } from './lib/missionSainikExam'
 import { toSainikClasses, CLASS_LABELS } from './useSainikRoster'
@@ -21,7 +22,6 @@ import { emptyFilter, isActive, filterItems, checkedFacts } from './lib/omrFilte
 import { buildReports, reportCardsHtml, classSummaryHtml, meritListHtml, sectionMax, byClassHtml } from './lib/omrReport'
 import { similarPairs, similarityMatrix, similarityHtml } from './lib/omrSimilarity'
 import { analyseItems, analysisMatrix, analysisHtml, messagesOf, FLAG_TEXT } from './lib/omrAnalysis'
-import { studentIndex } from './lib/omrMarks'
 import { roomOfStudent } from './lib/missionSainikSeating'
 import { parseKey, parseBatch, scoreSheet, resultsMatrix } from './lib/omrCheck'
 import { downloadCsv } from './lib/missionSainikExport'
@@ -55,7 +55,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   })), [P.id, rosterT, prevClass])
   // ✎ the class chosen by hand on a scanned sheet (saved in the old class division, so every result screen follows it)
   const [classSet, setClassSet] = useState({})
-  const roster = useMemo(() => (!rosterP || !Object.keys(classSet).length ? rosterP : rosterP.map(s => { const k = classSet[s.id]; return k && k !== s.batchKey ? { ...s, batch: CLASS_LABELS[k] || k, batchKey: k, batchNow: s.batchNow || s.batch, resultClass: true } : s })), [rosterP, classSet])
+  const roster = useMemo(() => (!rosterP || !Object.keys(classSet).length ? rosterP : rosterP.map(s => { const k = classSet[s.id]; return k && k !== s.batchKey ? { ...s, batch: CLASS_LABELS[k] || k, batchKey: k, batchNow: s.batchNow || s.batch, resultClass: true, classFrom: 'set' } : (k ? { ...s, classFrom: 'set' } : s) })), [rosterP, classSet])
   const [flt, setFlt] = useState(emptyFilter), [scanMeta, setScanMeta] = useState(() => new Map()), [scanCount, setScanCount] = useState({ shown: 0, total: 0 })
   const [repGrid, setRepGrid] = useState(true), [repAvg, setRepAvg] = useState(true)
   const [cut, setCut] = useState({ total: '', section: '' }), [showTrend, setShowTrend] = useState(false), [history, setHistory] = useState(null)
@@ -207,7 +207,8 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     if (!folderReady) return
     if (snap() !== loaded.current) touch()
   }, [keyText, respText, mRight, mWrong, folderReady]) // eslint-disable-line react-hooks/exhaustive-deps
-  const onRows = useCallback(rows => { const had = scanRows.current.length; scanRows.current = rows; if (folderReady && (rows.length || had)) touch() }, [folderReady, touch])
+  const [scanVer, setScanVer] = useState(0)
+  const onRows = useCallback(rows => { const had = scanRows.current.length; scanRows.current = rows; setScanVer(v => v + 1); if (folderReady && (rows.length || had)) touch() }, [folderReady, touch])
   useEffect(() => () => { if (dirty.current) flush() }, [flush])
   // students of another course found on Mission Sainik sheets: kept in the Mission Sainik list (mission_sainik_settings 'sainik_guests')
   const saveGuests = async add => {
@@ -232,6 +233,31 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
       setMsg?.(`✅ ${st.name} → ${CLASS_LABELS[key] || key} (results and reports use this class)`)
     } catch (e) { setMsg?.('❌ Could not change the class: ' + (e.message || e)) }
   }
+  // 🔀 automatic: every scanned student outside Achiever / Champion / Leader (e.g. Combined) is placed — their previous class,
+  // else the class of their section on this scan — and added to the old class division, so it stays for every result
+  const autoDone = useRef(new Set())
+  useEffect(() => {
+    if (P.id !== 'sainik' || !isAdmin || !roster || !prevClass) return undefined
+    const t = setTimeout(async () => {
+      const find = studentIndex(roster)
+      const list = autoPlaceFromScan(scanRows.current, r => (/^\d{4}$/.test(r.roll || '') ? find(r.roll) : null), autoDone.current)
+      if (!list.length) return
+      list.forEach(x => autoDone.current.add(x.s.id))
+      try {
+        const { data, error: e1 } = await supabase.from('mission_sainik_settings').select('value').eq('key', RESULT_CLASSES_KEY).maybeSingle()
+        if (e1) throw e1
+        const cur = parseSetting(data?.value) || { classes: {} }
+        const value = { ...cur, on: true, at: new Date().toISOString(), by: who, classes: placeStudents(cur.classes || {}, list.map(x => ({ s: x.s, key: x.key }))) }
+        const { error } = await supabase.from('mission_sainik_settings').upsert({ key: RESULT_CLASSES_KEY, value: JSON.stringify(value), updated_by: who, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+        if (error) throw error
+        setClassSet(m => ({ ...m, ...Object.fromEntries(list.map(x => [x.s.id, x.key])) }))
+        audit('omr_auto_class', `${kind}:${test.no}`, { students: list.length })
+        const n = k => list.filter(x => x.key === k).length
+        setMsg?.(`🔀 ${list.length} student${list.length === 1 ? '' : 's'} outside the three classes placed and added to the old class list — Achiever ${n('achiever')} · Champion ${n('champion')} · Leader ${n('leader')}. Change any with the class box on the sheet.`)
+      } catch (e) { list.forEach(x => autoDone.current.delete(x.s.id)); setMsg?.('❌ Could not place the Combined students: ' + (e.message || e)) }
+    }, 1500)
+    return () => clearTimeout(t)
+  }, [scanVer, roster, prevClass]) // eslint-disable-line react-hooks/exhaustive-deps
   const classChoices = useMemo(() => RESULT_CLASS_KEYS.map(k => ({ key: k, label: CLASS_LABELS[k] || k })), [])
   const emptyFolder = async (k, no) => {
     if (!isAdmin) return
