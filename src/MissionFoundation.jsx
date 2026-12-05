@@ -6,13 +6,12 @@
 // Tables: migration 20261216_mission_foundation.sql. Defaults and pure logic: missionFoundationData.js.
 import MissionSainikBoundary from './MissionSainikBoundary'
 import MissionSainikInstBank from './MissionSainikInstBank'
-import MissionSainikFlashAd from './MissionSainikFlashAd'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useNoPullToRefresh } from './lib/useNoPullToRefresh'
 import { supabase } from './supabase'
 import { isAdminRole } from './roles'
 import { getActiveStudents } from './studentQueries'
-import { PremiumStyles, PremiumHero, IconTabs, PremiumCard, PIcon, PX } from './premiumUI'
+import { PremiumStyles, PremiumHero, PremiumCard, PIcon, PX } from './premiumUI'
 import { PersonCell, Pill } from './MissionSainikUI'
 import { fetchAll } from './lib/missionSainikQuestions'
 import { downloadCsv, downloadFile, buildIcs } from './lib/missionSainikExport'
@@ -28,6 +27,7 @@ import { Faces, WithFace } from './MissionFoundationFaces'
 import MissionFoundationOmr from './MissionFoundationOmr'
 import MissionFoundationAdmit from './MissionFoundationAdmit'
 import MissionFoundationGuide from './MissionFoundationGuide'
+import MissionSainikShell from './MissionSainikShell'
 import MissionSainikStudentResults from './MissionSainikStudentResults'
 import { marksAsResults } from './lib/omrFoundation'
 import { getInstitute } from './systemSettings'
@@ -278,11 +278,26 @@ function MissionFoundationInner({ currentUser }) {
     ] },
   ]
 
+  // Same portal frame as Mission Sainik (grouped top menu, search, pins, phone bottom bar, breadcrumbs, display options);
+  // Foundation keeps its own sections, tests and exam style.
+  const ICON = { schedule: '📅', teachers: '👥', students: '🎓', teaching: '📘', material: '📚', mine: '✅', maker: '🧱', conduct: '🛡️', admit: '🪪', marks: '📝', omr: '🧾', results: '🏆', studentres: '👤', analyser: '📊', prizes: '🥇', guide: '❓', chat: '💬', instbank: '🗂️', audit: '📜' }
+  const navGroups = [{ title: 'Home', items: [['home', '🏠', 'Home']] }, ...groups.map(g => ({ title: g.label, items: g.tabs.map(t => [t.id, ICON[t.id] || '•', t.label]) }))]
+  const brand = {
+    key: 'foundation', name: 'Mission Foundation', tagline: 'Foundation · Udaan & Pragati', year: '2026-27', home: 'home', tasks: 'mine', builders: ['maker'],
+    bottom: [['home', 'Home'], ['mine', 'Papers'], ['maker', 'Build'], ['marks', 'Marks'], ['results', 'Results'], ['guide', 'Help']],
+    hints: Object.fromEntries(groups.flatMap(g => g.tabs.map(t => [t.id, t.hint]))),
+    tones: { Plan: ['#2f6fe0', '#173c8a'], Teach: ['#17b37b', '#0b6e4c'], 'Test day': ['#f08a24', '#b14d0b'], 'Results & prizes': ['#e8477e', '#9b1648'], Team: ['#5b6b86', '#2c3a55'] },
+  }
+  const badges = Object.fromEntries(groups.flatMap(g => g.tabs.filter(t => t.badge).map(t => [t.id, t.badge])))
+  const tabLabel = id => groups.flatMap(g => g.tabs).find(t => t.id === id)?.label || 'Mission Foundation'
   return (
-    <div className="px-root">
+    <MissionSainikShell brand={brand} navGroups={navGroups} active={tab} onChange={setTab} title={tab === 'home' ? MISSION_NAME : tabLabel(tab)}
+      onBack={tab !== 'home' ? () => setTab('home') : undefined} badges={badges} isAdmin={isAdmin}
+      actions={[{ label: 'Refresh', icon: '🔄', onClick: load }]}>
+    <div className="px-root" style={{ background: 'transparent', minHeight: 0 }}>
       <PremiumStyles />
-      <div className="px-wrap" style={{ maxWidth: 1240 }}>
-        <PremiumHero isMobile={isMobile} icon={<span style={{ fontSize: isMobile ? 22 : 26 }}>🚀</span>}
+      <div className="px-wrap" style={{ maxWidth: 1240, padding: 0 }}>
+        {tab === 'home' && <PremiumHero isMobile={isMobile} icon={<span style={{ fontSize: isMobile ? 22 : 26 }}>🚀</span>}
           eyebrow="GNSI · Foundation · Udaan & Pragati" title={MISSION_NAME}
           subtitle={isMobile && tab !== 'home' ? '' : '8 Monday tests · 7 Dec 2026 – 25 Jan 2027 · teach, set papers, conduct, mark, analyse, award'}
           actions={<button className="px-hbtn" onClick={load}>↻ Refresh</button>}
@@ -291,24 +306,19 @@ function MissionFoundationInner({ currentUser }) {
             { label: 'Next test', value: stats.next ? fmt(stats.next.test_date) : '—', sub: stats.next ? (papersByTest[stats.next.id] || []).map(p => subjectByLabel(p.subject)?.short || p.subject).join(', ') : 'none planned', tone: PX.goldLt },
             { label: 'Papers approved', value: `${stats.done}/${papers.length}`, sub: 'ready to print', tone: '#86efac' },
             { label: 'Need attention', value: stats.late, sub: 'test day reached, not approved', tone: stats.late ? '#fca5a5' : null },
-          ]} />
+          ]} />}
 
         {msg && <div role="status" style={{ position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 90, maxWidth: 'calc(100vw - 32px)', padding: '12px 18px', borderRadius: 14, fontWeight: 700, color: '#fff', background: msg.bad ? PX.bad : PX.ok, boxShadow: '0 12px 30px -10px rgba(0,0,0,.45)' }}>{msg.text}</div>}
 
-        <MissionSainikFlashAd id="foundation" count={stats.mine} onGo={() => setTab('mine')} />
         {setupNeeded ? (
           <PremiumCard title="One-time database setup needed" subtitle="The Mission Foundation tables are not in the database yet.">
             <p style={{ margin: 0, lineHeight: 1.6 }}>An admin needs to open the Supabase dashboard → <b>SQL Editor</b>, paste the contents of <code>{SQL_FILE}</code> from the ERP code, and press <b>Run</b>. Then press Refresh above.</p>
           </PremiumCard>
         ) : (
           <>
-            <div style={{ margin: '14px 0' }}>
-              {tab !== 'home' && <IconTabs groups={groups} active={tab} open onOpen={setTab} onHome={() => setTab('home')} homeLabel="Home" sticky ariaLabel="Mission Foundation sections" />}
-            </div>
             {loading ? <PremiumCard><div style={{ color: PX.sub }}>Loading…</div></PremiumCard> : <>
               {tab === 'home' && <>
                 <HomeDashboard sections={groups.flatMap(g => g.tabs)} {...{ photoOf, tests, ctx: { papersByTest, students, teaching, prizes, marksCount, allMarks }, today, me, isAdmin, papers, testById, setTab, setOpenTest: openWork }} />
-                {isAdmin && <div style={{ marginTop: 16 }}><IconTabs groups={groups} active={tab} open={false} onOpen={setTab} ariaLabel="Mission Foundation sections" /></div>}
               </>}
               {tab === 'teaching' && <TeachingTab {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, teaching, setTeaching, savePaper, me, flash, panel, isAdmin }} />}
               {tab === 'conduct' && <ConductTab {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, students, marksCount, saveTest, lockTest, me, isAdmin, flash, setTab }} />}
@@ -334,6 +344,7 @@ function MissionFoundationInner({ currentUser }) {
         )}
       </div>
     </div>
+    </MissionSainikShell>
   )
 }
 

@@ -345,13 +345,18 @@ export function Confetti({ show }) {
   )
 }
 
-export default function MissionSainikShell({ navGroups, active, onChange, title, onBack, actions = [], badges = {}, isAdmin, fab, msg, confetti, children }) {
+// The same shell serves Mission Foundation: `brand` swaps the name, tagline, home section, bottom bar, hints and tile colours.
+const SAINIK_BRAND = { name: 'Mission Sainik', tagline: 'Sainik School Entrance Preparation', year: 'AISSEE 2027', home: 'overview', tasks: 'mine', builders: ['prebuilder', 'megabuilder', 'dailybuilder', 'practicebuilder'], key: '' }
+export default function MissionSainikShell({ navGroups, active, onChange, title, onBack, actions = [], badges = {}, isAdmin, fab, msg, confetti, children, brand: brandIn = null }) {
+  const brand = { ...SAINIK_BRAND, bottom: BOTTOM, hints: HINTS, tones: GROUP_TONE, ...(brandIn || {}) }
+  const { home, bottom, hints, tones } = brand
+  const sk = k => (brand.key ? k + '-' + brand.key : k)   // per-module pins, recent and display settings
   const [sheet, setSheet] = useState(false)
   const rootRef = useRef(null)
-  const [wide, setWide] = useState(() => store.get('msx-wide', false))
+  const [wide, setWide] = useState(() => store.get(sk('msx-wide'), false))
   const [full, setFull] = useState(false)
   useEffect(() => { const f = () => setFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f) }, [])
-  const toggleFull = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else if (rootRef.current?.requestFullscreen) { rootRef.current.requestFullscreen(); setWide(true) } else setWide(w => { store.set('msx-wide', !w); return !w }) } catch { /* not allowed */ } }
+  const toggleFull = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else if (rootRef.current?.requestFullscreen) { rootRef.current.requestFullscreen(); setWide(true) } else setWide(w => { store.set(sk('msx-wide'), !w); return !w }) } catch { /* not allowed */ } }
   const [q, setQ] = useState('')
   const [disp, setDisp] = useState(false)
   const [menu, setMenu] = useState(null)   // title of the open top-menu group
@@ -386,8 +391,8 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
     document.addEventListener('mousedown', away); window.addEventListener('keydown', esc)
     return () => { document.removeEventListener('mousedown', away); window.removeEventListener('keydown', esc) }
   }, [menu])
-  const [prefs, setPrefs] = useState(() => ({ size: 'md', theme: 'light', comfort: 'normal', ...store.get('msx-prefs', {}) }))
-  const setPref = patch => setPrefs(p => { const n = { ...p, ...patch }; store.set('msx-prefs', n); return n })
+  const [prefs, setPrefs] = useState(() => ({ size: 'md', theme: 'light', comfort: 'normal', ...store.get(sk('msx-prefs'), {}) }))
+  const setPref = patch => setPrefs(p => { const n = { ...p, ...patch }; store.set(sk('msx-prefs'), n); return n })
   useNoPullToRefresh()   // dragging down on a phone no longer reloads the page and loses unsaved work
   // Eye-comfort themes tint the whole page (so dialogs and previews follow); removed again when leaving the module.
   useEffect(() => {
@@ -397,10 +402,10 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
   }, [prefs.theme])
   useEffect(() => { if (disp) { const k = e => e.key === 'Escape' && setDisp(false); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) } }, [disp])
   const [hi, setHi] = useState(0)
-  const [pins, setPins] = useState(() => store.get('msx-pins', []))
-  const [recent, setRecent] = useState(() => store.get('msx-recent', []))
+  const [pins, setPins] = useState(() => store.get(sk('msx-pins'), []))
+  const [recent, setRecent] = useState(() => store.get(sk('msx-recent'), []))
   const railFind = useRef(null), sheetFind = useRef(null)
-  const togglePin = id => setPins(p => { const n = p.includes(id) ? p.filter(x => x !== id) : [...p, id]; store.set('msx-pins', n); return n })
+  const togglePin = id => setPins(p => { const n = p.includes(id) ? p.filter(x => x !== id) : [...p, id]; store.set(sk('msx-pins'), n); return n })
   const openFinder = () => { if (window.matchMedia('(min-width:900px)').matches) railFind.current?.focus(); else { setSheet(true); setTimeout(() => sheetFind.current?.focus(), 60) } }
   // "/" or Ctrl+K jumps to search: the side menu on desktop, the All-sections sheet on phones.
   useEffect(() => {
@@ -421,12 +426,12 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
   const go = id => {
     try { navigator.vibrate?.(8) } catch { /* not supported */ }
     setSheet(false); setQ(''); setMenu(null); onChange(id); scrollToTop()
-    setRecent(r => { const n = [id, ...r.filter(x => x !== id)].slice(0, 5); store.set('msx-recent', n); return n })
+    setRecent(r => { const n = [id, ...r.filter(x => x !== id)].slice(0, 5); store.set(sk('msx-recent'), n); return n })
   }
   const groups = (navGroups || NAV_GROUPS).map(g => ({ ...g, items: g.items.filter(i => i[0] !== 'admin' || isAdmin) }))
-  const toneOf = id => GROUP_TONE[groups.find(g => g.items.some(i => i[0] === id))?.title]
-  const inBottom = BOTTOM.some(b => b[0] === active)
-  const flat = useMemo(() => groups.flatMap(g => g.items.map(([id, ic, label]) => ({ id, ic, label, group: g.title, hint: HINTS[id] || '' }))), [isAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
+  const toneOf = id => tones[groups.find(g => g.items.some(i => i[0] === id))?.title]
+  const inBottom = bottom.some(b => b[0] === active)
+  const flat = useMemo(() => groups.flatMap(g => g.items.map(([id, ic, label]) => ({ id, ic, label, group: g.title, hint: hints[id] || '' }))), [isAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
   const byId = Object.fromEntries(flat.map(x => [x.id, x]))
   const cur = byId[active]
   const needle = q.trim().toLowerCase()
@@ -485,7 +490,7 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
         <div className="msx-brand">
           {onBack && <button className="msx-tap msx-act ic" style={{ border: 0 }} aria-label="Back to Home" title="Back to Home" onClick={onBack}><Icon name="back" size={22} /></button>}
           <Emblem size={46} />
-          <div className="t"><h1>Mission Sainik</h1><small>Sainik School Entrance Preparation<span className="lng"> Programme</span> · AISSEE 2027</small></div>
+          <div className="t"><h1>{brand.name}</h1><small>{brand.tagline}<span className="lng"> Programme</span> · {brand.year}</small></div>
         </div>
         <div className="msx-acts">
           <button className="msx-tap msx-act ic msx-find-mobile" aria-label="Find a section" title="Find a section" onClick={openFinder}><Icon name="search" size={19} /></button>
@@ -496,9 +501,9 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
         </div>
       </header>
       <nav className="msx-menubar" aria-label="Main menu" ref={mbRef} onKeyDown={onMenuKey}>
-        <div className={'msx-mb' + (active === 'overview' ? ' cur' : '')}><button type="button" className="msx-tap" onClick={() => go('overview')}><Icon name="overview" size={17} />Home</button></div>
-        {groups.filter(g => !(g.items.length === 1 && g.items[0][0] === 'overview')).map(g => {
-          const items = g.items.filter(i => i[0] !== 'overview'); if (!items.length) return null
+        <div className={'msx-mb' + (active === home ? ' cur' : '')}><button type="button" className="msx-tap" onClick={() => go(home)}><Icon name="overview" size={17} />Home</button></div>
+        {groups.filter(g => !(g.items.length === 1 && g.items[0][0] === home)).map(g => {
+          const items = g.items.filter(i => i[0] !== home); if (!items.length) return null
           const open = menu === g.title, here = items.some(i => i[0] === active), n = items.reduce((a, i) => a + (Number(badges[i[0]]) || 0), 0)
           return (
             <div key={g.title} className={'msx-mb' + (open ? ' open' : '') + (here ? ' cur' : '')} onMouseEnter={() => { if (menu && !open) setMenu(g.title) }}>
@@ -509,7 +514,7 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
                 <div className="msx-dd" role="menu">
                   {items.map(([id, ic, label]) => (
                     <button key={id} type="button" role="menuitem" className={'msx-tap' + (active === id ? ' on' : '')} onClick={() => go(id)}>
-                      <span className="i"><Ico id={id} fallback={ic} /></span><span style={{ minWidth: 0 }}><b>{label}</b>{HINTS[id] && <small>{HINTS[id]}</small>}</span>
+                      <span className="i"><Ico id={id} fallback={ic} /></span><span style={{ minWidth: 0 }}><b>{label}</b>{hints[id] && <small>{hints[id]}</small>}</span>
                       {badges[id] ? <span className="msx-badge">{badges[id]}</span> : null}
                     </button>))}
                 </div>)}
@@ -519,12 +524,12 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
       </nav>
       </div>
 
-      <nav className={'msx-crumbs' + (active === 'overview' ? ' on-home' : '')} aria-label="Breadcrumb">
-        <button type="button" className="msx-tap" onClick={() => go('overview')}>Home</button>
+      <nav className={'msx-crumbs' + (active === home ? ' on-home' : '')} aria-label="Breadcrumb">
+        <button type="button" className="msx-tap" onClick={() => go(home)}>Home</button>
         <span className="sp" aria-hidden="true">›</span>
-        {active === 'overview' ? <span className="cur" aria-current="page">Mission Sainik</span> : (
+        {active === home ? <span className="cur" aria-current="page">{brand.name}</span> : (
           <>
-            <button type="button" className="msx-tap" onClick={() => go('overview')}>Mission Sainik</button>
+            <button type="button" className="msx-tap" onClick={() => go(home)}>{brand.name}</button>
             {cur && <><span className="sp" aria-hidden="true">›</span><span>{cur.group}</span></>}
             <span className="sp" aria-hidden="true">›</span><span className="cur" aria-current="page">{cur?.label || title}</span>
           </>)}
@@ -532,27 +537,27 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
 
       <div className="msx-body">
         <main id="msx-main" tabIndex={-1} className={'msx-main' + (fab ? ' has-fab' : '')} key={active} style={{ outline: 'none' }}>
-          {active !== 'overview' && !['prebuilder', 'megabuilder', 'dailybuilder', 'practicebuilder'].includes(active) && (
+          {active !== home && !brand.builders.includes(active) && (
             <div className="msx-ph">
-              <div className="kick">{cur?.group || 'Mission Sainik'}</div>
+              <div className="kick">{cur?.group || brand.name}</div>
               <h2>{cur?.label || title}</h2>
-              {HINTS[active] && <p>{HINTS[active]}</p>}
+              {hints[active] && <p>{hints[active]}</p>}
             </div>)}
           {children}
         </main>
       </div>
 
-      <MissionSainikFlashAd count={badges.mine || 0} onGo={() => go('mine')} />
+      <MissionSainikFlashAd id={brand.key || undefined} count={badges[brand.tasks] || 0} onGo={() => go(brand.tasks)} />
       <footer className="msx-foot">
         <div className="gold" />
         <div className="in">
-          <span><b>Mission Sainik</b> · Guidance Khangabok (GNSI)</span>
+          <span><b>{brand.name}</b> · Guidance Khangabok (GNSI)</span>
           <span>For authorised staff use only · Last viewed {today}</span>
         </div>
       </footer>
 
       <nav className="msx-bottom" aria-label="Primary">
-        {BOTTOM.map(([id, label]) => (
+        {bottom.map(([id, label]) => (
           <button key={id} className={'msx-tap msx-bi' + (active === id ? ' on' : '')} aria-current={active === id ? 'page' : undefined} onClick={() => go(id)}>
             <span className="msx-pill"><Icon name={id} size={22} />{badges[id] ? <span className="msx-badge">{badges[id]}</span> : null}</span>{label}
           </button>))}
@@ -584,7 +589,7 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
                   <div key={g.title}><h4>{g.title}</h4>
                     <div className="msx-grid">
                       {g.items.map(([id, ic, label]) => (
-                        <button key={id} className={'msx-tap msx-tile' + (active === id ? ' on' : '')} onClick={() => go(id)}><span className="i" style={toneStyle(GROUP_TONE[g.title])}><Ico id={id} fallback={ic} size={24} /></span>{label}
+                        <button key={id} className={'msx-tap msx-tile' + (active === id ? ' on' : '')} onClick={() => go(id)}><span className="i" style={toneStyle(tones[g.title])}><Ico id={id} fallback={ic} size={24} /></span>{label}
                           {pinBtn(id, label)}
                         </button>))}
                     </div>
