@@ -1,8 +1,9 @@
 // MissionSainikOmrScan.jsx — scan candidates' answer sheets from photos, scans or a PDF: roll number, name, test, section and every marked answer are
 // read automatically, matched to the student by GCC number, checked against the answer key, and can be corrected before they are used.
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { PX } from './premiumUI'
+import { useScanJob, scanJob, setJob, yieldNow, keepAwake, queueFiles, doneFile, waitingFiles, dropWaiting } from './lib/omrScanJobs'
 import { measureOmrLayout } from './lib/omrLayout'
 import { scanPage, apply, scaleOf } from './lib/omrScan'
 import { scoreSheet, parseResponses } from './lib/omrCheck'
@@ -94,28 +95,38 @@ function readCanvas(canvas, layout, total, dark) {
   return out
 }
 
-export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport, groups = [], groupWord = 'Section', onFilter, onOkSave, folder = null, onRows }) {
+export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport, groups = [], groupWord = 'Section', onFilter, onOkSave, folder = null, onRows, jobKey = 'omr' }) {
   const input = useRef(null)
-  const [rows, setRows] = useState([]), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [open, setOpen] = useState(null)
+  // the scan lives in a background job (lib/omrScanJobs): leaving this screen does not stop it or lose what is read
+  const job = useScanJob(jobKey)
+  const rows = job.rows, busy = job.busy, err = job.err
+  const setRows = useCallback(r => setJob(jobKey, { rows: r }), [jobKey])
+  const setBusy = useCallback(b => setJob(jobKey, { busy: b }), [jobKey])
+  const setErr = useCallback(e => setJob(jobKey, { err: e }), [jobKey])
+  const [open, setOpen] = useState(null)
   const find = useMemo(() => studentIndex(roster || []), [roster])
 
-  const stopRef = useRef(false), layoutRef = useRef(null)
+  const layoutRef = useRef(null)
   const replaceInput = useRef(null), replaceTarget = useRef(null)
-  const run = async (files, { replaceId = null } = {}) => {
-    const list = [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))   // a copy: the input is cleared straight after
+  const run = async (files, { replaceId = null, qids = null } = {}) => {
+    const list = qids ? [...files] : [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))   // a copy: the input is cleared straight after
     if (!list.length) return
-    setErr(''); stopRef.current = false
+    const J = scanJob(jobKey)
+    if (J.running) { setMsg?.('⏳ A scan is already running — wait for it to finish or press Stop.'); return }
+    const ids = qids || await queueFiles(jobKey, list)       // kept in this browser until read, so a closed tab can carry on later
+    setWaiting([])
+    setJob(jobKey, { err: '', stop: false, running: true, note: '' }); keepAwake(true)
     let done = 0, read = 0, bad = 0, buf = [], replaced = 0, first = true
     // results appear as they are read; a sheet scanned again replaces the earlier one with the same roll number (or the row being replaced)
     const flush = () => { if (buf.length) { const add = buf, rid = first ? replaceId : null; buf = []; first = false; setRows(rs => { const m = mergeScanRows(rs, add, { replaceId: rid }); replaced += m.replaced; return m.rows }) } }
     try {
       setBusy('Preparing…'); const layout = layoutRef.current = await measureOmrLayout(opts)
-      for (const f of list) {
-        if (stopRef.current) break
+      for (const [fi, f] of list.entries()) {
+        if (J.stop) break
         try {
           for await (const pg of pagesOf(f, msg => setBusy(`Reading ${msg} · ${done} sheet${done === 1 ? '' : 's'} done`))) {
-            if (stopRef.current) { freeCanvas(pg.canvas); break }
-            await new Promise(r => setTimeout(r, 0))     // let the screen update between pages
+            if (J.stop) { freeCanvas(pg.canvas); break }
+            await yieldNow()     // let the screen update between pages (a pause that is not held back in a background tab)
             const row = { id: Math.random().toString(36).slice(2), label: pg.label, ok: false, error: pg.error }
             const { canvas } = pg
             if (canvas) {
@@ -134,11 +145,15 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
             buf.push(row); if (buf.length >= 10) flush()
           }
         } catch (e) { buf.push({ id: Math.random().toString(36).slice(2), label: f.name, ok: false, error: e?.message || String(e) }); bad++ }
+        if (!J.stop) { flush(); await doneFile(ids[fi]) }   // this file is finished: its sheets are saved, it need not be read again
       }
     } catch (e) { setErr(e.message || String(e)) }
-    flush(); setBusy('')
-    await new Promise(r => setTimeout(r, 0))
-    if (done) setMsg?.(`${stopRef.current ? '⏹ Stopped — ' : '✅ '}${read} sheet${read === 1 ? '' : 's'} read${replaced ? ` · 🔄 ${replaced} replaced the earlier scan of the same sheet` : ''}${bad ? ` · ⚠ ${bad} page${bad === 1 ? '' : 's'} could not be read` : ''}`)
+    flush(); setBusy(''); setJob(jobKey, { running: false }); keepAwake(false)
+    if (J.stop) dropWaiting(jobKey)
+    await yieldNow()
+    const note = `${J.stop ? '⏹ Stopped — ' : '✅ '}${read} sheet${read === 1 ? '' : 's'} read${bad ? ` · ⚠ ${bad} could not be read` : ''}`
+    if (done) setJob(jobKey, { note })
+    if (done) setMsg?.(`${J.stop ? '⏹ Stopped — ' : '✅ '}${read} sheet${read === 1 ? '' : 's'} read${replaced ? ` · 🔄 ${replaced} replaced the earlier scan of the same sheet` : ''}${bad ? ` · ⚠ ${bad} page${bad === 1 ? '' : 's'} could not be read` : ''}`)
   }
 
   // an edit after “OK” takes the OK back: the person has to look again
@@ -146,15 +161,17 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
   const saveKey = `gnsi_omr_scan:${opts?.title || ''}:${testNo}`
   const [saved, setSaved] = useState(null)
   useEffect(() => { try { const d = JSON.parse(localStorage.getItem(saveKey) || 'null'); setSaved(d && Array.isArray(d.rows) && d.rows.length && Date.now() - d.at < 7 * 864e5 ? d : null) } catch { setSaved(null) } }, [saveKey])
-  useEffect(() => {
-    const t = setTimeout(() => { try { const keep = rows.filter(r => r.ok).map(r => ({ id: r.id, label: r.label, roll: r.roll, name: r.name, test: r.test, section: r.section, answers: r.answers, faint: r.faint, flipped: r.flipped, manual: r.manual, confirmed: r.confirmed })); if (keep.length) localStorage.setItem(saveKey, JSON.stringify({ at: Date.now(), rows: keep })) } catch { /* storage full: the work simply is not kept */ } }, 1200)
-    return () => clearTimeout(t)
-  }, [rows, saveKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { scanJob(jobKey).draftKey = saveKey }, [jobKey, saveKey])   // the job keeps the read sheets as a draft under this name
+  // files left unread when the browser tab was closed: offer to carry on
+  const [waiting, setWaiting] = useState([])
+  useEffect(() => { let on = true; if (!scanJob(jobKey).running) waitingFiles(jobKey).then(w => { if (on) setWaiting(w) }); return () => { on = false } }, [jobKey])
+  const carryOn = () => { const w = waiting; setWaiting([]); run(w.map(x => x.file), { qids: w.map(x => x.qid) }) }
+  const dropRest = async () => { setWaiting([]); await dropWaiting(jobKey) }
   const revive = (r, thumb = null) => ({ ...r, ok: true, error: '', thumb, src: null, turns: 0, T: null, layout: null, k: 1, fw: 0, fitError: 0, faint: r.faint || [], answers: Array.from({ length: total }, (_, i) => r.answers?.[i] || '') })
   const restore = () => { setRows(saved.rows.map(r => revive(r))); setSaved(null); setMsg?.('✅ Sheets from your last session restored (without their pictures)') }
   // 📁 the test's folder in the cloud: its saved sheets (with their pictures) open by themselves when nothing is on screen
   useEffect(() => { onRows?.(rows) }, [rows]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [fromFolder, setFromFolder] = useState('')
+  const fromFolder = job.fromFolder, setFromFolder = v => setJob(jobKey, { fromFolder: v })
   const folderSheets = folder?.data?.sheets || []
   const openFolder = () => { setRows(folderSheets.map(r => revive(r, folder.urls?.[r.pic] || null))); setOpen(null); setFromFolder(folder.for); setSaved(null); setMsg?.(`📁 ${folderSheets.length} sheet${folderSheets.length === 1 ? '' : 's'} opened from this test’s folder`) }
   useEffect(() => { if (folder?.for && folderSheets.length && fromFolder !== folder.for && !rows.length) openFolder() }, [folder]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -264,9 +281,16 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
         {isMobile && <label className="px-btn ghost" style={{ cursor: 'pointer' }}>📷 Take a photo<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={e => { const fs = [...(e.target.files || [])]; if (fs.length) run(fs); e.target.value = '' }} /></label>}
         {rows.length > 0 && <button type="button" className="px-hbtn" onClick={() => { setRows([]); setOpen(null); discard() }}>Clear</button>}
         {busy && <span style={{ fontSize: 13, color: PX.sub, fontWeight: 700 }}>⏳ {busy}</span>}
-        {busy && busy !== 'Preparing…' && <button type="button" className="px-hbtn" onClick={() => { stopRef.current = true }} title="Stop after this page; the sheets read so far are kept">⏹ Stop</button>}
+        {busy && busy !== 'Preparing…' && <button type="button" className="px-hbtn" onClick={() => setJob(jobKey, { stop: true })} title="Stop after this page; the sheets read so far are kept">⏹ Stop</button>}
       </div>
       <div style={{ fontSize: 12, color: PX.sub, lineHeight: 1.5, marginBottom: 8 }}>One sheet per page. A flat scan at 150–300 dpi works best; phone photos are fine if the whole page and all the black edge marks are in the picture and it is not in shadow. Upside-down and sideways pages are turned automatically; open 🛠 Studio to turn a page by hand, correct who it belongs to, fix any answer, or fill in a page that cannot be read. Pink printing is ignored, so only the pen marks are read.</div>
+      {waiting.length > 0 && !busy && <div role="status" style={{ marginBottom: 8, padding: '9px 12px', borderRadius: 10, background: '#fff1e6', border: '1px solid #f0a86a', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
+        ⏸ {waiting.length} file{waiting.length === 1 ? ' was' : 's were'} not finished (the page was closed while reading).
+        <button type="button" className="px-btn gold" onClick={carryOn}>▶ Carry on reading</button>
+        <button type="button" className="px-hbtn" onClick={dropRest}>Discard</button>
+      </div>}
+      {busy && <div role="status" style={{ marginBottom: 8, fontSize: 12, color: PX.sub }}>🔄 Reading runs in the background — you may close this card or open another tab; the sheets will be here when you come back. Keep this browser page open.</div>}
+      {!busy && job.note && <div role="status" style={{ marginBottom: 8, fontSize: 12.5, fontWeight: 700, color: '#0f4c81', display: 'flex', gap: 8, alignItems: 'center' }}>{job.note}<button type="button" className="px-hbtn" style={{ fontSize: 11 }} onClick={() => setJob(jobKey, { note: '' })}>✕</button></div>}
       {rows.length > 0 && folderSheets.length > 0 && folder?.for && fromFolder !== folder.for && <div role="status" style={{ marginBottom: 8, padding: '9px 12px', borderRadius: 10, background: '#eaf3ff', border: '1px solid #9cc3f5', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
         📁 This test’s folder has {folderSheets.length} saved sheet{folderSheets.length === 1 ? '' : 's'}.
         <button type="button" className="px-btn gold" onClick={openFolder}>Open them</button>
