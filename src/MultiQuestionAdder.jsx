@@ -18,7 +18,8 @@ import { buildItems, previewStats, filterItems, answerKeyLine, nextProblem, plai
 const spliceAt = (el, ins) => { const v = el.value || '', st = el.selectionStart ?? v.length, en = el.selectionEnd ?? st; return v.slice(0, st) + ins + v.slice(en) }
 import WordPreview from './WordPreview'
 import ChartMaker from './ChartMaker'
-import { startCards, setPassage } from './lib/uploadTypes'
+import { startCards, setPassage, untouched } from './lib/uploadTypes'
+import ReasoningBuilder from './ReasoningBuilder'
 import { splitPastedQuestion, countQuestionStarts, applyAnswerKey } from './lib/questionPaste'
 import { csvToQuestionText } from './lib/missionSainikPaper'
 import { MATH_CSS, mathToHtml, mathPlain, hasPicture, pictureOf, withPicture, withoutPicture, withPictureRaw, withoutPictureRaw } from './lib/mathText'
@@ -293,8 +294,9 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
 
   const upd = (id, patch) => setCards(cs => cs.map(c => (c.id === id ? { ...c, ...patch } : c)))
   // The type picked in "What do you want to upload?". Declared after the draft loader, so it adds to a restored draft.
+  const [builder, setBuilder] = useState(false)   // the Reasoning builder window
   useEffect(() => {
-    if (!start) return
+    if (!start || start.type === 'reasoning') return
     setCards(cs => startCards(cs, start.type, blankCard, start.type === 'statement' ? STATEMENT_CARD : null))
     onStarted?.()
   }, [start]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -315,6 +317,8 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
     todo.forEach(c => { let sol; try { sol = solveFractionQuestion(c.question, [c.a, c.b, c.c, c.d]) } catch { sol = null } if (!sol) return; ok++; if (answerNote(sol, c.ans)) clash++; smartSolve(c) })
     setSolAll(todo.length ? `✨ ${ok} of ${todo.length} question${todo.length === 1 ? '' : 's'} worked out${clash ? ` · ⚠ ${clash} marked answer${clash === 1 ? '' : 's'} differ — see the cards` : ''}${ok < todo.length ? ` · ${todo.length - ok} could not be worked out automatically` : ''}.` : 'No maths questions without an explanation to work out.')
   }
+  const closeBuilder = () => { setBuilder(false); if (start?.type === 'reasoning') onStarted?.() }
+  const addMade = made => { setCards(cs => [...cs.filter(c => !untouched(c)), ...made]); closeBuilder() }
   const addAfter = (id, n = 1, copyFrom) => setCards(cs => {
     const i = id ? cs.findIndex(c => c.id === id) : cs.length - 1
     const fresh = Array.from({ length: n }, () => ({ ...blankCard(), ...(copyFrom ? { topic: copyFrom.topic, level: copyFrom.level, type: copyFrom.type === 'passage' ? 'passage' : 'normal', passage: copyFrom.type === 'passage' ? copyFrom.passage : '', group: copyFrom.type === 'passage' ? copyFrom.group : undefined, showMore: copyFrom.showMore } : {}) }))
@@ -538,6 +542,7 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
         </div>
       )}
       {undo && <div role="status" style={{ position: 'sticky', top: 8, zIndex: 6, display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 10px', padding: '9px 14px', borderRadius: 12, background: '#243049', color: '#fff', fontSize: 13.5 }}><span style={{ flex: 1 }}>Question removed.</span><button type="button" onClick={doUndo} style={{ border: 'none', background: '#e9d9b0', color: '#132a4f', borderRadius: 8, padding: '6px 12px', fontWeight: 800, cursor: 'pointer' }}>Undo</button><button type="button" aria-label="Dismiss" onClick={() => setUndo(null)} style={{ border: 'none', background: 'transparent', color: '#fff', cursor: 'pointer', fontSize: 16 }}>×</button></div>}
+      {(builder || start?.type === 'reasoning') && <ReasoningBuilder blankCard={blankCard} onAdd={addMade} onClose={closeBuilder} />}
       {chartFor && <ChartMaker initial={chartFor.spec} onDone={onCharted} onClose={() => setChartFor(null)} />}
       {eqOpen && <EquationEditor initial={eqOpen.text} isMobile={isMobile} onClose={() => setEqOpen(null)} onInsert={t => { setEqOpen(null); insertMath(t, t.length) }} />}
       {strip && <StripSplit file={strip.file} onDone={onStripped} onClose={() => setStrip(null)} />}
@@ -584,6 +589,7 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }} role="group" aria-label="Question type">
                           {TYPES.map(([k, l]) => <button key={k} type="button" aria-pressed={c.type === k} onClick={() => upd(c.id, { type: k, ...(k === 'normal' ? { image: '' } : {}), ...(k === 'venn' && !c.topic ? { topic: chapters.length === 1 ? chapters[0] : 'Venn Diagram' } : {}) })}
                             style={{ padding: '5px 11px', borderRadius: 99, border: `1.5px solid ${c.type === k ? PX.navy : PX.line}`, background: c.type === k ? '#e4ebf6' : '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>{l}</button>)}
+                          <button type="button" title="Make reasoning questions with answers, chapter by chapter" onClick={() => setBuilder(true)} style={{ padding: '5px 11px', borderRadius: 99, border: `1.5px dashed ${PX.navy}`, background: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', color: PX.navy }}>🧠 Reasoning builder</button>
                           <button type="button" title="Start a 'Consider the following statements' question: statement lines, the question line and the usual options" onClick={() => upd(c.id, STATEMENT_CARD(c))} style={{ padding: '5px 11px', borderRadius: 99, border: `1.5px dashed ${PX.navy}`, background: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', color: PX.navy }}>🧩 Statements</button>
                         </div>
                         {c.type === 'passage' && <textarea rows={3} style={{ ...field, resize: 'vertical', fontSize: isMobile ? 16 : 14 }} placeholder="Reading passage text — typed once for the questions that share it (or upload the passage as a picture below)" aria-label="Passage" value={c.passage} onChange={e => { const v = e.target.value; setCards(cs => setPassage(cs, c.id, v)) }} onFocus={track(c.id, 'passage')} />}
