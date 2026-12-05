@@ -9,6 +9,7 @@ import { detectQuestions } from './lib/detectQuestions'
 import { figFromFile, svgToJpeg } from './lib/figImage'
 import { vennSvg, vennPresetSvg, VENN_PRESETS } from './lib/vennSvg'
 import ScanFigure from './ScanFigure'
+import { WhyFailed } from './UploadHelp'
 import StripSplit, { splitFileAuto, splitPageAuto, splitSeriesPageAuto } from './StripSplit'
 import EquationEditor from './EquationEditor'
 import { expandPdfs } from './lib/pdfPages'
@@ -193,7 +194,7 @@ export function PaperPreview({ cards, startNo, title, showAns, numbers, zoom = 1
 }
 
 export const ADDER_CSS = ''
-export default function MultiQuestionAdder({ start = null, onStarted, cards, setCards, remaining, startNo = 1, title = 'Section', existing = [], draftKey, isMobile, chapters = [], noExplanation = false, needAnswer = true, atLeast = false }) {
+export default function MultiQuestionAdder({ start = null, onStarted, cards, setCards, remaining, startNo = 1, title = 'Section', existing = [], draftKey, isMobile, chapters = [], noExplanation = false, needAnswer = true, atLeast = false, who, where }) {
   const refs = useRef({})
   const [view, setView] = useState(isMobile ? 'edit' : 'split')   // edit | split | preview
   const [showAns, setShowAns] = useState(true)
@@ -558,6 +559,7 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
         </div>
       )}
       {imgErr && <div role="alert" style={{ margin: '0 0 10px', padding: '8px 12px', borderRadius: 10, background: '#fdecea', color: '#8f1d14', fontSize: 13 }}>❌ {imgErr} <button type="button" onClick={() => setImgErr('')} style={{ border: 'none', background: 'transparent', cursor: 'pointer' }}>×</button></div>}
+      {imgErr && <WhyFailed who={who} where={where} message={imgErr} />}
       <div style={{ display: 'grid', gridTemplateColumns: view === 'split' ? 'minmax(0,1fr) minmax(0,1fr)' : '1fr', gap: 16, alignItems: 'start' }}>
         {showEdit && (
           <div>
@@ -684,6 +686,7 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
               <button type="button" className="px-btn gold" onClick={applyKey}>Apply answers</button><button type="button" className="px-hbtn" onClick={() => setKeyIds([])}>Skip</button>
             </div>}
             {bulkMsg && <div role="status" style={{ marginTop: 8, padding: '8px 12px', borderRadius: 10, background: PX.goldBg, fontSize: 12.5, fontWeight: 700 }}>{bulkMsg}</div>}
+            {/^No rows|: |^Could not/.test(bulkMsg) && !/added|found on|answers set/.test(bulkMsg) && <WhyFailed who={who} where={where} message={bulkMsg} />}
             <div style={{ fontSize: 11.5, color: PX.faint, marginTop: 6 }}>Tips: tap a letter (or Alt+A–D) to mark the answer · Enter in option D or Ctrl+Enter starts the next question · paste a whole question into the box and it splits itself · paste or drop a picture onto a card for figures · ▲▼ reorder.</div>
           </div>
         )}
