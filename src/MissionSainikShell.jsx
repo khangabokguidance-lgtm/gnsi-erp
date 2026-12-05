@@ -29,6 +29,9 @@ const store = {
 }
 
 // A section's icon: the line icon when one exists, otherwise whatever glyph the nav map supplied.
+// Bottom-bar tabs whose id has no drawn icon of its own (Mission Foundation: home, maker, results …) borrow a matching one;
+// anything still missing falls back to the menu's emoji, so a bottom-bar button is never blank.
+const BOTTOM_ALIAS = { home: 'overview', maker: 'prebuilder', results: 'prizes', analyser: 'activity', conduct: 'rollcall', teaching: 'syllabus' }
 const Ico = ({ id, fallback, size = 20 }) => (hasIcon(id) ? <Icon name={id} size={size} /> : <span style={{ fontSize: size - 2, lineHeight: 1 }}>{fallback}</span>)
 
 const CSS = `
@@ -559,7 +562,7 @@ export default function MissionSainikShell({ navGroups, active, onChange, title,
       <nav className="msx-bottom" aria-label="Primary">
         {bottom.map(([id, label]) => (
           <button key={id} className={'msx-tap msx-bi' + (active === id ? ' on' : '')} aria-current={active === id ? 'page' : undefined} onClick={() => go(id)}>
-            <span className="msx-pill"><Icon name={id} size={22} />{badges[id] ? <span className="msx-badge">{badges[id]}</span> : null}</span>{label}
+            <span className="msx-pill"><Ico id={BOTTOM_ALIAS[id] || id} fallback={groups.flatMap(g => g.items).find(i => i[0] === id)?.[1] || '•'} size={22} />{badges[id] ? <span className="msx-badge">{badges[id]}</span> : null}</span>{label}
           </button>))}
         <button className={'msx-tap msx-bi' + (!inBottom ? ' on' : '')} aria-haspopup="dialog" onClick={() => setSheet(true)}>
           <span className="msx-pill"><Icon name="menu" size={22} /></span>Menu
