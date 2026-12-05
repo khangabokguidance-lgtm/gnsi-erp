@@ -1291,27 +1291,30 @@ function AppInner() {
 
 // Staff (non-admin) home — premium welcome + one-tap tiles for the
 // modules this person is allowed to open.
+// Staff home: a phone-style app launcher on every screen size — colourful app icons with the name underneath,
+// a dock of the first few modules, one section per group, and a search that filters the icons.
 const UD_CSS = `
-.ud-phone{display:none}
+.ud-search{display:flex;align-items:center;gap:10px;background:#fff;color:#5d6b82;border-radius:14px;padding:0 14px;height:46px;margin-top:16px;max-width:520px;box-shadow:0 8px 20px -10px rgba(0,0,0,.5)}
+.ud-search input{flex:1;min-width:0;border:0;outline:0;background:none;font:500 14px 'Plus Jakarta Sans',system-ui,sans-serif;color:#0f1b2e}
+.ud-dock{display:flex;justify-content:center;gap:clamp(10px,3vw,28px);padding:14px 16px 12px;margin:0 auto 22px;max-width:620px;border-radius:26px;
+  background:rgba(255,255,255,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(232,227,216,.9);box-shadow:0 14px 34px -18px rgba(19,42,79,.45)}
+.ud-sec{margin:0 0 22px}
+.ud-sec-h{display:flex;align-items:center;gap:8px;font:800 11px 'Plus Jakarta Sans',system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#8a6a24;margin:0 4px 10px}
+.ud-sec-h i{flex:1;height:1px;background:linear-gradient(90deg,#e2d3a8,transparent)}
+.ud-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:14px 8px;background:#fff;border:1px solid #ece6d8;border-radius:22px;padding:18px 10px 12px;box-shadow:0 2px 14px rgba(19,42,79,.06)}
+.ud-app{background:none;border:0;padding:4px 2px;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;font:600 12px/1.25 'Plus Jakarta Sans',system-ui,sans-serif;color:#0f1b2e;text-align:center;border-radius:14px;min-width:0}
+.ud-app .ic{position:relative;display:block;border-radius:15px;transition:transform .15s ease,box-shadow .15s ease;box-shadow:0 8px 16px -8px rgba(11,30,61,.55)}
+.ud-app .nm{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:96px}
+.ud-app .star{position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;background:#e2c57e;color:#0b1e3d;font-size:10px;display:flex;align-items:center;justify-content:center;border:2px solid #fff}
+.ud-app:hover .ic{transform:translateY(-3px) scale(1.04);box-shadow:0 14px 22px -10px rgba(11,30,61,.6)}
+.ud-app:active .ic{transform:scale(.92)}
+.ud-app:focus-visible{outline:2px solid #b8923a;outline-offset:3px}
+.ud-dock .ud-app .nm{font-size:11px;max-width:74px}
 @media (max-width:767px){
-  .ud-desk{display:none}
-  .ud-phone{display:block}
-  .ud-hero{padding:18px 16px 22px!important;border-radius:0 0 26px 26px!important;margin:-14px -14px 14px!important}
-  .ud-search{display:flex;align-items:center;gap:10px;background:#fff;color:#5d6b82;border-radius:14px;padding:0 14px;height:46px;margin-top:14px;box-shadow:0 8px 20px -10px rgba(0,0,0,.5)}
-  .ud-search input{flex:1;min-width:0;border:0;outline:0;background:none;font:500 14px 'Plus Jakarta Sans',system-ui,sans-serif;color:#0f1b2e}
-  .ud-card{background:#fff;border:1px solid #e8e3d8;border-radius:18px;margin:0 0 14px;padding:14px 8px 8px;box-shadow:0 2px 12px rgba(19,42,79,.07)}
-  .ud-card-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:#0f1b2e;padding:0 6px 10px;letter-spacing:.02em}
-  .ud-card-h i{width:4px;height:15px;border-radius:2px;background:#b8923a;display:inline-block}
-  .ud-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 2px}
-  .ud-tile{background:none;border:0;padding:6px 2px 10px;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;font:700 11px/1.2 'Plus Jakarta Sans',system-ui,sans-serif;color:#0f1b2e;text-align:center;border-radius:12px}
-  .ud-tile:active{background:#f3f0e8}
-  .ud-tile:focus-visible,.ud-qb:focus-visible{outline:2px solid #b8923a;outline-offset:2px}
-  .ud-ic{width:50px;height:50px;border-radius:16px;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(160deg,#1f4e8c,#0b1e3d);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 0 0 2px #fff,0 0 0 3.5px #c9a24b,0 8px 14px -8px rgba(11,30,61,.7);transition:transform .09s ease}
-  .ud-tile:active .ud-ic{transform:translateY(2px)}
-  .ud-quick{display:flex;justify-content:space-around;gap:4px;padding:14px 6px 12px}
-  .ud-qb{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;font:700 11px/1.2 'Plus Jakarta Sans',system-ui,sans-serif;color:#0f1b2e;text-align:center;min-width:60px}
-  .ud-round{width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;background-color:#132a4f;background-image:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,0) 55%,rgba(0,0,0,.12));box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 3px 0 rgba(0,0,0,.18),0 8px 14px -6px rgba(19,42,79,.5)}
-  .ud-qb:active .ud-round{transform:translateY(2px)}
+  .ud-hero{padding:18px 16px 22px!important;border-radius:0 0 26px 26px!important;margin:-14px -14px 16px!important}
+  .ud-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 2px;padding:16px 6px 10px;border-radius:20px}
+  .ud-app{font-size:11px}
+  .ud-dock{position:sticky;bottom:10px;z-index:5;margin:0 auto 16px;gap:6px;justify-content:space-around;padding:10px 8px 8px}
 }`
 
 function UserDashboard({ onNavigate, currentUser, modules: allowed = [] }) {
@@ -1321,70 +1324,43 @@ function UserDashboard({ onNavigate, currentUser, modules: allowed = [] }) {
   const udNeedle = udQ.trim().toLowerCase()
   const udIds = new Set(modules.map(m => m.id))
   const udGroups = ALL_GROUPS.map(g => ({ group: g.group, items: g.items.filter(i => udIds.has(i.id) && navMatches(i, udNeedle)) })).filter(g => g.items.length)
-  const udQuick = modules.slice(0, 4)
+  const udDock = modules.slice(0, 5)
   const now = new Date()
   const greet = now.getHours() < 12 ? 'Good Morning' : now.getHours() < 17 ? 'Good Afternoon' : 'Good Evening'
+  const appIcon = (m, size = 58) => (
+    <button key={m.id} type="button" className="ud-app" onClick={() => onNavigate(m.id)} title={m.label}>
+      <span className="ic"><AppIcon id={m.id} size={size} />{m.core && <span className="star" aria-label="Core module">★</span>}</span>
+      <span className="nm">{m.label}</span>
+    </button>
+  )
   return (
     <div style={{ padding: 'clamp(14px,2.4vw,28px)', maxWidth: 1300, margin: '0 auto', fontFamily: UI_FONT }}>
       <style>{UD_CSS}</style>
-      <div className="ud-hero" style={{ position: 'relative', overflow: 'hidden', borderRadius: 20, padding: '28px 26px', marginBottom: 22, background: 'radial-gradient(120% 140% at 100% 0%, #1F4E8C 0%, #132B52 40%, #0B1E3D 78%)', boxShadow: '0 22px 50px rgba(11,30,61,.28), inset 0 0 0 1px rgba(226,197,126,.22)' }}>
+      <div className="ud-hero" style={{ position: 'relative', overflow: 'hidden', borderRadius: 22, padding: '26px 26px 24px', marginBottom: 18, background: 'radial-gradient(120% 140% at 100% 0%, #1F4E8C 0%, #132B52 40%, #0B1E3D 100%)', boxShadow: '0 20px 44px -22px rgba(11,30,61,.7)' }}>
         <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 3, background: 'linear-gradient(90deg,#B8913F,#E2C57E,#B8913F)' }} />
         <div style={{ position: 'absolute', right: -80, top: -80, width: 260, height: 260, borderRadius: '50%', background: 'radial-gradient(circle, rgba(226,197,126,.22), transparent 70%)' }} />
         <div style={{ position: 'relative' }}>
           <div style={{ fontSize: 10.5, fontWeight: 800, color: '#E2C57E', letterSpacing: '.18em', textTransform: 'uppercase', marginBottom: 8 }}>{currentUser?.role || 'Staff'} · GNSI ERP</div>
           <h1 style={{ margin: 0, color: '#fff', fontFamily: SERIF_FONT, fontSize: 'clamp(24px,4vw,34px)', fontWeight: 700, lineHeight: 1.15 }}>{greet}, {(currentUser?.name || '').split(' ')[0] || 'there'}</h1>
-          <p style={{ margin: '6px 0 0', color: 'rgba(255,255,255,.72)', fontSize: 13 }}>{now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-          <label className="ud-phone ud-search">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.35-4.35" /></svg>
-            <input value={udQ} onChange={e => setUdQ(e.target.value)} placeholder="Search your modules…" />
+          <p style={{ margin: '6px 0 0', color: 'rgba(255,255,255,.72)', fontSize: 13 }}>{now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · {modules.length} app{modules.length === 1 ? '' : 's'}</p>
+          <label className="ud-search">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.35-4.35" /></svg>
+            <input value={udQ} onChange={e => setUdQ(e.target.value)} placeholder="Search your apps…" aria-label="Search your apps" />
           </label>
         </div>
       </div>
-      {/* Phone: payments-app style quick actions + one icon-tile card per group */}
-      <div className="ud-phone">
-        {modules.length > 0 && !udNeedle && (
-          <div className="ud-card ud-quick">
-            {udQuick.map(m => (
-              <button key={m.id} className="ud-qb" onClick={() => onNavigate(m.id)}>
-                <span className="ud-round"><NavIcon id={m.id} size={24} /></span><span>{m.label.length > 11 ? m.label.split(' ')[0] : m.label}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {udGroups.map(g => (
-          <div key={g.group} className="ud-card">
-            <div className="ud-card-h"><i />{g.group}</div>
-            <div className="ud-grid">
-              {g.items.map(m => (
-                <button key={m.id} className="ud-tile" onClick={() => onNavigate(m.id)}>
-                  <span className="ud-ic"><NavIcon id={m.id} size={24} /></span>{m.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
-        {modules.length > 0 && !udGroups.length && <div style={{ textAlign: 'center', color: '#5d6b82', fontSize: 13, padding: '18px 0' }}>No module matches “{udQ}”.</div>}
-        {modules.length === 0 && <div style={{ background: '#fff', border: '1px dashed #D9CFB8', borderRadius: 16, padding: 24, textAlign: 'center', color: '#7A8398', fontSize: 13 }}>No modules assigned yet — ask the admin to grant access.</div>}
-      </div>
-      <div className="ud-desk">
-      <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.16em', textTransform: 'uppercase', color: '#A87A1F', margin: '0 0 12px' }}>Your modules</div>
       {modules.length === 0 ? (
         <div style={{ background: '#fff', border: '1px dashed #D9CFB8', borderRadius: 16, padding: 28, textAlign: 'center', color: '#7A8398', fontSize: 13 }}>No modules assigned yet — ask the admin to grant access.</div>
-      ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12 }}>
-          {modules.map(m => (
-            <button key={m.id} onClick={() => onNavigate(m.id)}
-              style={{ textAlign: 'left', background: m.core ? 'linear-gradient(160deg,#fffdf6,#f6efdc)' : '#fff', border: m.core ? '1px solid #e2c57e' : '1px solid #E8E1D0', borderRadius: 16, padding: '16px 16px 14px', cursor: 'pointer', boxShadow: '0 1px 2px rgba(11,30,61,.05), 0 10px 28px rgba(11,30,61,.07)', transition: 'transform .18s, box-shadow .18s', fontFamily: UI_FONT }}
-              onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = '0 18px 40px rgba(11,30,61,.14)' }}
-              onMouseLeave={e => { e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = '0 1px 2px rgba(11,30,61,.05), 0 10px 28px rgba(11,30,61,.07)' }}>
-              <span style={{ width: 40, height: 40, borderRadius: 12, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 19, background: '#0B1E3D', boxShadow: 'inset 0 0 0 1px rgba(226,197,126,.4)', marginBottom: 10, color: '#E2C57E' }}><NavIcon id={m.id} size={20} /></span>
-              <div style={{ fontSize: 14, fontWeight: 700, color: '#0B1E3D' }}>{m.label}</div>
-              <div style={{ fontSize: 11, color: '#A87A1F', fontWeight: 700, marginTop: 2 }}>{m.core ? '★ Core module · Open →' : 'Open →'}</div>
-            </button>
-          ))}
-        </div>
-      )}
-      </div>
+      ) : <>
+        {!udNeedle && udDock.length > 1 && <nav className="ud-dock" aria-label="Favourite apps">{udDock.map(m => appIcon(m, 52))}</nav>}
+        {udGroups.map(g => (
+          <section key={g.group} className="ud-sec" aria-label={g.group}>
+            <div className="ud-sec-h">{g.group}<i /></div>
+            <div className="ud-grid">{g.items.map(m => appIcon({ ...m, core: modules.find(x => x.id === m.id)?.core }))}</div>
+          </section>
+        ))}
+        {!udGroups.length && <div style={{ textAlign: 'center', color: '#5d6b82', fontSize: 13, padding: '18px 0' }}>No app matches “{udQ}”.</div>}
+      </>}
     </div>
   )
 }
