@@ -110,7 +110,8 @@ export default function MissionSainikOmrAddStudents({ list, sheets, studentOf, r
         </div>
         <div style={{ overflow: 'auto', padding: '6px 12px' }}>
           {!classes.length ? <div style={{ padding: 16, color: PX.warn }}>The class list is not loaded yet — try again in a moment.</div> : (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <table className={'oas' + (isMobile ? ' m' : '')} style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              {isMobile && <style>{`.oas.m thead{display:none}.oas.m tr{display:grid;grid-template-columns:30px minmax(0,1fr);gap:6px 10px;padding:12px 2px}.oas.m td{display:block;padding:0!important;max-width:none!important}.oas.m td:first-child{grid-row:1/span 4;padding-top:4px!important}.oas.m td[data-l]::before{content:attr(data-l);display:block;font-size:11px;font-weight:800;color:#5d6b82;letter-spacing:.04em;margin-bottom:3px}.oas.m input.px-input,.oas.m select.px-input{width:100%!important;min-width:0!important;box-sizing:border-box}.oas.m img{width:100%!important;max-height:90px!important}`}</style>}
               <thead><tr style={{ textAlign: 'left', color: PX.sub, fontSize: 11.5 }}><th style={cell}>Add</th><th style={cell}>Sheet</th><th style={cell}>Name</th><th style={cell}>GCC no.</th><th style={cell}>Class</th></tr></thead>
               <tbody>
                 {list.map(r => {
@@ -123,9 +124,9 @@ export default function MissionSainikOmrAddStudents({ list, sheets, studentOf, r
                         <small style={{ color: PX.sub }}>{r.label} · roll {r.roll || '—'}{r.section ? ` · section ${r.section}` : ''}</small>
                         {sg?.name && <div style={{ marginTop: 4, fontSize: 11.5 }}>Maybe <b>{sg.name}</b> ({sg.gcc || 'no GCC'}, {sg.batch})? <button type="button" className="px-hbtn" style={{ fontSize: 11 }} onClick={() => { onMatch(r.id, sg); put(r.id, { on: false }) }}>Match</button></div>}
                       </td>
-                      <td style={cell}><input className="px-input" value={v.name} onChange={e => put(r.id, { name: e.target.value })} aria-label="Name" style={{ minWidth: 150 }} /></td>
-                      <td style={cell}><input className="px-input" value={v.gcc} inputMode="numeric" onChange={e => put(r.id, { gcc: e.target.value.replace(/\D/g, '') })} aria-label="GCC number" style={{ width: 90 }} /></td>
-                      <td style={cell}>
+                      <td style={cell} data-l="Name"><input className="px-input" value={v.name} onChange={e => put(r.id, { name: e.target.value })} aria-label="Name" style={{ minWidth: 150 }} /></td>
+                      <td style={cell} data-l="GCC no."><input className="px-input" value={v.gcc} inputMode="numeric" onChange={e => put(r.id, { gcc: e.target.value.replace(/\D/g, '') })} aria-label="GCC number" style={{ width: 90 }} /></td>
+                      <td style={cell} data-l="Class">
                         {(() => { const x = existingOf(r); return x ? <>
                           <select className="px-input" value={v.own === false || onlyClasses ? v.cls : ''} onChange={e => put(r.id, e.target.value ? { own: false, cls: e.target.value } : { own: true })} aria-label="Class for the result">
                             {!onlyClasses && <option value="">Own class · {guestRow(x).ownClass}</option>}{classes.map(c => <option key={c.key} value={c.key}>Result in {c.label}</option>)}</select>
