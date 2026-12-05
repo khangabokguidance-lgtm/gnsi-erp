@@ -1132,7 +1132,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
     <div className="msb">
       {smart && <MissionSainikSmartPick items={smart.items} max={smart.max} hasPyq={smart.hasPyq} label={`${tid(testNo)} · ${section}`} isMobile={isMobile} onConfirm={sel => { smart.resolve(sel); setSmart(null) }} onCancel={() => { smart.resolve(null); setSmart(null) }} />}
       <style>{msbCss}</style>
-      <FailureCard message={failure} onClose={() => setFailure('')} />
+      <FailureCard who={currentUser?.name} where="Sainik builder" message={failure} onClose={() => setFailure('')} />
       {mayAddTo.length > 0 && <UploadStartDialog sections={mayAddTo} initial={section} onClose={() => setAsked(true)}
         onPick={(label, type) => { setAsked(true); setSection(label); pickType(type) }} />}
       {setup && <div style={{ padding: 12, marginBottom: 12, borderRadius: 12, background: PX.warnBg, color: PX.warn, fontSize: 13 }}>Run <b>supabase/migrations/20261206_mission_sainik_questions.sql</b> in Supabase to enable the builders.</div>}
@@ -1420,7 +1420,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
             ) : (
               <div className="msb-rule warn" role="note"><Icon name="alert" size={18} /><span><b>No chapter is planned yet</b> for {tid(testNo)} · {sec.short || section} (Mission Sainik → Syllabus). Any chapter is accepted until it is.{strictPlan ? ` The paper holds ${sec.q}; extras go to the practice set for ${tid(testNo)}.` : ''}</span></div>
             ))}
-        <UploadHelpGuide />
+        <UploadHelpGuide who={currentUser?.name} where="Sainik builder" />
         {mayAdd ? (
           <>
             {isComputer && setterPick.length > 0 && (
@@ -1457,7 +1457,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               <MissionSainikQuickAdd atLeast={isPractice} needAnswer={needAnswer} key={`${testNo}:${section}`} chapters={chaptersOf(testNo, section)} strict={chapterRule && chaptersOf(testNo, section).length > 0} overflowLabel={strictPlan ? `${section} · practice for ${tid(testNo)}` : ''} count={myCount} need={sec.q} startNo={startOf(section) + myCount} busy={busy} isMobile={isMobile} onSave={q => insertQuestions([q])} />
             ) : addMode === 'cards' ? (
               <>
-                <MultiQuestionAdder start={start} onStarted={() => setStart(null)} needAnswer={needAnswer} noExplanation chapters={chaptersOf(testNo, section)} key={`${series}:${testNo}:${section}`} draftKey={`msb-draft:${series}:${testNo}:${section}`} cards={cards} setCards={setCards} remaining={sec.q - myCount} atLeast={isPractice} startNo={startOf(section) + myCount} title={`Section: ${sec.title || section}`} existing={secList.map(dupKey)} isMobile={isMobile} />
+                <MultiQuestionAdder who={currentUser?.name} where="Sainik builder" start={start} onStarted={() => setStart(null)} needAnswer={needAnswer} noExplanation chapters={chaptersOf(testNo, section)} key={`${series}:${testNo}:${section}`} draftKey={`msb-draft:${series}:${testNo}:${section}`} cards={cards} setCards={setCards} remaining={sec.q - myCount} atLeast={isPractice} startNo={startOf(section) + myCount} title={`Section: ${sec.title || section}`} existing={secList.map(dupKey)} isMobile={isMobile} />
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, position: 'sticky', bottom: isMobile ? 'calc(72px + env(safe-area-inset-bottom))' : 0, zIndex: 4, background: '#fff', padding: '10px 0', borderTop: `1px solid ${line}` }}>
                   <span style={{ fontSize: 12.5, color: parsed.errors.length ? PX.bad : PX.sub }}>{parsed.errors.length ? parsed.errors.slice(0, 2).join(' · ') : `${parsed.questions.length} question(s) ready to upload`}</span>
                   <button className="px-btn ghost" onClick={() => setCards([blankCard()])} disabled={cards.length === 1 && !cards[0].question}>Clear all</button>
@@ -1497,7 +1497,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
               </span>
               <button className="px-btn gold" style={{ marginLeft: 'auto' }} disabled={busy || !parsed.questions.length || parsed.errors.length > 0} onClick={upload}>{busy ? 'Uploading…' : '⬆ Upload questions'}</button>
             </div>
-            <TextCheck text={text} parsed={parsed} />
+            <TextCheck who={currentUser?.name} where="Sainik builder" text={text} parsed={parsed} />
             <PastePreview needAnswer={needAnswer} questions={parsed.questions} errors={parsed.errors} startNo={startOf(section) + get(testNo, section).length} title={`Section: ${sec.title || section}`} />
               </>
             )}

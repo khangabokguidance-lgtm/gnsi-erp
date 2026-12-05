@@ -45,3 +45,10 @@ export function diagnoseText(text, parsed = { questions: [], errors: [] }) {
   if (!lines.some(l => /\b(?:ans(?:wer)?(?:\s*key)?|correct)\b/i.test(l))) out.push('No answers were found. Add “Ans: B” under each question, or an answer key at the end.')
   return [...out, ...errors.slice(0, 5)]
 }
+
+// WhatsApp number that receives teachers' upload problems (India, +91). wa.me only prepares the message; the teacher presses send.
+export const HELP_WHATSAPP = '918974298074'
+export function whatsappLink({ who = '', where = '', title = '', details = [] } = {}) {
+  const text = ['GNSI ERP upload problem', `Teacher: ${who || '(write your name)'}`, where && `Page: ${where}`, title && `Problem: ${title}`, ...details.filter(Boolean).map(d => String(d).slice(0, 300))].filter(Boolean).join('\n')
+  return `https://wa.me/${HELP_WHATSAPP}?text=${encodeURIComponent(text)}`
+}

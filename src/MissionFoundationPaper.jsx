@@ -232,8 +232,8 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   return (
     <div className="msb" style={{ display: 'grid', gap: 14 }}>
       <style>{MATH_CSS + MSB_CSS}</style>
-      <FailureCard message={failure} onClose={() => setFailure('')} />
-      <UploadHelpGuide />
+      <FailureCard who={me} where="Navodaya builder" message={failure} onClose={() => setFailure('')} />
+      <UploadHelpGuide who={me} where="Navodaya builder" />
       {mayAddTo.length > 0 && <UploadStartDialog sections={mayAddTo} initial={adding || mayAddTo[0]} onClose={() => onAsked?.()}
         onPick={(subject, type) => { onAsked?.(); startAdding(subject); pickType(type) }} />}
       <div className="msb-wrap" style={{ marginBottom: 0 }}>
@@ -342,7 +342,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
         <PremiumCard title={`Section ${section.letter} · ${adding}`} subtitle={`Numbering continues from Q${section.start + section.items.length}. ${Math.max(0, section.wanted - section.items.length)} more needed.`}
           right={<Btn onClick={() => setAdding(null)}>Close</Btn>}>
           <UploadTypeChooser id="upload-types" picked={addMode === 'paste' ? 'paste' : addMode === 'cards' ? cards[cards.length - 1]?.type : null} onPick={pickType} />
-          {addMode === 'cards' ? <MultiQuestionAdder start={start} onStarted={() => setStart(null)} noExplanation key={`${testId}:${adding}`} draftKey={`mf-draft:${testId}:${setTag}:${adding}`} cards={cards} setCards={setCards}
+          {addMode === 'cards' ? <MultiQuestionAdder who={me} where="Navodaya builder" start={start} onStarted={() => setStart(null)} noExplanation key={`${testId}:${adding}`} draftKey={`mf-draft:${testId}:${setTag}:${adding}`} cards={cards} setCards={setCards}
             remaining={Math.max(0, section.wanted - section.items.length)} startNo={section.start + section.items.length}
             title={`Section ${section.letter}: ${adding}`} existing={section.items.map(q => q.question)} isMobile={isMobile} />
           : <>
@@ -354,7 +354,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
               <span className="px-btn ghost">📄 Load a Word or text file</span>
             </label>
             <textarea className="px-input" aria-label="Paste questions" rows={10} style={{ width: '100%', fontFamily: 'ui-monospace,Consolas,monospace' }} value={pasteText} onChange={e => setPasteText(e.target.value)} placeholder="Paste questions here…" />
-            <TextCheck text={pasteText} parsed={parsedPaste} />
+            <TextCheck who={me} where="Navodaya builder" text={pasteText} parsed={parsedPaste} />
             {pasteText.trim() && <div style={{ marginTop: 10 }}><PastePreview questions={parsedPaste.questions} errors={parsedPaste.errors} startNo={section.start + section.items.length} title={`Section ${section.letter}: ${adding}`} /></div>}
           </>}
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 12, flexWrap: 'wrap' }}>

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { explainFailure, isFailure, diagnoseText } from '../src/lib/uploadHelp.js'
+import { explainFailure, isFailure, diagnoseText, whatsappLink } from '../src/lib/uploadHelp.js'
 import { parseQuestions } from '../src/lib/missionSainikQuestions.js'
 
 test('real ERP and database messages get the right reason', () => {
@@ -39,4 +39,10 @@ test('pasted text is diagnosed', () => {
   assert.deepEqual(read('1. Two plus two?\nA) 1\nB) 2\nC) 3\nD) 4\nAns: D'), [])
   assert.match(read('꯱. abc\nA) 1\nB) 2\nC) 3\nD) 4\nAns: D').join(' '), /Meitei Mayek digits/)
   assert.match(read('Two plus two?\none\ntwo').join(' '), /question number.*options.*answers/is)
+})
+
+test('WhatsApp link carries the teacher and the problem to the help number', () => {
+  const u = new URL(whatsappLink({ who: 'Sandhya', where: 'Navodaya builder', title: 'This paper is locked', details: ['Locked & closed #1'] }))
+  assert.equal(u.origin + u.pathname, 'https://wa.me/918974298074')
+  assert.equal(u.searchParams.get('text'), 'GNSI ERP upload problem\nTeacher: Sandhya\nPage: Navodaya builder\nProblem: This paper is locked\nLocked & closed #1')
 })
