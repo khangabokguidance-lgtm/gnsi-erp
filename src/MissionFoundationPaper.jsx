@@ -7,6 +7,7 @@ import { PremiumCard, PX } from './premiumUI'
 import { Pill } from './MissionSainikUI'
 import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems, PastePreview } from './MultiQuestionAdder'
 import { applyAnswerKey } from './lib/questionPaste'
+import { setterKeyScope, setterKeyNote } from './lib/setterKey'
 import { extractDocx } from './lib/docxQuestions'
 import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { omrHtml, wordWrap } from './lib/missionSainikPaper'
@@ -87,6 +88,8 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
   // its key only by the admin and the checker. Other teachers see how many questions are in, nothing more.
   const canSee = p => canEdit(p) || (!!p?.verifier && nameMatches(me, p.verifier))
   const canSeeAll = isAdmin || papers.some(p => p?.verifier && nameMatches(me, p.verifier))
+  // A setter's answer key: their own section(s) always; from the test date on, the whole test's key (as in Mission Sainik).
+  const keyScope = setterKeyScope({ mine: papers.filter(p => isSetter(me, p)).map(p => p.subject), all: papers.map(p => p.subject), testDate: test?.test_date || '', today: new Date().toLocaleDateString('en-CA') })
   const pct = model.wanted ? Math.min(100, Math.round((model.total / model.wanted) * 100)) : 0
   const title = test ? (test.title || 'Test ' + String(test.test_no).padStart(2, '0')) : ''
   const minutes = test?.duration_min || DEFAULT_TEST_MINUTES
@@ -158,6 +161,11 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
     return true
   }
   const printPaper = () => { if (needAll() && !openDoc(paperHtml(printModel, { ...head, autoPrint: true }))) flash('Allow pop-ups to print.', true) }
+  const myKey = () => {
+    const m = { ...printModel, sections: printModel.sections.filter(s => keyScope.sections.includes(s.subject)) }
+    if (!m.sections.some(s => s.items.length)) return flash('No questions in your section yet.', true)
+    if (!openDoc(answerKeyHtml(m, { ...head, title: head.title + (keyScope.full ? '' : ' · ' + keyScope.sections.join(', ')) }))) flash('Allow pop-ups to see the answer key.', true)
+  }
   const printKey = () => { if (model.total && !openDoc(answerKeyHtml(printModel, { ...head, autoPrint: true }))) flash('Allow pop-ups to print.', true) }
   const printOmr = () => { if (!openDoc(omrHtml({ title: `${MISSION_NAME} · ${title}`, institute: INSTITUTE, total: model.total || model.wanted, setLabel: opt.set !== 'A' ? opt.set : '' }))) flash('Allow pop-ups to print.', true) }
   const wordFile = () => {
@@ -192,10 +200,12 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
             {isAdmin && <Btn onClick={() => setEditor(true)} disabled={!model.total}>✏️ Advanced editor</Btn>}
             {canSeeAll && <Btn onClick={printPaper}>🖨 Print paper</Btn>}
             {canSeeAll && <Btn onClick={printKey}>🔑 Answer key</Btn>}
+            {!canSeeAll && keyScope.sections.length > 0 && <Btn onClick={myKey} disabled={!model.total}>🔑 Answer key</Btn>}
             <Btn onClick={printOmr}>🟢 OMR sheet</Btn>
             {canSeeAll && <Btn onClick={wordFile}>📄 Word</Btn>}
           </div>
         </div>
+        {!canSeeAll && keyScope.sections.length > 0 && <div style={{ marginTop: 8, color: PX.sub, fontSize: 12.5 }}>{setterKeyNote({ ...keyScope, testDate: test?.test_date || '' }, fmtLong)}</div>}
         {loading && <div style={{ marginTop: 8, color: PX.sub, fontSize: 13 }}>Loading questions…</div>}
         {!loading && (
           <div role="status" aria-label="Question detection" style={{ marginTop: 12, padding: '10px 12px', borderRadius: 12, fontSize: 13, lineHeight: 1.5, background: audit.ready ? '#f0fdf4' : '#fffbeb', border: `1px solid ${audit.ready ? '#bbf7d0' : '#fde68a'}`, color: audit.ready ? '#166534' : '#92400e' }}>

@@ -25,6 +25,7 @@ import { detectQuestions } from './lib/detectQuestions'
 import { extractDocx, docxText, attachFigures, figureSummary, IMG_MARK } from './lib/docxQuestions'
 import { kindOf, KIND_HELP, MAX_UPLOAD_BYTES, readErrorText, detectTarget, isKeyOnly, assembleText, giveFigures, shiftMarkers, pdfLines, shapesFromOps, dropRunningHeads, tidyPdfOptions, smartReport } from './lib/smartUpload'
 import { applyAnswerKey } from './lib/questionPaste'
+import { setterKeyScope, setterKeyNote } from './lib/setterKey'
 import { mathPasteText } from './lib/wordMath'
 import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { usedQuestions, pickSummary, contributors, flavours, flavourItems, flavourStatus, mergeTeacherSets } from './lib/missionSainikPick'
@@ -614,7 +615,9 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   // Serial numbers are fixed by section (Annexure-II: Maths Q1–25, Reasoning Q26–50, Science Q51–75, GK Q76–100, Grammar Q101–125,
   // Vocabulary Q126–150), so a partly uploaded section never shifts the numbers of the sections after it.
   const ordSecs = orderedSections(cfg.sections, pc)                       // printed order, hidden sections removed
-  const printLive = t => ordSecs.filter(sc => avail(t, sc))
+  // keyOnly: while a setter's own answer key is built, only these sections are printed (numbers stay as in the full paper).
+  let keyOnly = null
+  const printLive = t => ordSecs.filter(sc => avail(t, sc) && (!keyOnly || keyOnly.includes(sc.label)))
   const printTotal = t => printLive(t).reduce((a, sc) => a + sc.q, 0)
   const startOf = label => {
     if (cfg.restart) return 1
@@ -821,6 +824,19 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
     w.document.write(shell(allBodies(t, key), docTitle(t, key), true)); w.document.close()
   }
   const previewDoc = (t, key) => { if (!cleared) return noClearance(); if (!ready0(t)) return; setPreview({ html: shell(allBodies(t, key), docTitle(t, key), false), title: docTitle(t, key), t, key }) }
+  // A setter's answer key (no Paper access needed): the answers of their own section(s); from the test date on, the whole test's key.
+  const myKey = t => isPractice ? { sections: [], full: false } : setterKeyScope({ mine: live(t).filter(s => settersOf(t, s.label).some(isMe)).map(s => s.label), all: printLive(t).map(s => s.label), testDate: dateOf(t) || '', today })
+  const setterKey = t => {
+    const sc = myKey(t)
+    if (!sc.sections.length) return setMsg('🔒 Only a setter of this test can see its answer key here.')
+    if (!sc.sections.some(l => get(t, l).length)) return setMsg('❌ No questions uploaded in your section yet.')
+    keyOnly = sc.sections
+    try {
+      const title = docTitle(t, true) + (sc.full ? '' : ' — ' + sc.sections.join(', '))
+      audit('view_key_setter', `${series}:${t}`, { sections: sc.sections, full: sc.full })
+      setPreview({ html: shell(allBodies(t, true), title, false), title, t, key: true })
+    } finally { keyOnly = null }
+  }
   // Word (.docx): the paper (or the answer key) as a real Word file — letterhead, sections, questions, figures, sets one after another.
   const exportWord = async (t, key, o = {}) => {
     if (!cleared) return noClearance()
@@ -1150,6 +1166,10 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                 <button type="button" onClick={() => exportWord(testNo, true)} title="The answer key as a Word (.docx) file"><Icon name="certs" size={16} />Key .docx</button>
                 <button type="button" onClick={() => exportWord(testNo, false, { answers: true })} title="Every question of this test with its answer, as a Word (.docx) file"><Icon name="upload" size={16} style={{ transform: 'rotate(180deg)' }} />Bank .docx</button>
               </>}
+            </div>}
+            {!cleared && myKey(testNo).sections.length > 0 && <div className="acts">
+              <button type="button" className="gold" onClick={() => setterKey(testNo)} title="The answers of the questions you set for this test"><Icon name="certs" size={16} />Answer key</button>
+              <span style={{ alignSelf: 'center', fontSize: 12, opacity: 0.85 }}>{setterKeyNote({ ...myKey(testNo), testDate: dateOf(testNo) || '' }, fmtShort)}</span>
             </div>}
           </div>
           <div className="r" role="img" aria-label={`${testCount(testNo)} of ${totalQ(testNo)} questions uploaded`}>
