@@ -29,6 +29,7 @@ import MissionFoundationAdmit from './MissionFoundationAdmit'
 import MissionFoundationGuide from './MissionFoundationGuide'
 import MissionSainikShell from './MissionSainikShell'
 import MissionSainikArrange from './MissionSainikArrange'
+import MissionSainikNotices, { NoticeFlash, useSainikNotices } from './MissionSainikNotices'
 import MissionSainikStudentResults from './MissionSainikStudentResults'
 import { marksAsResults } from './lib/omrFoundation'
 import { getInstitute } from './systemSettings'
@@ -130,6 +131,7 @@ function MissionFoundationInner({ currentUser }) {
   const photoOf = tok => staffNameFor(cleanTeacherName(tok), staffOptsAll)   // full staff name for a stored first name, to find the right photo
   const reloadStudents = () => setRosterTick(n => n + 1)
   const today = todayISO()
+  const notices = useSainikNotices(currentUser, today)   // the institute notices, as in Mission Sainik: the newest unread one flashes by itself
 
   const flash = useCallback((text, bad) => { setMsg({ text, bad }); setTimeout(() => setMsg(null), bad ? 6000 : 3000) }, [])
 
@@ -264,6 +266,7 @@ function MissionFoundationInner({ currentUser }) {
   const studentResRows = useMemo(() => marksAsResults({ tests, allPapersByTest, allMarks }), [tests, allPapersByTest, allMarks])
   const groups = [
     { label: 'Plan', color: '#185FA5', tabs: [
+      { id: 'notices', label: 'Notices', icon: PIcon.file, hint: 'Latest institute notices; admins write new ones with the Notice Maker', badge: notices.unseen.length },
       { id: 'schedule', label: 'Schedule & syllabus', icon: PIcon.calendar, hint: '8 Monday tests, chapters and paper pattern' },
       { id: 'teachers', label: 'Teachers', icon: PIcon.users, hint: 'Who teaches and sets each subject' },
       { id: 'students', label: 'Students', icon: PIcon.cap, hint: 'Every Udaan and Pragati student, live from Students', badge: unplaced.length },
@@ -297,7 +300,7 @@ function MissionFoundationInner({ currentUser }) {
 
   // Same portal frame as Mission Sainik (grouped top menu, search, pins, phone bottom bar, breadcrumbs, display options);
   // Foundation keeps its own sections, tests and exam style.
-  const ICON = { arrange: '🪑', schedule: '📅', teachers: '👥', students: '🎓', teaching: '📘', material: '📚', mine: '✅', maker: '🧱', conduct: '🛡️', admit: '🪪', marks: '📝', omr: '🧾', results: '🏆', studentres: '👤', analyser: '📊', prizes: '🥇', guide: '❓', chat: '💬', instbank: '🗂️', audit: '📜' }
+  const ICON = { notices: '📣', arrange: '🪑', schedule: '📅', teachers: '👥', students: '🎓', teaching: '📘', material: '📚', mine: '✅', maker: '🧱', conduct: '🛡️', admit: '🪪', marks: '📝', omr: '🧾', results: '🏆', studentres: '👤', analyser: '📊', prizes: '🥇', guide: '❓', chat: '💬', instbank: '🗂️', audit: '📜' }
   const navGroups = [{ title: 'Home', items: [['home', '🏠', 'Home']] }, ...groups.map(g => ({ title: g.label, items: g.tabs.map(t => [t.id, ICON[t.id] || '•', t.label]) }))]
   const brand = {
     key: 'foundation', name: 'Mission Foundation', tagline: 'Foundation · Udaan & Pragati', year: '2026-27', home: 'home', tasks: 'mine', builders: ['maker'],
@@ -311,6 +314,7 @@ function MissionFoundationInner({ currentUser }) {
     <MissionSainikShell brand={brand} navGroups={navGroups} active={tab} onChange={setTab} title={tab === 'home' ? MISSION_NAME : tabLabel(tab)}
       onBack={tab !== 'home' ? () => setTab('home') : undefined} badges={badges} isAdmin={isAdmin}
       actions={[{ label: 'Refresh', icon: '🔄', onClick: load }]}>
+    {tab !== 'notices' && <NoticeFlash unseen={notices.unseen} isMobile={isMobile} onRead={() => { notices.markSeen(notices.unseen.map(n => n.id)); setTab('notices') }} onDismiss={() => notices.markSeen(notices.unseen.map(n => n.id))} />}
     <div className="px-root" style={{ background: 'transparent', minHeight: 0 }}>
       <PremiumStyles />
       <div className="px-wrap" style={{ maxWidth: 1240, padding: 0 }}>
@@ -346,6 +350,7 @@ function MissionFoundationInner({ currentUser }) {
               {tab === 'mine' && <MineTab {...{ photoOf, papers, testById, me, isAdmin, allTeachers, savePaper, today, goMaker: id => { openWork(id); setTab('maker') } }} />}
               {tab === 'teachers' && <TeachersTab {...{ panel, panelFromDb, staffDir, tests, papersByTest, savePaper, isAdmin, me, load, flash }} />}
               {tab === 'marks' && <MarksTab {...{ allPapersByTest, tests, papersByTest, me, flash, students, isAdmin, audit, initialTest: activeTest, onSaved: loadMarks }} />}
+              {tab === 'notices' && <MissionSainikNotices notices={notices} isAdmin={isAdmin} currentUser={currentUser} isMobile={isMobile} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} />}
               {tab === 'arrange' && <MissionSainikArrange kinds={arrKinds} lastKey="gnsi_arrange_last_foundation" settings={arrSettings} putSetting={putArr} canEdit={isAdmin}
                 students={arrStudents}
                 staffNames={staffDir.map(x => x.name)} staffInfo={staffDir} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} isMobile={isMobile} today={today} institute={getInstitute()} />}
