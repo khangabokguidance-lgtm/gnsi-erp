@@ -56,16 +56,20 @@ function printHtml(title, body, pr = PRINT_DEFAULTS, stampText = '') {
 const benchesOf = r => { const D = Math.max(1, Math.min(Number(r.cols) || 1, Number(r.desks) || 2)), groups = []; for (let c = 0; c < (Number(r.cols) || 0); c += D) groups.push(Math.min(D, r.cols - c)); return { D, groups } }
 const benchName = (i, n) => (n === 2 ? (i ? 'Right bench ▶' : '◀ Left bench') : `Bench ${i + 1}`)
 
-export default function MissionSainikArrange({ settings = {}, putSetting, staffNames = [], staffInfo = [], setMsg, isMobile, today = '', canEdit = false, institute = '' }) {
+// Mission Foundation uses the same screen: `kinds` replaces the exam kinds (its weekly tests), `students` the roster and
+// `lastKey` keeps its own "last opened test".
+export default function MissionSainikArrange({ settings = {}, putSetting, staffNames = [], staffInfo = [], setMsg, isMobile, today = '', canEdit = false, institute = '', kinds = null, students: studentsIn = null, lastKey = 'gnsi_arrange_last' }) {
   const photoFor = useStaffPhotos()   // staff photos for the invigilator duty chart
-  const roster = useSainikRoster({ photos: false })
+  const sainikRoster = useSainikRoster({ photos: false, skip: !!studentsIn })
+  const roster = studentsIn || sainikRoster
+  const KINDS = kinds || EXAM_KINDS, firstKind = Object.keys(KINDS)[0]
   // the exam and test last worked on open again when you come back (they used to reset to the next Pre Mock, so a saved
   // arrangement of another test looked lost)
-  const [last] = useState(() => { try { return JSON.parse(localStorage.getItem('gnsi_arrange_last') || 'null') || {} } catch { return {} } })
-  const [kind, setKind] = useState(() => (EXAM_KINDS[last.kind] ? last.kind : 'pre'))
-  const tests = useMemo(() => EXAM_KINDS[kind].tests(), [kind])
-  const [testNo, setTestNo] = useState(() => { const k = EXAM_KINDS[last.kind] ? last.kind : 'pre', ts = EXAM_KINDS[k].tests(); return (ts.find(t => t.no === Number(last.testNo)) || ts.find(t => t.date >= today) || ts[0]).no })
-  useEffect(() => { try { localStorage.setItem('gnsi_arrange_last', JSON.stringify({ kind, testNo })) } catch { /* storage blocked */ } }, [kind, testNo])
+  const [last] = useState(() => { try { return JSON.parse(localStorage.getItem(lastKey) || 'null') || {} } catch { return {} } })
+  const [kind, setKind] = useState(() => (KINDS[last.kind] ? last.kind : firstKind))
+  const tests = useMemo(() => KINDS[kind].tests(), [kind, KINDS])
+  const [testNo, setTestNo] = useState(() => { const k = KINDS[last.kind] ? last.kind : firstKind, ts = KINDS[k].tests(); return (ts.find(t => t.no === Number(last.testNo)) || ts.find(t => t.date >= today) || ts[0]).no })
+  useEffect(() => { try { localStorage.setItem(lastKey, JSON.stringify({ kind, testNo })) } catch { /* storage blocked */ } }, [kind, testNo, lastKey])
   const test = tests.find(t => t.no === Number(testNo)) || tests[0]
   const key = `arrange:${kind}:${test.no}`
   const saved = settings[key]
@@ -79,7 +83,7 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   useEffect(() => { setAvail(a => (a.size ? a : new Set(staffNames))) }, [staffNames.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const students = useMemo(() => filterRoster(roster || [], { batchKey }), [roster, batchKey])
-  const everyone = roster || []
+  const everyone = useMemo(() => roster || [], [roster])
   const counts = useMemo(() => rosterCounts(everyone, 'all'), [everyone])
   const byId = useMemo(() => new Map(everyone.map(s => [String(s.id), s])), [everyone])
   const locked = !!plan.locked, editable = canEdit && !locked
@@ -213,7 +217,7 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   const instAddr = typeof institute === 'object' ? institute?.address || '' : ''
   // Smart header / footer: built from the institute, exam, date, time and rooms; any field left blank falls back to these
   const smart = useMemo(() => {
-    const kindLbl = EXAM_KINDS[kind]?.label || ''
+    const kindLbl = KINDS[kind]?.label || ''
     const title = /mock/i.test(test.id) ? test.id : `${kindLbl}${kindLbl ? ' — ' : ''}${test.id}`
     let report = ''
     const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i.exec(String(plan.time || '').trim())
@@ -224,7 +228,7 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
       footerText: [instName, instAddr].filter(Boolean).join(' · '),
       instructions: ['Find your room and seat number before entering the hall.', 'Sit only on the seat allotted to you.', 'Do not exchange pens, calculators or any material.', 'Follow the invigilator’s instructions at all times.', 'Any malpractice will lead to disqualification.'].join('\n'),
     }
-  }, [kind, test.id, plan.time, instName, instAddr])
+  }, [kind, test.id, plan.time, instName, instAddr, KINDS])
   const own = plan.print || {}
   const pr = { ...PRINT_DEFAULTS, ...own, ...Object.fromEntries(['title', 'subtitle', 'headerNote', 'footerText', 'instructions'].map(k => [k, own[k] ? own[k] : smart[k]])) }
   const setPrint = patch => edit({ print: { ...(plan.print || {}), ...patch } })
@@ -237,7 +241,7 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   const prevFrame = useRef(null)
   const seatedAll = everyone.filter(s => plan.assign[s.id])
   const batchColor = useMemo(() => { const m = new Map(); [...new Set(seatedAll.map(s => s.batch).filter(Boolean))].sort().forEach((b, i) => m.set(b, BATCH_PAL[i % BATCH_PAL.length])); return m }, [seatedAll.length, everyone]) // eslint-disable-line react-hooks/exhaustive-deps
-  const kindName = EXAM_KINDS[kind]?.label || EXAM_KINDS[kind]?.name || ''
+  const kindName = KINDS[kind]?.label || KINDS[kind]?.name || ''
   const stampText = () => `Printed ${new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`
   const hdr = (right = '') => `<div class="hd">${pr.logo ? `<img class="logo" src="${esc(pr.logo)}" alt="">` : ''}<div class="ti"><div class="in">${esc(instName)}</div><div class="ex">${esc(pr.title || `${kindName ? kindName + ' · ' : ''}${test.id}`)}${pr.subtitle ? ' — ' + esc(pr.subtitle) : ''}</div><div class="dt">${esc(fmtDay(test.date))}${plan.time ? ' · ' + esc(plan.time) : ''}</div></div>${right ? `<div class="rb">${right}</div>` : ''}</div>${pr.headerNote ? `<div class="hn">${esc(pr.headerNote)}</div>` : ''}`
   const sigsHtml = () => (pr.sigOn ? `<div class="sigs">${String(pr.sigs || '').split(',').map(x => x.trim()).filter(Boolean).map(x => `<div>${esc(x)}</div>`).join('')}</div>` : '')
@@ -351,7 +355,7 @@ ${cards}
           <button type="button" className="px-hbtn" onClick={() => edit({ locked: !locked })}>{locked ? '🔓 Unlock' : '🔒 Lock plan'}</button>
           <button type="button" className="px-btn gold" disabled={!dirty} onClick={save}>{dirty ? '💾 Save plan' : 'Saved'}</button></span> : null}>
         <div data-ti-skip role="tablist" aria-label="Test series" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-          {Object.entries(EXAM_KINDS).map(([k, v]) => <button key={k} type="button" role="tab" aria-selected={kind === k} style={chip(kind === k)} onClick={() => { if (dirty && canEdit) putSetting?.(key, JSON.stringify(plan)); setKind(k); const t = EXAM_KINDS[k].tests(); setTestNo((t.find(x => x.date >= today) || t[0]).no) }}>{v.label}</button>)}
+          {Object.entries(KINDS).length > 1 && Object.entries(KINDS).map(([k, v]) => <button key={k} type="button" role="tab" aria-selected={kind === k} style={chip(kind === k)} onClick={() => { if (dirty && canEdit) putSetting?.(key, JSON.stringify(plan)); setKind(k); const t = EXAM_KINDS[k].tests(); setTestNo((t.find(x => x.date >= today) || t[0]).no) }}>{v.label}</button>)}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '2fr 1fr 1fr', gap: 10 }}>
           <label style={lab}>Test<select className="px-input" value={test.no} onChange={e => { if (dirty && canEdit) putSetting?.(key, JSON.stringify(plan)); setTestNo(Number(e.target.value)) }}>{tests.map(t => <option key={t.no} value={t.no}>{t.id} · {fmtDay(t.date)}</option>)}</select></label>
