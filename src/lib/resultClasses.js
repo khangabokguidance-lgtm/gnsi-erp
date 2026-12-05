@@ -41,7 +41,7 @@ function indexOf(classes) {
   }
   return { byG, byN }
 }
-const sameName = (a, b) => { const A = normName(a).split(' ').filter(w => w.length > 1), B = new Set(normName(b).split(' ').filter(w => w.length > 1)); return A.some(w => B.has(w)) }
+export const sameName = (a, b) => { const A = normName(a).split(' ').filter(w => w.length > 1), B = new Set(normName(b).split(' ').filter(w => w.length > 1)); return A.some(w => B.has(w)) }
 
 export function oldClassFinder(classes) {
   const { byG, byN } = indexOf(classes)

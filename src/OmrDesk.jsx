@@ -1,6 +1,8 @@
 // OmrDesk.jsx — the OMR tab, shared by Mission Sainik and Mission Foundation. Everything that differs between the two (series, tests, sections, marks,
 // where the key comes from, where marks are saved) comes from the program adapter `P` (see omrPrograms.js).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { supabase } from './supabase'
+import { GUESTS_KEY, parseGuests } from './lib/missionSainikStudents'
 import { listFolders, loadFolder, saveFolder, uploadSheetPic, sheetPicUrls, keepSheet, sheetsForTest, removeSheetPics } from './lib/omrFolders'
 import { PremiumCard, PX } from './premiumUI'
 import { keyToText } from './lib/omrKey'
@@ -191,6 +193,15 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   }, [keyText, respText, mRight, mWrong, folderReady]) // eslint-disable-line react-hooks/exhaustive-deps
   const onRows = useCallback(rows => { const had = scanRows.current.length; scanRows.current = rows; if (folderReady && (rows.length || had)) touch() }, [folderReady, touch])
   useEffect(() => () => { if (dirty.current) flush() }, [flush])
+  // students of another course found on Mission Sainik sheets: kept in the Mission Sainik list (mission_sainik_settings 'sainik_guests')
+  const saveGuests = async add => {
+    const { data, error: e1 } = await supabase.from('mission_sainik_settings').select('value').eq('key', GUESTS_KEY).maybeSingle()
+    if (e1) throw e1
+    const map = new Map(parseGuests(data?.value).map(g => [g.id, g])); add.forEach(g => map.set(g.id, g))
+    const { error } = await supabase.from('mission_sainik_settings').upsert({ key: GUESTS_KEY, value: JSON.stringify([...map.values()]), updated_by: who, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+    if (error) throw error
+    audit('omr_keep_guests', `${kind}:${test.no}`, { students: add.length })
+  }
   const emptyFolder = async (k, no) => {
     if (!isAdmin) return
     if (!window.confirm(`Empty the folder of this test?\n\nIts saved sheets, pictures, answer key and checked answers are removed from the cloud. Marks already saved stay.`)) return
@@ -374,7 +385,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
       </PremiumCard>
 
       <PremiumCard title="Scan answer sheets" subtitle="Read candidates’ filled sheets from photos, scans or a PDF — roll number, name and every answer">
-        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount} groups={P.groups} groupWord={P.groupWord} onFilter={patch => setFlt(f => ({ ...f, ...patch }))} onOkSave={okAndSave} folder={folder.for === fKey ? folder : null} onRows={onRows} jobKey={`omr:${P.id}`} canAddStudents={isAdmin} onAddStudents={list => { setAddedStudents(a => [...a, ...list]); audit('omr_add_students', `${kind}:${test.no}`, { students: list.length }) }}
+        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount} groups={P.groups} groupWord={P.groupWord} onFilter={patch => setFlt(f => ({ ...f, ...patch }))} onOkSave={okAndSave} folder={folder.for === fKey ? folder : null} onRows={onRows} jobKey={`omr:${P.id}`} canAddStudents={isAdmin} saveGuests={P.id === 'sainik' ? saveGuests : null} onAddStudents={list => { setAddedStudents(a => [...a, ...list]); audit('omr_add_students', `${kind}:${test.no}`, { students: list.length }) }}
           onPrintStudents={list => print(list.map(s => { const p = placeOf ? placeOf(s.id) : null; return { name: s.name, gcc: s.gcc, section: P.autoGroup(s), ...(p ? { room: p.room, seat: p.seat } : {}) } }))}
           onUse={lines => { setRespText(t => mergeSheetLines(t, lines)); setMsg?.('✅ Sent to the checker below'); setTimeout(() => document.getElementById('omr-checker')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />
         {keyCount === 0 && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: type the answer key in the card below first and each sheet is scored as soon as it is read.</div>}

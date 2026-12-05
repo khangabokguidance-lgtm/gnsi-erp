@@ -1,29 +1,59 @@
 // MissionSainikOmrAddStudents.jsx — sheets in an OMR scan whose student is not in the list: add them as new students.
 // Each one gets a class guessed from the other sheets (same section first, then the whole scan) that the person can change;
 // the GCC number is checked against Students first so nobody is added twice. Admin only.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { PX } from './premiumUI'
 import { supabase } from './supabase'
 import { classesOf, suggestClass, newStudentRow, tidyName } from './lib/omrNewStudents'
 import { suggestStudents } from './lib/omrFix'
+import { sameName } from './lib/resultClasses'
+import { guestRow } from './lib/missionSainikStudents'
 
-export default function MissionSainikOmrAddStudents({ list, sheets, studentOf, roster, preferKey = '', onClose, onAdded, onMatch, setMsg, isMobile }) {
+export default function MissionSainikOmrAddStudents({ list, sheets, studentOf, roster, preferKey = '', onClose, onAdded, onMatch, setMsg, isMobile, saveGuests = null }) {
   const classes = useMemo(() => classesOf(roster).filter(c => c.raw), [roster])
   const [form, setForm] = useState(() => Object.fromEntries(list.map(r => {
     const g = suggestClass(r, sheets, studentOf, classes, { preferKey })
-    return [r.id, { on: true, name: tidyName(r.name), gcc: /^\d+$/.test(r.roll || '') ? r.roll : '', cls: g.key, why: g.why, err: '' }]
+    return [r.id, { on: true, own: true, name: tidyName(r.name), gcc: /^\d+$/.test(r.roll || '') ? r.roll : '', cls: g.key, why: g.why, err: '' }]
   })))
   const [busy, setBusy] = useState(false)
+  // a GCC number that is already a student (e.g. a Navodaya student who sat this test): no new student is made —
+  // the student is put in this list instead, in their own class (or the class chosen for the result)
+  const [found, setFound] = useState({})     // gcc → student row from Students
+  const gccKey = list.map(r => (form[r.id]?.gcc || '').replace(/^0+(?=\d)/, '')).join(',')
+  useEffect(() => {
+    const gccs = [...new Set(gccKey.split(',').filter(Boolean).map(Number))]
+    if (!gccs.length) return undefined
+    let on = true
+    const t = setTimeout(() => {
+      supabase.from('students').select('id,name,gcc_no,admission_no,phone,course,batch,class_name,status').in('gcc_no', gccs)
+        .then(({ data }) => { if (on) setFound(Object.fromEntries((data || []).map(x => [String(x.gcc_no), x]))) })
+    }, 350)
+    return () => { on = false; clearTimeout(t) }
+  }, [gccKey])
+  const existingOf = r => { const v = form[r.id], g = String(v?.gcc || '').replace(/^0+(?=\d)/, ''); const x = g && found[g]; return x && sameName(v.name, x.name) ? x : null }
+  const inList = x => (roster || []).some(s => s.id === x.id)
   const put = (id, p) => setForm(f => ({ ...f, [id]: { ...f[id], ...p, err: '' } }))
   const chosen = list.filter(r => form[r.id]?.on)
-  const setAll = key => setForm(f => Object.fromEntries(Object.entries(f).map(([id, v]) => [id, { ...v, cls: key, why: 'chosen for all' }])))
+  const setAll = key => setForm(f => Object.fromEntries(Object.entries(f).map(([id, v]) => [id, { ...v, cls: key, own: false, why: 'chosen for all' }])))
 
   const save = async () => {
-    const plans = chosen.map(r => { const v = form[r.id]; return { r, v, ...newStudentRow({ name: v.name, gcc: v.gcc, cls: classes.find(c => c.key === v.cls) }) } })
+    // already students: into this list (no new student)
+    const olds = chosen.map(r => ({ r, v: form[r.id], x: existingOf(r) })).filter(p => p.x)
+    const fresh = chosen.filter(r => !existingOf(r))
+    const plans = fresh.map(r => { const v = form[r.id]; return { r, v, ...newStudentRow({ name: v.name, gcc: v.gcc, cls: classes.find(c => c.key === v.cls) }) } })
     const bad = plans.filter(p => p.error)
     if (bad.length) { setForm(f => { const n = { ...f }; bad.forEach(p => { n[p.r.id] = { ...n[p.r.id], err: p.error } }); return n }); return }
-    if (!plans.length) return
+    if (!plans.length && !olds.length) return
     setBusy(true)
+    let done = []
+    if (olds.length) {
+      const keyFor = p => (p.v.own ? '' : p.v.cls)
+      const entries = olds.map(p => { const k = keyFor(p), c = classes.find(x => x.key === k); return { sheetId: p.r.id, student: guestRow(p.x, k, c?.label) } })
+      if (!window.confirm(`${olds.length} sheet${olds.length === 1 ? ' is' : 's are'} of student${olds.length === 1 ? '' : 's'} already in Students. Put ${olds.length === 1 ? 'this student' : 'them'} in the Mission Sainik list?\n\n${entries.slice(0, 12).map(e => `• ${e.student.name} · GCC ${e.student.gcc} (${e.student.ownClass}) → result in ${e.student.batch}`).join('\n')}`)) { setBusy(false); return }
+      try { if (saveGuests) await saveGuests(olds.map(p => ({ id: p.x.id, key: keyFor(p) }))) } catch (e) { setMsg?.('❌ Could not keep them in the list: ' + (e.message || e)); setBusy(false); return }
+      done = entries
+      if (!plans.length) { onAdded(done); setMsg?.(`✅ ${done.length} student${done.length === 1 ? '' : 's'} put in the list (already in Students)${saveGuests ? '' : ' for this scan'}`); setBusy(false); onClose(); return }
+    }
     try {
       // a GCC number already in Students (in any course, active or not) must not be used again
       const gccs = [...new Set(plans.map(p => p.row.gcc_no).filter(v => v != null))]
@@ -48,8 +78,8 @@ export default function MissionSainikOmrAddStudents({ list, sheets, studentOf, r
         const c = classes.find(x => x.key === p.v.cls), sample = (roster || []).find(x => (x.batchKey || String(x.batch || '').toLowerCase()) === c.key) || {}
         return { sheetId: p.r.id, student: { ...sample, id: s.id, name: s.name, gcc: s.gcc_no != null ? String(s.gcc_no) : '', phone: '', status: 'Active', photo: '', photoPath: '', admissionNo: '', raw: c.raw } }
       })
-      onAdded(added)
-      setMsg?.(`✅ ${added.length} new student${added.length === 1 ? '' : 's'} added to Students`)
+      onAdded([...done, ...added])
+      setMsg?.(`✅ ${added.length} new student${added.length === 1 ? '' : 's'} added to Students${done.length ? ` · ${done.length} already in Students put in the list` : ''}`)
       onClose()
     } catch (e) { setMsg?.('❌ Could not add: ' + (e.message || e)) }
     setBusy(false)
@@ -83,8 +113,15 @@ export default function MissionSainikOmrAddStudents({ list, sheets, studentOf, r
                       <td style={cell}><input className="px-input" value={v.name} onChange={e => put(r.id, { name: e.target.value })} aria-label="Name" style={{ minWidth: 150 }} /></td>
                       <td style={cell}><input className="px-input" value={v.gcc} inputMode="numeric" onChange={e => put(r.id, { gcc: e.target.value.replace(/\D/g, '') })} aria-label="GCC number" style={{ width: 90 }} /></td>
                       <td style={cell}>
-                        <select className="px-input" value={v.cls} onChange={e => put(r.id, { cls: e.target.value, why: '' })} aria-label="Class">{classes.map(c => <option key={c.key} value={c.key}>{c.label} · {c.n}</option>)}</select>
-                        {v.why && <div style={{ fontSize: 11, color: PX.sub, marginTop: 2 }}>💡 {v.why}</div>}
+                        {(() => { const x = existingOf(r); return x ? <>
+                          <select className="px-input" value={v.own === false ? v.cls : ''} onChange={e => put(r.id, e.target.value ? { own: false, cls: e.target.value } : { own: true })} aria-label="Class for the result">
+                            <option value="">Own class · {guestRow(x).ownClass}</option>{classes.map(c => <option key={c.key} value={c.key}>Result in {c.label}</option>)}</select>
+                          <div style={{ fontSize: 11.5, color: '#0f7a4c', fontWeight: 700, marginTop: 3 }}>✓ Already a student: {x.name} ({[x.course, x.batch].filter(Boolean).join(', ')}){inList(x) ? '' : ' — will be put in this list, no new student is made'}</div>
+                        </> : <>
+                          <select className="px-input" value={v.cls} onChange={e => put(r.id, { cls: e.target.value, why: '' })} aria-label="Class">{classes.map(c => <option key={c.key} value={c.key}>{c.label} · {c.n}</option>)}</select>
+                          {v.why && <div style={{ fontSize: 11, color: PX.sub, marginTop: 2 }}>💡 {v.why}</div>}
+                          {(() => { const g = String(v.gcc || '').replace(/^0+(?=\d)/, ''), y = g && found[g]; return y ? <div style={{ fontSize: 11.5, color: '#b42318', fontWeight: 700, marginTop: 2 }}>GCC {g} is {y.name} — a different name. Check the GCC.</div> : null })()}
+                        </> })()}
                         {v.err && <div style={{ fontSize: 11.5, color: '#b42318', fontWeight: 700, marginTop: 2 }}>{v.err}</div>}
                       </td>
                     </tr>)
@@ -94,7 +131,7 @@ export default function MissionSainikOmrAddStudents({ list, sheets, studentOf, r
         </div>
         <div style={{ padding: '12px 18px', borderTop: `1px solid ${PX.line}`, display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
           <button type="button" className="px-hbtn" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="button" className="px-btn gold" disabled={busy || !chosen.length || !classes.length} onClick={save}>{busy ? '⏳ Adding…' : `➕ Add ${chosen.length} student${chosen.length === 1 ? '' : 's'}`}</button>
+          <button type="button" className="px-btn gold" disabled={busy || !chosen.length || !classes.length} onClick={save}>{busy ? '⏳ Adding…' : (() => { const o = chosen.filter(r => existingOf(r)).length, n = chosen.length - o; return [n ? `➕ Add ${n} new` : '', o ? `✓ Put ${o} existing in the list` : ''].filter(Boolean).join(' · ') || 'Add' })()}</button>
         </div>
       </div>
     </div>)
