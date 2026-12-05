@@ -260,7 +260,7 @@ function MissionFoundationInner({ currentUser }) {
     await loadArr(); return true
   }
   const arrKinds = useMemo(() => ({ foundation: { label: 'Foundation Test', series: MISSION_NAME, tests: () => tests.map(t => ({ no: t.test_no, id: t.title || 'Test ' + String(t.test_no).padStart(2, '0'), date: t.test_date })) } }), [tests])
-  const omrStudents = useMemo(() => (students || []).filter(s => BATCHES.includes(s.batchName)).map(s => ({ id: s.id, name: s.name, gcc: s.gcc_no, phone: s.phone, batch: s.batchName })), [students])
+  const omrStudents = useMemo(() => (students || []).filter(s => BATCHES.includes(s.batchName)).map(s => ({ id: s.id, name: s.name, gcc: s.gcc_no, phone: s.phone, batch: s.batchName, raw: { course: s.course || null, batch: s.batchName || s.batch || null, class_name: null } })), [students])
   const arrStudents = useMemo(() => omrStudents.map(x => ({ ...x, batchKey: String(x.batch || '').toLowerCase(), group: 'foundation' })), [omrStudents])
   const studentResRoster = useMemo(() => omrStudents.map(s => ({ ...s, batchKey: String(s.batch || '').toLowerCase() })), [omrStudents])
   const studentResRows = useMemo(() => marksAsResults({ tests, allPapersByTest, allMarks }), [tests, allPapersByTest, allMarks])

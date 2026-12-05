@@ -34,7 +34,10 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   // Each student's class AT THE TEST (from the marks already saved for it), not today's class: a student promoted or moved
   // since then is shown, filtered, printed and saved under the class they sat the test in (today's class is kept as batchNow).
   const [atTest, setAtTest] = useState(null)
-  const roster = useMemo(() => (!rosterNow || !atTest ? rosterNow : rosterNow.map(s => { const b = atTest(s); return b && b !== s.batch ? { ...s, batch: b, batchNow: s.batch } : s })), [rosterNow, atTest])
+  // students added from the scan (➕ new students) join the list at once, before the roster is loaded again
+  const [addedStudents, setAddedStudents] = useState([])
+  const rosterAll = useMemo(() => (rosterNow && addedStudents.length ? [...rosterNow.filter(s => !addedStudents.some(a => a.id === s.id)), ...addedStudents] : rosterNow), [rosterNow, addedStudents])
+  const roster = useMemo(() => (!rosterAll || !atTest ? rosterAll : rosterAll.map(s => { const b = atTest(s); return b && b !== s.batch ? { ...s, batch: b, batchNow: s.batch } : s })), [rosterAll, atTest])
   const [flt, setFlt] = useState(emptyFilter), [scanMeta, setScanMeta] = useState(() => new Map()), [scanCount, setScanCount] = useState({ shown: 0, total: 0 })
   const [repGrid, setRepGrid] = useState(true), [repAvg, setRepAvg] = useState(true)
   const [cut, setCut] = useState({ total: '', section: '' }), [showTrend, setShowTrend] = useState(false), [history, setHistory] = useState(null)
@@ -371,7 +374,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
       </PremiumCard>
 
       <PremiumCard title="Scan answer sheets" subtitle="Read candidates’ filled sheets from photos, scans or a PDF — roll number, name and every answer">
-        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount} groups={P.groups} groupWord={P.groupWord} onFilter={patch => setFlt(f => ({ ...f, ...patch }))} onOkSave={okAndSave} folder={folder.for === fKey ? folder : null} onRows={onRows} jobKey={`omr:${P.id}`}
+        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount} groups={P.groups} groupWord={P.groupWord} onFilter={patch => setFlt(f => ({ ...f, ...patch }))} onOkSave={okAndSave} folder={folder.for === fKey ? folder : null} onRows={onRows} jobKey={`omr:${P.id}`} canAddStudents={isAdmin} onAddStudents={list => { setAddedStudents(a => [...a, ...list]); audit('omr_add_students', `${kind}:${test.no}`, { students: list.length }) }}
           onPrintStudents={list => print(list.map(s => { const p = placeOf ? placeOf(s.id) : null; return { name: s.name, gcc: s.gcc, section: P.autoGroup(s), ...(p ? { room: p.room, seat: p.seat } : {}) } }))}
           onUse={lines => { setRespText(t => mergeSheetLines(t, lines)); setMsg?.('✅ Sent to the checker below'); setTimeout(() => document.getElementById('omr-checker')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />
         {keyCount === 0 && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: type the answer key in the card below first and each sheet is scored as soon as it is read.</div>}

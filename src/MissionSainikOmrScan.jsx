@@ -13,6 +13,8 @@ import { filterItems, isActive, scanFacts } from './lib/omrFilter'
 import { omrColumns } from './lib/omrSheet'
 import { attentionOf, suggestStudents, autoMatches, mergeScanRows } from './lib/omrFix'
 import MissionSainikOmrStudio from './MissionSainikOmrStudio'
+import MissionSainikOmrAddStudents from './MissionSainikOmrAddStudents'
+import { rollFromGcc } from './lib/omrSheet'
 
 const MAX_W = 2200                                             // pixels across: about 10 per mm, plenty for 3 mm bubbles
 const THUMB_W = 760
@@ -95,7 +97,7 @@ function readCanvas(canvas, layout, total, dark) {
   return out
 }
 
-export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport, groups = [], groupWord = 'Section', onFilter, onOkSave, folder = null, onRows, jobKey = 'omr' }) {
+export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport, groups = [], groupWord = 'Section', onFilter, onOkSave, folder = null, onRows, jobKey = 'omr', canAddStudents = false, onAddStudents }) {
   const input = useRef(null)
   // the scan lives in a background job (lib/omrScanJobs): leaving this screen does not stop it or lose what is read
   const job = useScanJob(jobKey)
@@ -248,6 +250,14 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
   // the best guess for an unmatched sheet, kept per roll and name so typing in one row does not search the register again for every other row
   const sugCache = useMemo(() => new Map(), [roster])
   const sugOf = r => { const k = r.roll + '|' + r.name; if (!sugCache.has(k)) sugCache.set(k, suggestStudents(roster || [], { roll: r.roll, name: r.name }, 1)[0] || null); return sugCache.get(k) }
+  // ➕ sheets of students not in the list: add them as new students (admin), in the class guessed from the other sheets
+  const [adding, setAdding] = useState(null)
+  const newSheets = useMemo(() => good.filter(r => !student(r) && (r.name || r.roll)), [good, find]) // eslint-disable-line react-hooks/exhaustive-deps
+  const addedNow = list => {
+    onAddStudents?.(list.map(x => x.student))
+    setRows(rs => rs.map(r => { const a = list.find(x => x.sheetId === r.id); if (!a) return r; const roll = rollFromGcc(a.student.gcc).roll; return roll ? { ...r, roll, confirmed: false } : r }))
+  }
+  const matchTo = (id, st) => { const roll = rollFromGcc(st.gcc).roll; if (roll) setRows(rs => rs.map(r => (r.id === id ? { ...r, roll, confirmed: false } : r))) }
   // match the unmatched sheets by name in one go (only the sure ones), and a list of every sheet that still has something to look at
   const unmatchedN = good.filter(r => !student(r)).length
   const matchByName = () => {
@@ -312,6 +322,7 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
         </div>}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
           <span style={{ fontSize: 12, fontWeight: 800, color: PX.sub }}>Turn all shown:</span>
+          {canAddStudents && newSheets.length > 0 && <button type="button" className="px-btn gold" disabled={!!busy} onClick={() => setAdding(newSheets)} title="These sheets match no student in the list: add them as new students in the right class">➕ Add {newSheets.length} new student{newSheets.length === 1 ? '' : 's'} to the list</button>}
           {unmatchedN > 0 && <button type="button" className="px-btn ghost" disabled={!!busy} onClick={matchByName} title="Match the unmatched sheets to the student whose name and roll digits fit (only the sure ones)">✨ Match by name ({unmatchedN})</button>}
           {needLook > 0 && <button type="button" className="px-hbtn" onClick={exceptionsCsv} title="A list of every sheet that still has something to look at">⬇ To-check list</button>}
           <button type="button" className="px-hbtn" disabled={!!busy} onClick={() => turnAll(-1)} title="A quarter turn to the left, then read again">⟲ 90°</button>
@@ -371,6 +382,7 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
           <button type="button" className="px-btn ghost" disabled={!shownGood.length} onClick={csv}>⬇ Download what was read (CSV)</button>
         </div>
       </>}
+      {adding && <MissionSainikOmrAddStudents list={adding} sheets={good} studentOf={student} roster={roster} preferKey={filter?.batch || ''} isMobile={isMobile} setMsg={setMsg} onClose={() => setAdding(null)} onAdded={addedNow} onMatch={matchTo} />}
       {open && shown[idx] && <MissionSainikOmrStudio row={shown[idx]} index={idx} count={shown.length} cols={cols} total={total} roster={roster || []} student={student} score={scored} attention={attention} busy={busy} isMobile={isMobile}
         onClose={() => setOpen(null)} onPrev={() => go(-1)} onNext={() => go(1)} onNextCheck={nextCheck} onOk={okOne} patch={patch} setOne={setOne} setAnswers={setAnswers} rotate={rotate} retry={retry} manual={manual} />}
     </div>
