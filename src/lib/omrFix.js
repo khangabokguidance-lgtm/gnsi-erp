@@ -94,3 +94,14 @@ export function mergeScanRows(old = [], fresh = [], { replaceId = null } = {}) {
   })
   return { rows, replaced }
 }
+
+// ── OMR test folders ──
+// A scanned sheet as kept in a test's folder: no canvas data, the picture as a storage path.
+export function keepSheet(r, picPath = '') {
+  return {
+    id: r.id, label: r.label || '', roll: r.roll || '', name: r.name || '', test: r.test || '', section: r.section || '',
+    answers: r.answers || [], faint: r.faint || [], flipped: !!r.flipped, manual: !!r.manual, confirmed: !!r.confirmed, pic: picPath || r.pic || '',
+  }
+}
+// The read sheets that belong in the folder of test `no`: read OK, and marked for this test (or with no test number read).
+export const sheetsForTest = (rows, no) => (rows || []).filter(r => r && r.ok && (!r.test || Number(r.test) === Number(no)))
