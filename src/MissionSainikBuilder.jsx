@@ -14,7 +14,7 @@ import { figFromFile } from './lib/figImage'
 import ScanFigure from './ScanFigure'
 import QuestionEditor from './QuestionEditor'
 import { mathToHtml, mathPlain, setMathStacked, MATH_CSS, withPicture, withPictureRaw, withoutPictureRaw, pictureOf } from './lib/mathText'
-import { CountPill, Pill, MiniBar } from './MissionSainikUI'
+import { CountPill, Pill, MiniBar, Avatar } from './MissionSainikUI'
 import { Icon } from './MissionSainikIcons'
 import { MSB_CSS } from './lib/msbCss'
 import { routePreMock, matchChapter, offPlan, planState } from './lib/missionSainikPlanRule'
@@ -1227,10 +1227,10 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                 </div>
                 {split
                   ? <div className="split" title={parts.map(x => `${fullName(x.name)}: ${x.n}`).join(' · ')}>
-                      {parts.map(x => <span key={x.name} className={x.n ? '' : 'zero'}>{fullName(x.name)} <b>{x.n}</b></span>)}
+                      {parts.map(x => <span key={x.name} className={x.n ? '' : 'zero'}><span className="face"><Avatar name={fullName(x.name)} size={20} />{fullName(x.name)}</span> <b>{x.n}</b></span>)}
                       <em className={combined >= s.q ? 'ok' : ''}>{combined >= s.q ? '✓ ' : ''}Combined {combined}/{s.q}</em>
                     </div>
-                  : <div className="who">{who}</div>}
+                  : <div className="who faces" title={who}>{(ups.length ? ups : assigned).slice(0, 3).map(n => <Avatar key={n} name={fullName(n)} size={22} />)}<span>{who}</span></div>}
               </button>
             )
           })}

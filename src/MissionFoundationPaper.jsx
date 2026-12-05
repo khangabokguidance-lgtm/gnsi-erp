@@ -4,7 +4,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { supabase } from './supabase'
 import { PremiumCard, PX } from './premiumUI'
-import { Pill } from './MissionSainikUI'
+import { Pill, Avatar } from './MissionSainikUI'
 import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems, PastePreview } from './MultiQuestionAdder'
 import { applyAnswerKey } from './lib/questionPaste'
 import { setterKeyScope, setterKeyNote } from './lib/setterKey'
@@ -40,7 +40,7 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPapersByTest = {}, classNames = [], initialSet = null, me, isAdmin, flash, savePaper, isMobile }) {
+export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPapersByTest = {}, classNames = [], initialSet = null, photoOf = n => n, me, isAdmin, flash, savePaper, isMobile }) {
   const test = tests.find(t => t.id === testId)
   // 📚 which question set: the common paper or a class's own set (Udaan, Pragati…), and the test paper or practice questions
   const [qset, setQset] = useState(() => ({ cls: '', kind: 'test', ...(initialSet || {}) }))
@@ -303,10 +303,14 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPa
                 <span className="mk">{s.letter}</span>
                 <div style={{ flex: 1 }}>
                   <b>{s.subject}</b>
-                  <div style={{ fontSize: 12, color: PX.sub }}>{s.items.length ? `Q ${s.start}–${s.end}` : 'No questions yet'} · {s.marksEach} mark{s.marksEach === 1 ? '' : 's'} each · {p?.setter || 'no setter'}</div>
+                  <div style={{ fontSize: 12, color: PX.sub }}>{s.items.length ? `Q ${s.start}–${s.end}` : 'No questions yet'} · {s.marksEach} mark{s.marksEach === 1 ? '' : 's'} each{p && !settersOf(p).length ? ' · no setter' : ''}</div>
                 </div>
                 <Pill tone={done ? 'ok' : s.items.length ? 'warn' : 'mute'}>{s.items.length}/{s.wanted}</Pill>
               </div>
+              {p && settersOf(p).length > 0 && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                {settersOf(p).map(n => <span key={n} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 10px 3px 3px', borderRadius: 99, background: '#f4f6fa', border: `1px solid ${PX.line}`, fontSize: 12, fontWeight: 700, color: PX.ink }}><Avatar name={titled(n)} photoName={photoOf(n)} size={26} />{titled(n)}<small style={{ color: PX.sub, fontWeight: 600 }}>setter</small></span>)}
+                {p.verifier && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 10px 3px 3px', borderRadius: 99, background: '#f0fdf4', border: '1px solid #bbf7d0', fontSize: 12, fontWeight: 700, color: PX.ink }}><Avatar name={titled(p.verifier)} photoName={photoOf(p.verifier)} size={26} />{titled(p.verifier)}<small style={{ color: PX.sub, fontWeight: 600 }}>checker</small></span>}
+              </div>}
               <div style={{ height: 6, borderRadius: 3, background: PX.line, margin: '10px 0', overflow: 'hidden' }}><div style={{ width: (s.wanted ? Math.min(100, (s.items.length / s.wanted) * 100) : 0) + '%', height: '100%', background: done ? PX.ok : PX.gold }} /></div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {edit && <Btn kind={adding === s.subject ? 'gold' : 'ghost'} onClick={() => (adding === s.subject ? setAdding(null) : startAdding(s.subject))}>{adding === s.subject ? 'Close' : '＋ Add questions'}</Btn>}
