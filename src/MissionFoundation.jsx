@@ -100,6 +100,9 @@ function MissionFoundationInner({ currentUser }) {
   useNoPullToRefresh()   // dragging down on a phone no longer reloads the page and loses unsaved work
   const isAdmin = isAdminRole(currentUser?.role)
   const [tab, setTab] = useState('home')
+  const [entry, setEntry] = useState({ tab: 'home', asked: false })   // the "Add questions" window opens once each time a builder is entered
+  if (entry.tab !== tab) setEntry({ tab, asked: false })
+  const askProps = { ask: !entry.asked, onAsked: () => setEntry({ tab, asked: true }) }
   const [tests, setTests] = useState([])
   const [papers, setPapers] = useState([])
   const [panelRows, setPanelRows] = useState([])
@@ -361,8 +364,8 @@ function MissionFoundationInner({ currentUser }) {
               {tab === 'prizes' && <PrizesTab {...{ tests, papersByTest, allMarks, prizes, setPrizes, me, flash, today }} />}
               {tab === 'schedule' && <ScheduleTab {...{ photoOf, allPapersByTest, classNames, classRows, batchOptions: [...new Set([...(students || []), ...unplaced].map(x => x.batchName).filter(Boolean))], reloadStudents, tests, papersByTest, panel, today, isAdmin, me, openTest, setOpenTest, savePaper, saveTest, peopleFor, load, flash }} />}
               {tab === 'students' && <StudentsTab {...{ students, unplaced, allMarks, tests, isAdmin, flash, reloadStudents }} />}
-              {tab === 'maker' && <QuestionMakerTab key={activeTest || 'none'} {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, allPapersByTest, classNames, photoOf, me, isAdmin, flash, savePaper, isMobile }} />}
-              {tab === 'practice' && <QuestionMakerTab key={'practice:' + (activeTest || 'none')} initialSet={{ cls: '', kind: 'practice' }} {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, allPapersByTest, classNames, photoOf, me, isAdmin, flash, savePaper, isMobile }} />}
+              {tab === 'maker' && <QuestionMakerTab key={activeTest || 'none'} {...askProps} {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, allPapersByTest, classNames, photoOf, me, isAdmin, flash, savePaper, isMobile }} />}
+              {tab === 'practice' && <QuestionMakerTab key={'practice:' + (activeTest || 'none')} {...askProps} initialSet={{ cls: '', kind: 'practice' }} {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, allPapersByTest, classNames, photoOf, me, isAdmin, flash, savePaper, isMobile }} />}
               {tab === 'mine' && <MineTab {...{ photoOf, papers, testById, me, isAdmin, allTeachers, savePaper, today, goMaker: id => { openWork(id); setTab('maker') } }} />}
               {tab === 'teachers' && <TeachersTab {...{ panel, panelFromDb, staffDir, tests, papersByTest, savePaper, isAdmin, me, load, flash }} />}
               {tab === 'marks' && <MarksTab {...{ allPapersByTest, tests, papersByTest, me, flash, students, isAdmin, audit, initialTest: activeTest, onSaved: loadMarks }} />}

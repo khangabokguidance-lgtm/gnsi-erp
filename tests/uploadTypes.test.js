@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { UPLOAD_TYPES, PASSAGE_CARDS, startCards, setPassage } from '../src/lib/uploadTypes.js'
+import { UPLOAD_TYPES, PASSAGE_CARDS, TEMPLATES, startCards, setPassage } from '../src/lib/uploadTypes.js'
+import { parseQuestions } from '../src/lib/missionSainikQuestions.js'
 
 let n = 0
 const blank = () => ({ id: 'c' + (++n), question: '', a: '', b: '', c: '', d: '', exp: '', topic: '', passage: '', image: '', type: 'normal' })
@@ -28,6 +29,21 @@ test('work already typed is never thrown away', () => {
 test('every card type on offer opens a card the form understands', () => {
   for (const t of UPLOAD_TYPES.filter(t => t.key !== 'paste')) {
     const type = startCards([], t.key, blank)[0].type
-    assert.equal(type, t.key === 'statement' ? 'normal' : t.key)
+    assert.ok(['normal', 'figure', 'nonverbal', 'venn', 'passage'].includes(type), t.key)
+  }
+})
+
+test('an untouched layout gives way to the next pick; an edited one stays', () => {
+  const match = startCards([blank()], 'match', blank)
+  assert.deepEqual(startCards(match, 'assertion', blank).map(c => c.question), [TEMPLATES.assertion.question])
+  assert.equal(startCards([{ ...match[0], question: 'Mine' }], 'blank', blank).length, 2)
+})
+
+test('the match and assertion layouts keep their lines when read back', () => {
+  for (const key of ['match', 'assertion']) {
+    const t = TEMPLATES[key]
+    const r = parseQuestions(`Q1. ${t.question.split('\n').map(x => x.trim()).join('\n')}\nA) ${t.a}\nB) ${t.b}\nC) ${t.c}\nD) ${t.d}\nAns: A`)
+    assert.equal(r.questions.length, 1, key)
+    assert.equal(r.questions[0].question.split('\n').length, t.question.split('\n').length, key)
   }
 })

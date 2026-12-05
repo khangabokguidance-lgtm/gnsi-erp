@@ -6,7 +6,7 @@ import { supabase } from './supabase'
 import { PremiumCard, PX } from './premiumUI'
 import { Pill, Avatar } from './MissionSainikUI'
 import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems, PastePreview } from './MultiQuestionAdder'
-import UploadTypeChooser from './UploadTypeChooser'
+import UploadTypeChooser, { UploadStartDialog } from './UploadTypeChooser'
 import { applyAnswerKey } from './lib/questionPaste'
 import { setterKeyScope, setterKeyNote } from './lib/setterKey'
 import { extractDocx } from './lib/docxQuestions'
@@ -41,7 +41,7 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPapersByTest = {}, classNames = [], initialSet = null, photoOf = n => n, me, isAdmin, flash, savePaper, isMobile }) {
+export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestId, papersByTest, allPapersByTest = {}, classNames = [], initialSet = null, photoOf = n => n, me, isAdmin, flash, savePaper, isMobile }) {
   const test = tests.find(t => t.id === testId)
   // 📚 which question set: the common paper or a class's own set (Udaan, Pragati…), and the test paper or practice questions
   const [qset, setQset] = useState(() => ({ cls: '', kind: 'test', ...(initialSet || {}) }))
@@ -216,6 +216,8 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPa
     download(fileBase + '.doc', wordWrap(style + inner, title), 'application/msword')
   }
 
+  const mayAddTo = ask && test && !loading && !missing ? model.sections.map(s => s.subject).filter(s => papers.some(p => p.subject === s && canEdit(p))) : []
+
   if (!tests.length) return <PremiumCard title="Foundation paper" subtitle="Create the tests in Plan → Schedule first." />
   if (missing) return (
     <PremiumCard title="One step to switch this on" subtitle="Run the Mission Foundation SQL file again in the Supabase SQL Editor. It adds the question table.">
@@ -226,6 +228,8 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPa
   return (
     <div className="msb" style={{ display: 'grid', gap: 14 }}>
       <style>{MATH_CSS + MSB_CSS}</style>
+      {mayAddTo.length > 0 && <UploadStartDialog sections={mayAddTo} initial={adding || mayAddTo[0]} onClose={() => onAsked?.()}
+        onPick={(subject, type) => { onAsked?.(); startAdding(subject); pickType(type) }} />}
       <div className="msb-wrap" style={{ marginBottom: 0 }}>
         <div className={'msb-hero' + (audit.ready ? ' ready' : '')}>
           <div className="l">
@@ -331,7 +335,7 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPa
       {adding && section && (
         <PremiumCard title={`Section ${section.letter} · ${adding}`} subtitle={`Numbering continues from Q${section.start + section.items.length}. ${Math.max(0, section.wanted - section.items.length)} more needed.`}
           right={<Btn onClick={() => setAdding(null)}>Close</Btn>}>
-          <UploadTypeChooser picked={addMode === 'paste' ? 'paste' : addMode === 'cards' ? cards[cards.length - 1]?.type : null} onPick={pickType} />
+          <UploadTypeChooser id="upload-types" picked={addMode === 'paste' ? 'paste' : addMode === 'cards' ? cards[cards.length - 1]?.type : null} onPick={pickType} />
           {addMode === 'cards' ? <MultiQuestionAdder start={start} onStarted={() => setStart(null)} noExplanation key={`${testId}:${adding}`} draftKey={`mf-draft:${testId}:${setTag}:${adding}`} cards={cards} setCards={setCards}
             remaining={Math.max(0, section.wanted - section.items.length)} startNo={section.start + section.items.length}
             title={`Section ${section.letter}: ${adding}`} existing={section.items.map(q => q.question)} isMobile={isMobile} />
