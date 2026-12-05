@@ -43,7 +43,7 @@ export async function loadSainikRoster({ photos = true, resultClasses = false } 
     const { data } = await supabase.from('mission_sainik_settings').select('value').eq('key', GUESTS_KEY).maybeSingle()
     const guests = parseGuests(data?.value)
     if (guests.length) {
-      const { data: gs } = await supabase.from('students').select('id,name,gcc_no,admission_no,phone,course,batch,class_name,status').in('id', guests.map(g => g.id))
+      const { data: gs } = await supabase.from('students').select('id,name,gcc_no,admission_no,phone,course,batch,class_name,status,photo_url,photo_path').in('id', guests.map(g => g.id))
       list = withGuests(list, (gs || []).filter(x => String(x.status || 'Active').toLowerCase() === 'active'), guests, CLASS_LABELS)
     }
   } catch { /* no guests */ }
