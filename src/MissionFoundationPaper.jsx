@@ -14,7 +14,7 @@ import { omrHtml, wordWrap } from './lib/missionSainikPaper'
 import { mathToHtml } from './lib/mathText'
 import { paperModel, paperHtml, answerKeyHtml, nextPosition, PAPER_INSTRUCTIONS, auditPaper } from './lib/missionFoundationPaper'
 import { TestPicker } from './MissionFoundationWork'
-import { MISSION_NAME, DEFAULT_TEST_MINUTES, isSetter, settersOf, nameMatches, titled } from './missionFoundationData'
+import { MISSION_NAME, DEFAULT_TEST_MINUTES, isSetter, settersOf, nameMatches, titled, papersForClass, questionsForSet } from './missionFoundationData'
 import MissionSainikStaffBoard from './MissionSainikStaffBoard'
 import PaperPreview from './PaperPreview'
 import QuestionFilterBar from './QuestionFilterBar'
@@ -38,9 +38,11 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, isAdmin, flash, savePaper, isMobile }) {
+export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, allPapersByTest = {}, classNames = [], me, isAdmin, flash, savePaper, isMobile }) {
   const test = tests.find(t => t.id === testId)
-  const papers = useMemo(() => papersByTest[testId] || [], [papersByTest, testId])
+  // 📚 which question set: the common paper or a class's own set (Udaan, Pragati…), and the test paper or practice questions
+  const [qset, setQset] = useState({ cls: '', kind: 'test' })
+  const papers = useMemo(() => (qset.cls ? papersForClass(allPapersByTest[testId] || papersByTest[testId] || [], qset.cls) : papersByTest[testId] || []), [papersByTest, allPapersByTest, testId, qset.cls])
   const [data, setData] = useState({ id: null, rows: [] })   // questions of the test that was loaded last
   const [missing, setMissing] = useState(false)
   const [adding, setAdding] = useState(null)        // subject being typed
@@ -57,7 +59,13 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
   const [tick, setTick] = useState(0)
   const reload = () => setTick(n => n + 1)
   const loading = data.id !== testId
-  const rows = useMemo(() => (data.id === testId ? data.rows : []), [data, testId])
+  const allRows = useMemo(() => (data.id === testId ? data.rows : []), [data, testId])
+  // the questions of the chosen set: a class sits its own questions for a subject when it has any, otherwise the common ones
+  const rows = useMemo(() => questionsForSet(allRows, qset), [allRows, qset])
+  const ownRows = useMemo(() => questionsForSet(allRows, { ...qset, fallback: false }), [allRows, qset])
+  const setCount = (cls, kind) => questionsForSet(allRows, { cls, kind, fallback: false }).length
+  const isPractice = qset.kind === 'practice'
+  const setTag = `${qset.cls ? qset.cls : 'Common'}${isPractice ? ' · Practice' : ''}`
   const setRows = f => setData(d => ({ ...d, rows: f(d.rows) }))
 
   useEffect(() => {
@@ -93,8 +101,8 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
   const pct = model.wanted ? Math.min(100, Math.round((model.total / model.wanted) * 100)) : 0
   const title = test ? (test.title || 'Test ' + String(test.test_no).padStart(2, '0')) : ''
   const minutes = test?.duration_min || DEFAULT_TEST_MINUTES
-  const head = { institute: INSTITUTE, title: `${MISSION_NAME} · ${title}`, subtitle: 'Combined paper · ' + papers.map(p => p.subject).join(', '), date: fmtLong(test?.test_date), minutes, columns: opt.columns, size: opt.size, options: opt.options, set: opt.set, instructions: opt.instructions, explanations: opt.explanations }
-  const fileBase = `Mission-Foundation-${title.replace(/[^\w]+/g, '-')}${opt.set !== 'A' ? '-Set-' + opt.set : ''}`
+  const head = { institute: INSTITUTE, title: `${MISSION_NAME} · ${title}${qset.cls ? ' · ' + qset.cls : ''}${isPractice ? ' · Practice questions' : ''}`, subtitle: 'Combined paper · ' + papers.map(p => p.subject).join(', '), date: fmtLong(test?.test_date), minutes, columns: opt.columns, size: opt.size, options: opt.options, set: opt.set, instructions: opt.instructions, explanations: opt.explanations }
+  const fileBase = `Mission-Foundation-${title.replace(/[^\w]+/g, '-')}${qset.cls ? '-' + qset.cls : ''}${isPractice ? '-Practice' : ''}${opt.set !== 'A' ? '-Set-' + opt.set : ''}`
 
   // ── adding questions to one subject ──
   const section = adding ? model.sections.find(s => s.subject === adding) : null
@@ -119,19 +127,19 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
   const saveCards = async () => {
     if (parsed.errors.length) return flash(parsed.errors.slice(0, 2).join(' · '), true)
     if (!parsed.questions.length) return flash(addMode === 'paste' ? 'Paste or load at least one question first.' : 'Type at least one question first.', true)
-    const have = new Set(rows.filter(r => r.subject === adding).map(r => norm(r.question)))
+    const have = new Set(ownRows.filter(r => r.subject === adding).map(r => norm(r.question)))
     const dup = parsed.questions.find((q, i) => have.has(norm(q.question)) || parsed.questions.findIndex(z => norm(z.question) === norm(q.question)) !== i)
     // Allowed on purpose (admin decision): a repeat is fine, just ask first.
     if (dup && !window.confirm(`This question is already in ${adding}: “${dup.question.slice(0, 60)}”.\n\nSave anyway?`)) return
     const wanted = section?.wanted || 0
-    if (wanted && section.items.length + parsed.questions.length > wanted && !window.confirm(`${adding} needs ${wanted} questions. This makes ${section.items.length + parsed.questions.length}. Save anyway?`)) return
+    if (!isPractice && wanted && section.items.length + parsed.questions.length > wanted && !window.confirm(`${adding} needs ${wanted} questions. This makes ${section.items.length + parsed.questions.length}. Save anyway?`)) return
     setBusy(true)
-    let pos = nextPosition(rows, adding)
-    const ins = parsed.questions.map(q => ({ ...q, test_id: testId, subject: adding, position: pos++, uploaded_by: me }))
+    let pos = nextPosition(ownRows, adding)
+    const ins = parsed.questions.map(q => ({ ...q, test_id: testId, subject: adding, position: pos++, uploaded_by: me, ...(qset.cls ? { class_name: qset.cls } : {}), ...(isPractice ? { set_kind: 'practice' } : {}) }))
     const { error } = await supabase.from(T_QUESTIONS).insert(ins)
     setBusy(false)
-    if (error) return flash('Not saved: ' + error.message, true)
-    try { localStorage.removeItem(`mf-draft:${testId}:${adding}`) } catch { /* storage unavailable */ }
+    if (error) return flash(/class_name|set_kind/.test(error.message) ? 'Not saved: class sets and practice questions need the database update 20270114_foundation_class_sets_practice.sql (run it once in the Supabase SQL editor).' : 'Not saved: ' + error.message, true)
+    try { localStorage.removeItem(`mf-draft:${testId}:${setTag}:${adding}`) } catch { /* storage unavailable */ }
     flash(`${ins.length} question(s) saved to ${adding}.`)
     setCards([blankCard()]); setPasteText(''); setAdding(null)
     reload()
@@ -152,6 +160,21 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
     const r1 = await supabase.from(T_QUESTIONS).update({ position: a.position }).eq('id', a.id)
     const r2 = await supabase.from(T_QUESTIONS).update({ position: b.position }).eq('id', b.id)
     if (r1.error || r2.error) { flash('Order not saved: ' + (r1.error || r2.error).message, true); reload() }
+  }
+
+  // a class's own set can start as a copy of the common questions (then the setter changes what should differ)
+  const copyCommon = async () => {
+    if (!qset.cls) return
+    const have = new Set(ownRows.map(r => r.subject))
+    const src = questionsForSet(allRows, { kind: qset.kind }).filter(r => !have.has(r.subject) && papers.some(p => p.subject === r.subject && canEdit(p)))
+    if (!src.length) return flash('Nothing to copy: every subject you set already has its own ' + qset.cls + ' questions.', true)
+    if (!window.confirm(`Copy ${src.length} common question(s) into ${qset.cls}'s own set? You can then change them for ${qset.cls}.`)) return
+    setBusy(true)
+    const ins = src.map(({ id, created_at, ...q }) => ({ ...q, class_name: qset.cls, set_kind: qset.kind, uploaded_by: me })) // eslint-disable-line no-unused-vars
+    const { error } = await supabase.from(T_QUESTIONS).insert(ins)
+    setBusy(false)
+    if (error) return flash(/class_name|set_kind/.test(error.message) ? 'Run the database update 20270114_foundation_class_sets_practice.sql first.' : 'Not copied: ' + error.message, true)
+    flash(`${ins.length} question(s) copied into ${qset.cls}.`); reload()
   }
 
   // ── outputs ──
@@ -185,7 +208,17 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
-      <PremiumCard title="Question maker · combined paper" subtitle="All subjects in one booklet and one sitting. Each teacher adds their section; the paper numbers itself."
+      <div role="group" aria-label="Question set" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '10px 14px', borderRadius: 16, background: '#fff', border: `1px solid ${PX.line}` }}>
+        <b style={{ fontSize: 13, color: PX.ink }}>📚 Question set</b>
+        {[['', 'Common paper'], ...classNames.map(c => [c, c])].map(([c, l]) => { const on = qset.cls === c
+          return <button key={c || 'common'} type="button" aria-pressed={on} onClick={() => { setQset(q => ({ ...q, cls: c })); setAdding(null); setViewing(null) }} style={{ padding: '6px 14px', borderRadius: 99, fontWeight: 800, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit', border: `1.5px solid ${on ? '#132a4f' : PX.line}`, background: on ? '#132a4f' : '#fff', color: on ? '#fff' : PX.ink }}>{l} <span style={{ opacity: .7 }}>· {setCount(c, qset.kind)}</span></button> })}
+        <span style={{ width: 1, height: 22, background: PX.line, margin: '0 4px' }} />
+        {[['test', '📝 Test paper'], ['practice', '🏋 Practice questions']].map(([k, l]) => { const on = qset.kind === k
+          return <button key={k} type="button" aria-pressed={on} onClick={() => { setQset(q => ({ ...q, kind: k })); setAdding(null); setViewing(null) }} style={{ padding: '6px 14px', borderRadius: 99, fontWeight: 800, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit', border: `1.5px solid ${on ? PX.gold : PX.line}`, background: on ? '#fff7e0' : '#fff', color: PX.ink }}>{l}</button> })}
+        {qset.cls && <Btn onClick={copyCommon} disabled={busy}>⧉ Copy common {isPractice ? 'practice' : 'questions'} into {qset.cls}</Btn>}
+        <span style={{ flexBasis: '100%', fontSize: 12, color: PX.sub }}>{qset.cls ? `${qset.cls} sits its own questions in a subject once any are added here; until then it sits the common ones.` : 'The common paper is sat by every class that has no own questions in a subject.'}{isPractice ? ' Practice questions never go into the test paper or its OMR key.' : ''}</span>
+      </div>
+      <PremiumCard title={`Question maker · ${setTag}`} subtitle="All subjects in one booklet and one sitting. Each teacher adds their section; the paper numbers itself."
         right={<TestPicker tests={tests} value={testId} onChange={setTestId} />}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
           <div style={{ flex: '1 1 260px' }}>
@@ -258,7 +291,7 @@ export function QuestionMakerTab({ tests, testId, setTestId, papersByTest, me, i
           <div role="tablist" aria-label="How to add questions" style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
             {[['cards', '🃏 Many at once'], ['paste', '📋 Paste or file']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={addMode === k} className={'px-btn ' + (addMode === k ? 'gold' : 'ghost')} onClick={() => setAddMode(k)}>{l}</button>)}
           </div>
-          {addMode === 'cards' ? <MultiQuestionAdder noExplanation key={`${testId}:${adding}`} draftKey={`mf-draft:${testId}:${adding}`} cards={cards} setCards={setCards}
+          {addMode === 'cards' ? <MultiQuestionAdder noExplanation key={`${testId}:${adding}`} draftKey={`mf-draft:${testId}:${setTag}:${adding}`} cards={cards} setCards={setCards}
             remaining={Math.max(0, section.wanted - section.items.length)} startNo={section.start + section.items.length}
             title={`Section ${section.letter}: ${adding}`} existing={section.items.map(q => q.question)} isMobile={isMobile} />
           : <>

@@ -11,7 +11,7 @@ import { historyFor } from './lib/omrReport'
 import { readPlan } from './lib/missionSainikSeating'
 import { MOCK_SECTIONS } from './missionSainikData'
 import { foundationKit } from './lib/omrFoundation'
-import { BATCHES as F_BATCHES } from './missionFoundationData'
+import { BATCHES as F_BATCHES, questionsForSet } from './missionFoundationData'
 
 // the key is secret until the test day (admins may always see it)
 const lockedUntilDay = (test, today, isAdmin) => !(isAdmin || (test.date && today >= test.date))
@@ -89,10 +89,10 @@ export function foundationProgram({ tests = [], papersByTest = {}, allPapersByTe
     firstTest: (list, t) => list.find(x => x.date >= t) || list[list.length - 1] || list[0],
     marks: (kind, right, wrong, test) => K.marks(right, wrong, test),
     planOf: () => null, keyLocked: lockedUntilDay, canSave: () => true, canTrend: () => true,
-    async loadKey({ test, sections, set }) {
+    async loadKey({ test, sections, set, cls }) {
       const { data, error } = await supabase.from('mission_foundation_questions').select('*').eq('test_id', test.tid).order('position').order('id')
       if (error) throw error
-      return K.key(test, sections, set, data || [])
+      return K.key(test, sections, set, questionsForSet(data || [], { cls: cls || '' }))   // the test paper only (never practice); a class's own set when a class is chosen
     },
     async loadHistory(kind, test, roster) { return K.history(test, roster) },
     async prepareSave(args) {
