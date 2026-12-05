@@ -10,8 +10,8 @@ test('a kept sheet drops pictures and canvas data and keeps the picture path', (
   assert.equal(keepSheet({ id: 'x', pic: 'old.jpg' }).pic, 'old.jpg')
 })
 
-test('only the sheets of the open test go to its folder', () => {
+test('every sheet read OK goes to the open test’s folder, a misread test bubble too', () => {
   const rows = [{ id: 1, ok: true, test: '3' }, { id: 2, ok: true, test: '4' }, { id: 3, ok: true, test: '' }, { id: 4, ok: false, test: '3' }]
-  assert.deepEqual(sheetsForTest(rows, 3).map(r => r.id), [1, 3])
+  assert.deepEqual(sheetsForTest(rows, 3).map(r => r.id), [1, 2, 3])
   assert.deepEqual(sheetsForTest(null, 3), [])
 })
