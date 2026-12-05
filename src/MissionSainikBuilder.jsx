@@ -42,7 +42,7 @@ import { getPyqIndex, PYQ_SUBJECT } from './lib/pyqIndex'
 import { rankByPyq } from './lib/pyqMatch'
 import { bankRows, BANK_TABLE } from './lib/instBank'
 import { hasClearance, CLEARANCE_KEY } from './lib/missionSainikClearance'
-import { TESTS, MOCK_TESTS, SUBJECTS, PANEL, PRACTICE_PANEL, MOCK_SECTIONS, fullName, nameMatches, matchesOne, staffMatching, hasMsAdminRole } from './missionSainikData'
+import { TESTS, MOCK_TESTS, SUBJECTS, PANEL, PRACTICE_PANEL, MOCK_SECTIONS, fullName, nameMatches, matchesOne, staffMatching, hasMsAdminRole, isOwnUpload } from './missionSainikData'
 
 const TABLE = 'mission_sainik_questions'
 const line = PX.line || '#eef1f6'
@@ -257,6 +257,9 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     audit('review_' + status, `${series}:${r.test_no}:${r.section}`, { id: r.id }); load()
   }
   const delNote = async r => { if (!window.confirm('Delete this note?')) return; const { error } = await supabase.from('mission_sainik_reviews').delete().eq('id', r.id); if (error) return setMsg('❌ ' + error.message); load() }
+  // Who may SEE a section's questions: its setter(s), its verifier, the computer/paper desk (cleared staff) and the admin.
+  // Everyone else sees only how many questions are uploaded — no preview of another teacher's section.
+  const canPreview = (t, s) => isAdmin || isComputer || cleared || canEdit(t, s) || verifiersOf(t, s).some(isMe)
   const canVerify = (t, s) => {
     const list = get(t, s); if (!list.length) return false
     if (isAdmin) return true
@@ -1030,7 +1033,9 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
   const myCount = byVersion ? secList.filter(x => x.uploaded_by === myName).length : secList.length   // what the logged-in teacher has set in this practice section
   const mayAdd = canUpload(testNo, sec.label)   // may add questions (setter only on Pre Mock, Mock and Practice)
   const overview = !mayAdd || (!isComputer && byVersion && myCount === 0 && secList.length > 0 && !settersOf(testNo, section).some(isMe))   // an admin / verifier looking at the section, not a setter with a set of their own
-  const listShown = (() => { const at = new Map(secList.map((q, i) => [q.id, i])); return filterQuestions(secList, qf, { offIds: new Set(offList.map(q => q.id)) }).map(q => ({ q, i: at.get(q.id) })) })()
+  // Practice: several teachers share a subject; each previews only their own set (the admin, desk and verifier see all).
+  const ownOnly = isPractice && !(isAdmin || isComputer || cleared || verifiersOf(testNo, section).some(isMe))
+  const listShown = (() => { const at = new Map(secList.map((q, i) => [q.id, i])); return filterQuestions(secList, qf, { offIds: new Set(offList.map(q => q.id)) }).filter(q => !ownOnly || q.uploaded_by === myName || isOwnUpload(myName, q.uploaded_by, staffNames)).map(q => ({ q, i: at.get(q.id) })) })()
   const limN = lim.k === `${testNo}|${section}|${qKey}` ? lim.n : 10
   const ready = testReady(testNo)
   const health = paperHealth(live(testNo).map(x => ({ label: x.label, q: x.q, items: get(testNo, x.label) })), qs, testNo)
@@ -1553,7 +1558,8 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
             <button className="px-btn ghost" onClick={() => moveSelected(true)}>Copy</button>
             <button className="px-btn ghost" style={{ color: PX.bad }} onClick={deletePicked}>🗑 Delete</button>
           </div>)}
-        {embargoed(testNo, section) ? <div style={{ padding: 16, color: PX.sub, fontSize: 13 }}>🔒 {secList.length} question(s) uploaded. The questions stay hidden from other staff until {fmtShort(dateOf(testNo))} (embargo).</div>
+        {!canPreview(testNo, section) ? <div style={{ padding: 16, color: PX.sub, fontSize: 13 }}>🔒 {secList.length} question(s) uploaded by {[...new Set(settersOf(testNo, section).map(fullName))].join(' / ') || 'the setter'}. Only the setter of this section (and its verifier and the admin) can preview its questions.</div>
+          : embargoed(testNo, section) ? <div style={{ padding: 16, color: PX.sub, fontSize: 13 }}>🔒 {secList.length} question(s) uploaded. The questions stay hidden from other staff until {fmtShort(dateOf(testNo))} (embargo).</div>
           : !secList.length ? <div style={{ padding: 16, color: PX.sub, fontSize: 13 }}>Nothing uploaded yet.</div> : listShown.slice(0, limN).map(({ q, i }) => (
           <div key={q.id} className="msb-q" style={{ borderTop: i ? `1px solid ${line}` : 'none', padding: isMobile ? '12px 0' : '8px 0' }}>
             <div style={{ display: 'flex', gap: 8, alignItems: isMobile ? 'center' : 'flex-start', flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
