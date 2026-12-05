@@ -83,7 +83,7 @@ export const absenteesHtml = (absent, o = {}, { autoPrint = true } = {}) => page
 // ── 5. Result slips: 4 small slips on an A4 page, to cut and hand out ──
 function slipsBody(reports, o) {
   const slip = c => `<div class="slip"><div class="sh"><b>${esc(o.institute || '')}</b><span>${esc(o.title || '')}${o.date ? ' · ' + esc(o.date) : ''}</span></div>
-<div class="sw"><div><small>Name</small><b>${esc(c.name)}</b></div><div><small>Class</small><b>${esc(c.batch || '—')}</b></div><div><small>GCC</small><b>${esc(c.gcc || '—')}</b></div><div><small>Rank</small><b>${c.rank}/${c.of}${c.batchOf > 1 ? ` · class ${c.batchRank}/${c.batchOf}` : ''}</b></div></div>
+<div style="display:flex;gap:3mm">${c.photo ? `<img src="${esc(c.photo)}" alt="" style="width:15mm;height:18mm;object-fit:cover;border-radius:1mm;border:1px solid #132a4f">` : ''}<div class="sw" style="flex:1"><div><small>Name</small><b>${esc(c.name)}</b></div><div><small>Class</small><b>${esc(c.batch || '—')}</b></div><div><small>GCC</small><b>${esc(c.gcc || '—')}</b></div><div><small>Rank</small><b>${c.rank}/${c.of}${c.batchOf > 1 ? ` · class ${c.batchRank}/${c.batchOf}` : ''}</b></div></div></div>
 <table><tr>${c.subjects.map(s => thSub(s.label)).join('')}<th>Total</th><th>%</th></tr><tr>${c.subjects.map(s => `<td>${r2(s.marks)}<small>/${s.max}</small></td>`).join('')}<td><b>${r2(c.total)}</b><small>/${c.max}</small></td><td><b>${c.pct ?? ''}</b></td></tr></table>
 <div class="sf"><span>${c.qualified ? (c.qualified.ok ? '✅ Qualified' : '❌ Not qualified') : esc(c.band?.label || '')}</span><span>Parent's signature ____________</span></div></div>`
   const pages = []; for (let i = 0; i < reports.cards.length; i += 4) pages.push(reports.cards.slice(i, i + 4))
@@ -98,8 +98,8 @@ export const resultSlipsHtml = (reports, o = {}, { autoPrint = true } = {}) => p
 function registerBody(reports, o) {
   const labels = reports.cards[0]?.subjects.map(s => s.label) || []
   return classesOf(reports).map(({ batch, cards }) => `<div class="sec">${head(o, ['REGISTER', batch])}<h2>Mark register — ${esc(batch)} (${cards.length})</h2>
-<table><thead><tr><th>Class rank</th><th class="l">Name</th><th>GCC no.</th>${labels.map(thSub).join('')}<th>Total</th><th>%</th><th>Overall rank</th><th style="width:22mm">Signature</th></tr></thead>
-<tbody>${[...cards].sort((a, b) => a.batchRank - b.batchRank || a.name.localeCompare(b.name)).map(c => `<tr><td><b>${c.batchRank}</b></td><td class="l">${esc(c.name)}</td><td>${esc(c.gcc || '')}</td>${c.subjects.map(s => `<td>${r2(s.marks)}</td>`).join('')}<td><b>${r2(c.total)}</b></td><td>${c.pct ?? ''}</td><td>${c.rank}</td><td></td></tr>`).join('')}</tbody></table>
+<table><thead><tr><th>Class rank</th>${o.photos ? '<th>Photo</th>' : ''}<th class="l">Name</th><th>GCC no.</th>${labels.map(thSub).join('')}<th>Total</th><th>%</th><th>Overall rank</th><th style="width:22mm">Signature</th></tr></thead>
+<tbody>${[...cards].sort((a, b) => a.batchRank - b.batchRank || a.name.localeCompare(b.name)).map(c => `<tr><td><b>${c.batchRank}</b></td>${o.photos ? `<td style="padding:1px">${c.photo ? `<img src="${esc(c.photo)}" alt="" style="width:9mm;height:11mm;object-fit:cover;border-radius:1mm;display:block;margin:auto">` : ''}</td>` : ''}<td class="l">${esc(c.name)}</td><td>${esc(c.gcc || '')}</td>${c.subjects.map(s => `<td>${r2(s.marks)}</td>`).join('')}<td><b>${r2(c.total)}</b></td><td>${c.pct ?? ''}</td><td>${c.rank}</td><td></td></tr>`).join('')}</tbody></table>
 <div class="sig" style="position:static;margin-top:18mm"><div>Class teacher</div><div>Exam controller</div><div>Principal</div></div></div>`).join('')
 }
 export const markRegisterHtml = (reports, o = {}, { autoPrint = true } = {}) => page(`Mark register – ${o.title || ''}`, registerBody(reports, o), '', autoPrint)

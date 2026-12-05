@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { GUESTS_KEY, parseGuests } from './lib/missionSainikStudents'
+import { withPhotoLinks } from './useSainikRoster'
 import { RESULT_CLASS_KEYS, studentKey, placeStudents, parseSetting, RESULT_CLASSES_KEY, autoPlaceFromScan } from './lib/resultClasses'
 import { studentIndex } from './lib/omrMarks'
 import { loadAll } from './lib/mockTestStore'
@@ -276,7 +277,8 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   const [pf, setPf] = useState({ result: '', top: 0, topN: 5 })
   const PACK = [['comparison', 'Class comparison'], ['grades', 'Grade distribution'], ['toppers', 'Subject toppers'], ['register', 'Mark register'], ['absent', 'Absentees'], ['slips', 'Result slips']]
   const [packParts, setPackParts] = useState({ comparison: true, grades: true, toppers: true, register: true, absent: true, slips: false })   // print filters (the class comes from the CLASS chips)
-  const printReports = (kind2) => {
+  const [withPhotos, setWithPhotos] = useState(true)   // student photos from the ERP on the printouts
+  const printReports = async (kind2) => {
     if (!keyCount) return setMsg?.('Type or load the answer key first.')
     if (!checked.length) return setMsg?.('There are no checked sheets to print.')
     const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
@@ -284,10 +286,19 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
       marksNote: `${marksCfg.by ? 'each section has its own marks per right answer' : `${marksCfg.right} mark${marksCfg.right === 1 ? '' : 's'} for a right answer`}${marksCfg.wrong ? `, ${marksCfg.wrong} for a wrong answer` : ', no negative marking'}` }
     o.cutText = [cut.total !== '' ? `overall cut-off ${cut.total}%` : '', cut.section !== '' ? `each subject ${cut.section}%` : ''].filter(Boolean).join(', ')
     // the class chips and the print filters choose the students; By class prints each class on its own (report cards in class order)
-    const rep = filterReports(reports, { result: pf.result, top: Number(pf.top) || 0, byClass })
+    let rep = filterReports(reports, { result: pf.result, top: Number(pf.top) || 0, byClass })
+    // 📷 the students' photos from the ERP (private storage: short-lived links made now, for this print)
+    if (withPhotos && rep.count) {
+      try { w.document.write('<p style="font:14px Arial;padding:20px">Loading photos…</p>') } catch { /* ignore */ }
+      const byId = new Map((roster || []).map(x => [x.id, x]))
+      const people = await withPhotoLinks(rep.cards.map(c => byId.get(c.id)).filter(Boolean).map(x => ({ id: x.id, photo: x.photo || '', photoPath: x.photoPath || '' })))
+      const ph = new Map(people.filter(x => x.photo).map(x => [x.id, x.photo]))
+      rep = { ...rep, cards: rep.cards.map(c => (ph.get(c.id) ? { ...c, photo: ph.get(c.id) } : c)) }
+      try { w.document.open() } catch { /* ignore */ }
+    }
     if (!rep.count) { w.close(); return setMsg?.('No student matches the print filters.') }
     const sel = [flt.batch || (byClass ? 'class-wise' : 'all classes'), pf.result === 'qualified' ? 'qualified' : pf.result === 'not' ? 'not qualified' : '', Number(pf.top) > 0 ? `top ${pf.top}${byClass || flt.batch ? ' of each class' : ''}` : ''].filter(Boolean).join(' · ')
-    o.title = `${o.title} · ${sel}`
+    o.title = `${o.title} · ${sel}`; o.photos = withPhotos
     // students of the list (the chosen class) with no checked sheet
     const seen = new Set(reports.cards.map(c => c.id).filter(v => v != null))
     const absent = (roster || []).filter(x => !seen.has(x.id) && (!flt.batch || x.batch === flt.batch)).map(x => ({ name: x.name, gcc: x.gcc, batch: x.batch, phone: x.phone }))
@@ -542,6 +553,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
             <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', fontWeight: 700, color: PX.sub }}>Class
               <select className="px-input" style={{ width: 'auto', padding: '4px 8px' }} value={flt.batch || ''} onChange={e => setFlt(f => ({ ...f, batch: e.target.value }))}>
                 <option value="">All classes ({checkedAll.length})</option>{classCounts.map(([b, label, n]) => <option key={b} value={b}>{label} ({n})</option>)}</select></label>
+            <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontWeight: 700, color: PX.sub }} title="Report cards, result slips, merit list and mark register show each student's photo from the ERP"><input type="checkbox" checked={withPhotos} onChange={e => setWithPhotos(e.target.checked)} /> 📷 Photos</label>
             <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontWeight: 700, color: PX.sub }}><input type="checkbox" checked={byClass} onChange={e => setByClass(e.target.checked)} /> Class-wise (each class separately, class rank)</label>
             {(cut.total !== '' || cut.section !== '') && <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', fontWeight: 700, color: PX.sub }}>Result
               <select className="px-input" style={{ width: 'auto', padding: '4px 8px' }} value={pf.result} onChange={e => setPf(p => ({ ...p, result: e.target.value }))}><option value="">Everyone</option><option value="qualified">Qualified only</option><option value="not">Not qualified only</option></select></label>}
