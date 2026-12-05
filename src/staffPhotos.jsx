@@ -39,9 +39,22 @@ async function loadPhotos(withStaff = true) {
     const rows = await getFaculty()
     ;(rows || []).forEach(r => add(r.name, r.photo_url || r.photo || r.image_url, true))
   } catch (_) {}
+  // How many DIFFERENT people share a word of a name. The same person often appears twice — in Staff (staff_profiles) and on the
+  // website's Faculty cards — and counting both made a unique first name like "Umesh" look shared, so no photo was found.
+  const countPeople = (entries, into) => {
+    const seen = new Set()
+    for (const e of entries) {
+      const who = [...e.toks].sort().join(' ')
+      if (seen.has(who)) continue
+      seen.add(who)
+      new Set(e.toks).forEach(t => into.set(t, (into.get(t) || 0) + 1))
+    }
+    // a short name ("Umesh") and the full name ("Umesh Laishram") of one person: the short one adds nothing new
+    for (const e of entries) if (e.toks.length === 1 && entries.some(x => x !== e && x.toks.length > 1 && x.toks.includes(e.toks[0]) && x.url === e.url)) into.set(e.toks[0], Math.max(1, (into.get(e.toks[0]) || 1) - 1))
+  }
   const freq = new Map()
-  list.forEach(e => new Set(e.toks).forEach(t => freq.set(t, (freq.get(t) || 0) + 1)))
-  web.list.forEach(e => new Set(e.toks).forEach(t => web.freq.set(t, (web.freq.get(t) || 0) + 1)))
+  countPeople(list, freq)
+  countPeople(web.list, web.freq)
   cache = { byId, byName, list, freq, web, hasStaff: withStaff }
   subs.forEach(f => f())
   return cache
@@ -69,14 +82,15 @@ export function findStaffPhoto(name, id) {
 
 function fuzzyPick(list, freq, name) {
   const t = tokens(name); if (!t.length) return null
-  let best = null, bestW = 0, tie = false
+  let best = null, bestW = 0, tie = false, bestWho = ''
   for (const e of list) {
     const m = matchedTokens(t, e.toks)            // [[staffWord, facultyWord], …]
     const rare = m.filter(([x, y]) => !COMMON.has(x) && !COMMON.has(y) && (freq.get(y) || 0) <= 1)
     if (!rare.length || m.length < Math.min(2, t.length)) continue
     const w = rare.length * 3 + m.length
-    if (w > bestW) { best = e.url; bestW = w; tie = false }
-    else if (w === bestW && e.url !== best) tie = true
+    const who = [...e.toks].sort().join(' ')
+    if (w > bestW) { best = e.url; bestW = w; tie = false; bestWho = who }
+    else if (w === bestW && e.url !== best && who !== bestWho) tie = true   // the same person twice (Staff + website) is not a tie
   }
   return !tie ? best : null
 }
