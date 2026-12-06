@@ -231,8 +231,18 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
     }
   }, [kind, test.id, plan.time, instName, instAddr, KINDS])
   const own = plan.print || {}
-  const pr = { ...PRINT_DEFAULTS, ...own, ...Object.fromEntries(['title', 'subtitle', 'headerNote', 'footerText', 'instructions'].map(k => [k, own[k] ? own[k] : smart[k]])) }
+  // The office seal, the Exam Coordinator's signature and name are saved ONCE for every test of this screen (one setting,
+  // `arrange:<first kind>:brand`), so each test's duty chart prints with them. A test's own old value still wins.
+  const brandKey = `arrange:${firstKind}:brand`, brandRaw = settings[brandKey]
+  const brand = useMemo(() => { try { return JSON.parse(brandRaw || '{}') || {} } catch { return {} } }, [brandRaw])
+  const BRAND = ['coordSig', 'coordSeal', 'coordinator']
+  const pr = { ...PRINT_DEFAULTS, ...Object.fromEntries(BRAND.filter(k => brand[k]).map(k => [k, brand[k]])), ...own, ...Object.fromEntries(['title', 'subtitle', 'headerNote', 'footerText', 'instructions'].map(k => [k, own[k] ? own[k] : smart[k]])) }
   const setPrint = patch => edit({ print: { ...(plan.print || {}), ...patch } })
+  const setBrand = async patch => {        // saved at once for every test; the test's own copy is dropped so the shared one shows
+    const ok = await putSetting?.(brandKey, JSON.stringify({ ...brand, ...patch }))
+    if (Object.keys(patch).some(k => k in own)) { const np = { ...own }; Object.keys(patch).forEach(k => delete np[k]); edit({ print: np }) }
+    setMsg?.(ok ? '✅ Saved for every test’s duty chart' : '❌ Not saved')
+  }
   const autoPrint = () => { edit({ print: { ...(plan.print || {}), ...smart, sigs: 'Invigilator, Centre Superintendent, Principal', sigOn: true, pageNo: true, stamp: true, big: true } }); setMsg?.('✅ Header, footer, instructions and signatures filled in from the exam details') }
   const [printSel, setPrintSel] = useState(() => new Set())          // rooms chosen for printing (none chosen = all)
   const onlyRoom = useRef(null)                                      // one-off room choice for the "Print this room" button
@@ -339,9 +349,9 @@ ${cards}
     duty: (signed = true) => setPrev({ title: `Invigilator duty chart · ${signed ? 'with' : 'without'} signature`, duty: true, signed, html: docHtml('Invigilator duty', dutyBody(signed), pr, stampText(), { preview: true }) }),
     csv: () => { const url = URL.createObjectURL(new Blob([planToCsv(plan, everyone)], { type: 'text/csv' })); const a = document.createElement('a'); a.href = url; a.download = `Seating_${test.id}.csv`.replace(/\s+/g, '_'); a.click(); URL.revokeObjectURL(url) },
   }
-  const pickImage = (file, field, max = 220) => {        // a logo or signature: kept small (under about 60 KB) because it is saved inside the plan setting
+  const pickImage = (file, field, max = 220, put = url => setPrint({ [field]: url })) => {        // a logo, seal or signature: kept small (under about 60 KB) because it is saved inside a setting
     if (!file) return; const fr = new FileReader()
-    fr.onload = () => { const im = new Image(); im.onload = () => { const url = fitDataUrl(im.width, im.height, (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h); return c.toDataURL('image/png') }, { max }); setPrint({ [field]: url }) }; im.src = fr.result }
+    fr.onload = () => { const im = new Image(); im.onload = () => { const url = fitDataUrl(im.width, im.height, (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h); return c.toDataURL('image/png') }, { max }); put(url) }; im.src = fr.result }
     fr.readAsDataURL(file)
   }
   const pickLogo = file => pickImage(file, 'logo', 220)
@@ -419,7 +429,7 @@ ${cards}
         </div>}
         {editable && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
           <label style={{ ...lab, display: 'inline-flex', gap: 6, alignItems: 'center' }}>Copy from
-            <select className="px-input" style={{ width: 'auto' }} value={copyFrom} onChange={e => setCopyFrom(e.target.value)}><option value="">— another test —</option>{Object.keys(settings).filter(k => k.startsWith('arrange:') && k !== key).sort().map(k => { const [, kd, no] = k.split(':'); return <option key={k} value={k}>{EXAM_KINDS[kd]?.tests().find(t => String(t.no) === no)?.id || k}</option> })}</select></label>
+            <select className="px-input" style={{ width: 'auto' }} value={copyFrom} onChange={e => setCopyFrom(e.target.value)}><option value="">— another test —</option>{Object.keys(settings).filter(k => k.startsWith('arrange:') && !k.endsWith(':brand') && k !== key).sort().map(k => { const [, kd, no] = k.split(':'); return <option key={k} value={k}>{EXAM_KINDS[kd]?.tests().find(t => String(t.no) === no)?.id || k}</option> })}</select></label>
           <button type="button" className="px-hbtn" disabled={!copyFrom} onClick={copyIn}>⧉ Copy arrangement</button>
           <button type="button" className="px-hbtn" disabled={!history.length} onClick={undo}>↩ Undo</button>
         </div>}
@@ -516,9 +526,9 @@ ${cards}
           <label style={lab}>Watermark<input className="px-input" disabled={!editable} placeholder="e.g. CONFIDENTIAL" value={pr.watermark} onChange={e => setPrint({ watermark: e.target.value })} /></label>
           <label style={{ ...lab, gridColumn: isMobile ? undefined : 'span 2' }}>Instructions to candidates (printed under the seating plan and door list)<textarea className="px-input" rows={2} disabled={!editable} placeholder={smart.instructions} value={own.instructions || ''} onChange={e => setPrint({ instructions: e.target.value })} /></label>
           <label style={lab}>Signature lines (comma separated)<input className="px-input" disabled={!editable} value={pr.sigs} onChange={e => setPrint({ sigs: e.target.value })} /></label>
-          <label style={lab}>Exam Coordinator (name on the duty chart)<input className="px-input" disabled={!editable} placeholder="e.g. Sir ____" value={pr.coordinator} onChange={e => setPrint({ coordinator: e.target.value })} /></label>
-          <label style={lab}>Coordinator signature picture<span style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 3 }}><input type="file" accept="image/*" disabled={!editable} onChange={e => { pickImage(e.target.files?.[0], 'coordSig', 420); e.target.value = '' }} />{pr.coordSig && <><img src={pr.coordSig} alt="Signature" style={{ height: 30 }} /><button type="button" className="px-hbtn" disabled={!editable} onClick={() => setPrint({ coordSig: '' })}>Remove</button></>}</span></label>
-          <label style={lab}>Office seal picture (round stamp, scanned on white)<span style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 3 }}><input type="file" accept="image/*" disabled={!editable} onChange={e => { pickImage(e.target.files?.[0], 'coordSeal', 360); e.target.value = '' }} />{pr.coordSeal && <><img src={pr.coordSeal} alt="Office seal" style={{ height: 34 }} /><button type="button" className="px-hbtn" disabled={!editable} onClick={() => setPrint({ coordSeal: '' })}>Remove</button></>}</span></label>
+          <label style={lab}>Exam Coordinator (name on the duty chart, every test)<input className="px-input" disabled={!editable} placeholder="e.g. Sir ____" defaultValue={pr.coordinator} key={'co' + pr.coordinator} onBlur={e => { if (e.target.value !== pr.coordinator) setBrand({ coordinator: e.target.value.trim() }) }} /></label>
+          <label style={lab}>Coordinator signature picture (every test)<span style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 3 }}><input type="file" accept="image/*" disabled={!editable} onChange={e => { pickImage(e.target.files?.[0], 'coordSig', 420, url => setBrand({ coordSig: url })); e.target.value = '' }} />{pr.coordSig && <><img src={pr.coordSig} alt="Signature" style={{ height: 30 }} /><button type="button" className="px-hbtn" disabled={!editable} onClick={() => setBrand({ coordSig: '' })}>Remove</button></>}</span></label>
+          <label style={lab}>Office seal picture (every test; a PNG with a clear background prints best)<span style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 3 }}><input type="file" accept="image/*" disabled={!editable} onChange={e => { pickImage(e.target.files?.[0], 'coordSeal', 360, url => setBrand({ coordSeal: url })); e.target.value = '' }} />{pr.coordSeal && <><img src={pr.coordSeal} alt="Office seal" style={{ height: 34 }} /><button type="button" className="px-hbtn" disabled={!editable} onClick={() => setBrand({ coordSeal: '' })}>Remove</button></>}</span></label>
           <label style={lab}>Ref. No. on the duty chart<input className="px-input" disabled={!editable} placeholder="blank = a line to write it by hand" value={pr.dutyRef} onChange={e => setPrint({ dutyRef: e.target.value })} /></label>
           <label style={{ ...lab, gridColumn: isMobile ? undefined : 'span 2' }}>Note on the duty chart<textarea className="px-input" rows={2} disabled={!editable} placeholder="All invigilators are requested to report 15 minutes prior to the scheduled examination time." value={pr.dutyNote} onChange={e => setPrint({ dutyNote: e.target.value })} /></label>
         </div>
