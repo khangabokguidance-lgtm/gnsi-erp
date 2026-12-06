@@ -92,12 +92,25 @@ export default function MissionSainikControl({ rows = [], settings = {}, putSett
           </div>)}
       </PremiumCard>
 
-      <PremiumCard title="Who has admin powers" subtitle="Everything in the Admin tab, the syllabus plan, the panel and deleting">
-        <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
-          <div><b>By role:</b> {[...ADMIN_ROLES, ...MS_ADMIN_ROLES].join(', ')}</div>
-          <div><b>Named helpers:</b> {MS_DELEGATES.map(t => { const hit = staffDir.map(x => x.name).filter(n => String(n).toLowerCase().split(/[^a-z0-9]+/).includes(t.toLowerCase())); return hit.length === 1 ? hit[0] : `${t}${hit.length > 1 ? ` (matches ${hit.length} staff — not active)` : ' (no match)'}` }).join(' · ')}</div>
-          <small style={{ color: PX.sub }}>Helpers are set in <code>MS_DELEGATES</code> and in the Supabase table <code>mission_sainik_delegates</code>.</small>
-        </div>
+      <PremiumCard title="Who has admin powers" subtitle="Two levels: full admins can do everything; Computer Staffs and named helpers do everything except the Panel and the Teacher League">
+        {(() => {
+          const helpers = MS_DELEGATES.map(t => { const hit = staffDir.map(x => x.name).filter(n => String(n).toLowerCase().split(/[^a-z0-9]+/).includes(t.toLowerCase())); return hit.length === 1 ? { name: hit[0] } : { name: t, warn: hit.length > 1 ? `matches ${hit.length} staff — not active` : 'no matching staff — not active' } })
+          const box = { padding: '10px 14px', borderRadius: 12, border: `1px solid ${PX.line}`, background: PX.tint, fontSize: 13, lineHeight: 1.5 }
+          return <div style={{ display: 'grid', gap: 10, gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr' }}>
+            <div style={box}>
+              <b style={{ color: PX.navy }}>Full admins</b>
+              <div><b>By role:</b> {ADMIN_ROLES.join(', ')}</div>
+              <div style={{ color: PX.sub, marginTop: 4 }}>Everything: the Admin tab, the syllabus plan, deleting tasks and marks, printing, <b>changing the Panel</b> (who sets and verifies) and the <b>Teacher League</b>.</div>
+            </div>
+            <div style={box}>
+              <b style={{ color: PX.navy }}>Computer Staffs &amp; named helpers</b>
+              <div><b>By role:</b> {MS_ADMIN_ROLES.join(', ')}</div>
+              <div><b>Named helpers:</b> {helpers.map((h, i) => <span key={h.name}>{i ? ' · ' : ''}{h.name}{h.warn && <span style={{ color: PX.warn }}> ({h.warn})</span>}</span>)}</div>
+              <div style={{ color: PX.sub, marginTop: 4 }}>The same as full admins — the Admin tab, syllabus plan, deleting and printing — <b>except</b> they cannot change the Panel or see the Teacher League.</div>
+            </div>
+          </div>
+        })()}
+        <small style={{ color: PX.sub, display: 'block', marginTop: 8 }}>Helpers are set in <code>MS_DELEGATES</code> and in the Supabase table <code>mission_sainik_delegates</code>.</small>
       </PremiumCard>
     </>
   )
