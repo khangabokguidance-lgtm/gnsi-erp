@@ -21,7 +21,7 @@ export function subjectToppers(cards, n = 5) {
   return labels.map(l => {
     const list = cards.map(c => ({ c, s: c.subjects.find(x => x.label === l) })).filter(x => x.s && x.s.q > 0).sort((a, b) => b.s.marks - a.s.marks || a.c.name.localeCompare(b.c.name))
     const out = []; let prev = 0
-    list.forEach((x, i) => { const rank = i && list[i - 1].s.marks === x.s.marks ? prev : i + 1; prev = rank; if (rank <= n) out.push({ rank, name: x.c.name, batch: x.c.batch, gcc: x.c.gcc, marks: x.s.marks, max: x.s.max, pct: x.s.pct }) })
+    list.forEach((x, i) => { const rank = i === 0 ? 1 : list[i - 1].s.marks === x.s.marks ? prev : prev + 1; prev = rank; if (rank <= n) out.push({ rank, name: x.c.name, batch: x.c.batch, gcc: x.c.gcc, marks: x.s.marks, max: x.s.max, pct: x.s.pct }) })
     return { label: l, top: out }
   })
 }

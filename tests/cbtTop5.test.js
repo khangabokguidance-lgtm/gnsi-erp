@@ -35,7 +35,7 @@ test('per class: the top of each class in the school order, guests and unclassif
 test('full names only when the admin asks; ties share a rank; totals for the trend', () => {
   assert.equal(makeTop5Snapshot({ entries, nameStyle: 'full' }).overall[1].name, 'Moirangthem Himan Singh')
   const tie = makeTop5Snapshot({ entries: [e('A One', 'umeed', 'Umeed', 90), e('B Two', 'umeed', 'Umeed', 90), e('C Three', 'umeed', 'Umeed', 80)] })
-  assert.deepEqual(tie.overall.map(x => x.rank), [1, 1, 3])
+  assert.deepEqual(tie.overall.map(x => x.rank), [1, 1, 2])
   const s = makeTop5Snapshot({ entries })
   assert.equal(s.stats.appeared, 10); assert.equal(s.stats.topPercent, 99); assert.equal(s.stats.max, 100)
 })

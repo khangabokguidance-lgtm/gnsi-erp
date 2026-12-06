@@ -131,6 +131,6 @@ export function league({ people = [], tasks = [], questions = [], signoffs = [],
   })
   out.sort((a, b) => b.points - a.points || b.parts.question - a.parts.question || a.name.localeCompare(b.name))
   let rank = 0, last = null
-  out.forEach((r, i) => { if (r.points !== last) { rank = i + 1; last = r.points } r.rank = rank })
+  out.forEach((r, i) => { if (r.points !== last) { rank++; last = r.points } r.rank = rank })
   return out
 }

@@ -18,6 +18,6 @@ export function meritList(marks, cols, testNo = 0) {
     const total = cols.reduce((n, [k]) => n + e.parts[k], 0)
     return { name: e.name, parts: e.parts, total, max: e.max, tests: e.tests.size, pct: e.max ? Math.round((total / e.max) * 1000) / 10 : 0 }
   }).sort((a, b) => b.pct - a.pct || b.total - a.total || a.name.localeCompare(b.name))
-  rows.forEach((r, i) => { r.rank = i && rows[i - 1].pct === r.pct ? rows[i - 1].rank : i + 1 })
+  rows.forEach((r, i) => { r.rank = i === 0 ? 1 : rows[i - 1].pct === r.pct ? rows[i - 1].rank : rows[i - 1].rank + 1 })
   return { rows, fullMax: cols.reduce((n, [, , m]) => n + m, 0), tests: new Set(use.map(r => r.test_no)).size }
 }

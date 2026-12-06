@@ -33,7 +33,7 @@ test('buildMarkRows saves only students who appeared, totals the marks and ranks
     5: { marks: {}, absent: false },                            // nothing entered: not saved
   }
   const rows = buildMarkRows({ series: 'Pre Mock Test 2027', test, batch: 'Achiever', kind: 'pre', students, entries, who: 'Admin' })
-  assert.deepEqual(rows.map(r => [r.student_name, r.total, r.rank]), [['Asha', 70, 1], ['Bimol', 70, 1], ['Chaoba', 45, 3]])
+  assert.deepEqual(rows.map(r => [r.student_name, r.total, r.rank]), [['Asha', 70, 1], ['Bimol', 70, 1], ['Chaoba', 45, 2]])
   assert.equal(rows[0].max_total, 300); assert.equal(rows[0].series, 'Pre Mock Test 2027'); assert.equal(rows[0].test_no, 1); assert.equal(rows[0].batch, 'Achiever')
   assert.deepEqual(rows[0].max_marks.Mathematics, 50)
 })

@@ -13,7 +13,7 @@ export function shortName(name) {
 const rankPool = (pool, n) => {
   const sorted = [...pool].sort((a, b) => b.marks - a.marks || (a.took ?? 1e9) - (b.took ?? 1e9) || a.name.localeCompare(b.name))
   let rank = 0, prev = null
-  sorted.forEach((e, i) => { if (prev === null || e.marks !== prev) { rank = i + 1; prev = e.marks } e._r = rank })
+  sorted.forEach((e, i) => { if (prev === null || e.marks !== prev) { rank++; prev = e.marks } e._r = rank })
   return sorted.slice(0, n)
 }
 

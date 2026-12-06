@@ -71,7 +71,7 @@ export function staffBoard({ assignments = [], rows = [], signoffs = [], same = 
   })
   list.sort((a, b) => b.points - a.points || b.progress - a.progress || a.name.localeCompare(b.name))
   let rank = 0, last = null
-  list.forEach((p, i) => { if (p.points !== last) { rank = i + 1; last = p.points } p.rank = p.uploaded ? rank : null })
+  list.forEach((p, i) => { if (p.points !== last) { rank++; last = p.points } p.rank = p.uploaded ? rank : null })
   return { people: list, median: med, top, team: { uploaded: list.reduce((a, p) => a + p.uploaded, 0), target: list.reduce((a, p) => a + p.target, 0), points: round1(list.reduce((a, p) => a + p.points, 0)) } }
 }
 

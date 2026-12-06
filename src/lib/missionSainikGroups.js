@@ -24,7 +24,7 @@ export function testsWithResults(results, series, students) {
 // Best first by percentage then marks, students on the same percentage share a rank (1, 2, 2, 4) — also when they sat papers of different totals; rows with no result (pct null) come last with rank null.
 export function rankRows(rows) {
   const ranked = rows.filter(r => r.pct != null).sort((a, b) => b.pct - a.pct || b.total - a.total || a.name.localeCompare(b.name))
-  ranked.forEach((r, i) => { r.rank = i && ranked[i - 1].pct === r.pct ? ranked[i - 1].rank : i + 1 })
+  ranked.forEach((r, i) => { r.rank = i === 0 ? 1 : ranked[i - 1].pct === r.pct ? ranked[i - 1].rank : ranked[i - 1].rank + 1 })
   const none = rows.filter(r => r.pct == null).sort((a, b) => a.name.localeCompare(b.name)).map(r => ({ ...r, rank: null }))
   return [...ranked, ...none]
 }

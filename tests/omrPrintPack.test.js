@@ -13,8 +13,8 @@ test('classes in Achiever, Champion, Leader order', () => {
 })
 test('subject toppers share a rank on equal marks', () => {
   const t = subjectToppers(R.cards, 2)
-  assert.deepEqual(t[0].top.map(x => [x.name, x.rank]), [['A', 1], ['C', 1]])
-  assert.deepEqual(t[1].top.map(x => x.name), ['B', 'C'])
+  assert.deepEqual(t[0].top.map(x => [x.name, x.rank]), [['A', 1], ['C', 1], ['B', 2]])
+  assert.deepEqual(t[1].top.map(x => x.name), ['B', 'C', 'A'])
 })
 test('class comparison and grades', () => {
   const c = classComparison(R)
@@ -33,5 +33,5 @@ test('every printout renders', () => {
 
 test('subject toppers with more students than N (no crash, ties kept)', () => {
   const cards = [9, 8, 8, 7, 6, 5].map((m, i) => ({ name: 'S' + i, batch: 'Achiever', subjects: [{ label: 'Maths', marks: m, max: 10, pct: m * 10, q: 5 }] }))
-  assert.deepEqual(subjectToppers(cards, 3)[0].top.map(x => [x.name, x.rank]), [['S0', 1], ['S1', 2], ['S2', 2]])
+  assert.deepEqual(subjectToppers(cards, 3)[0].top.map(x => [x.name, x.rank]), [['S0', 1], ['S1', 2], ['S2', 2], ['S3', 3]])
 })

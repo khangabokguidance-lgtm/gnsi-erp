@@ -23,7 +23,7 @@ export function prizeList(rows, { testNo = 0, topN = 3 } = {}) {
   const sorted = [...students].sort((a, b) => b.pct - a.pct || a.name.localeCompare(b.name))
   // toppers: rank ties share; everyone with rank ≤ topN wins
   let rank = 0, prev = null
-  sorted.forEach((s, i) => { if (s.pct !== prev) { rank = i + 1; prev = s.pct } s.rank = rank })
+  sorted.forEach((s, i) => { if (s.pct !== prev) { rank++; prev = s.pct } s.rank = rank })
   for (const s of sorted.filter(x => x.rank <= topN)) out.push({ group: 'Toppers', award: `Rank ${s.rank}`, ...pick(s), detail: `${s.pct}%`, order: s.rank })
   // subject toppers
   const subjects = [...new Set(students.flatMap(s => Object.keys(s.subj)))]

@@ -266,7 +266,7 @@ export function rankRows(rows, sections) {
   return sorted.map((r, i) => {
     // Candidates who tie on every criterion share a rank.
     const same = prev && prev.total === r.total && sections.every(s => (Number(prev.scores?.[s.name]) || 0) === (Number(r.scores?.[s.name]) || 0)) && prev.dob === r.dob
-    const rank = same ? prevRank : i + 1
+    const rank = same ? prevRank : prevRank + 1
     prev = r; prevRank = rank
     const cat = r.category || 'General'
     catCount[cat] = (catCount[cat] || 0) + 1
