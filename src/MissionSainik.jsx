@@ -265,10 +265,12 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   }, [staffDir, sessionUser])
   const isRealAdmin = isAdminRole(currentUser?.role) || currentUser?.msDelegate   // Johnson & Sumanta help the admin here
   // The Panel (who sets and verifies) is changed only by a true admin (Admin / Administrator / Co-Admin) — not delegates or Computer Staffs.
-  const canEditPanel = isAdminRole(currentUser?.role)
+  // Computer Staffs and the named helpers keep most admin powers, but NOT: deleting, the syllabus plan, choosing setters / verifiers, printing and the Admin tab — full admins only.
+  const isFullAdmin = isAdminRole(currentUser?.role)
+  const canEditPanel = isFullAdmin
   const seesLeague = isAdminRole(currentUser?.role)   // Teacher League: the admin only (not delegates or staff)
   // Printing in Mission Sainik is for admins only; for everyone else every print (buttons, Ctrl+P, print windows) is blocked while the module is open.
-  useEffect(() => (isRealAdmin ? undefined : blockPrinting(MISSION_SAINIK_PRINT_MESSAGE)), [isRealAdmin])
+  useEffect(() => (isFullAdmin ? undefined : blockPrinting(MISSION_SAINIK_PRINT_MESSAGE)), [isFullAdmin])
   // Everyone on staff manages everything here (reassign, approve, syllabus, marks). Updates are stamped with the user's name.
   const isAdmin = true
   // Open to every logged-in staff member: non-admins can only move tasks they set or verify (see allowedStatuses).
@@ -360,12 +362,12 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   }, [loadSettings])
   // Menu: the admin chooses which screens staff see (Admin → Menu); the same setting drives the menu, the flow and the redirect below.
   const menuHidden = useMemo(() => hiddenFrom(settings.menu_hidden), [settings.menu_hidden])
-  const navGroups = useMemo(() => applyMenu(NAV_GROUPS, menuHidden, isRealAdmin).map(g => ({ ...g, items: g.items.filter(i => i[0] !== 'league' || seesLeague) })).filter(g => g.items.length), [menuHidden, isRealAdmin, seesLeague])
+  const navGroups = useMemo(() => applyMenu(NAV_GROUPS, menuHidden, isRealAdmin).map(g => ({ ...g, items: g.items.filter(i => (i[0] !== 'league' || seesLeague) && (i[0] !== 'admin' || isFullAdmin)) })).filter(g => g.items.length), [menuHidden, isRealAdmin, seesLeague, isFullAdmin])
   const visibleTabs = useMemo(() => visibleTabIds(navGroups), [navGroups])
   const notices = useSainikNotices(currentUser, today)   // the latest notices; the newest unread one flashes by itself
   const [adminLeague, setAdminLeague] = useState(true)   // Admin → Teacher League panel open
   const [menuDraft, setMenuDraft] = useState(null)       // the admin's unsaved menu choice (a Set of hidden screens)
-  useEffect(() => { if (!isRealAdmin && !visibleTabs.has(tab)) setTab('overview') }, [tab, visibleTabs, isRealAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if ((!isRealAdmin && !visibleTabs.has(tab)) || (tab === 'admin' && !isFullAdmin)) setTab('overview') }, [tab, visibleTabs, isRealAdmin, isFullAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
   const putSetting = async (key, value) => {
     const { error } = await supabase.from('mission_sainik_settings').upsert({ key, value: String(value), updated_by: currentUser?.name || '', updated_at: new Date().toISOString() }, { onConflict: 'key' })
     if (error) { setMsg('❌ ' + error.message + (key === 'rollcall_groups' && !isRealAdmin ? ' — run migration 20270103_mission_sainik_rollcall_move.sql so staff can move students' : ' (admins only; migration 20261209 must be run)')); return false }
@@ -477,7 +479,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   }, [])
   useEffect(() => { loadExtra() }, [loadExtra])
   const saveChapter = async (test_no, subject, chapter) => {
-    if (!isRealAdmin) return setMsg('Only an admin can change the syllabus plan.')   // every other rule follows this plan
+    if (!isFullAdmin) return setMsg('Only a full admin can change the syllabus plan.')   // every other rule follows this plan
     if ((syl[test_no + '|' + subject] || '') === chapter) return
     setSyl(m => ({ ...m, [test_no + '|' + subject]: chapter }))
     const { error } = await supabase.from(SYL_TABLE).upsert({ test_no, subject, chapter, updated_by: currentUser?.name || '', updated_at: new Date().toISOString() }, { onConflict: 'test_no,subject' })
@@ -502,7 +504,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     setEditMarksId(r.id); scrollToTop(true)
   }
   const deleteMarks = async r => {
-    if (!isRealAdmin) return setMsg('Only an admin can delete marks.')
+    if (!isFullAdmin) return setMsg('Only a full admin can delete marks.')
     if (!window.confirm('Delete this entry?')) return
     const { error } = await supabase.from(MARKS_TABLE).delete().eq('id', r.id)
     if (error) return setMsg('❌ ' + error.message)
@@ -541,7 +543,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
 
   const saveTask = async (task, patch) => {
     // Who verifies a paper is the admin's choice: anyone else's change to the verifier is ignored.
-    if (!isRealAdmin && 'verifier' in patch && (patch.verifier || null) !== (task.verifier || null)) { patch = { ...patch }; delete patch.verifier; setMsg('Only an admin can choose the verifier. The rest was saved.') }
+    if (!isFullAdmin && 'verifier' in patch && (patch.verifier || null) !== (task.verifier || null)) { patch = { ...patch }; delete patch.verifier; setMsg('Only an admin can choose the verifier. The rest was saved.') }
     setBusy(true)
     const next = { ...patch, updated_by: currentUser?.name || '', updated_at: new Date().toISOString() }
     if (patch.status) {
@@ -562,7 +564,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   }
 
   const deleteTask = async task => {
-    if (!isRealAdmin) return setMsg('Only an admin can delete a task.')
+    if (!isFullAdmin) return setMsg('Only a full admin can delete a task.')
     if (!window.confirm(`Delete ${task.kind === 'test' ? 'PMT-' + String(task.test_no).padStart(2, '0') + ' · ' : 'Practice · '}${task.subject} (${fullName(task.setter)})? This cannot be undone.`)) return
     setBusy(true)
     const { error } = await supabase.from(TABLE).delete().eq('id', task.id)
@@ -576,7 +578,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     const f = addTask
     if (!f.setter.trim()) return setMsg('❌ Choose or type the setter.')
     if (!f.subject.trim()) return setMsg('❌ Enter the subject.')
-    const row = { kind: f.kind, test_no: f.kind === 'test' ? Number(f.test_no) : 0, subject: f.subject.trim(), setter: f.setter.trim(), verifier: isRealAdmin ? (f.verifier.trim() || null) : null,
+    const row = { kind: f.kind, test_no: f.kind === 'test' ? Number(f.test_no) : 0, subject: f.subject.trim(), setter: f.setter.trim(), verifier: isFullAdmin ? (f.verifier.trim() || null) : null,
       question_count: f.question_count === '' ? null : Number(f.question_count), status: 'Pending', updated_by: currentUser?.name || '', updated_at: new Date().toISOString() }
     setBusy(true)
     const { error } = await supabase.from(TABLE).insert(row)
@@ -1054,8 +1056,8 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     const exportAllot = () => downloadCsv('Mission_Sainik_allotment.csv', [['Test', 'Date', ...SUBJECTS.map(x => x.label + ' (setter)'), ...SUBJECTS.map(x => x.label + ' (status)')]].concat(TESTS.map(t => [t.id, t.date, ...SUBJECTS.map(x => byCell[t.no + '|' + x.label]?.setter || ''), ...SUBJECTS.map(x => byCell[t.no + '|' + x.label]?.status || '')])))
     return (
       <>
-      <MissionSainikSetterPlan {...{ photoOf, tests, TESTS, SUBJECTS, panelSetters, peopleAll, staffDir, today, fmtShort, saveTask, reload: load, setMsg, audit, currentUser, isAdmin: isRealAdmin, isMobile }} />
-      <MissionSainikPracticePlan {...{ coverOf, questionsPer: practiceQOf, photoOf, practiceSetters: key => (panelRows.length ? panelRows.filter(r => r.subject_key === key && r.role === 'assistant').map(r => r.name) : (PRACTICE_PANEL[key]?.assistants || [])), practice, SUBJECTS, PRACTICE_PANEL, practiceNames: key => (panelRows.length ? panelRows.filter(r => r.subject_key === key && r.role !== 'setter').map(r => r.name) : [PRACTICE_PANEL[key]?.verifier, ...(PRACTICE_PANEL[key]?.assistants || [])].filter(Boolean)), peopleAll, staffDir, reload: load, setMsg, audit, currentUser, isAdmin: isRealAdmin, isMobile }} />
+      <MissionSainikSetterPlan {...{ photoOf, tests, TESTS, SUBJECTS, panelSetters, peopleAll, staffDir, today, fmtShort, saveTask, reload: load, setMsg, audit, currentUser, isAdmin: isFullAdmin, isMobile }} />
+      <MissionSainikPracticePlan {...{ coverOf, questionsPer: practiceQOf, photoOf, practiceSetters: key => (panelRows.length ? panelRows.filter(r => r.subject_key === key && r.role === 'assistant').map(r => r.name) : (PRACTICE_PANEL[key]?.assistants || [])), practice, SUBJECTS, PRACTICE_PANEL, practiceNames: key => (panelRows.length ? panelRows.filter(r => r.subject_key === key && r.role !== 'setter').map(r => r.name) : [PRACTICE_PANEL[key]?.verifier, ...(PRACTICE_PANEL[key]?.assistants || [])].filter(Boolean)), peopleAll, staffDir, reload: load, setMsg, audit, currentUser, isAdmin: isFullAdmin, isMobile }} />
       <PremiumCard title="Allotment" subtitle="Who sets each section. Tap a cell to update it."
         right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{filterTest ? <button className="px-btn ghost" onClick={() => setFilterTest(0)}>Show all tests</button> : null}<button className="px-hbtn" onClick={exportAllot}>⬇ CSV</button></span>} bodyStyle={{ padding: 0 }}>
         <div style={{ padding: '12px 16px', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1416,8 +1418,8 @@ function MissionSainikInner({ currentUser: sessionUser }) {
         right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {canEditPanel && <button className="px-btn gold" onClick={() => setPanelDraft({ subject_key: SUBJECTS[0].key, name: '', role: panelView === 'pre' ? 'setter' : 'assistant' })}>{panelView === 'pre' ? '＋ Add setter' : '＋ Add practice member'}</button>}
           {!panelRows.length && canEditPanel && <button className="px-btn ghost" onClick={loadPanelFromNotice}>Load from notice</button>}
-          {isRealAdmin && <button className="px-btn ghost" onClick={() => printPanel('pre')}>🖨 Print Pre Mock panel</button>}
-          {isRealAdmin && <button className="px-btn ghost" onClick={() => printPanel('practice')}>🖨 Print Practice panel</button>}
+          {isFullAdmin && <button className="px-btn ghost" onClick={() => printPanel('pre')}>🖨 Print Pre Mock panel</button>}
+          {isFullAdmin && <button className="px-btn ghost" onClick={() => printPanel('practice')}>🖨 Print Practice panel</button>}
         </span>}>
         <div data-ti-skip role="tablist" aria-label="Panel" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: panelDraft ? 12 : 8 }}>
           {[['pre', '🧱 Pre Mock panel'], ['practice', '🗂️ Practice panel']].map(([k, l]) => {
@@ -1526,7 +1528,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   }
   const exportSyllabusLong = () => downloadCsv('Mission_Sainik_syllabus_import_template.csv', [['Test', 'Subject', 'Chapter']].concat(TESTS.flatMap(t => SUBJECTS.map(x => [t.no, x.short, syl[t.no + '|' + x.label] || '']))))
   const runSylImport = async () => {
-    if (!isRealAdmin) return setMsg('Only an admin can change the syllabus plan.')
+    if (!isFullAdmin) return setMsg('Only a full admin can change the syllabus plan.')
     const { rows: list, errors } = parseSyllabusText(sylImport, SUBJECTS)
     if (errors.length) return setMsg('❌ ' + errors.slice(0, 3).join(' · '))
     if (!list.length) return setMsg('❌ Nothing to import.')
@@ -1569,7 +1571,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const syllabusTab = () => (   // built only when Syllabus → Plan is open
     <>{setupNote}
       <PremiumCard title="Syllabus plan" subtitle="Chapter for each section of each test — type or pick a suggested chapter, then press Enter or click away to save. Setters see it on their task." bodyStyle={{ padding: 0, overflowX: 'auto' }}
-        right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{isRealAdmin && <button className="px-hbtn" onClick={loadPlan2026} title="Fill the 120 chapters from the Mission Sainik syllabus plan 2026-27 document">📘 Load plan 2026-27</button>}{isRealAdmin && <button className="px-hbtn" onClick={suggestPlan}>✨ Suggest plan</button>}{isRealAdmin && <button className="px-hbtn" onClick={() => setSylImport(sylImport === null ? '' : null)}>⬆ Import</button>}<button className="px-hbtn" onClick={exportSyllabus}>⬇ CSV</button><button className="px-hbtn" onClick={printSyllabusPlan}>🖨 Print</button><button className="px-hbtn" onClick={planDocx}>📝 Word</button></span>}>
+        right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{isFullAdmin && <button className="px-hbtn" onClick={loadPlan2026} title="Fill the 120 chapters from the Mission Sainik syllabus plan 2026-27 document">📘 Load plan 2026-27</button>}{isRealAdmin && <button className="px-hbtn" onClick={suggestPlan}>✨ Suggest plan</button>}{isRealAdmin && <button className="px-hbtn" onClick={() => setSylImport(sylImport === null ? '' : null)}>⬆ Import</button>}<button className="px-hbtn" onClick={exportSyllabus}>⬇ CSV</button><button className="px-hbtn" onClick={printSyllabusPlan}>🖨 Print</button><button className="px-hbtn" onClick={planDocx}>📝 Word</button></span>}>
         {sylImport !== null && (
           <div style={{ padding: 16, borderBottom: `1px solid ${PX.line}` }}>
             <div style={{ fontSize: 13, color: PX.sub, marginBottom: 6 }}>Paste lines as <b>test, subject, chapter</b> (comma or tab; subject can be Maths, Reasoning, Science, GK, Grammar or Vocab). A spreadsheet paste works. <button className="px-btn ghost" style={{ marginLeft: 6 }} onClick={exportSyllabusLong}>Download template</button></div>
@@ -1641,7 +1643,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
                       <div key={t.no} style={{ border: `1px solid ${done ? '#bfe3cc' : PX.line}`, borderRadius: 16, background: done ? '#f7fcf9' : '#fff', overflow: 'hidden' }}>
                         <div onClick={isMobile ? () => setSylOpen(o => ({ ...o, [t.no]: !open })) : undefined} role={isMobile ? 'button' : undefined} aria-expanded={isMobile ? open : undefined} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: isMobile ? '13px 14px' : '11px 14px', borderBottom: open ? `1px solid ${PX.line}` : 'none', cursor: isMobile ? 'pointer' : 'default' }}>
                           <div style={{ flex: 1 }}><div style={{ fontFamily: PX.serif, fontSize: 16, fontWeight: 600, color: PX.navy }}>{t.id}</div><div style={{ fontSize: 11.5, color: PX.sub }}>{fmtShort(t.date)}</div></div>
-                          {isRealAdmin && prevHas && open && <button type="button" className="px-btn ghost" style={{ padding: isMobile ? '8px 12px' : '4px 9px', fontSize: isMobile ? 12.5 : 11.5 }} onClick={e => { e.stopPropagation(); copyPrev(t) }} title="Fill empty boxes from the previous test">↧ Copy prev</button>}
+                          {isFullAdmin && prevHas && open && <button type="button" className="px-btn ghost" style={{ padding: isMobile ? '8px 12px' : '4px 9px', fontSize: isMobile ? 12.5 : 11.5 }} onClick={e => { e.stopPropagation(); copyPrev(t) }} title="Fill empty boxes from the previous test">↧ Copy prev</button>}
                           <span style={{ padding: '3px 9px', borderRadius: 99, fontSize: 11, fontWeight: 800, background: done ? '#dcfce7' : n ? PX.goldBg : '#f1ede3', color: done ? '#15803d' : '#8a6118' }}>{done ? '✓ Done' : `${n}/${SUBJECTS.length}`}</span>
                           {isMobile && <span aria-hidden="true" style={{ color: PX.sub, fontSize: 12, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }}>▾</span>}
                         </div>
@@ -1649,7 +1651,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
                           {SUBJECTS.map((x, i) => (
                             <label key={x.key} style={{ display: 'block', borderLeft: `4px solid ${tone(i)}`, borderRadius: 8, background: val(t, x) ? tone(i) + '12' : '#fafafa', padding: isMobile ? '8px 12px 9px' : '5px 8px 6px' }}>
                               <span style={{ display: 'block', fontSize: 10, fontWeight: 800, letterSpacing: '.09em', textTransform: 'uppercase', color: tone(i) }}>{x.short}</span>
-                              <ChapterMulti readOnly={!isRealAdmin} value={val(t, x)} onSave={v => saveChapter(t.no, x.label, v)} listId={'syl-sug-' + x.key} label={`${t.id} ${x.short} chapter`} placeholder="Add chapter…" fontSize={isMobile ? 16 : 13} minHeight={isMobile ? 40 : undefined} tint={tone(i) + '22'} />
+                              <ChapterMulti readOnly={!isFullAdmin} value={val(t, x)} onSave={v => saveChapter(t.no, x.label, v)} listId={'syl-sug-' + x.key} label={`${t.id} ${x.short} chapter`} placeholder="Add chapter…" fontSize={isMobile ? 16 : 13} minHeight={isMobile ? 40 : undefined} tint={tone(i) + '22'} />
                               <PyqLinks data={pyqData} subject={x.label} value={val(t, x)} onOpen={openPyq} />
                             </label>
                           ))}
@@ -1666,7 +1668,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
                       <td>{t.id}<div style={{ fontWeight: 500, color: PX.sub, fontSize: 11 }}>{fmtShort(t.date)}</div></td>
                       {SUBJECTS.map(x => (
                         <td key={x.key} style={{ padding: '8px 10px' }}>
-                          <ChapterMulti readOnly={!isRealAdmin} value={val(t, x)} onSave={v => saveChapter(t.no, x.label, v)} listId={'syl-sug-' + x.key} label={`${t.id} ${x.short} chapter`} placeholder="Chapter" fontSize={12} />
+                          <ChapterMulti readOnly={!isFullAdmin} value={val(t, x)} onSave={v => saveChapter(t.no, x.label, v)} listId={'syl-sug-' + x.key} label={`${t.id} ${x.short} chapter`} placeholder="Chapter" fontSize={12} />
                           <PyqLinks data={pyqData} subject={x.label} value={val(t, x)} onOpen={openPyq} compact />
                         </td>
                       ))}
@@ -1745,7 +1747,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
                   <td>T{r.test_no}</td><td>{r.batch ? <PersonCell name={r.batch} size={28} staff={false}>{r.batch}</PersonCell> : '—'}</td>
                   {MARK_COLS.map(([k, , m]) => <td key={k}><ScorePill v={r[k]} max={m} /></td>)}
                   <td><ScorePill v={tot} max={120} /></td>
-                  <td style={{ whiteSpace: 'nowrap' }}><button className="px-hbtn" onClick={() => editMarks(r)} aria-label="Edit">✎</button> {isRealAdmin && <button className="px-hbtn" onClick={() => deleteMarks(r)} aria-label="Delete">🗑</button>}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}><button className="px-hbtn" onClick={() => editMarks(r)} aria-label="Edit">✎</button> {isFullAdmin && <button className="px-hbtn" onClick={() => deleteMarks(r)} aria-label="Delete">🗑</button>}</td>
                 </tr>)
             })}</tbody>
           </table>
@@ -1852,7 +1854,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'approve' && isRealAdmin && <MissionSainikApprovals rows={rows} today={today} dueFor={dueFor} reload={load} setMsg={setMsg} audit={audit} currentUser={currentUser} isMobile={isMobile} subjects={SUBJECTS} practiceQ={practiceQMap} photoOf={photoOf}
               practiceSetters={key => (panelRows.length ? panelRows.filter(r => r.subject_key === key && r.role === 'assistant').map(r => r.name) : PRACTICE_PANEL[key]?.assistants || [])}
               onOpenPractice={(t, label) => goBuilder('practicebuilder', t, label)} onOpenTask={setSel} />}
-            {tab === 'admin' && isRealAdmin && AdminPanel()}
+            {tab === 'admin' && isFullAdmin && AdminPanel()}
           </>
         )}
       </MissionSainikShell>
@@ -1936,7 +1938,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
           </div>
         </div>
       )}
-      {sel && <TaskDialog key={sel.id} people={peopleAll} onDelete={isRealAdmin ? deleteTask : undefined} deadline={SUBMISSION_DEADLINE} chapter={syl[sel.test_no + '|' + sel.subject]} sel={sel} today={today} isAdmin={isRealAdmin} allowed={allowedStatuses(sel)} busy={busy} onSave={saveTask} onClose={() => setSel(null)} />}
+      {sel && <TaskDialog key={sel.id} people={peopleAll} onDelete={isFullAdmin ? deleteTask : undefined} deadline={SUBMISSION_DEADLINE} chapter={syl[sel.test_no + '|' + sel.subject]} sel={sel} today={today} isAdmin={isRealAdmin} allowed={allowedStatuses(sel)} busy={busy} onSave={saveTask} onClose={() => setSel(null)} />}
     </div>
   )
 }
