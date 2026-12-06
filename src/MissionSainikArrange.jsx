@@ -6,6 +6,8 @@ import { PremiumCard, PX } from './premiumUI'
 import { useSainikRoster } from './useSainikRoster'
 import { fitDataUrl } from './lib/imageFit'
 import gnsiCrest from './gnsi-crest.png'
+import defaultSeal from './assets/gnsi-office-seal.png'
+import defaultSig from './assets/exam-coordinator-signature.png'
 import { useStaffPhotos } from './staffPhotos'
 import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
 import { EXAM_KINDS } from './lib/missionSainikExam'
@@ -236,7 +238,10 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   const brandKey = `arrange:${firstKind}:brand`, brandRaw = settings[brandKey]
   const brand = useMemo(() => { try { return JSON.parse(brandRaw || '{}') || {} } catch { return {} } }, [brandRaw])
   const BRAND = ['coordSig', 'coordSeal', 'coordinator']
-  const pr = { ...PRINT_DEFAULTS, ...Object.fromEntries(BRAND.filter(k => brand[k]).map(k => [k, brand[k]])), ...own, ...Object.fromEntries(['title', 'subtitle', 'headerNote', 'footerText', 'instructions'].map(k => [k, own[k] ? own[k] : smart[k]])) }
+  // the institute's own seal and Exam Coordinator signature are built in; an uploaded picture replaces them, Remove hides them
+  const abs = u => new URL(u, window.location.href).href
+  const builtIn = { coordSeal: abs(defaultSeal), coordSig: abs(defaultSig) }
+  const pr = { ...PRINT_DEFAULTS, ...Object.fromEntries(BRAND.map(k => [k, brand[k] ?? builtIn[k] ?? ''])), ...own, ...Object.fromEntries(['title', 'subtitle', 'headerNote', 'footerText', 'instructions'].map(k => [k, own[k] ? own[k] : smart[k]])) }
   const setPrint = patch => edit({ print: { ...(plan.print || {}), ...patch } })
   const setBrand = async patch => {        // saved at once for every test; the test's own copy is dropped so the shared one shows
     const ok = await putSetting?.(brandKey, JSON.stringify({ ...brand, ...patch }))
@@ -356,13 +361,15 @@ ${cards}
   }
   const pickLogo = file => pickImage(file, 'logo', 220)
   // hand the duty list to the Notice Maker (Notices → Notice maker), where it becomes the formal “Invigilators’ Duty” notice
+  // the Notice Maker keeps only data: pictures, so a built-in seal / signature (a file URL) is read in first
+  const asDataUrl = async u => { if (!u || /^data:/.test(u)) return u || ''; try { const b = await (await fetch(u)).blob(); return await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => res(''); fr.readAsDataURL(b) }) } catch { return '' } }
   const makeDutyNotice = async () => {
     try {
       const [{ PRESETS, setInstitute }, { getInstitute }] = await Promise.all([import('./noticeMaker.js'), import('./systemSettings')])
       setInstitute(getInstitute())
       const n = PRESETS['Invigilators’ Duty'](), rooms = plan.rooms
       n.duty = { ...n.duty, series: String(pr.title || `${kindName ? kindName + ' — ' : ''}${test.id}`).toUpperCase(), dateLine: `Date: ${fmtDay(test.date)}`, shift: plan.time ? `Time: ${plan.time}` : '',
-        rows: rooms.map(r => ({ room: String(r.name).replace(/^room\s*/i, ''), name: (plan.duty[r.id] || []).filter(Boolean).join(', ') })), stamp: pr.coordSeal || '', sign: pr.coordSig || '' }
+        rows: rooms.map(r => ({ room: String(r.name).replace(/^room\s*/i, ''), name: (plan.duty[r.id] || []).filter(Boolean).join(', ') })), stamp: await asDataUrl(pr.coordSeal), sign: await asDataUrl(pr.coordSig) }
       localStorage.setItem('gnsi:notice-maker-current', JSON.stringify(n))
       setMsg?.('✅ Duty notice prepared — open Notices → Notice maker to check, print or download it')
     } catch { setMsg?.('❌ Could not prepare the notice') }
