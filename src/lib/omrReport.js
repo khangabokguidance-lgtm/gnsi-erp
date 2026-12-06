@@ -77,11 +77,11 @@ export function buildReports({ rows, roster, sections, marks, cutoffs = {}, hist
     }
   })
   cards.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
-  cards.forEach((c, i) => { c.rank = i && cards[i - 1].total === c.total ? cards[i - 1].rank : i + 1; c.of = cards.length })
+  cards.forEach((c, i) => { c.rank = i === 0 ? 1 : cards[i - 1].total === c.total ? cards[i - 1].rank : cards[i - 1].rank + 1; c.of = cards.length })   // dense: ties share a rank and the next score gets the very next rank (1, 1, 2 — never 1, 1, 3)
   // percentile (share of the group scoring below, ties counted half) and the rank inside the batch
   cards.forEach(c => { const below = cards.filter(x => x.total < c.total).length, same = cards.filter(x => x.total === c.total).length; c.percentile = Math.round(((below + same / 2) / Math.max(1, cards.length)) * 1000) / 10 })
   const perBatch = new Map(); cards.forEach(c => { const l = perBatch.get(c.batch) || []; l.push(c); perBatch.set(c.batch, l) })
-  for (const l of perBatch.values()) l.forEach((c, i) => { c.batchRank = i && l[i - 1].total === c.total ? l[i - 1].batchRank : i + 1; c.batchOf = l.length })
+  for (const l of perBatch.values()) l.forEach((c, i) => { c.batchRank = i === 0 ? 1 : l[i - 1].total === c.total ? l[i - 1].batchRank : l[i - 1].batchRank + 1; c.batchOf = l.length })
   // qualifying: the overall percentage and (if set) every subject's percentage must reach the cut-off
   const ct = Number(cutoffs.total), cs = Number(cutoffs.section), haveCut = (cutoffs.total !== '' && cutoffs.total != null && !Number.isNaN(ct)) || (cutoffs.section !== '' && cutoffs.section != null && !Number.isNaN(cs))
   if (haveCut) for (const c of cards) {

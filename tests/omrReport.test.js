@@ -37,10 +37,10 @@ test('strongest and weakest subject; none when every subject is equal', () => {
   assert.deepEqual(rep.cards[0].strongest, []); assert.deepEqual(rep.cards[0].weakest, [])        // 100 % in both
 })
 
-test('ties share a rank; the same student scanned twice counts once; unmatched sheets are kept', () => {
+test('ties share a rank and no rank is skipped (dense); the same student scanned twice counts once; unmatched sheets are kept', () => {
   const rep = buildReports({ rows: [row('1114', ['A', 'B', 'C', 'D', 'A']), row('Abhinav Laishram [1114]', ['A']), row('0809', ['A', 'B', 'C', 'D', 'A']), row('9999', [])], roster, sections: SECS, marks: MARKS })
   assert.equal(rep.count, 3)
-  assert.deepEqual(rep.cards.map(c => c.rank), [1, 1, 3])
+  assert.deepEqual(rep.cards.map(c => c.rank), [1, 1, 2])
   assert.equal(rep.cards[2].matched, false)
 })
 
