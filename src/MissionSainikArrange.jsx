@@ -5,6 +5,9 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { useSainikRoster } from './useSainikRoster'
 import { fitDataUrl } from './lib/imageFit'
+import gnsiCrest from './gnsi-crest.png'
+import defaultSeal from './assets/gnsi-office-seal.png'
+import defaultSig from './assets/exam-coordinator-signature.png'
 import { useStaffPhotos } from './staffPhotos'
 import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
 import { EXAM_KINDS } from './lib/missionSainikExam'
@@ -16,7 +19,7 @@ const short = n => String(n || '').split(/\s+/).map((w, i, a) => (i === 0 || i =
 const LEVEL = { ok: ['#e6f5ec', '#0f7a4c', '✅'], info: ['#eef4ff', '#1d4ed8', 'ℹ️'], warn: ['#fff6dc', '#8a5a00', '⚠️'], bad: ['#fdeaea', '#b42318', '⛔'] }
 
 // Header / footer / signature settings for every printout (saved with the plan)
-const PRINT_DEFAULTS = { title: '', subtitle: '', headerNote: '', footerText: '', accent: '#132a4f', logo: '', pageNo: true, stamp: true, sigOn: true, sigs: 'Invigilator, Centre Superintendent', coordinator: '', coordSig: '', dutyNote: '', watermark: '', instructions: '', showGcc: true, showBatch: true, big: true, orient: 'portrait', paper: 'A4' }
+const PRINT_DEFAULTS = { title: '', subtitle: '', headerNote: '', footerText: '', accent: '#132a4f', logo: '', pageNo: true, stamp: true, sigOn: true, sigs: 'Invigilator, Centre Superintendent', coordinator: '', coordSig: '', coordSeal: '', dutyRef: '', dutyNote: '', watermark: '', instructions: '', showGcc: true, showBatch: true, big: true, orient: 'portrait', paper: 'A4' }
 const BATCH_PAL = [['#e8f1ff', '#a9c6f5'], ['#fff1e0', '#f3c58f'], ['#e8f7ec', '#a5d9b5'], ['#fdeaf3', '#efb3d1'], ['#f1ecff', '#c6b5f2'], ['#e6f8f8', '#9bd8d8'], ['#fff8d6', '#e6d27a'], ['#eeeeee', '#c4c4c4']]
 const headerCss = pr => `.hd{display:flex;align-items:center;gap:14px;border-top:5px solid ${pr.accent};border-bottom:1.5px solid ${pr.accent};padding:8px 4px 8px;margin-bottom:8px}.hd .logo{height:52px;max-width:90px;object-fit:contain}.hd .ti{flex:1;min-width:0}.hd .in{font-size:19px;font-weight:800;color:${pr.accent};line-height:1.15}.hd .ex{font-size:13px;font-weight:700;color:#222;margin-top:2px}.hd .dt{font-size:11.5px;color:#555;margin-top:1px}.hd .rb{background:${pr.accent};color:#fff;border-radius:10px;padding:7px 14px;text-align:center;font-weight:800;font-size:16px;line-height:1.1}.hd .rb small{display:block;font-size:9.5px;font-weight:600;letter-spacing:.1em;opacity:.85}.hn{font-size:11.5px;color:#444;background:#f5f7fb;border-left:3px solid ${pr.accent};padding:5px 9px;margin:0 0 8px}`
 function docHtml(title, body, pr = PRINT_DEFAULTS, stampText = '', { preview = false } = {}) {
@@ -230,8 +233,21 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
     }
   }, [kind, test.id, plan.time, instName, instAddr, KINDS])
   const own = plan.print || {}
-  const pr = { ...PRINT_DEFAULTS, ...own, ...Object.fromEntries(['title', 'subtitle', 'headerNote', 'footerText', 'instructions'].map(k => [k, own[k] ? own[k] : smart[k]])) }
+  // The office seal, the Exam Coordinator's signature and name are saved ONCE for every test of this screen (one setting,
+  // `arrange:<first kind>:brand`), so each test's duty chart prints with them. A test's own old value still wins.
+  const brandKey = `arrange:${firstKind}:brand`, brandRaw = settings[brandKey]
+  const brand = useMemo(() => { try { return JSON.parse(brandRaw || '{}') || {} } catch { return {} } }, [brandRaw])
+  const BRAND = ['coordSig', 'coordSeal', 'coordinator']
+  // the institute's own seal and Exam Coordinator signature are built in; an uploaded picture replaces them, Remove hides them
+  const abs = u => new URL(u, window.location.href).href
+  const builtIn = { coordSeal: abs(defaultSeal), coordSig: abs(defaultSig) }
+  const pr = { ...PRINT_DEFAULTS, ...Object.fromEntries(BRAND.map(k => [k, brand[k] ?? builtIn[k] ?? ''])), ...own, ...Object.fromEntries(['title', 'subtitle', 'headerNote', 'footerText', 'instructions'].map(k => [k, own[k] ? own[k] : smart[k]])) }
   const setPrint = patch => edit({ print: { ...(plan.print || {}), ...patch } })
+  const setBrand = async patch => {        // saved at once for every test; the test's own copy is dropped so the shared one shows
+    const ok = await putSetting?.(brandKey, JSON.stringify({ ...brand, ...patch }))
+    if (Object.keys(patch).some(k => k in own)) { const np = { ...own }; Object.keys(patch).forEach(k => delete np[k]); edit({ print: np }) }
+    setMsg?.(ok ? '✅ Saved for every test’s duty chart' : '❌ Not saved')
+  }
   const autoPrint = () => { edit({ print: { ...(plan.print || {}), ...smart, sigs: 'Invigilator, Centre Superintendent, Principal', sigOn: true, pageNo: true, stamp: true, big: true } }); setMsg?.('✅ Header, footer, instructions and signatures filled in from the exam details') }
   const [printSel, setPrintSel] = useState(() => new Set())          // rooms chosen for printing (none chosen = all)
   const onlyRoom = useRef(null)                                      // one-off room choice for the "Print this room" button
@@ -251,8 +267,9 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   const go = (title, body) => { if (!printHtml(title, body, pr, stampText())) setMsg?.('❌ Allow pop-ups to print') }
   const legendHtml = list => { const bs = [...new Set(list.map(s => s.batch).filter(Boolean))].sort(); return bs.length > 1 ? `<div class="legend">${bs.map(b => `<span><i style="background:${(batchColor.get(b) || BATCH_PAL[0])[0]}"></i>${esc(b)}</span>`).join('')}</div>` : '' }
   // The invigilator duty chart: a premium roster page — each room a card with its invigilators' photos, designation and a
-  // signature box — and ONE signature at the foot, the Exam Coordinator's.
-  const dutyBody = () => {
+  // signature box — and ONE signature at the foot, the Exam Coordinator's. signed=false is the clean notice-board version:
+  // the same page without the TIME IN / SIGNATURE boxes on the room cards.
+  const dutyBody = (signed = true) => {
     const A = pr.accent, G = '#b8923a', rooms = plan.rooms
     const people = new Set(rooms.flatMap(r => (plan.duty[r.id] || []).filter(Boolean)))
     // invigilators report 15 minutes before the exam time
@@ -262,48 +279,65 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
     const desig = n => (staffInfo.find(x => x.name === n) || {}).designation || ''
     const initials = n => String(n || '?').replace(/^(Sir|Madam|Miss|Mr\.?|Mrs\.?|Ms\.?|Dr\.?)\s+/i, '').split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase() || '?'
     const face = n => { const u = photoFor(n); return u ? `<img src="${esc(u)}" alt="">` : `<span class="ini">${esc(initials(n))}</span>` }
-    const when = `${fmtDay(test.date)}${plan.time ? ' · ' + plan.time : ''}`
-    const css = `<style>
-.dt{position:relative;font-family:Arial,Helvetica,sans-serif}
-.dt-t{text-align:center;margin:8px 0 12px}.dt-t .ey{font:700 9.5px Arial;letter-spacing:.42em;color:#8a6a24;text-transform:uppercase}
-.dt-t h1{margin:4px 0 0;font:700 32px Georgia,'Times New Roman',serif;letter-spacing:.04em;color:${A};line-height:1.05}
-.dt-t .orn{display:flex;align-items:center;justify-content:center;gap:9px;margin:7px 0 5px}.dt-t .orn i{height:1px;width:120px;background:linear-gradient(90deg,transparent,${G})}.dt-t .orn i:last-child{background:linear-gradient(90deg,${G},transparent)}
-.dt-t .orn b{width:8px;height:8px;border:1.5px solid ${G};transform:rotate(45deg)}.dt-t .orn s{width:4px;height:4px;background:${G};transform:rotate(45deg)}
-.dt-t .wh{font:italic 13px Georgia,serif;color:#4a5568}
-.dt-st{display:flex;border-radius:14px;overflow:hidden;margin:0 0 12px;background:linear-gradient(135deg,#0e203f,${A} 55%,#1e3a6e);border:1.5px solid ${G};position:relative}
-.dt-st div{flex:1;padding:10px 16px 9px;color:#fff;text-align:center;position:relative}.dt-st div+div:after{content:"";position:absolute;left:0;top:22%;bottom:22%;width:1px;background:linear-gradient(180deg,transparent,${G},transparent)}
-.dt-st b{display:block;font:700 24px Georgia,serif;line-height:1.05}.dt-st span{display:block;margin-top:3px;font-size:8.5px;letter-spacing:.24em;text-transform:uppercase;color:#e9d9b0;font-weight:700}
-.dt-st .rp{background:#d9b866;border-left:3px solid #f3e3b8;color:#0e203f}.dt-st .rp span{color:#3d2e08}.dt-st .rp:after{display:none}
-.dt-rm{display:flex;align-items:stretch;border:1px solid #e3dccb;border-radius:14px;margin:0 0 8px;overflow:hidden;break-inside:avoid;background:#fff;position:relative;box-shadow:0 1px 0 #efe9dc,0 8px 18px -14px rgba(19,42,79,.45)}
-.dt-rm:after{content:"";position:absolute;top:0;right:0;border-style:solid;border-width:0 22px 22px 0;border-color:transparent ${G} transparent transparent}
-.dt-rm .bd{width:96px;flex:none;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:7px 4px;position:relative;
- background:radial-gradient(circle at 30% 20%,rgba(255,255,255,.14),transparent 55%),repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 6px,transparent 6px 12px),linear-gradient(180deg,#0e203f,${A} 60%,#1e3a6e)}
-.dt-rm .bd:after{content:"";position:absolute;right:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,#e9cf8e,${G},#8a6a24)}
-.dt-rm .bd small{font-size:8px;letter-spacing:.34em;color:#e9d9b0;font-weight:700;padding-left:.34em}.dt-rm .bd b{font:700 34px Georgia,serif;line-height:1;color:#f3e3b8;margin:1px 0 3px}
-.dt-rm .bd em{font-style:normal;font-size:9.5px;font-weight:700;border:1px solid rgba(233,217,176,.55);color:#f3e3b8;border-radius:99px;padding:1px 9px}
-.dt-rm .pp{flex:1;display:flex;flex-wrap:wrap;gap:12px 26px;align-items:center;padding:9px 18px}.dt-rm .pp .no{color:#999;font-size:12px;font-style:italic}
-.dt-p{display:flex;align-items:center;gap:14px}.dt-p .ph{width:62px;height:62px;border-radius:50%;padding:2.5px;background:conic-gradient(from 210deg,#8a6a24,#f3e3b8,${G},#f3e3b8,#8a6a24);flex:none;box-shadow:0 0 0 3px #fff,0 0 0 4px #e9d9b0,0 6px 14px -6px rgba(19,42,79,.5)}
-.dt-p .ph img,.dt-p .ph .ini{width:100%;height:100%;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,#f6efdc,#eadbb2);color:${A};font:700 20px Georgia,serif;border:2.5px solid #fff;box-sizing:border-box}
-.dt-p .rl2{font-size:8.5px;letter-spacing:.26em;color:#8a6a24;font-weight:800;text-transform:uppercase}.dt-p .nm{font:700 16.5px Georgia,serif;color:#0f1b2e;margin-top:2px}.dt-p .ds{font:italic 11.5px Georgia,serif;color:#5d6b82;margin-top:2px}
-.dt-rm .sg{width:168px;flex:none;background:linear-gradient(180deg,#fdfbf6,#f7f1e3);border-left:1px solid #eadbb2;padding:8px 16px 9px;display:flex;flex-direction:column;justify-content:flex-end;gap:12px}
-.dt-rm .sg div{border-top:1px dotted #8a6a24;padding-top:4px;font-size:8px;letter-spacing:.24em;color:#8a6a24;font-weight:700;text-transform:uppercase}
-.dt-nt{display:flex;gap:12px;align-items:flex-start;margin:12px 0 2px;padding:9px 14px;border:1px solid #eadbb2;background:linear-gradient(90deg,#fbf6ea,#fffdf8);border-radius:12px;font-size:12px;line-height:1.55;color:#2e3b52;white-space:pre-line}
-.dt-nt b{flex:none;width:22px;height:22px;border-radius:50%;background:${A};color:#f3e3b8;font:700 13px Georgia,serif;display:flex;align-items:center;justify-content:center}
-.dt-sig{display:flex;justify-content:space-between;align-items:flex-end;margin-top:16px;break-inside:avoid}
-.dt-seal{width:76px;height:76px;border-radius:50%;border:1.5px dashed #b8923a;display:flex;align-items:center;justify-content:center;text-align:center;font-size:8px;letter-spacing:.22em;color:#8a6a24;font-weight:700;margin-left:16px}
-.dt-sig>div:last-child{width:250px;text-align:center}.dt-sig img{display:block;max-height:74px;max-width:210px;margin:0 auto 3px;object-fit:contain}.dt-sig .sp{height:44px}
-.dt-sig .ln{border-top:1.5px solid ${A};padding-top:6px;font:700 15px Georgia,serif;color:${A}}.dt-sig .nm{font-size:12.5px;font-weight:700;margin-top:2px}.dt-sig .or{font-size:10.5px;color:#5d6b82;margin-top:2px;letter-spacing:.04em}</style>`
+    // self-hosted fonts (public/design-studio/fonts), so the print never depends on the fonts of the viewer's machine
+    const fu = f => new URL(`${import.meta.env.BASE_URL || './'}design-studio/fonts/${f}.woff2`, window.location.href).href
+    const ff = (fam, w, f, st = 'normal') => `@font-face{font-family:'${fam}';font-style:${st};font-weight:${w};font-display:block;src:url(${fu(f)}) format('woff2')}`
+    const fonts = [ff('Cinzel', 600, 'cinzel-latin-600-normal'), ff('Cinzel', 700, 'cinzel-latin-700-normal'), ff('Playfair Display', 400, 'playfair-display-latin-400-normal'), ff('Playfair Display', 700, 'playfair-display-latin-700-normal'), ff('Playfair Display', 400, 'playfair-display-latin-400-italic', 'italic'), ff('Inter', 400, 'inter-latin-400-normal'), ff('Inter', 500, 'inter-latin-500-normal'), ff('Inter', 600, 'inter-latin-600-normal'), ff('Inter', 700, 'inter-latin-700-normal')].join('')
+    const CZ = "'Cinzel','Trajan Pro',Georgia,serif", PF = "'Playfair Display',Georgia,'Times New Roman',serif", IN = "'Inter','Segoe UI',Arial,sans-serif"
+    const crest = pr.logo || (typeof institute === 'object' && institute?.logoUrl) || new URL(gnsiCrest, window.location.href).href
+    const css = `<style>${fonts}
+.doc{position:relative;font-family:${IN};color:#1b2333;-webkit-font-smoothing:antialiased}
+.doc .wmk{position:absolute;left:50%;top:50%;width:330px;height:330px;margin:-150px 0 0 -165px;background:url("${esc(crest)}") center/contain no-repeat;opacity:.045;pointer-events:none;z-index:0}
+.doc>*{position:relative;z-index:1}
+.lh{display:flex;align-items:center;gap:14px;padding:0 2px 10px}.lh img{width:70px;height:70px;object-fit:contain;flex:none}.lh .sp{width:70px;flex:none}
+.lh .tx{flex:1;text-align:center}.lh .nm{font:700 21px ${CZ};letter-spacing:.05em;color:${A};line-height:1.15}
+.lh .ad{font:600 9px ${IN};letter-spacing:.26em;text-transform:uppercase;color:#8a6a24;margin-top:6px}.lh .ct{font:400 9.5px ${IN};color:#5d6b82;margin-top:3px;letter-spacing:.03em}
+.lh-rl{border-top:2.5px solid ${A};margin:0}.lh-rl+.lh-rl{border-top:.75px solid ${G};margin:2px 0 8px}
+.lh-rf{display:flex;justify-content:space-between;align-items:baseline;font:400 10px ${IN};color:#3d4a60;margin:0 2px}.lh-rf b{font-weight:600;color:${A};letter-spacing:.04em}.lh-rf u{display:inline-block;width:130px;border-bottom:.75px solid #b9a77a;text-decoration:none;margin-left:4px}
+.dt-t{text-align:center;margin:14px 0 14px}.dt-t .ey{font:600 8.5px ${IN};letter-spacing:.34em;color:#8a6a24;text-transform:uppercase}
+.dt-t h1{margin:6px 0 0;font:700 31px ${PF};letter-spacing:.01em;color:${A};line-height:1.05}
+.dt-t .orn{display:flex;align-items:center;justify-content:center;gap:8px;margin:8px 0 6px}.dt-t .orn i{height:.75px;width:110px;background:linear-gradient(90deg,transparent,${G})}.dt-t .orn i:last-child{background:linear-gradient(90deg,${G},transparent)}
+.dt-t .orn b{width:6px;height:6px;border:1px solid ${G};transform:rotate(45deg)}.dt-t .orn s{width:3px;height:3px;background:${G};transform:rotate(45deg)}
+.dt-t .wh{font:italic 400 13px ${PF};color:#4a5568}
+.dt-st{display:flex;border:.75px solid #cdbb8a;border-radius:10px;overflow:hidden;margin:0 0 14px;background:#fff}
+.dt-st div{flex:1;padding:9px 14px 8px;text-align:center;position:relative}.dt-st div+div{border-left:.75px solid #e6dcc2}
+.dt-st b{display:block;font:700 21px ${CZ};color:${A};line-height:1.1}.dt-st span{display:block;margin-top:3px;font:600 7.5px ${IN};letter-spacing:.28em;text-transform:uppercase;color:#7a869a}
+.dt-st .rp{background:${A};border-left:0}.dt-st .rp b{color:#f1dfae}.dt-st .rp span{color:#cdb77f}
+.dt-rm{display:flex;align-items:stretch;border:.75px solid #d9cfb5;border-radius:10px;margin:0 0 9px;overflow:hidden;break-inside:avoid;background:rgba(255,255,255,.92)}
+.dt-rm .bd{width:92px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;background:${A};color:#fff;border-right:2.5px solid ${G};padding:10px 0}
+.dt-rm .bd small{font:600 7.5px ${IN};letter-spacing:.32em;color:#cdb77f;padding-left:.32em}.dt-rm .bd b{font:700 30px ${CZ};line-height:1;color:#f1dfae;margin-top:3px}
+.dt-rm .pp{flex:1;display:flex;flex-wrap:wrap;gap:10px 26px;align-items:center;padding:12px 20px}.dt-rm .pp .no{color:#98a2b3;font:italic 12px ${PF}}
+.dt-p{display:flex;align-items:center;gap:13px}.dt-p .ph{width:50px;height:50px;border-radius:50%;padding:2px;background:linear-gradient(135deg,#d9bf7a,#8a6a24);flex:none}
+.dt-p .ph img,.dt-p .ph .ini{width:100%;height:100%;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;background:#fbf7ec;color:${A};font:700 16px ${PF};border:2px solid #fff;box-sizing:border-box}
+.dt-p .rl2{font:600 7.5px ${IN};letter-spacing:.28em;color:#8a6a24;text-transform:uppercase}.dt-p .nm{font:700 15.5px ${PF};color:#121a2b;margin-top:2px}.dt-p .ds{font:italic 400 11px ${PF};color:#5d6b82;margin-top:1px}
+.dt-rm .sg{width:180px;flex:none;border-left:.75px solid #e6dcc2;padding:10px 18px 10px;display:flex;flex-direction:column;justify-content:flex-end;gap:16px;background:#fdfbf6}
+.dt-rm .sg div{border-top:.75px solid #9a8a62;padding-top:3px;font:600 7px ${IN};letter-spacing:.28em;color:#8a6a24;text-transform:uppercase}
+.dt-nt{margin:14px 0 0;padding:9px 14px 9px 16px;border-left:2.5px solid ${G};background:#faf6ec;border-radius:0 8px 8px 0;font:400 10.5px/1.6 ${IN};color:#2e3b52;white-space:pre-line}.dt-nt b{display:block;font:600 7.5px ${IN};letter-spacing:.3em;color:#8a6a24;text-transform:uppercase;margin-bottom:2px}
+.dt-sig{display:flex;justify-content:space-between;align-items:flex-end;margin-top:22px;break-inside:avoid}
+.dt-seal{width:96px;height:96px;border-radius:50%;border:1px dashed #b8923a;display:flex;align-items:center;justify-content:center;text-align:center;font:600 7.5px ${IN};letter-spacing:.24em;color:#8a6a24;margin-left:18px}
+.dt-seal.im{border:0;width:auto;height:auto}.dt-sig .dt-seal img{display:block;width:112px;height:112px;object-fit:contain;transform:rotate(-9deg);mix-blend-mode:multiply;opacity:.9;max-width:none;max-height:none;margin:0}
+.dt-sig>div:last-child{width:240px;text-align:center}.dt-sig img{display:block;max-height:66px;max-width:200px;margin:0 auto 2px;object-fit:contain}.dt-sig .sp{height:44px}
+.dt-sig .ln{border-top:.75px solid ${A};padding-top:6px;font:700 12px ${CZ};letter-spacing:.1em;color:${A}}.dt-sig .nm{font:600 11px ${IN};color:#1b2333;margin-top:3px}.dt-sig .or{font:500 8px ${IN};letter-spacing:.18em;text-transform:uppercase;color:#7a869a;margin-top:3px}
+.dt-ft{margin-top:18px;padding-top:6px;border-top:.75px solid #e6dcc2;text-align:center;font:400 8.5px ${IN};letter-spacing:.08em;color:#98a2b3}</style>`
     const cards = rooms.map(r => {
       const names = (plan.duty[r.id] || []).filter(Boolean), num = String(r.name).replace(/^room\s*/i, '') || r.name
       const ppl = names.length ? names.map((n, k) => `<div class="dt-p"><div class="ph">${face(n)}</div><div><div class="rl2">${names.length > 1 ? `Invigilator ${k + 1}` : 'Invigilator'}</div><div class="nm">${esc(n)}</div>${desig(n) ? `<div class="ds">${esc(desig(n))}</div>` : ''}</div></div>`).join('') : '<span class="no">Not assigned yet</span>'
-      return `<div class="dt-rm"><div class="bd"><small>${/^room/i.test(r.name) ? 'ROOM' : 'HALL'}</small><b>${esc(num)}</b></div><div class="pp">${ppl}</div><div class="sg"><div>Time in</div><div>Signature</div></div></div>`
+      return `<div class="dt-rm"><div class="bd"><small>${/^room/i.test(r.name) ? 'ROOM' : 'HALL'}</small><b>${esc(num)}</b></div><div class="pp">${ppl}</div>${signed ? '<div class="sg"><div>Time in</div><div>Signature</div></div>' : ''}</div>`
     }).join('')
     const note = pr.dutyNote || 'All invigilators are requested to report 15 minutes prior to the scheduled examination time. Collect the question papers and OMR sheets from the Exam Coordinator.'
-    return `${hdr('<small>DUTY</small>Invigilators')}${css}<div class="dt"><div class="dt-t"><div class="ey">${esc(pr.title || test.id)} · Duty roster</div><h1>Invigilators’ Duty</h1><div class="orn"><i></i><s></s><b></b><s></s><i></i></div><div class="wh">${esc(when)}</div></div>
+    // official letterhead: crest, institute name, address and contacts, a double rule, then Ref. No. and Date
+    const inst = typeof institute === 'object' && institute ? institute : {}
+    const contacts = [inst.phone ? `Ph: ${inst.phone}` : '', inst.email, inst.website].filter(Boolean).join('  ·  ')
+    const head = `<div class="lh"><img src="${esc(crest)}" alt=""><div class="tx"><div class="nm">${esc(instName)}</div>${instAddr || inst.established ? `<div class="ad">${esc([instAddr, inst.established ? `Estd. ${inst.established}` : ''].filter(Boolean).join('  ·  '))}</div>` : ''}${contacts ? `<div class="ct">${esc(contacts)}</div>` : ''}</div><div class="sp"></div></div><div class="lh-rl"></div><div class="lh-rl"></div>
+<div class="lh-rf"><span><b>Ref. No.</b> ${pr.dutyRef ? esc(pr.dutyRef) : '<u></u>'}</span><span><b>Date</b>&nbsp; ${esc(fmtDay(test.date))}</span></div>`
+    const seal = pr.coordSeal ? `<div class="dt-seal im"><img src="${esc(pr.coordSeal)}" alt="Office seal"></div>` : '<div class="dt-seal">OFFICE<br>SEAL</div>'
+    const longWhen = `${test.date ? new Date(test.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '—'}${plan.time ? ' · ' + plan.time : ''}`
+    return `${css}<div class="doc"><div class="wmk"></div>${head}<div class="dt-t"><div class="ey">${esc(pr.title || test.id)} · Duty roster</div><h1>Invigilators’ Duty</h1><div class="orn"><i></i><s></s><b></b><s></s><i></i></div><div class="wh">${esc(longWhen)}</div></div>
 <div class="dt-st"><div><b>${rooms.length}</b><span>Room${rooms.length === 1 ? '' : 's'}</span></div><div><b>${people.size}</b><span>Invigilator${people.size === 1 ? '' : 's'}</span></div>${report ? `<div class="rp"><b>${esc(report)}</b><span>Report by</span></div>` : ''}</div>
 ${cards}
-<div class="dt-nt"><b>i</b><div>${esc(note)}</div></div>
-<div class="dt-sig"><div class="dt-seal">OFFICE<br>SEAL</div><div>${pr.coordSig ? `<img src="${esc(pr.coordSig)}" alt="Signature">` : '<div class="sp"></div>'}<div class="ln">Exam Coordinator</div>${pr.coordinator ? `<div class="nm">${esc(pr.coordinator)}</div>` : ''}<div class="or">${esc(instName)}</div></div></div></div>`
+<div class="dt-nt"><b>Instructions</b>${esc(note)}</div>
+<div class="dt-sig">${seal}<div>${pr.coordSig ? `<img src="${esc(pr.coordSig)}" alt="Signature">` : '<div class="sp"></div>'}<div class="ln">Exam Coordinator</div>${pr.coordinator ? `<div class="nm">${esc(pr.coordinator)}</div>` : ''}<div class="or">${esc(instName)}</div></div></div>
+<div class="dt-ft">${esc([instName, instAddr, inst.website].filter(Boolean).join('  ·  '))}</div></div>`
   }
   const out = {
     plan: () => go('Seating plan', roomsOut().map(r => {
@@ -322,23 +356,25 @@ ${cards}
     attend: () => go('Attendance sheets', roomsOut().map(r => `<div class="pg">${hdr(`<small>ATTENDANCE</small>${esc(r.name)}`)}<div class="sub">Invigilators: <b>${esc(dutyOf(r))}</b></div><table><thead><tr><th>Seat</th><th>Name</th><th>GCC</th><th>Batch</th><th>Present</th><th>Signature</th></tr></thead><tbody>${seated(r).map(s => `<tr class="sig"><td>${esc(plan.assign[s.id].seat)}</td><td>${esc(s.name)}</td><td>${esc(s.gcc)}</td><td>${esc(s.batch)}</td><td></td><td></td></tr>`).join('')}</tbody></table><p class="sub" style="margin-top:10px">Present ____ · Absent ____ · Malpractice cases ____ · Answer sheets collected ____</p>${sigsHtml()}</div>`).join('') || '<p>No seats allotted yet.</p>'),
     slips: () => go('Seat slips', `<div>${[...seatedAll].sort((a, b) => a.name.localeCompare(b.name)).map(s => { const q = roomOfStudent(plan, s.id), c = batchColor.get(s.batch)
       return `<div style="display:inline-block;width:47%;margin:1%;border:1.2px dashed #444;border-radius:8px;vertical-align:top;font-size:12px;page-break-inside:avoid;overflow:hidden"><div style="background:${pr.accent};color:#fff;padding:6px 10px;display:flex;align-items:center;gap:8px">${pr.logo ? `<img src="${esc(pr.logo)}" style="height:26px;max-width:46px;object-fit:contain;background:#fff;border-radius:4px;padding:2px" alt="">` : ''}<div style="flex:1"><b>${esc(instName)}</b><div style="font-size:10px;opacity:.9">${esc(pr.title || test.id)} · ${esc(fmtDay(test.date))}${plan.time ? ' · ' + esc(plan.time) : ''}</div></div></div><div style="padding:8px 10px"><div style="font-size:15px"><b>${esc(s.name)}</b></div><div style="color:#444">GCC ${esc(s.gcc)}${s.batch ? ' · ' + esc(s.batch) : ''}</div><div style="margin-top:6px;padding:5px 8px;border-radius:6px;font-size:17px;background:${c ? c[0] : '#f1f5f9'}"><b>${esc(q?.room)} · Seat ${esc(q?.seat)}</b></div>${pr.footerText ? `<div style="font-size:9.5px;color:#666;margin-top:5px">${esc(pr.footerText)}</div>` : ''}</div></div>` }).join('')}</div>`),
-    duty: () => setPrev({ title: 'Invigilator duty chart', html: docHtml('Invigilator duty', dutyBody(), pr, stampText(), { preview: true }) }),
+    duty: (signed = true) => setPrev({ title: `Invigilator duty chart · ${signed ? 'with' : 'without'} signature`, duty: true, signed, html: docHtml('Invigilator duty', dutyBody(signed), pr, stampText(), { preview: true }) }),
     csv: () => { const url = URL.createObjectURL(new Blob([planToCsv(plan, everyone)], { type: 'text/csv' })); const a = document.createElement('a'); a.href = url; a.download = `Seating_${test.id}.csv`.replace(/\s+/g, '_'); a.click(); URL.revokeObjectURL(url) },
   }
-  const pickImage = (file, field, max = 220) => {        // a logo or signature: kept small (under about 60 KB) because it is saved inside the plan setting
+  const pickImage = (file, field, max = 220, put = url => setPrint({ [field]: url })) => {        // a logo, seal or signature: kept small (under about 60 KB) because it is saved inside a setting
     if (!file) return; const fr = new FileReader()
-    fr.onload = () => { const im = new Image(); im.onload = () => { const url = fitDataUrl(im.width, im.height, (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h); return c.toDataURL('image/png') }, { max }); setPrint({ [field]: url }) }; im.src = fr.result }
+    fr.onload = () => { const im = new Image(); im.onload = () => { const url = fitDataUrl(im.width, im.height, (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h); return c.toDataURL('image/png') }, { max }); put(url) }; im.src = fr.result }
     fr.readAsDataURL(file)
   }
   const pickLogo = file => pickImage(file, 'logo', 220)
   // hand the duty list to the Notice Maker (Notices → Notice maker), where it becomes the formal “Invigilators’ Duty” notice
+  // the Notice Maker keeps only data: pictures, so a built-in seal / signature (a file URL) is read in first
+  const asDataUrl = async u => { if (!u || /^data:/.test(u)) return u || ''; try { const b = await (await fetch(u)).blob(); return await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => res(''); fr.readAsDataURL(b) }) } catch { return '' } }
   const makeDutyNotice = async () => {
     try {
       const [{ PRESETS, setInstitute }, { getInstitute }] = await Promise.all([import('./noticeMaker.js'), import('./systemSettings')])
       setInstitute(getInstitute())
       const n = PRESETS['Invigilators’ Duty'](), rooms = plan.rooms
       n.duty = { ...n.duty, series: String(pr.title || `${kindName ? kindName + ' — ' : ''}${test.id}`).toUpperCase(), dateLine: `Date: ${fmtDay(test.date)}`, shift: plan.time ? `Time: ${plan.time}` : '',
-        rows: rooms.map(r => ({ room: String(r.name).replace(/^room\s*/i, ''), name: (plan.duty[r.id] || []).filter(Boolean).join(', ') })), stamp: '', sign: pr.coordSig || '' }
+        rows: rooms.map(r => ({ room: String(r.name).replace(/^room\s*/i, ''), name: (plan.duty[r.id] || []).filter(Boolean).join(', ') })), stamp: await asDataUrl(pr.coordSeal), sign: await asDataUrl(pr.coordSig) }
       localStorage.setItem('gnsi:notice-maker-current', JSON.stringify(n))
       setMsg?.('✅ Duty notice prepared — open Notices → Notice maker to check, print or download it')
     } catch { setMsg?.('❌ Could not prepare the notice') }
@@ -405,7 +441,7 @@ ${cards}
         </div>}
         {editable && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
           <label style={{ ...lab, display: 'inline-flex', gap: 6, alignItems: 'center' }}>Copy from
-            <select className="px-input" style={{ width: 'auto' }} value={copyFrom} onChange={e => setCopyFrom(e.target.value)}><option value="">— another test —</option>{Object.keys(settings).filter(k => k.startsWith('arrange:') && k !== key).sort().map(k => { const [, kd, no] = k.split(':'); return <option key={k} value={k}>{EXAM_KINDS[kd]?.tests().find(t => String(t.no) === no)?.id || k}</option> })}</select></label>
+            <select className="px-input" style={{ width: 'auto' }} value={copyFrom} onChange={e => setCopyFrom(e.target.value)}><option value="">— another test —</option>{Object.keys(settings).filter(k => k.startsWith('arrange:') && !k.endsWith(':brand') && k !== key).sort().map(k => { const [, kd, no] = k.split(':'); return <option key={k} value={k}>{EXAM_KINDS[kd]?.tests().find(t => String(t.no) === no)?.id || k}</option> })}</select></label>
           <button type="button" className="px-hbtn" disabled={!copyFrom} onClick={copyIn}>⧉ Copy arrangement</button>
           <button type="button" className="px-hbtn" disabled={!history.length} onClick={undo}>↩ Undo</button>
         </div>}
@@ -502,8 +538,10 @@ ${cards}
           <label style={lab}>Watermark<input className="px-input" disabled={!editable} placeholder="e.g. CONFIDENTIAL" value={pr.watermark} onChange={e => setPrint({ watermark: e.target.value })} /></label>
           <label style={{ ...lab, gridColumn: isMobile ? undefined : 'span 2' }}>Instructions to candidates (printed under the seating plan and door list)<textarea className="px-input" rows={2} disabled={!editable} placeholder={smart.instructions} value={own.instructions || ''} onChange={e => setPrint({ instructions: e.target.value })} /></label>
           <label style={lab}>Signature lines (comma separated)<input className="px-input" disabled={!editable} value={pr.sigs} onChange={e => setPrint({ sigs: e.target.value })} /></label>
-          <label style={lab}>Exam Coordinator (name on the duty chart)<input className="px-input" disabled={!editable} placeholder="e.g. Sir ____" value={pr.coordinator} onChange={e => setPrint({ coordinator: e.target.value })} /></label>
-          <label style={lab}>Coordinator signature picture<span style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 3 }}><input type="file" accept="image/*" disabled={!editable} onChange={e => { pickImage(e.target.files?.[0], 'coordSig', 420); e.target.value = '' }} />{pr.coordSig && <><img src={pr.coordSig} alt="Signature" style={{ height: 30 }} /><button type="button" className="px-hbtn" disabled={!editable} onClick={() => setPrint({ coordSig: '' })}>Remove</button></>}</span></label>
+          <label style={lab}>Exam Coordinator (name on the duty chart, every test)<input className="px-input" disabled={!editable} placeholder="e.g. Sir ____" defaultValue={pr.coordinator} key={'co' + pr.coordinator} onBlur={e => { if (e.target.value !== pr.coordinator) setBrand({ coordinator: e.target.value.trim() }) }} /></label>
+          <label style={lab}>Coordinator signature picture (every test)<span style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 3 }}><input type="file" accept="image/*" disabled={!editable} onChange={e => { pickImage(e.target.files?.[0], 'coordSig', 420, url => setBrand({ coordSig: url })); e.target.value = '' }} />{pr.coordSig && <><img src={pr.coordSig} alt="Signature" style={{ height: 30 }} /><button type="button" className="px-hbtn" disabled={!editable} onClick={() => setBrand({ coordSig: '' })}>Remove</button></>}</span></label>
+          <label style={lab}>Office seal picture (every test; a PNG with a clear background prints best)<span style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 3 }}><input type="file" accept="image/*" disabled={!editable} onChange={e => { pickImage(e.target.files?.[0], 'coordSeal', 360, url => setBrand({ coordSeal: url })); e.target.value = '' }} />{pr.coordSeal && <><img src={pr.coordSeal} alt="Office seal" style={{ height: 34 }} /><button type="button" className="px-hbtn" disabled={!editable} onClick={() => setBrand({ coordSeal: '' })}>Remove</button></>}</span></label>
+          <label style={lab}>Ref. No. on the duty chart<input className="px-input" disabled={!editable} placeholder="blank = a line to write it by hand" value={pr.dutyRef} onChange={e => setPrint({ dutyRef: e.target.value })} /></label>
           <label style={{ ...lab, gridColumn: isMobile ? undefined : 'span 2' }}>Note on the duty chart<textarea className="px-input" rows={2} disabled={!editable} placeholder="All invigilators are requested to report 15 minutes prior to the scheduled examination time." value={pr.dutyNote} onChange={e => setPrint({ dutyNote: e.target.value })} /></label>
         </div>
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', marginTop: 10, fontSize: 13, fontWeight: 700 }}>
@@ -534,7 +572,8 @@ ${cards}
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.door}>🚪 Door list (A–Z)</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.slips}>🎫 Seat slips</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.attend}>📋 Attendance sheets</button>
-          <button type="button" className="px-btn gold" onClick={out.duty}>🧑‍🏫 Duty chart (preview)</button>
+          <button type="button" className="px-btn gold" onClick={() => out.duty(true)} title="Room cards with TIME IN and SIGNATURE boxes, for invigilators to sign">🧑‍🏫 Duty chart · with signature</button>
+          <button type="button" className="px-btn ghost" onClick={() => out.duty(false)} title="The same chart without the TIME IN and SIGNATURE boxes, for the notice board">🧑‍🏫 Duty chart · without signature</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.csv}>⬇ CSV</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={copyMessage}>📱 Copy as message</button>
         </div>
@@ -545,6 +584,10 @@ ${cards}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '10px 14px', borderBottom: `1px solid ${PX.line}`, background: '#f2f5fa' }}>
               <b style={{ color: PX.navy, fontSize: 14 }}>👁 Preview · {prev.title}</b>
               <span style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {prev.duty && <span role="group" aria-label="Duty chart version" style={{ display: 'inline-flex', gap: 4 }}>
+                  <button type="button" className={`px-btn ${prev.signed ? 'gold' : 'ghost'}`} aria-pressed={prev.signed} onClick={() => out.duty(true)}>✍ With signature</button>
+                  <button type="button" className={`px-btn ${prev.signed ? 'ghost' : 'gold'}`} aria-pressed={!prev.signed} onClick={() => out.duty(false)}>Without signature</button>
+                </span>}
                 <button type="button" className="px-btn ghost" onClick={makeDutyNotice} title="Open this duty list as a formal notice on the letterhead (Notice Maker)">📄 Make a notice</button>
                 <button type="button" className="px-btn gold" onClick={() => { try { prevFrame.current?.contentWindow?.focus(); prevFrame.current?.contentWindow?.print() } catch { setMsg?.('❌ Could not open the print dialog') } }}>🖨 Print / Save PDF</button>
                 <button type="button" className="px-hbtn" onClick={() => setPrev(null)}>Close ✕</button>
