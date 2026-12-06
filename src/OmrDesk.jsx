@@ -28,6 +28,7 @@ import { roomOfStudent } from './lib/missionSainikSeating'
 import { parseKey, parseBatch, scoreSheet, resultsMatrix } from './lib/omrCheck'
 import { downloadCsv } from './lib/missionSainikExport'
 import { readSel, writeSel } from './lib/omrSync'
+import { OasStyles, Panel, Field, Disclosure, ActionTile, Readiness, StatTiles, ResultsTable, UnmatchedNotice } from './OmrAfterScan'
 import { mergeSheetLines } from './lib/omrFix'
 import { applyKeyFix, fixImpact, fixText } from './lib/omrKeyFix'
 
@@ -73,7 +74,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   useEffect(() => { setFixLog([]) }, [kind, testNo])
   useEffect(() => { setSavedTo(null) }, [kind, testNo])
   const [prefill, setPrefill] = useState(true), [bookletSets, setBookletSets] = useState(false), [barcode, setBarcode] = useState(true), [spares, setSpares] = useState(1)
-  const [keyText, setKeyText] = useState(''), [respText, setRespText] = useState(''), [mRight, setMRight] = useState(P.defaultRight), [mWrong, setMWrong] = useState(0), [kSet, setKSet] = useState('A'), [kShufQ, setKShufQ] = useState(false), [kShufO, setKShufO] = useState(false), [kBusy, setKBusy] = useState(false), [saving, setSaving] = useState(false), [openRow, setOpenRow] = useState(null)
+  const [keyText, setKeyText] = useState(''), [respText, setRespText] = useState(''), [mRight, setMRight] = useState(P.defaultRight), [mWrong, setMWrong] = useState(0), [kSet, setKSet] = useState('A'), [kShufQ, setKShufQ] = useState(false), [kShufO, setKShufO] = useState(false), [kBusy, setKBusy] = useState(false), [saving, setSaving] = useState(false)
   const total = sections.reduce((n, s) => n + s.q, 0)
 
   const opts = useMemo(() => ({
@@ -513,108 +514,107 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
       </div>}
       <div id="omr-checker" style={{ scrollMarginTop: 80 }} />
       {step === 'scan' && checkedAll.length > 0 && <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '10px 14px', borderRadius: 14, background: PX.okBg, border: '1px solid #bfe5cf', marginBottom: 14, fontSize: 13 }}>✅ {checkedAll.length} sheet{checkedAll.length === 1 ? '' : 's'} sent to the checker. <button type="button" className="px-btn gold" onClick={() => setStep(keyCount ? 'results' : 'check')}>{keyCount ? 'Next: 4 · Results & print →' : 'Next: 3 · Key & check →'}</button></div>}
-      <PremiumCard style={show('check', 'results')} title={step === 'results' ? 'Results & printouts' : 'Answer key & checker'} subtitle={step === 'results' ? 'Choose who to print with the Print filters, then print report cards, the class summary, merit list and more. Save the marks when they are right.' : 'Type or load the answer key, then check the marked answers (scan sheets in step 2, or type / paste them here)'}>
+      <PremiumCard style={show('check', 'results')} title={step === 'results' ? 'Results & printouts' : 'Answer key & checking'} subtitle={step === 'results' ? 'Review the marks, choose who to print, then print, save or share.' : 'Add the answer key and the marking rules. Every scanned sheet is scored the moment the key is in.'}>
+        <OasStyles />
+        <Readiness sheets={checkedAll.length} keyCount={keyCount} total={total} checked={keyCount ? checked.length : 0} step={step} onGo={setStep} />
         <div style={show('check')}>
-        <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Answer key — {total} questions
-          <textarea className="px-input" rows={2} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder="1B 2C 3A 4D …   or just   BCAD…   ·   12*  = bonus (everyone gets it)   ·   15AB = either A or B is right" value={keyText} onChange={e => setKeyText(e.target.value)} />
-        </label>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0 14px', fontSize: 13 }}>
-          <span style={{ color: keyCount === total ? '#0f7a4c' : PX.sub, fontWeight: 700 }}>{keyCount} of {total} answers read</span>
-          <button type="button" className="px-btn ghost" disabled={!keyCount} onClick={printKey}>🖨 Print master key sheet</button>
+          <Panel n="1" title="Answer key" hint={`${total} questions — type it, paste it, or load it from the question bank`}>
+            <textarea className="px-input" rows={2} aria-label="Answer key" style={{ width: '100%', fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder="1B 2C 3A 4D …   or just   BCAD…   ·   12*  = bonus (everyone gets it)   ·   15AB = either A or B is right" value={keyText} onChange={e => setKeyText(e.target.value)} />
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
+              <button type="button" className="px-btn gold" disabled={kBusy || !canKey} onClick={loadKey} title={canKey ? 'Fill the key from the answers saved with the questions' : 'The key is locked until the test date'}>{kBusy ? 'Loading…' : '⬇ Load key from the question bank'}</button>
+              <label className="oas-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>Booklet set <select className="px-input" style={{ width: 70 }} value={kSet} onChange={e => setKSet(e.target.value)}>{P.setLetters.map(x => <option key={x}>{x}</option>)}</select></label>
+              <button type="button" className="px-btn ghost" disabled={!keyCount} onClick={printKey}>🖨 Print master key sheet</button>
+              <span style={{ fontSize: 13, fontWeight: 800, color: keyCount === total ? PX.ok : PX.sub }}>{keyCount === total ? '✅ ' : ''}{keyCount} of {total} answers read</span>
+              {!canKey && <span style={{ color: PX.warn, fontWeight: 600, fontSize: 12.5 }}>🔒 key locked until {fmtDay(test.date)}</span>}
+            </div>
+            {P.shuffleChoice && <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 8, fontSize: 12.5, fontWeight: 700, color: PX.ink2 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={kShufQ} onChange={e => setKShufQ(e.target.checked)} /> questions shuffled</label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={kShufO} onChange={e => setKShufO(e.target.checked)} /> options shuffled</label>
+              <span style={{ fontWeight: 500, color: PX.sub }}>Tick these only if the printed paper used them, so the letters match that set’s booklet.</span></div>}
+            <Disclosure title="Fix a wrong answer in the key" hint="— every checked sheet is re-scored at once" open={fixLog.length > 0}>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                <Field label="Question no."><input className="px-input" type="number" min="1" max={total} style={{ width: 90 }} value={fixQ} onChange={e => setFixQ(e.target.value)} /></Field>
+                <Field label="New answer"><input className="px-input" style={{ width: 100 }} placeholder="C, AB, *" value={fixTo} onChange={e => setFixTo(e.target.value.toUpperCase().slice(0, 4))} /></Field>
+                <button type="button" className="px-btn ghost" disabled={!keyCount || !fixQ || !fixTo} onClick={applyFix}>Correct &amp; re-score</button>
+                {fixLog.length > 0 && <button type="button" className="px-hbtn" onClick={undoFix}>↶ Undo last</button>}
+              </div>
+              <div style={{ fontSize: 12, color: PX.sub, marginTop: 6 }}>AB = either answer is right · * = bonus mark for everyone.</div>
+              {fixLog.map((l, i) => <div key={i} style={{ marginTop: 4, fontSize: 12.5, fontWeight: 600, color: PX.warn }}>• {l.text} — {l.im.total ? `${l.im.up} gained (+${l.im.gain} marks), ${l.im.down} lost (−${l.im.loss})` : 'before any sheet was checked'}</div>)}
+            </Disclosure>
+          </Panel>
+          <Panel n="2" title="Marking rules" hint="Leave a box empty for “none”">
+            <div className="oas-grid2">
+              <Field label={`Marks for a right answer${marksCfg.by ? ' (only where a section has none of its own)' : ''}`}><input className="px-input" type="number" step="0.25" value={mRight} onChange={e => setMRight(e.target.value)} /></Field>
+              <Field label="Marks for a wrong answer" hint="Blank answers score 0; a double mark counts as wrong."><input className="px-input" type="number" step="0.25" value={mWrong} onChange={e => setMWrong(e.target.value)} /></Field>
+              <Field label="Overall cut-off (%)"><input className="px-input" type="number" min="0" max="100" placeholder="e.g. 40" value={cut.total} onChange={e => setCut(c => ({ ...c, total: e.target.value }))} /></Field>
+              <Field label="Each-subject cut-off (%)" hint="With a cut-off, cards and the merit list show Qualified / Not qualified."><input className="px-input" type="number" min="0" max="100" placeholder="e.g. 30" value={cut.section} onChange={e => setCut(c => ({ ...c, section: e.target.value }))} /></Field>
+            </div>
+            {P.canTrend(kind) && <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 10, fontSize: 13, fontWeight: 700, color: PX.ink2 }}><input type="checkbox" checked={showTrend} onChange={e => setShowTrend(e.target.checked)} /> Show progress from earlier tests on the report cards <span style={{ fontWeight: 500, color: PX.sub }}>(reads the saved marks)</span></label>}
+          </Panel>
+          <Disclosure title="Marked answers" hint={checkedAll.length ? `— ${checkedAll.length} sheet${checkedAll.length === 1 ? '' : 's'} from the scan; type or paste more here` : '— none yet: scan in step 2, or type / paste one student per line'} open={!checkedAll.length}>
+            <textarea className="px-input" rows={6} aria-label="Marked answers, one student per line" style={{ width: '100%', fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder={'1114 BCADA-BC…\n0809,B,C,A,D,-,B …\nABHINAV LAISHRAM: BCAD…   (use - for blank, * for two bubbles)'} value={respText} onChange={e => setRespText(e.target.value)} />
+          </Disclosure>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '-6px 0 14px', fontSize: 12.5, fontWeight: 700, color: PX.sub }}>
-          Key correction: question <input className="px-input" type="number" min="1" max={total} style={{ width: 80 }} value={fixQ} onChange={e => setFixQ(e.target.value)} aria-label="Question number" />
-          new answer <input className="px-input" style={{ width: 80 }} placeholder="C, AB, *" value={fixTo} onChange={e => setFixTo(e.target.value.toUpperCase().slice(0, 4))} aria-label="New answer" />
-          <button type="button" className="px-btn ghost" disabled={!keyCount || !fixQ || !fixTo} onClick={applyFix}>Correct &amp; re-score</button>
-          {fixLog.length > 0 && <button type="button" className="px-hbtn" onClick={undoFix}>↶ Undo last</button>}
-          <span style={{ fontWeight: 500 }}>AB = either is right · * = bonus for everyone. Every checked sheet is re-scored at once.</span>
-          {fixLog.map((l, i) => <span key={i} style={{ flexBasis: '100%', fontWeight: 600, color: '#8a5a00' }}>• {l.text} — {l.im.total ? `${l.im.up} gained (+${l.im.gain} marks), ${l.im.down} lost (−${l.im.loss})` : 'before any sheet was checked'}</span>)}
-        </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '-6px 0 14px', fontSize: 12.5, fontWeight: 700, color: PX.sub }}>
-          <button type="button" className="px-btn gold" disabled={kBusy || !canKey} onClick={loadKey} title={canKey ? 'Fill the key from the answers saved with the questions' : 'The key is locked until the test date'}>{kBusy ? 'Loading…' : '⬇ Load key from the question bank'}</button>
-          <label>Booklet set <select className="px-input" style={{ width: 70 }} value={kSet} onChange={e => setKSet(e.target.value)}>{P.setLetters.map(x => <option key={x}>{x}</option>)}</select></label>
-          {P.shuffleChoice && <><label style={{ display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={kShufQ} onChange={e => setKShufQ(e.target.checked)} /> questions shuffled</label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={kShufO} onChange={e => setKShufO(e.target.checked)} /> options shuffled</label></>}
-          {!canKey && <span style={{ color: '#8a5a00', fontWeight: 600 }}>🔒 locked until {fmtDay(test.date)}</span>}
-          {P.shuffleChoice && <span style={{ fontWeight: 500 }}>Tick the shuffles only if the printed paper used them — the letters then match that set’s booklet.</span>}
-        </div>
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', fontSize: 13, fontWeight: 700, color: PX.sub, marginBottom: 6 }}>
-          Marks for a right answer{marksCfg.by ? ' (used only where a section has no marks of its own)' : ''} <input className="px-input" type="number" step="0.25" style={{ width: 80 }} value={mRight} onChange={e => setMRight(e.target.value)} />
-          for a wrong answer <input className="px-input" type="number" step="0.25" style={{ width: 80 }} value={mWrong} onChange={e => setMWrong(e.target.value)} />
-          <span style={{ fontWeight: 500 }}>(blank = 0; a double mark counts as wrong)</span>
-        </div>
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', fontSize: 13, fontWeight: 700, color: PX.sub, marginBottom: 6 }}>
-          Cut-off: overall <input className="px-input" type="number" min="0" max="100" style={{ width: 70 }} placeholder="%" value={cut.total} onChange={e => setCut(c => ({ ...c, total: e.target.value }))} aria-label="Overall cut-off percent" />
-          each subject <input className="px-input" type="number" min="0" max="100" style={{ width: 70 }} placeholder="%" value={cut.section} onChange={e => setCut(c => ({ ...c, section: e.target.value }))} aria-label="Subject cut-off percent" />
-          <span style={{ fontWeight: 500 }}>(blank = none; cards and the merit list then show Qualified / Not qualified)</span>
-          {P.canTrend(kind) && <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={showTrend} onChange={e => setShowTrend(e.target.checked)} /> Show progress from earlier tests <span style={{ fontWeight: 500 }}>(reads saved marks)</span></label>}
-        </div>
-        <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Marked answers — one student per line
-          <textarea className="px-input" rows={5} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder={'1114 BCADA-BC…\n0809,B,C,A,D,-,B …\nABHINAV LAISHRAM: BCAD…   (use - for blank, * for two bubbles)'} value={respText} onChange={e => setRespText(e.target.value)} />
-        </label>
-        </div>
-        {step === 'results' && !checked.length && <div style={{ padding: 14, borderRadius: 12, background: PX.warnBg, color: PX.warn, fontSize: 13 }}>No checked sheets yet. Scan the sheets in <b>step 2</b> and set the answer key in <b>step 3</b>; the results appear here.</div>}
-        {checkedAll.length > 0 && classCounts.length > 1 && <div role="group" aria-label="Results by class" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
+        {step === 'results' && !checked.length && <div style={{ padding: 14, borderRadius: 12, background: PX.warnBg, color: PX.warn, fontSize: 13 }}>No checked sheets yet. Scan the sheets in <b>step 2</b> and add the answer key in <b>step 3</b>; the results appear here.</div>}
+        {checkedAll.length > 0 && classCounts.length > 1 && <div role="group" aria-label="Results by class" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', margin: '14px 0 10px' }}>
           <span style={{ fontSize: 12, fontWeight: 800, color: PX.sub, letterSpacing: '.08em' }}>CLASS</span>
           {[['', 'All', checkedAll.length], ...classCounts].map(([b, label, n]) => { const on = (flt.batch || '') === b, t = classTone(b)
             return <button key={b || 'all'} type="button" aria-pressed={on} onClick={() => setFlt(f => ({ ...f, batch: b }))}
               style={{ padding: '5px 12px', borderRadius: 99, fontSize: 12.5, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', border: `1.5px solid ${on ? t.fg : PX.line}`, background: on ? t.bg : '#fff', color: on ? t.fg : PX.ink2 }}>{label} <span style={{ opacity: .7 }}>· {n}</span></button> })}
         </div>}
         {checked.length > 0 && <>
-          <div style={{ overflowX: 'auto', marginTop: 10, border: `1px solid ${PX.line}`, borderRadius: 10 }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-              <thead><tr style={{ background: '#f2f5fa', textAlign: 'left' }}><th style={{ padding: '6px 8px' }}>Student</th><th style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>GCC No.</th><th style={{ padding: '6px 8px' }}>Class</th>{(checked[0].result.sections).map(s => <th key={s.label} style={{ padding: '6px 8px' }}>{s.label}</th>)}<th style={{ padding: '6px 8px' }}>Right</th><th style={{ padding: '6px 8px' }}>Wrong</th><th style={{ padding: '6px 8px' }}>Blank</th><th style={{ padding: '6px 8px' }}>Total</th></tr></thead>
-              <tbody>{checked.map((r, i) => <tr key={i} style={{ borderTop: `1px solid ${PX.line}`, cursor: 'pointer', background: openRow === i ? '#fffaf0' : undefined }} onClick={() => setOpenRow(openRow === i ? null : i)} title="Click to see every question">
-                <td style={{ padding: '4px 8px', fontWeight: 700 }}>{r.who}</td><td style={{ padding: '4px 8px', fontWeight: 700, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{find(r.who)?.gcc || <span style={{ color: PX.sub }}>—</span>}</td><td style={{ padding: '4px 8px', whiteSpace: 'nowrap' }}>{(() => { const b = find(r.who)?.batch; if (!b) return <span style={{ color: PX.sub }}>—</span>; const t = classTone(b), now = find(r.who)?.batchNow; return <><span title={now ? `Class at the test · now ${now}` : 'Class at the test'} style={{ padding: '2px 10px', borderRadius: 99, fontSize: 11.5, fontWeight: 800, background: t.bg, color: t.fg }}>{b}</span>{now && <small style={{ color: PX.sub, marginLeft: 5 }}>now {now}</small>}</> })()}</td>{r.result.sections.map(s => <td key={s.label} style={{ padding: '4px 8px' }}>{s.right}/{s.q} · {s.marks}</td>)}
-                <td style={{ padding: '4px 8px', color: '#0f7a4c', fontWeight: 700 }}>{r.result.right}</td><td style={{ padding: '4px 8px', color: '#b42318', fontWeight: 700 }}>{r.result.wrong}</td><td style={{ padding: '4px 8px' }}>{r.result.blank}</td><td style={{ padding: '4px 8px', fontWeight: 900, color: PX.navy }}>{r.result.score}</td></tr>)}</tbody>
-            </table>
-          </div>
-          {openRow != null && checked[openRow] && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
-            {checked[openRow].result.status.map((st, i) => <span key={i} title={`Q${i + 1}: key ${key[i] || '—'}`} style={{ width: 28, textAlign: 'center', borderRadius: 6, padding: '2px 0', fontSize: 11, fontWeight: 700, background: st === 'right' ? '#dcfce7' : st === 'wrong' ? '#fde8e8' : '#f1f5f9', color: st === 'right' ? '#166534' : st === 'wrong' ? '#b42318' : '#64748b' }}>{i + 1}</span>)}
-          </div>}
+          <div style={{ marginTop: step === 'check' ? 14 : 0 }}><StatTiles cards={reports.cards} hasCut={reports.cutoffs} /></div>
+          <ResultsTable cards={reports.cards} sections={sections} tone={classTone} keyArr={key} hasCut={reports.cutoffs} limit={step === 'check' ? 8 : 0} onSeeAll={() => setStep('results')} />
+          <UnmatchedNotice count={reports.cards.filter(c => !c.matched).length} />
           {step === 'check' && keyCount > 0 && <div style={{ marginTop: 12, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '10px 12px', borderRadius: 12, background: PX.okBg, fontSize: 13 }}>✅ {checked.length} sheet{checked.length === 1 ? '' : 's'} checked. <button type="button" className="px-btn gold" onClick={() => setStep('results')}>Next: 4 · Results & print →</button></div>}
           <div style={show('results')}>
-          <div role="group" aria-label="Print filters" style={{ marginTop: 12, padding: '9px 12px', borderRadius: 12, background: '#f6f8fc', border: `1px solid ${PX.line}`, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5 }}>
-            <b style={{ color: PX.navy }}>🖨 Print</b>
-            <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', fontWeight: 700, color: PX.sub }}>Class
-              <select className="px-input" style={{ width: 'auto', padding: '4px 8px' }} value={flt.batch || ''} onChange={e => setFlt(f => ({ ...f, batch: e.target.value }))}>
-                <option value="">All classes ({checkedAll.length})</option>{classCounts.map(([b, label, n]) => <option key={b} value={b}>{label} ({n})</option>)}</select></label>
-            <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontWeight: 700, color: PX.sub }} title="Report cards, result slips, merit list and mark register show each student's photo from the ERP"><input type="checkbox" checked={withPhotos} onChange={e => setWithPhotos(e.target.checked)} /> 📷 Photos</label>
-            <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontWeight: 700, color: PX.sub }}><input type="checkbox" checked={byClass} onChange={e => setByClass(e.target.checked)} /> Class-wise (each class separately, class rank)</label>
-            {(cut.total !== '' || cut.section !== '') && <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', fontWeight: 700, color: PX.sub }}>Result
-              <select className="px-input" style={{ width: 'auto', padding: '4px 8px' }} value={pf.result} onChange={e => setPf(p => ({ ...p, result: e.target.value }))}><option value="">Everyone</option><option value="qualified">Qualified only</option><option value="not">Not qualified only</option></select></label>}
-            <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', fontWeight: 700, color: PX.sub }}>Top
-              <input className="px-input" type="number" min="0" inputMode="numeric" style={{ width: 70, padding: '4px 8px' }} value={pf.top || ''} placeholder="all" onChange={e => setPf(p => ({ ...p, top: Math.max(0, parseInt(e.target.value, 10) || 0) }))} />{(byClass || flt.batch) && Number(pf.top) > 0 && <span>of each class</span>}</label>
-            <span style={{ color: PX.sub }}>{(() => { const n = filterReports(reports, { result: pf.result, top: Number(pf.top) || 0, byClass }).count; return `${n} student${n === 1 ? '' : 's'} will print` })()}</span>
-            {(flt.batch || pf.result || pf.top > 0) && <button type="button" className="px-hbtn" onClick={() => { setFlt(f => ({ ...f, batch: '' })); setPf({ result: '', top: 0 }) }}>✕ Clear</button>}
-          </div>
-          <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <button type="button" className="px-btn gold" disabled={!keyCount || !checked.length} onClick={() => printReports('cards')} title="One page per student: marks, right / wrong / blank, percentage, rank, class average and the question grid, subject by subject. Class-wise: in class order, by class rank">🧾 Report cards</button>
-            <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports('summary')}>📄 Class summary</button>
-            <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports('merit')} title="Rank, batch rank, percentile and (with cut-offs) qualified or not">🏅 Merit list</button>
-            <button type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={copyMessages} title="A short result message for each student, ready to paste into WhatsApp">📱 Copy result messages</button>
-            {isAdmin && <button type="button" className="px-hbtn" disabled={!keyCount || !checked.length} onClick={messagesCsv} title="Name, GCC, phone and message — for a bulk-message tool">⬇ Messages CSV</button>}
-            {canSaveMarks && <button type="button" className="px-btn gold" disabled={saving || !keyCount} onClick={saveMarks} title="Writes each matched student's marks per subject into the saved marks">{saving ? 'Saving…' : '💾 Save to ' + (P.id === 'sainik' ? (kind === 'daily' ? 'Class test marks' : 'Mock marks') : P.noun)}</button>}
-            <button type="button" className="px-btn ghost" onClick={() => downloadCsv(`OMR_results_${test.id}.csv`.replace(/\s+/g, '_'), resultsMatrix(checked, sections))}>⬇ Download results (CSV)</button>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={repGrid} onChange={e => setRepGrid(e.target.checked)} /> question grid</label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={repAvg} onChange={e => setRepAvg(e.target.checked)} /> class average</label>
-            {canSaveMarks && savedTo && onGo && <button type="button" className="px-btn ghost" onClick={() => onGo(kind === 'daily' ? 'marks' : 'mockmarks')}>✍️ Open {savedTo} in {kind === 'daily' ? 'Class test marks' : 'Mock marks'} →</button>}
-            {canSaveMarks && <span style={{ fontSize: 12, color: PX.sub }}>Matches students by roll number (GCC) or name. Only these students change; everyone else’s saved marks stay.</span>}
-          </div>
-          <div role="group" aria-label="More printouts" style={{ marginTop: 10, padding: '10px 12px', borderRadius: 12, border: `1px solid ${PX.line}`, background: '#fff' }}>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <b style={{ fontSize: 12.5, color: PX.navy }}>📚 More printouts</b>
-              {[['toppers', '🥇 Subject toppers'], ['comparison', '📊 Class comparison'], ['grades', '🎚 Grade distribution'], ['register', '📋 Mark register'], ['slips', '✂ Result slips (4 a page)'], ['absent', '🚫 Absentees']].map(([k, l]) =>
-                <button key={k} type="button" className="px-btn ghost" disabled={!keyCount || !checked.length} onClick={() => printReports(k)}>{l}</button>)}
-              <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', fontSize: 12, fontWeight: 700, color: PX.sub }}>toppers per subject <input className="px-input" type="number" min="1" max="50" style={{ width: 58, padding: '3px 6px' }} value={pf.topN} onChange={e => setPf(p => ({ ...p, topN: Math.max(1, parseInt(e.target.value, 10) || 5) }))} /></label>
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 8, paddingTop: 8, borderTop: `1px dashed ${PX.line}` }}>
-              <b style={{ fontSize: 12.5, color: PX.navy }}>📦 Result pack</b>
-              {PACK.map(([k, l]) => <label key={k} style={{ display: 'inline-flex', gap: 4, alignItems: 'center', fontSize: 12.5, fontWeight: 600 }}><input type="checkbox" checked={!!packParts[k]} onChange={e => setPackParts(p => ({ ...p, [k]: e.target.checked }))} />{l}</label>)}
-              <button type="button" className="px-btn gold" disabled={!keyCount || !checked.length || !Object.values(packParts).some(Boolean)} onClick={() => printReports('pack')} title="The ticked printouts in one print, each on a new page">🖨 Print the pack</button>
-            </div>
-            <div style={{ fontSize: 11.5, color: PX.sub, marginTop: 6 }}>Every printout follows the Print filters above (class, class-wise, result, top N).</div>
-          </div>
+            <Panel n="1" title="Who to print" hint="Applies to every printout below" right={<span style={{ fontSize: 13, fontWeight: 800, color: PX.navy, whiteSpace: 'nowrap' }}>{(() => { const n = filterReports(reports, { result: pf.result, top: Number(pf.top) || 0, byClass }).count; return `${n} student${n === 1 ? '' : 's'}` })()}</span>}>
+              <div role="group" aria-label="Print filters" className="oas-grid2">
+                <Field label="Class"><select className="px-input" value={flt.batch || ''} onChange={e => setFlt(f => ({ ...f, batch: e.target.value }))}><option value="">All classes ({checkedAll.length})</option>{classCounts.map(([b, label, n]) => <option key={b} value={b}>{label} ({n})</option>)}</select></Field>
+                <Field label={`Top students${(byClass || flt.batch) && Number(pf.top) > 0 ? ' of each class' : ''}`} hint="Leave empty to print everyone. Students tied on marks share a rank, so a tie can add a few more."><input className="px-input" type="number" min="0" inputMode="numeric" value={pf.top || ''} placeholder="all" onChange={e => setPf(p => ({ ...p, top: Math.max(0, parseInt(e.target.value, 10) || 0) }))} /></Field>
+                {(cut.total !== '' || cut.section !== '') && <Field label="Result"><select className="px-input" value={pf.result} onChange={e => setPf(p => ({ ...p, result: e.target.value }))}><option value="">Everyone</option><option value="qualified">Qualified only</option><option value="not">Not qualified only</option></select></Field>}
+              </div>
+              <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center', marginTop: 10, fontSize: 13, fontWeight: 700, color: PX.ink2 }}>
+                <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }} title="Report cards, result slips, merit list and mark register show each student's photo from the ERP"><input type="checkbox" checked={withPhotos} onChange={e => setWithPhotos(e.target.checked)} /> 📷 Student photos</label>
+                <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={byClass} onChange={e => setByClass(e.target.checked)} /> Print each class separately (class rank)</label>
+                <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={repGrid} onChange={e => setRepGrid(e.target.checked)} /> Question grid on cards</label>
+                <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={repAvg} onChange={e => setRepAvg(e.target.checked)} /> Class average on cards</label>
+                {(flt.batch || pf.result || pf.top > 0) && <button type="button" className="px-hbtn" onClick={() => { setFlt(f => ({ ...f, batch: '' })); setPf(p => ({ ...p, result: '', top: 0 })) }}>✕ Clear filters</button>}
+              </div>
+            </Panel>
+            <Panel n="2" title="Print" hint="Opens a print preview in a new tab — use “Save as PDF” to keep a copy">
+              <div className="oas-actions">
+                <ActionTile primary icon="🧾" title="Report cards" desc="One page per student: marks, rank, class average, question grid" disabled={!keyCount || !checked.length} onClick={() => printReports('cards')} />
+                <ActionTile icon="🏅" title="Merit list" desc="Rank, class rank, percentile and qualified or not" disabled={!keyCount || !checked.length} onClick={() => printReports('merit')} />
+                <ActionTile icon="📄" title="Class summary" desc="Everyone on one page with each subject and the average" disabled={!keyCount || !checked.length} onClick={() => printReports('summary')} />
+                <ActionTile icon="✂️" title="Result slips" desc="Four small slips to a page, to hand out" disabled={!keyCount || !checked.length} onClick={() => printReports('slips')} />
+              </div>
+              <Disclosure title="More printouts" hint="— toppers, comparison, grades, register, absentees, full pack">
+                <div className="oas-actions">
+                  {[['toppers', '🥇', 'Subject toppers', 'Best students in each subject'], ['comparison', '📊', 'Class comparison', 'Classes side by side'], ['grades', '🎚', 'Grade distribution', 'How many in each remark band'], ['register', '📋', 'Mark register', 'Every mark in one table'], ['absent', '🚫', 'Absentees', 'Students with no checked sheet']].map(([k, ic, l, d]) =>
+                    <ActionTile key={k} icon={ic} title={l} desc={d} disabled={!keyCount || !checked.length} onClick={() => printReports(k)} />)}
+                </div>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 10, fontSize: 13, fontWeight: 700, color: PX.ink2 }}>
+                  <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>Toppers per subject <input className="px-input" type="number" min="1" max="50" style={{ width: 70 }} value={pf.topN} onChange={e => setPf(p => ({ ...p, topN: Math.max(1, parseInt(e.target.value, 10) || 5) }))} /></label>
+                </div>
+                <div style={{ marginTop: 12, paddingTop: 10, borderTop: `1px dashed ${PX.line}` }}>
+                  <b style={{ fontSize: 13, color: PX.navy }}>📦 Result pack</b> <span style={{ fontSize: 12, color: PX.sub }}>— tick what to include; each part starts on a new page</span>
+                  <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
+                    {PACK.map(([k, l]) => <label key={k} style={{ display: 'inline-flex', gap: 5, alignItems: 'center', fontSize: 13, fontWeight: 600 }}><input type="checkbox" checked={!!packParts[k]} onChange={e => setPackParts(p => ({ ...p, [k]: e.target.checked }))} />{l}</label>)}
+                    <button type="button" className="px-btn gold" disabled={!keyCount || !checked.length || !Object.values(packParts).some(Boolean)} onClick={() => printReports('pack')}>🖨 Print the pack</button>
+                  </div>
+                </div>
+              </Disclosure>
+            </Panel>
+            <Panel n="3" title="Save & share" hint={canSaveMarks ? 'Marks are matched to students by roll number (GCC) or name. Only these students change; everyone else’s saved marks stay.' : 'Send the results out or take them into a spreadsheet'}>
+              <div className="oas-actions">
+                {canSaveMarks && <ActionTile primary icon="💾" title={saving ? 'Saving…' : 'Save to ' + (P.id === 'sainik' ? (kind === 'daily' ? 'Class test marks' : 'Mock marks') : P.noun)} desc="Writes each matched student's marks per subject" disabled={saving || !keyCount} onClick={saveMarks} />}
+                {canSaveMarks && savedTo && onGo && <ActionTile icon="✍️" title={`Open ${savedTo}`} desc={`See them in ${kind === 'daily' ? 'Class test marks' : 'Mock marks'}`} onClick={() => onGo(kind === 'daily' ? 'marks' : 'mockmarks')} />}
+                <ActionTile icon="📱" title="Copy result messages" desc="A short message per student, ready for WhatsApp" disabled={!keyCount || !checked.length} onClick={copyMessages} />
+                <ActionTile icon="⬇️" title="Download results (CSV)" desc="Opens in Excel or Google Sheets" onClick={() => downloadCsv(`OMR_results_${test.id}.csv`.replace(/\s+/g, '_'), resultsMatrix(checked, sections))} />
+                {isAdmin && <ActionTile icon="💬" title="Messages CSV" desc="Name, GCC, phone and message for a bulk-message tool" disabled={!keyCount || !checked.length} onClick={messagesCsv} />}
+              </div>
+            </Panel>
           </div>
         </>}
       </PremiumCard>
