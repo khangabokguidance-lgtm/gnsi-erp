@@ -5,6 +5,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { useSainikRoster } from './useSainikRoster'
 import { fitDataUrl } from './lib/imageFit'
+import gnsiCrest from './gnsi-crest.png'
 import { useStaffPhotos } from './staffPhotos'
 import { filterRoster, rosterCounts } from './lib/missionSainikStudents'
 import { EXAM_KINDS } from './lib/missionSainikExam'
@@ -16,7 +17,7 @@ const short = n => String(n || '').split(/\s+/).map((w, i, a) => (i === 0 || i =
 const LEVEL = { ok: ['#e6f5ec', '#0f7a4c', '✅'], info: ['#eef4ff', '#1d4ed8', 'ℹ️'], warn: ['#fff6dc', '#8a5a00', '⚠️'], bad: ['#fdeaea', '#b42318', '⛔'] }
 
 // Header / footer / signature settings for every printout (saved with the plan)
-const PRINT_DEFAULTS = { title: '', subtitle: '', headerNote: '', footerText: '', accent: '#132a4f', logo: '', pageNo: true, stamp: true, sigOn: true, sigs: 'Invigilator, Centre Superintendent', coordinator: '', coordSig: '', dutyNote: '', watermark: '', instructions: '', showGcc: true, showBatch: true, big: true, orient: 'portrait', paper: 'A4' }
+const PRINT_DEFAULTS = { title: '', subtitle: '', headerNote: '', footerText: '', accent: '#132a4f', logo: '', pageNo: true, stamp: true, sigOn: true, sigs: 'Invigilator, Centre Superintendent', coordinator: '', coordSig: '', coordSeal: '', dutyRef: '', dutyNote: '', watermark: '', instructions: '', showGcc: true, showBatch: true, big: true, orient: 'portrait', paper: 'A4' }
 const BATCH_PAL = [['#e8f1ff', '#a9c6f5'], ['#fff1e0', '#f3c58f'], ['#e8f7ec', '#a5d9b5'], ['#fdeaf3', '#efb3d1'], ['#f1ecff', '#c6b5f2'], ['#e6f8f8', '#9bd8d8'], ['#fff8d6', '#e6d27a'], ['#eeeeee', '#c4c4c4']]
 const headerCss = pr => `.hd{display:flex;align-items:center;gap:14px;border-top:5px solid ${pr.accent};border-bottom:1.5px solid ${pr.accent};padding:8px 4px 8px;margin-bottom:8px}.hd .logo{height:52px;max-width:90px;object-fit:contain}.hd .ti{flex:1;min-width:0}.hd .in{font-size:19px;font-weight:800;color:${pr.accent};line-height:1.15}.hd .ex{font-size:13px;font-weight:700;color:#222;margin-top:2px}.hd .dt{font-size:11.5px;color:#555;margin-top:1px}.hd .rb{background:${pr.accent};color:#fff;border-radius:10px;padding:7px 14px;text-align:center;font-weight:800;font-size:16px;line-height:1.1}.hd .rb small{display:block;font-size:9.5px;font-weight:600;letter-spacing:.1em;opacity:.85}.hn{font-size:11.5px;color:#444;background:#f5f7fb;border-left:3px solid ${pr.accent};padding:5px 9px;margin:0 0 8px}`
 function docHtml(title, body, pr = PRINT_DEFAULTS, stampText = '', { preview = false } = {}) {
@@ -251,8 +252,9 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
   const go = (title, body) => { if (!printHtml(title, body, pr, stampText())) setMsg?.('❌ Allow pop-ups to print') }
   const legendHtml = list => { const bs = [...new Set(list.map(s => s.batch).filter(Boolean))].sort(); return bs.length > 1 ? `<div class="legend">${bs.map(b => `<span><i style="background:${(batchColor.get(b) || BATCH_PAL[0])[0]}"></i>${esc(b)}</span>`).join('')}</div>` : '' }
   // The invigilator duty chart: a premium roster page — each room a card with its invigilators' photos, designation and a
-  // signature box — and ONE signature at the foot, the Exam Coordinator's.
-  const dutyBody = () => {
+  // signature box — and ONE signature at the foot, the Exam Coordinator's. signed=false is the clean notice-board version:
+  // the same page without the TIME IN / SIGNATURE boxes on the room cards.
+  const dutyBody = (signed = true) => {
     const A = pr.accent, G = '#b8923a', rooms = plan.rooms
     const people = new Set(rooms.flatMap(r => (plan.duty[r.id] || []).filter(Boolean)))
     // invigilators report 15 minutes before the exam time
@@ -292,18 +294,30 @@ export default function MissionSainikArrange({ settings = {}, putSetting, staffN
 .dt-sig{display:flex;justify-content:space-between;align-items:flex-end;margin-top:16px;break-inside:avoid}
 .dt-seal{width:76px;height:76px;border-radius:50%;border:1.5px dashed #b8923a;display:flex;align-items:center;justify-content:center;text-align:center;font-size:8px;letter-spacing:.22em;color:#8a6a24;font-weight:700;margin-left:16px}
 .dt-sig>div:last-child{width:250px;text-align:center}.dt-sig img{display:block;max-height:74px;max-width:210px;margin:0 auto 3px;object-fit:contain}.dt-sig .sp{height:44px}
+.lh{display:flex;align-items:center;gap:16px;padding:0 4px 9px}.lh img{width:74px;height:74px;object-fit:contain;flex:none}.lh .tx{flex:1;text-align:center;padding-right:84px}
+.lh .nm{font:700 22px Georgia,'Times New Roman',serif;letter-spacing:.05em;color:${A};text-transform:uppercase;line-height:1.1}.lh .ad{font-size:11.5px;color:#3d4a60;margin-top:4px;letter-spacing:.03em}.lh .ct{font-size:10.5px;color:#5d6b82;margin-top:2px;letter-spacing:.04em}
+.lh-rl{height:4px;border-top:3px solid ${A};border-bottom:1px solid ${G};margin:0 0 7px}
+.lh-rf{display:flex;justify-content:space-between;font-size:11.5px;color:#2e3b52;margin:0 2px 2px}.lh-rf b{font-weight:700;color:${A}}.lh-rf u{display:inline-block;min-width:120px;border-bottom:1px dotted #8a6a24;text-decoration:none}
+.dt-seal.im{border:0;width:auto;height:auto}.dt-sig .dt-seal img{display:block;width:118px;height:118px;max-width:none;max-height:none;margin:0;object-fit:contain;transform:rotate(-8deg);mix-blend-mode:multiply;opacity:.92}
+.dt-sig .sd{font:italic 11px Georgia,serif;color:#5d6b82;margin-bottom:2px}
 .dt-sig .ln{border-top:1.5px solid ${A};padding-top:6px;font:700 15px Georgia,serif;color:${A}}.dt-sig .nm{font-size:12.5px;font-weight:700;margin-top:2px}.dt-sig .or{font-size:10.5px;color:#5d6b82;margin-top:2px;letter-spacing:.04em}</style>`
     const cards = rooms.map(r => {
       const names = (plan.duty[r.id] || []).filter(Boolean), num = String(r.name).replace(/^room\s*/i, '') || r.name
       const ppl = names.length ? names.map((n, k) => `<div class="dt-p"><div class="ph">${face(n)}</div><div><div class="rl2">${names.length > 1 ? `Invigilator ${k + 1}` : 'Invigilator'}</div><div class="nm">${esc(n)}</div>${desig(n) ? `<div class="ds">${esc(desig(n))}</div>` : ''}</div></div>`).join('') : '<span class="no">Not assigned yet</span>'
-      return `<div class="dt-rm"><div class="bd"><small>${/^room/i.test(r.name) ? 'ROOM' : 'HALL'}</small><b>${esc(num)}</b></div><div class="pp">${ppl}</div><div class="sg"><div>Time in</div><div>Signature</div></div></div>`
+      return `<div class="dt-rm"><div class="bd"><small>${/^room/i.test(r.name) ? 'ROOM' : 'HALL'}</small><b>${esc(num)}</b></div><div class="pp">${ppl}</div>${signed ? '<div class="sg"><div>Time in</div><div>Signature</div></div>' : ''}</div>`
     }).join('')
     const note = pr.dutyNote || 'All invigilators are requested to report 15 minutes prior to the scheduled examination time. Collect the question papers and OMR sheets from the Exam Coordinator.'
-    return `${hdr('<small>DUTY</small>Invigilators')}${css}<div class="dt"><div class="dt-t"><div class="ey">${esc(pr.title || test.id)} · Duty roster</div><h1>Invigilators’ Duty</h1><div class="orn"><i></i><s></s><b></b><s></s><i></i></div><div class="wh">${esc(when)}</div></div>
+    // official letterhead: crest, institute name, address and contacts, a double rule, then Ref. No. and Date
+    const inst = typeof institute === 'object' && institute ? institute : {}
+    const contacts = [inst.phone ? `Ph: ${inst.phone}` : '', inst.email, inst.website].filter(Boolean).join(' · ')
+    const head = `<div class="lh"><img src="${esc(pr.logo || inst.logoUrl || new URL(gnsiCrest, window.location.href).href)}" alt=""><div class="tx"><div class="nm">${esc(instName)}</div>${instAddr || inst.established ? `<div class="ad">${esc([instAddr, inst.established ? `Estd. ${inst.established}` : ''].filter(Boolean).join(' · '))}</div>` : ''}${contacts ? `<div class="ct">${esc(contacts)}</div>` : ''}</div></div><div class="lh-rl"></div>
+<div class="lh-rf"><span><b>Ref. No.</b> ${pr.dutyRef ? esc(pr.dutyRef) : '<u></u>'}</span><span><b>Date:</b> ${esc(fmtDay(test.date))}</span></div>`
+    const seal = pr.coordSeal ? `<div class="dt-seal im"><img src="${esc(pr.coordSeal)}" alt="Office seal"></div>` : '<div class="dt-seal">OFFICE<br>SEAL</div>'
+    return `${css}${head}<div class="dt"><div class="dt-t"><div class="ey">${esc(pr.title || test.id)} · Duty roster</div><h1>Invigilators’ Duty</h1><div class="orn"><i></i><s></s><b></b><s></s><i></i></div><div class="wh">${esc(when)}</div></div>
 <div class="dt-st"><div><b>${rooms.length}</b><span>Room${rooms.length === 1 ? '' : 's'}</span></div><div><b>${people.size}</b><span>Invigilator${people.size === 1 ? '' : 's'}</span></div>${report ? `<div class="rp"><b>${esc(report)}</b><span>Report by</span></div>` : ''}</div>
 ${cards}
 <div class="dt-nt"><b>i</b><div>${esc(note)}</div></div>
-<div class="dt-sig"><div class="dt-seal">OFFICE<br>SEAL</div><div>${pr.coordSig ? `<img src="${esc(pr.coordSig)}" alt="Signature">` : '<div class="sp"></div>'}<div class="ln">Exam Coordinator</div>${pr.coordinator ? `<div class="nm">${esc(pr.coordinator)}</div>` : ''}<div class="or">${esc(instName)}</div></div></div></div>`
+<div class="dt-sig">${seal}<div>${pr.coordSig ? `<img src="${esc(pr.coordSig)}" alt="Signature">` : '<div class="sp"></div>'}<div class="ln">Exam Coordinator</div>${pr.coordinator ? `<div class="nm">${esc(pr.coordinator)}</div>` : ''}<div class="or">${esc(instName)}</div></div></div></div>`
   }
   const out = {
     plan: () => go('Seating plan', roomsOut().map(r => {
@@ -322,7 +336,7 @@ ${cards}
     attend: () => go('Attendance sheets', roomsOut().map(r => `<div class="pg">${hdr(`<small>ATTENDANCE</small>${esc(r.name)}`)}<div class="sub">Invigilators: <b>${esc(dutyOf(r))}</b></div><table><thead><tr><th>Seat</th><th>Name</th><th>GCC</th><th>Batch</th><th>Present</th><th>Signature</th></tr></thead><tbody>${seated(r).map(s => `<tr class="sig"><td>${esc(plan.assign[s.id].seat)}</td><td>${esc(s.name)}</td><td>${esc(s.gcc)}</td><td>${esc(s.batch)}</td><td></td><td></td></tr>`).join('')}</tbody></table><p class="sub" style="margin-top:10px">Present ____ · Absent ____ · Malpractice cases ____ · Answer sheets collected ____</p>${sigsHtml()}</div>`).join('') || '<p>No seats allotted yet.</p>'),
     slips: () => go('Seat slips', `<div>${[...seatedAll].sort((a, b) => a.name.localeCompare(b.name)).map(s => { const q = roomOfStudent(plan, s.id), c = batchColor.get(s.batch)
       return `<div style="display:inline-block;width:47%;margin:1%;border:1.2px dashed #444;border-radius:8px;vertical-align:top;font-size:12px;page-break-inside:avoid;overflow:hidden"><div style="background:${pr.accent};color:#fff;padding:6px 10px;display:flex;align-items:center;gap:8px">${pr.logo ? `<img src="${esc(pr.logo)}" style="height:26px;max-width:46px;object-fit:contain;background:#fff;border-radius:4px;padding:2px" alt="">` : ''}<div style="flex:1"><b>${esc(instName)}</b><div style="font-size:10px;opacity:.9">${esc(pr.title || test.id)} · ${esc(fmtDay(test.date))}${plan.time ? ' · ' + esc(plan.time) : ''}</div></div></div><div style="padding:8px 10px"><div style="font-size:15px"><b>${esc(s.name)}</b></div><div style="color:#444">GCC ${esc(s.gcc)}${s.batch ? ' · ' + esc(s.batch) : ''}</div><div style="margin-top:6px;padding:5px 8px;border-radius:6px;font-size:17px;background:${c ? c[0] : '#f1f5f9'}"><b>${esc(q?.room)} · Seat ${esc(q?.seat)}</b></div>${pr.footerText ? `<div style="font-size:9.5px;color:#666;margin-top:5px">${esc(pr.footerText)}</div>` : ''}</div></div>` }).join('')}</div>`),
-    duty: () => setPrev({ title: 'Invigilator duty chart', html: docHtml('Invigilator duty', dutyBody(), pr, stampText(), { preview: true }) }),
+    duty: (signed = true) => setPrev({ title: `Invigilator duty chart · ${signed ? 'with' : 'without'} signature`, duty: true, signed, html: docHtml('Invigilator duty', dutyBody(signed), pr, stampText(), { preview: true }) }),
     csv: () => { const url = URL.createObjectURL(new Blob([planToCsv(plan, everyone)], { type: 'text/csv' })); const a = document.createElement('a'); a.href = url; a.download = `Seating_${test.id}.csv`.replace(/\s+/g, '_'); a.click(); URL.revokeObjectURL(url) },
   }
   const pickImage = (file, field, max = 220) => {        // a logo or signature: kept small (under about 60 KB) because it is saved inside the plan setting
@@ -338,7 +352,7 @@ ${cards}
       setInstitute(getInstitute())
       const n = PRESETS['Invigilators’ Duty'](), rooms = plan.rooms
       n.duty = { ...n.duty, series: String(pr.title || `${kindName ? kindName + ' — ' : ''}${test.id}`).toUpperCase(), dateLine: `Date: ${fmtDay(test.date)}`, shift: plan.time ? `Time: ${plan.time}` : '',
-        rows: rooms.map(r => ({ room: String(r.name).replace(/^room\s*/i, ''), name: (plan.duty[r.id] || []).filter(Boolean).join(', ') })), stamp: '', sign: pr.coordSig || '' }
+        rows: rooms.map(r => ({ room: String(r.name).replace(/^room\s*/i, ''), name: (plan.duty[r.id] || []).filter(Boolean).join(', ') })), stamp: pr.coordSeal || '', sign: pr.coordSig || '' }
       localStorage.setItem('gnsi:notice-maker-current', JSON.stringify(n))
       setMsg?.('✅ Duty notice prepared — open Notices → Notice maker to check, print or download it')
     } catch { setMsg?.('❌ Could not prepare the notice') }
@@ -504,6 +518,8 @@ ${cards}
           <label style={lab}>Signature lines (comma separated)<input className="px-input" disabled={!editable} value={pr.sigs} onChange={e => setPrint({ sigs: e.target.value })} /></label>
           <label style={lab}>Exam Coordinator (name on the duty chart)<input className="px-input" disabled={!editable} placeholder="e.g. Sir ____" value={pr.coordinator} onChange={e => setPrint({ coordinator: e.target.value })} /></label>
           <label style={lab}>Coordinator signature picture<span style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 3 }}><input type="file" accept="image/*" disabled={!editable} onChange={e => { pickImage(e.target.files?.[0], 'coordSig', 420); e.target.value = '' }} />{pr.coordSig && <><img src={pr.coordSig} alt="Signature" style={{ height: 30 }} /><button type="button" className="px-hbtn" disabled={!editable} onClick={() => setPrint({ coordSig: '' })}>Remove</button></>}</span></label>
+          <label style={lab}>Office seal picture (round stamp, scanned on white)<span style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 3 }}><input type="file" accept="image/*" disabled={!editable} onChange={e => { pickImage(e.target.files?.[0], 'coordSeal', 360); e.target.value = '' }} />{pr.coordSeal && <><img src={pr.coordSeal} alt="Office seal" style={{ height: 34 }} /><button type="button" className="px-hbtn" disabled={!editable} onClick={() => setPrint({ coordSeal: '' })}>Remove</button></>}</span></label>
+          <label style={lab}>Ref. No. on the duty chart<input className="px-input" disabled={!editable} placeholder="blank = a line to write it by hand" value={pr.dutyRef} onChange={e => setPrint({ dutyRef: e.target.value })} /></label>
           <label style={{ ...lab, gridColumn: isMobile ? undefined : 'span 2' }}>Note on the duty chart<textarea className="px-input" rows={2} disabled={!editable} placeholder="All invigilators are requested to report 15 minutes prior to the scheduled examination time." value={pr.dutyNote} onChange={e => setPrint({ dutyNote: e.target.value })} /></label>
         </div>
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', marginTop: 10, fontSize: 13, fontWeight: 700 }}>
@@ -534,7 +550,8 @@ ${cards}
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.door}>🚪 Door list (A–Z)</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.slips}>🎫 Seat slips</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.attend}>📋 Attendance sheets</button>
-          <button type="button" className="px-btn gold" onClick={out.duty}>🧑‍🏫 Duty chart (preview)</button>
+          <button type="button" className="px-btn gold" onClick={() => out.duty(true)} title="Room cards with TIME IN and SIGNATURE boxes, for invigilators to sign">🧑‍🏫 Duty chart · with signature</button>
+          <button type="button" className="px-btn ghost" onClick={() => out.duty(false)} title="The same chart without the TIME IN and SIGNATURE boxes, for the notice board">🧑‍🏫 Duty chart · without signature</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={out.csv}>⬇ CSV</button>
           <button type="button" className="px-btn ghost" disabled={!seatedCount} onClick={copyMessage}>📱 Copy as message</button>
         </div>
@@ -545,6 +562,10 @@ ${cards}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '10px 14px', borderBottom: `1px solid ${PX.line}`, background: '#f2f5fa' }}>
               <b style={{ color: PX.navy, fontSize: 14 }}>👁 Preview · {prev.title}</b>
               <span style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {prev.duty && <span role="group" aria-label="Duty chart version" style={{ display: 'inline-flex', gap: 4 }}>
+                  <button type="button" className={`px-btn ${prev.signed ? 'gold' : 'ghost'}`} aria-pressed={prev.signed} onClick={() => out.duty(true)}>✍ With signature</button>
+                  <button type="button" className={`px-btn ${prev.signed ? 'ghost' : 'gold'}`} aria-pressed={!prev.signed} onClick={() => out.duty(false)}>Without signature</button>
+                </span>}
                 <button type="button" className="px-btn ghost" onClick={makeDutyNotice} title="Open this duty list as a formal notice on the letterhead (Notice Maker)">📄 Make a notice</button>
                 <button type="button" className="px-btn gold" onClick={() => { try { prevFrame.current?.contentWindow?.focus(); prevFrame.current?.contentWindow?.print() } catch { setMsg?.('❌ Could not open the print dialog') } }}>🖨 Print / Save PDF</button>
                 <button type="button" className="px-hbtn" onClick={() => setPrev(null)}>Close ✕</button>
