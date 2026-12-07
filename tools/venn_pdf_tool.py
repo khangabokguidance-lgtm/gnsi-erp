@@ -7,7 +7,7 @@ the option labels from the figure, and flags problems.
 Fixer: corrects typos/grammar/placeholder text and writes clean Markdown + JSON.
 
 Needs: poppler (pdftotext, pdftoppm) and `pip install rapidocr-onnxruntime pillow`.
-Usage: python tools/venn_pdf_tool.py in.pdf [-o out_dir] [--detect-only]
+Usage: python tools/venn_pdf_tool.py in.pdf [-o out_dir] [--detect-only | --extract [--no-ocr]]
 """
 import argparse, json, re, subprocess, sys, tempfile, xml.etree.ElementTree as ET
 from pathlib import Path
@@ -240,11 +240,57 @@ def write_md(qs, path):
                  f"{q['shape_hint'] or ''} | {q.get('answer') or ''} | {'; '.join(q['issues'] + (['verified: ' + q['note']] if q.get('note') else []))} |")
     Path(path).write_text("\n".join(L) + "\n")
 
+# ---------- generic text extractor ----------
+def extract_pdf(pdf, ocr_pages=True, min_chars=25):
+    """Every page's text: the PDF text layer, plus OCR of the pictures on it (stems baked into images, scanned pages).
+    -> [{page, text, images: [OCR text per embedded picture in page order], source: 'text'|'ocr'|'text+images'|'empty'}]"""
+    import numpy as np
+    from PIL import Image
+    n_pages = int(re.search(r"Pages:\s+(\d+)", subprocess.run(["pdfinfo", pdf], capture_output=True, text=True).stdout).group(1))
+    lst = subprocess.run(["pdfimages", "-list", pdf], capture_output=True, text=True).stdout.splitlines()[2:]
+    imgs = {}                                                   # page -> [(file index, width)]
+    for i, l in enumerate(lst):
+        f = l.split()
+        if len(f) > 4 and int(f[3]) >= 100 and int(f[4]) >= 30: imgs.setdefault(int(f[0]), []).append(i)
+    ocr = None
+    out = []
+    with tempfile.TemporaryDirectory() as d:
+        if ocr_pages:
+            from rapidocr_onnxruntime import RapidOCR
+            ocr = RapidOCR()
+            subprocess.run(["pdfimages", "-png", pdf, f"{d}/i"], check=True)
+        read = lambda im: " ".join(t for t, _ in clean_lines(reading_order(ocr(np.array(im.resize((im.width * 3, im.height * 3), Image.LANCZOS)))[0] or [])))
+        for pno in range(1, n_pages + 1):
+            layer = subprocess.run(["pdftotext", "-f", str(pno), "-l", str(pno), "-layout", pdf, "-"], capture_output=True, text=True).stdout
+            layer = "\n".join(l.rstrip() for l in layer.splitlines() if l.strip() and not JUNK.search(l.strip()) and not re.fullmatch(r"\s*(Section: Reasoning|Page \d+ of \d+)\s*", l))
+            pics = []
+            if ocr:
+                for i in imgs.get(pno, []):
+                    pics.append(read(Image.open(f"{d}/i-{i:03d}.png").convert("RGB")))
+                if len(layer.replace(" ", "")) < min_chars and not pics:     # a scanned page with no separate pictures
+                    subprocess.run(["pdftoppm", "-r", "200", "-f", str(pno), "-l", str(pno), "-png", pdf, f"{d}/pg"], check=True)
+                    pg = next(Path(d).glob("pg-*.png"))
+                    pics.append(read(Image.open(pg).convert("RGB"))); pg.unlink()
+            pics = [p for p in pics if p]
+            has_layer = len(layer.replace(" ", "")) >= min_chars
+            out.append(dict(page=pno, text=layer, images=pics,
+                            source=("text+images" if has_layer and pics else "text" if has_layer else "ocr" if pics else "empty")))
+    return out
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("pdf"); ap.add_argument("-o", "--out", default="venn_out")
     ap.add_argument("--detect-only", action="store_true", help="report issues, don't write cleaned files")
+    ap.add_argument("--extract", action="store_true", help="just extract all text (text layer + OCR of pictures) to text.txt / pages.json")
+    ap.add_argument("--no-ocr", action="store_true", help="with --extract: text layer only")
     a = ap.parse_args()
+    if a.extract:
+        pages = extract_pdf(a.pdf, ocr_pages=not a.no_ocr)
+        out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
+        (out / "pages.json").write_text(json.dumps(pages, indent=2, ensure_ascii=False))
+        (out / "text.txt").write_text("\n\n".join(f"--- page {p['page']} ({p['source']}) ---\n" + "\n".join(filter(None, [p["text"]] + p["images"])) for p in pages) + "\n")
+        for p in pages: print(f"page {p['page']}: {p['source']}, {len(p['text'])} chars, {len(p['images'])} pictures read")
+        sys.exit(0)
     qs = analyse(a.pdf)
     qs = refine_from_embedded(a.pdf, qs, None)
     qs = apply_verified(qs, Path(__file__).with_name('verified.json'))

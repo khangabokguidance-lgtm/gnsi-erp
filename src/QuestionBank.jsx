@@ -14,6 +14,8 @@
 
 import { vennPresetFromText } from './lib/vennText'
 import { vennPresetSvg } from './lib/vennSvg'
+import { extractText } from './lib/textExtract'
+import { authFetch } from './apiFetch'
 import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react'
 import { supabase } from './supabase'
 import { useStudyMaterialsByChapter, useMaterialCountsByChapter, normalizeToQBank, openChapterIn, useChapterFocus } from './StudyMaterialBridge'
@@ -2201,6 +2203,21 @@ function TabBulkPaste({ questions, refetch, showToast, onNavigate }) {
 
   // ── CSV import — feature #5 ──
   const csvFileRef = useRef()
+  const readFileRef = useRef()
+  const [reading, setReading] = useState('')
+  // Read a PDF / photo / text file into the paste box: real PDF text is used as is, picture pages go through the AI reader.
+  const handleReadFile = async e => {
+    const f = e.target.files?.[0]; e.target.value = ''
+    if (!f) return
+    try {
+      setReading('Reading…')
+      const r = await extractText(f, { authFetch, onPage: (n, t) => setReading(`Reading page ${n} of ${t}…`) })
+      if (!r.text.trim()) { showToast(r.pages[0]?.error || 'No text found in that file', C.amber); return }
+      setRawText(prev => (prev.trim() ? prev.replace(/\s+$/, '') + '\n\n' : '') + r.text)
+      showToast(`Text added from ${f.name}${r.ocrPages ? ` · ${r.ocrPages} picture page${r.ocrPages === 1 ? '' : 's'} read by AI — check it` : ''}${r.emptyPages ? ` · ${r.emptyPages} page${r.emptyPages === 1 ? '' : 's'} had no readable text` : ''}`, r.emptyPages ? C.amber : C.green)
+    } catch (err) { showToast(err.message || 'Could not read that file', C.rose) }
+    finally { setReading('') }
+  }
   const handleCSVFile = (e) => {
     const file = e.target.files[0]
     if (!file) return
@@ -2411,6 +2428,11 @@ Answer: B`} />
               🔍 Extract Questions
             </button>
             <button onClick={() => setRawText('')} style={btn(C.slate)}>Clear</button>
+            <button onClick={() => readFileRef.current?.click()} disabled={!!reading} style={btn(C.indigo || C.navy, !!reading)}
+              title="Read the text out of a PDF, photo or text file into the box above">
+              {reading || '📄 Read text from PDF / photo'}
+            </button>
+            <input ref={readFileRef} type="file" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp,.txt,text/plain" style={{ display:'none' }} onChange={handleReadFile} />
             <span style={{ alignSelf:'center', fontSize:11, color:C.slate }}>or</span>
             <button onClick={() => csvFileRef.current?.click()} style={btn(C.teal)}>
               📊 Import CSV
