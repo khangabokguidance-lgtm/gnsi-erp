@@ -15,6 +15,7 @@
 import { vennPresetFromText } from './lib/vennText'
 import { vennPresetSvg } from './lib/vennSvg'
 import { extractText } from './lib/textExtract'
+import { svgToJpeg } from './lib/figImage'
 import { authFetch } from './apiFetch'
 import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react'
 import { supabase } from './supabase'
@@ -1310,13 +1311,13 @@ function QCard({ q, index, showAnswer=false, selectable, selected, onToggle, onD
 
 // An option written as Venn text-art or words ("( ( O ) ( O ) ) (Two separate circles inside one large circle)") shows its
 // picture, with the original wording kept under it; any other option is plain text.
-function VennOption({ text }) {
+function VennOption({ text, width = 120 }) {
   const id = vennPresetFromText(text)
   if (!id) return text || <span style={{ color:T.faint }}>—</span>
   return (
     <div>
       <img alt={String(text).replace(/\s+/g, ' ').trim()} src={`data:image/svg+xml;utf8,${encodeURIComponent(vennPresetSvg(id))}`}
-        style={{ width:120, maxWidth:'100%', height:'auto', display:'block', background:'#fff', borderRadius:6 }} />
+        style={{ width, maxWidth:'100%', height:'auto', display:'block', background:'#fff', borderRadius:6 }} />
       <div style={{ fontSize:11, color:T.muted, fontWeight:400, marginTop:2 }}>{String(text).replace(/^\s*\([\s()Oo0]*\)\s*/, '').replace(/^\((.*)\)$/, '$1').trim() || text}</div>
     </div>
   )
@@ -2736,6 +2737,15 @@ async function generatePDF({ title, subject, chapter, questions, sets, withAnswe
     })
   )
 
+  // Venn options written as text-art / words ("( ( O ) ) (Three concentric circles)") are drawn as pictures; one JPEG per preset.
+  const vennImgs = {}
+  for (const q of allQs) for (const l of ['a','b','c','d']) {
+    const id = vennPresetFromText(q[`option_${l}`])
+    if (id && !vennImgs[id]) { try { vennImgs[id] = await svgToJpeg(vennPresetSvg(id), 200, 120, { scale:2 }) } catch { /* drawn as text instead */ } }
+  }
+  const vennOf = q => l => { const id = vennPresetFromText(q[`option_${l.toLowerCase()}`]); return id && vennImgs[id] ? vennImgs[id] : null }
+  const VENN_W = 26   // mm; height is 60% of this, the preset's 200:120 shape
+
   const W = 210, H = 297, margin = 16
   const contentW = W - margin*2
   const HEADER_H = 40   // letterhead block height, repeated on every page
@@ -2807,7 +2817,8 @@ async function generatePDF({ title, subject, chapter, questions, sets, withAnswe
     const present = LETTERS.filter(l => q[`option_${l.toLowerCase()}`])
     if (L.optionCols !== 'auto') return Math.max(1, Math.min(4, Number(L.optionCols) || 2))
     doc.setFontSize(oSize); doc.setFont(FONT, 'normal')
-    const widest = Math.max(0, ...present.map(l => doc.getTextWidth(pdfSafe(`${l}.  ${q[`option_${l.toLowerCase()}`]}`))))
+    const vo = vennOf(q)
+    const widest = Math.max(0, ...present.map(l => vo(l) ? doc.getTextWidth(`${l}.  `) + VENN_W : doc.getTextWidth(pdfSafe(`${l}.  ${q[`option_${l.toLowerCase()}`]}`))))
     const hasMayek = O.showMayek && present.some(l => q[`option_${l.toLowerCase()}_mayek`])
     if (!hasMayek && widest <= colW / 4 - 3) return 4
     if (widest <= colW / 2 - 4) return 2
@@ -2907,8 +2918,14 @@ async function generatePDF({ title, subject, chapter, questions, sets, withAnswe
         const dW = Math.min(compact ? 40 : 50, colW), dH = dW * 0.64
         const nCols = optColsFor(q)
         const cellW = (colW - (nCols - 1) * 4) / nCols
+        const vo = vennOf(q)
         const opts = LETTERS.map(l => {
           doc.setFontSize(oSize); doc.setFont(FONT, 'normal')
+          const img = vo(l)
+          if (img) {   // picture shrinks to fit a narrow cell (4 per row, or two columns) and keeps its 200:120 shape
+            const iw = Math.max(8, Math.min(VENN_W, cellW - doc.getTextWidth(`${l}.  `) - 2)), ih = iw * 0.6
+            return { l, lines:[`${l}.`], ml:[], img, iw, ih, h: ih + (compact ? 1 : 2) }
+          }
           const lines = doc.splitTextToSize(pdfSafe(`${l}.  ${q[`option_${l.toLowerCase()}`] || '-'}`), cellW - 2)
           const mayek = O.showMayek ? q[`option_${l.toLowerCase()}_mayek`] : ''
           let ml = []
@@ -2953,6 +2970,7 @@ async function generatePDF({ title, subject, chapter, questions, sets, withAnswe
             doc.setFontSize(oSize); doc.setFont(FONT, isCorrect ? 'bold' : 'normal')
             doc.setTextColor(isCorrect?21:51, isCorrect?128:65, isCorrect?61:85)
             doc.text(o.lines, cx, rowY)
+            if (o.img) { try { doc.addImage(o.img, 'JPEG', cx + doc.getTextWidth(`${o.l}.  `), rowY - lh(oSize) + 0.6, o.iw, o.ih) } catch { /* picture failed to embed */ } }
             if (o.ml.length) {
               doc.setTextColor(55,65,81)
               drawMayekLines(doc, o.ml, cx, rowY + o.lines.length * lh(oSize), oSize - 0.5, lh(oSize - 0.5))
@@ -4794,7 +4812,7 @@ function TabPaper({ questions: bankQuestions, showToast }) {
                       {['A','B','C','D'].map(l => (
                         <div key={l} style={{ fontSize:'1em', padding: layout.spacing === 'compact' ? '1px 6px' : '3px 8px', color:'#374151', background: opts.answerKey === 'inline' && q.correct_option===l ? '#dcfce7' : undefined, borderRadius:4 }}>
                           <span style={{ fontWeight:700, color:C.slate, marginRight:4 }}>{l}.</span>
-                          {q[`option_${l.toLowerCase()}`]||'—'}
+                          <VennOption text={q[`option_${l.toLowerCase()}`]} width={100} />
                           {opts.answerKey === 'inline' && q.correct_option===l && <span style={{ color:C.green, marginLeft:6, fontWeight:700 }}>✓</span>}
                           {opts.showMayek && q[`option_${l.toLowerCase()}_mayek`] && <div style={{ fontFamily:mayekFontFamily(q.question_mayek_font) }}><MayekText text={q[`option_${l.toLowerCase()}_mayek`]} font={q.question_mayek_font} /></div>}
                         </div>
@@ -5130,7 +5148,7 @@ function TabTest({ questions, showToast }) {
                     <span style={{ fontSize:11, fontWeight:700, color: answers[q._testIdx]===l?'#fff':C.slate }}>{l}</span>
                   </div>
                   <div>
-                    {q[`option_${l.toLowerCase()}`]||'—'}
+                    <VennOption text={q[`option_${l.toLowerCase()}`]} width={130} />
                     {q[`option_${l.toLowerCase()}_mayek`] && (
                       <div style={{ fontFamily:mayekFontFamily(q.question_mayek_font), fontSize:12 }}>
                         <MayekText text={q[`option_${l.toLowerCase()}_mayek`]} font={q.question_mayek_font} />
