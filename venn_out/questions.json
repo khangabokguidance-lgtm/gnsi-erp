@@ -103,8 +103,8 @@
     "q": 7,
     "page": 2,
     "prompt": "Choose the Venn diagram that best represents the relationship.",
-    "stem_raw": "Choose the diagram which represent the relationship among thefollowing:- Capsules Antibiotics, Injection.",
-    "stem_clean": "Choose the diagram which represents the relationship among the following: Capsules Antibiotics, Injection.",
+    "stem_raw": "Choose the diagram which represent the relationship among the following:- Capsules, Antibiotics, Injection.",
+    "stem_clean": "Choose the diagram which represents the relationship among the following: Capsules, Antibiotics, Injection.",
     "items": [
       "Capsules Antibiotics",
       "Injection"
@@ -155,13 +155,15 @@
     "page": 2,
     "prompt": "Choose the Venn diagram that best represents the relationship.",
     "stem_raw": "Which of the diagram represents the given statements:- Some of the players are tennis players, some tennis players are hockey players No Cricket player is a hockey players?",
-    "stem_clean": "Which of the diagrams represent the given statements: Some of the players are tennis players, some tennis players are hockey players. No Cricket player is a hockey player?",
+    "stem_clean": "Which of the diagrams represents the given statements: Some of the players are tennis players; some tennis players are hockey players; no cricket player is a hockey player?",
     "items": [],
     "shape_hint": null,
     "ocr_conf": 0.86,
-    "issues": [
-      "wording/typo fixed"
-    ]
+    "issues": [],
+    "verified": true,
+    "answer": "C",
+    "note": "4 terms but only 3 circles. Chain (c) with Tennis in the middle fits best: Tennis overlaps both ends, and the two ends (Cricket/Hockey) are disjoint. (a) fails because it lets Cricket overlap Hockey. Ambiguous question - confirm against your official key.",
+    "options": null
   },
   {
     "q": 11,
@@ -403,14 +405,20 @@
     "page": 5,
     "prompt": "Answer the question in the figure.",
     "stem_raw": "In the given figure in a the area where jackfruit represent mango trees ano coconut trees. Which nun common area in which all grown. (a) 4 (c) 7 (d) 8 (a) Option A (b) Option B (c) Option C",
-    "stem_clean": "In the given figure in a the area where jackfruit represent mango trees ano coconut trees. Which nun common area in which all grown. (a) 4 (c) 7 (d) 8 (a) Option A (b) Option B (c) Option C",
+    "stem_clean": "In the given figure of a garden, the square represents the area where jackfruit trees are grown, the circle represents mango trees and the triangle represents coconut trees. Which number represents the common area in which all types of trees are grown?",
     "items": [],
     "shape_hint": null,
     "ocr_conf": 0.81,
-    "issues": [
-      "image option labels ['b', 'd'] do not match printed (A)-(D)",
-      "placeholder option text",
-      "option text merged into stem – question likely truncated, check manually"
-    ]
+    "issues": [],
+    "options_ocr": "(a) 4 (b) 3 (c) 7 (d) 8",
+    "verified": true,
+    "answer": "B",
+    "note": "Circle holds regions 8,2,7,3. Square covers the right half (2,3). Triangle covers the lower half (7,3). Only 3 lies in all three.",
+    "options": {
+      "A": "4",
+      "B": "3",
+      "C": "7",
+      "D": "8"
+    }
   }
 ]

@@ -16,7 +16,7 @@ Options are the four diagrams (A)–(D) shown in the figure beside each question
 | 7 | Choose the diagram which represents the relationship among **Capsules, Antibiotics, Injection**. | A |
 | 8 | Select the figure which represents the relationship between **Athletes, Football players and Cricket players**. | D* |
 | 9 | Which of the following diagrams represents **Country, States and Districts**? | C |
-| 10 | Which diagram represents the given statements: *Some of the players are tennis players; some tennis players are hockey players; no cricket player is a hockey player.* | ? (needs hi-res) |
+| 10 | Which of the diagrams represents the given statements: *Some of the players are tennis players; some tennis players are hockey players; no cricket player is a hockey player?* | C (best fit – see note) |
 | 11 | Cabinet, Home Minister, Minister | B |
 | 12 | Professors, Researchers, Scientists | A |
 | 13 | Men, Rodents, Living beings | C |
@@ -31,8 +31,10 @@ Options are the four diagrams (A)–(D) shown in the figure beside each question
 | 22 | Which one of the following diagrams represents the correct relationship among **Day, Week, Year**? | A |
 | 23 | Which one of the following diagrams best depicts the relationship among **Human Society – Youth Club, Political Party and Youths**? (stem garbled in source) | B? |
 | 24 | Which one of the following diagrams represents the correct relationship among **Pigeons, Birds, Dogs**? | A (diagram 1) |
-| 25 | In the given figure of a garden, a square represents the area where jackfruit trees are grown, a circle represents mango trees and a triangle represents coconut trees. Which number represents the common area in which all types of trees are grown? Options: (a) 4 (b) 3 (c) 7 (d) 8 | ? (figure unreadable) |
+| 25 | In the given figure of a garden, the square represents the area where jackfruit trees are grown, the circle represents mango trees and the triangle represents coconut trees. Which number represents the common area in which all types of trees are grown? (a) 4 (b) 3 (c) 7 (d) 8 | B (3) |
 
 Q11–20 directions (original): "In each of these questions, three words are related in some way. The relationship among the words in question can best be represented by one of the diagrams."
 
 \* Judgement call – see notes in chat.
+
+Q10 note: 4 terms but only 3 circles; chain (c) with Tennis in the middle fits best. Ambiguous – confirm against the official key.

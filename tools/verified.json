@@ -1,0 +1,13 @@
+{
+  "10": {
+    "stem": "Which of the diagrams represents the given statements: Some of the players are tennis players; some tennis players are hockey players; no cricket player is a hockey player?",
+    "answer": "C",
+    "note": "4 terms but only 3 circles. Chain (c) with Tennis in the middle fits best: Tennis overlaps both ends, and the two ends (Cricket/Hockey) are disjoint. (a) fails because it lets Cricket overlap Hockey. Ambiguous question - confirm against your official key."
+  },
+  "25": {
+    "stem": "In the given figure of a garden, the square represents the area where jackfruit trees are grown, the circle represents mango trees and the triangle represents coconut trees. Which number represents the common area in which all types of trees are grown?",
+    "options": {"A": "4", "B": "3", "C": "7", "D": "8"},
+    "answer": "B",
+    "note": "Circle holds regions 8,2,7,3. Square covers the right half (2,3). Triangle covers the lower half (7,3). Only 3 lies in all three."
+  }
+}

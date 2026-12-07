@@ -190,13 +190,54 @@ def analyse(pdf):
                 if q["q"] in ns: q["issues"].append(f"directions block repeated in Qs {ns[0]}-{ns[-1]} (move to a single heading)")
     return qs
 
+def refine_from_embedded(pdf, qs, blocks):
+    """Re-OCR flagged questions from the native embedded stem image (sharper than the page render)."""
+    from rapidocr_onnxruntime import RapidOCR
+    from PIL import Image
+    import numpy as np
+    lst = subprocess.run(["pdfimages", "-list", pdf], capture_output=True, text=True).stdout.splitlines()[2:]
+    wide = {}                                    # page -> [image index] of full-width stem images, in order
+    for i, l in enumerate(lst):
+        f = l.split()
+        if len(f) > 4 and int(f[3]) >= 500: wide.setdefault(int(f[0]), []).append(i)
+    ocr = RapidOCR()
+    with tempfile.TemporaryDirectory() as d:
+        subprocess.run(["pdfimages", "-png", pdf, f"{d}/i"], check=True)
+        per_page = {}
+        for q in qs:
+            idx = per_page.setdefault(q["page"], 0); per_page[q["page"]] += 1
+            if not q["issues"] or all("repeated" in i or "typo" in i for i in q["issues"]): continue
+            if idx >= len(wide.get(q["page"], [])): continue
+            im = Image.open(f"{d}/i-{wide[q['page']][idx]:03d}.png").convert("RGB")
+            r, _ = ocr(np.array(im.resize((im.width * 3, im.height * 3), Image.LANCZOS)))
+            lines = clean_lines(reading_order(r or []))
+            txt, conf = stem_from(lines)
+            m = re.search(r"\(a\)\s*\S", txt)
+            if m: q["options_ocr"] = txt[m.start():]; txt = txt[:m.start()].strip()
+            if conf > q["ocr_conf"]:
+                q.update(stem_raw=txt, stem_clean=fix(txt), ocr_conf=round(conf, 2))
+                q["issues"] = [i for i in q["issues"] if not i.startswith(("low-conf", "option text merged"))]
+    return qs
+
+def apply_verified(qs, path):
+    """Overlay questions that were checked by eye against the high-resolution images."""
+    if not Path(path).exists(): return qs
+    ver = json.loads(Path(path).read_text())
+    for q in qs:
+        v = ver.get(str(q["q"]))
+        if v:
+            q.update(stem_clean=v["stem"], verified=True, answer=v.get("answer"), note=v.get("note"),
+                     options=v.get("options"), items=extract_items(v["stem"]))
+            q["issues"] = [i for i in q["issues"] if i.startswith("directions")]
+    return qs
+
 def write_md(qs, path):
     L = ["# Section: Reasoning – Venn Diagrams (auto-cleaned)\n",
          "Directions: Choose the Venn diagram that best represents the relationship.\n",
-         "| Q | Question | Detected items | Expected shape | Flags |", "|---|---|---|---|---|"]
+         "| Q | Question | Detected items | Expected shape | Answer | Flags |", "|---|---|---|---|---|---|"]
     for q in qs:
         L.append(f"| {q['q']} | {q['stem_clean'] or '*(not detected)*'} | {', '.join(q['items'])} | "
-                 f"{q['shape_hint'] or ''} | {'; '.join(q['issues'])} |")
+                 f"{q['shape_hint'] or ''} | {q.get('answer') or ''} | {'; '.join(q['issues'] + (['verified: ' + q['note']] if q.get('note') else []))} |")
     Path(path).write_text("\n".join(L) + "\n")
 
 if __name__ == "__main__":
@@ -205,6 +246,8 @@ if __name__ == "__main__":
     ap.add_argument("--detect-only", action="store_true", help="report issues, don't write cleaned files")
     a = ap.parse_args()
     qs = analyse(a.pdf)
+    qs = refine_from_embedded(a.pdf, qs, None)
+    qs = apply_verified(qs, Path(__file__).with_name('verified.json'))
     for q in qs:
         print(f"Q{q['q']:>2} [{q['ocr_conf']:.2f}] {q['stem_raw']!r}" + (f"\n      -> {q['stem_clean']!r}" if q['stem_clean'] != q['stem_raw'] else ""))
         for i in q["issues"]: print("      !", i)
