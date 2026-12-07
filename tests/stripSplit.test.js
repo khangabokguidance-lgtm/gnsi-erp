@@ -151,3 +151,51 @@ test('option boxes stop at the frame, so printed "(1)" captions right under it a
   assert.ok(top >= 7 && top <= 10, 'top ' + top)
   assert.ok(bottom >= 82 && bottom <= 85, 'bottom ' + bottom)
 })
+
+// ── framed-grid pages (Radian / Navodaya "Problem Figure + Answer Figures" rows) ──
+import { planFramePage } from '../src/lib/stripSplit.js'
+function framedPage({ w = 1400, h = 900, cols = [60, 750], rows = [80, 280, 480], f = 100, skew = [0, 0] } = {}) {
+  const lum = new Uint8Array(w * h).fill(255)
+  const line = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) lum[y * w + x] = 0 }
+  const box = (x, y) => { line(x, y, x + f + 3, y + 3); line(x, y + f, x + f + 3, y + f + 3); line(x, y, x + 3, y + f + 3); line(x + f, y, x + f + 3, y + f + 3) }
+  cols.forEach((cx, ci) => rows.forEach((ry, ri) => {
+    const dx = skew[ci] * ri
+    box(cx + dx, ry)                                               // problem figure
+    for (let k = 0; k < 4; k++) box(cx + dx + f + 25 + k * f, ry)  // four answer figures, touching each other
+    line(cx + dx + 20, ry + 40, cx + dx + 60, ry + 44)             // a stroke inside the problem figure
+  }))
+  return { lum, w, h }
+}
+
+test('framed page: two columns of three rows, in reading order', () => {
+  const { lum, w, h } = framedPage()
+  const r = planFramePage(lum, w, h)
+  assert.equal(r.found, 6)
+  assert.equal(r.columns, 2)
+  assert.ok(r.rows.every(x => x.exact && x.options.length === 4))
+  assert.ok(r.rows[0].question.x0 < 100 && r.rows[3].question.x0 > 700, 'left column first, then right')
+  assert.ok(r.rows[0].question.y0 < r.rows[1].question.y0 && r.rows[1].question.y0 < r.rows[2].question.y0)
+})
+
+test('framed page: option boxes are same-size and lie right of the question box', () => {
+  const { lum, w, h } = framedPage()
+  const r = planFramePage(lum, w, h).rows[0]
+  const sizes = r.options.map(o => [o.x1 - o.x0, o.y1 - o.y0].join('x'))
+  assert.equal(new Set(sizes).size, 1)
+  assert.ok(r.options[0].x0 > r.question.x1 - 5)
+  for (let i = 1; i < 4; i++) assert.ok(r.options[i].x0 > r.options[i - 1].x0)
+})
+
+test('framed page: rows that sit a few pixels off each other are still found', () => {
+  const { lum, w, h } = framedPage({ skew: [0, 7] })
+  assert.equal(planFramePage(lum, w, h).found, 6)
+})
+
+test('framed page: a single column works; a page that is not a framed grid gives nothing', () => {
+  const one = framedPage({ cols: [100], rows: [100, 330, 560] })
+  assert.equal(planFramePage(one.lum, one.w, one.h).found, 3)
+  const blank = new Uint8Array(800 * 600).fill(255)
+  assert.equal(planFramePage(blank, 800, 600).found, 0)
+  const s = strip()
+  assert.equal(planFramePage(s.lum, s.w, s.h).found, 0)
+})
