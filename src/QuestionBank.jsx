@@ -44,7 +44,7 @@ const BookletBuilder = lazy(() => import('./BookletBuilder'))
 import { BMEI04_BASE64 } from './bmei04_font_base64'
 import {
   PAPER_OPTIONS_DEFAULT, marksOf, groupSections, sectionLetter, blueprint, blueprint as paperBlueprint, isComplete as isCompleteQ, pickPaper, swapCandidate, sortPaper, buildSets,
-  normalizeAnswer, tidyText, loadTemplates, saveTemplates, loadPaperHistory, pushPaperHistory, recentlyUsedIds, answerKeyText, paperText, paperWordHtml,
+  normalizeAnswer, tidyText, loadTemplates, saveTemplates, loadPaperHistory, pushPaperHistory, recentlyUsedIds, answerKeyText, paperText, paperWordHtml, wordMhtml, vennIdsIn,
 } from './paperTools'
 
 // BMEI04 keystroke <-> Unicode Meetei Mayek conversion table, verified
@@ -4459,14 +4459,20 @@ function TabPaper({ questions: bankQuestions, showToast }) {
     } catch(e) { showToast('PDF failed: '+e.message, C.rose) }
     setDownloading(false)
   }
-  const downloadWord = () => {
+  const downloadWord = async () => {
     // Word can't use the BMEI04 font, so Mayek goes out as Unicode script.
     const wordSets = sets.map(st => ({ ...st, questions: st.questions.map(q => ({ ...q, question_mayek: slideMayekUnicode(q.question_mayek, q.question_mayek_font) })) }))
-    const html = paperWordHtml({ title: paperTitle, subject, chapterLabel, sets: wordSets, o: opts, timeMinutes: minutes, instructions })
-    const url = URL.createObjectURL(new Blob(['﻿', html], { type: 'application/msword' }))
+    // Venn options written as text-art / words go in as pictures: Word needs them attached, so the file is a single-file web archive.
+    const files = []
+    try {
+      for (const id of vennIdsIn(wordSets)) files.push({ id, name: `venn-${id}.jpg`, mime: 'image/jpeg', base64: (await svgToJpeg(vennPresetSvg(id), 200, 120, { scale: 2 })).split(',')[1] })
+    } catch { files.length = 0 }   // a picture failed to draw: the options stay as text
+    const vennFile = t => { const id = vennPresetFromText(t); return id && files.some(f => f.id === id) ? `venn-${id}.jpg` : null }
+    const html = paperWordHtml({ title: paperTitle, subject, chapterLabel, sets: wordSets, o: opts, timeMinutes: minutes, instructions, vennFile })
+    const url = URL.createObjectURL(new Blob([files.length ? wordMhtml(html, files) : '\ufeff' + html], { type: 'application/msword' }))   // a BOM in front would hide the MIME header
     const a = document.createElement('a'); a.href = url; a.download = `${paperTitle.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'Question_Paper'}.doc`
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500)
-    record('Word'); showToast('Word file downloaded', C.green)
+    record('Word'); showToast(files.length ? 'Word file downloaded — it has Venn pictures, so open it in Microsoft Word (other apps may show raw text; use PDF there)' : 'Word file downloaded', C.green)
   }
   const copy = async (text, label) => {
     try { await navigator.clipboard.writeText(text); showToast(`${label} copied`, C.green) } catch { showToast('Copy failed — clipboard blocked', C.rose) }

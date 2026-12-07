@@ -5,7 +5,8 @@
 // marks schemes, sections, the teacher blueprint, saved templates / history,
 // and Word / text exports.
 
-import { similar } from './studioTools'
+import { similar } from './studioTools.js'
+import { vennPresetFromText } from './lib/vennText.js'
 
 export const LETTERS = ['A', 'B', 'C', 'D']
 const DIFFS = ['Easy', 'Medium', 'Hard']
@@ -207,7 +208,9 @@ export function paperText(qs, title, o) {
 }
 
 // Word opens HTML saved with the Word namespace as a normal document.
-export function paperWordHtml({ title, subject, chapterLabel, sets, o, timeMinutes, instructions }) {
+// vennFile(text) → picture file name (e.g. "venn-nest3.jpg") for an option that is a Venn diagram written as text, else null.
+export function paperWordHtml({ title, subject, chapterLabel, sets, o, timeMinutes, instructions, vennFile }) {
+  const optHtml = t => { const f = vennFile?.(t); return f ? `<img src="${esc(f)}" width="104" height="62" alt="${esc(String(t).replace(/\s+/g, ' ').trim())}" style="vertical-align:middle">` : esc(t) }
   const fields = [['name', 'Name'], ['roll', 'Roll No.'], ['cls', 'Class'], ['section', 'Section'], ['date', 'Date'], ['sign', 'Signature']].filter(([k]) => o.fields?.[k])
   const body = sets.map(s => {
     const total = s.questions.reduce((t, q) => t + marksOf(q, o), 0)
@@ -219,9 +222,27 @@ export function paperWordHtml({ title, subject, chapterLabel, sets, o, timeMinut
       <p>${fields.map(([, l]) => `${l}: ______________`).join(' &nbsp; ')}</p>
       <p><b>Time:</b> ${esc(timeMinutes)} minutes &nbsp;&nbsp; <b>Maximum marks:</b> ${total}${Number(o.negative) > 0 ? ` &nbsp;&nbsp; <b>Negative marking:</b> −${esc(o.negative)} per wrong answer` : ''}</p>
       <p><i>${esc(instructions)}</i></p>
-      ${secs.map((g, gi) => `${g.name ? `<h3>Section ${sectionLetter(gi)} — ${esc(g.name)}</h3>` : ''}${g.items.map(q => `<p><b>${++n}.</b> ${esc(q.question)} <span style="color:#666">[${marksOf(q, o)}]</span>${o.showMayek && q.question_mayek ? `<br><span style="font-family:'Noto Sans Meetei Mayek','Nirmala UI',sans-serif">${esc(q.question_mayek)}</span>` : ''}<br>${LETTERS.filter(l => q[`option_${l.toLowerCase()}`]).map(l => `(${l}) ${esc(q[`option_${l.toLowerCase()}`])}${o.answerKey === 'inline' && q.correct_option === l ? ' ✓' : ''}`).join(' &nbsp;&nbsp; ')}</p>`).join('')}`).join('')}
+      ${secs.map((g, gi) => `${g.name ? `<h3>Section ${sectionLetter(gi)} — ${esc(g.name)}</h3>` : ''}${g.items.map(q => `<p><b>${++n}.</b> ${esc(q.question)} <span style="color:#666">[${marksOf(q, o)}]</span>${o.showMayek && q.question_mayek ? `<br><span style="font-family:'Noto Sans Meetei Mayek','Nirmala UI',sans-serif">${esc(q.question_mayek)}</span>` : ''}<br>${LETTERS.filter(l => q[`option_${l.toLowerCase()}`]).map(l => `(${l}) ${optHtml(q[`option_${l.toLowerCase()}`])}${o.answerKey === 'inline' && q.correct_option === l ? ' ✓' : ''}`).join(' &nbsp;&nbsp; ')}</p>`).join('')}`).join('')}
       ${o.endMarker ? '<p style="text-align:center">*** End of paper ***</p>' : ''}</div>`
   }).join('')
   const keys = o.answerKey === 'page' ? `<h2>Answer key</h2>${sets.map(s => `<p><b>${sets.length > 1 ? `Set ${s.code}: ` : ''}</b>${s.questions.map((q, i) => `${i + 1}-${esc(q.correct_option || '—')}`).join(', ')}</p>`).join('')}` : ''
   return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${esc(title)}</title></head><body style="font-family:Calibri,Arial,sans-serif;font-size:11pt">${body}${keys}</body></html>`
+}
+
+// The Venn preset ids that the sets' options use (to draw each one once).
+export function vennIdsIn(sets) {
+  const ids = new Set()
+  for (const st of sets || []) for (const q of st.questions || []) for (const l of ['a', 'b', 'c', 'd']) { const id = vennPresetFromText(q[`option_${l}`]); if (id) ids.add(id) }
+  return ids
+}
+
+// A Word page with pictures: Word does not load data: pictures from saved HTML, but it opens a single-file web archive (MHTML)
+// with the pictures attached — the same trick as "Save as Web Page, single file". files: [{ name, base64, mime }].
+export function wordMhtml(html, files = [], boundary = '----=_gnsi_paper') {
+  const wrap = b => b.replace(/(.{76})/g, '$1\r\n')
+  const bytes = new TextEncoder().encode(html); let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  const part = (type, loc, data) => `--${boundary}\r\nContent-Type: ${type}\r\nContent-Transfer-Encoding: base64\r\nContent-Location: file:///C:/${loc}\r\n\r\n${wrap(data)}\r\n`
+  return `MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary="${boundary}"; type="text/html"\r\n\r\n`
+    + part('text/html; charset="utf-8"', 'paper.htm', btoa(bin)) + files.map(f => part(f.mime || 'image/jpeg', f.name, f.base64)).join('') + `--${boundary}--\r\n`
 }
