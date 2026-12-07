@@ -120,7 +120,7 @@ export const FONT_STACKS = {
 }
 export const DEFAULT_COVER_INSTRUCTIONS = 'Do not open this booklet until you are told to do so.\nEach question has four options; choose the one correct answer and darken its bubble on the OMR sheet.\nUse a blue or black ball-point pen only. Do not fold or stain the OMR sheet.\nRough work may be done in the space provided or on the last page.\nMobile phones and electronic devices are not allowed in the examination hall.'
 export const defaultPaperConfig = sections => ({
-  columns: 2, rule: true, border: 'none', font: 'times', size: 10.4, line: 1.28, optStyle: 'auto', figSize: 'compact', banner: true, note: true,
+  columns: 2, rule: true, border: 'none', font: 'times', size: 10.4, line: 1.28, optStyle: 'auto', figSize: 'compact', banner: true, note: true, saver: null,   // null = follow the series (on for Practice)
   // White-label branding, cover page, watermark and footer (all optional; empty = the institute's defaults).
   brand: { name: '', tagline: '', logo: '', accent: '#132a4f', watermark: '', footer: '', cover: false, instructions: DEFAULT_COVER_INSTRUCTIONS },
   sections: sections.map(s => ({ label: s.label, title: s.label, instruction: '', include: true })),
