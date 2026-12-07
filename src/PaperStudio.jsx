@@ -88,6 +88,8 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const [nav, setNav] = useState(false)
   const [navItems, setNavItems] = useState({ heads: [], cmts: [] })
   const [pic, setPic] = useState(false)               // a figure is selected: the Picture tools tab shows
+  const [picBox, setPicBox] = useState(null)         // the selected figure's box in page pixels, for the drag-to-resize handles
+  const picDrag = useRef(null), cropDrag = useRef(null), cropImg = useRef(null)
   const [crop, setCrop] = useState(null)              // the Crop window: { src, t, r, b, l } in % of each side
   const [dlg, setDlg] = useState(null)               // 'stats'
   const [inTable, setInTable] = useState(false)
@@ -185,7 +187,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const mt = useRef(0), navOpen = useRef(false)
   navOpen.current = nav
   const measure = () => { clearTimeout(mt.current); mt.current = setTimeout(measureNow, 150) }
-  const measureNow = () => { const d = doc(); if (!d?.documentElement) return; smartFit(); setDocH(Math.max(phRef.current, d.documentElement.offsetHeight + 40)); setStats({ words: (d.body.textContent.match(/\S+/g) || []).length })
+  const measureNow = () => { const d = doc(); if (!d?.documentElement) return; smartFit(); syncPic(); setDocH(Math.max(phRef.current, d.documentElement.offsetHeight + 40)); setStats({ words: (d.body.textContent.match(/\S+/g) || []).length })
     const label = el => (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 52)
     if (navOpen.current) setNavItems({ heads: [...d.querySelectorAll('.sec,h1,h2,h3,.q')].slice(0, 500).map(el => ({ el, t: el.classList.contains('q') ? 'q' : 'h', text: label(el) })), cmts: [...d.querySelectorAll('.pe-cmt')].map(el => ({ el, text: el.title, ref: label(el) })) })
     try { const st = d.getSelection(); const n = st?.anchorNode; setInTable(!!(n?.nodeType === 1 ? n : n?.parentElement)?.closest('td,th')) } catch { /* ignore */ } }
@@ -228,7 +230,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
       // a click on a figure (not the letterhead crest or watermark) selects it and opens Picture tools
       const im = e.target.tagName === 'IMG' && !e.target.closest('.lh,.wmk') ? e.target : null
       d.querySelectorAll('img.pe-pic').forEach(x => x.classList.remove('pe-pic'))
-      if (im) { im.classList.add('pe-pic'); setPic(true); setTab('picture'); setRibbon(true) } else { setPic(false); setTab(t => (t === 'picture' ? 'home' : t)) }
+      if (im) { im.classList.add('pe-pic'); syncPic(); setPic(true); setTab('picture'); setRibbon(true) } else { setPic(false); setPicBox(null); setTab(t => (t === 'picture' ? 'home' : t)) }
       const q = e.target.closest?.('.q, .sec, .pass, .ps, .ins, .in, .note'); d.querySelectorAll('.pe-sel').forEach(x => x.classList.remove('pe-sel'))
       if (q) { q.classList.add('pe-sel'); setSel(q.classList.contains('q') ? 'q' : q.classList.contains('sec') ? 'sec' : 'block') } else setSel(null)
     })
@@ -309,6 +311,33 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
 
   // ── Picture tools: size, trim the blank margin, crop by edges ──
   const picEl = () => doc()?.querySelector('img.pe-pic')
+  function syncPic() { const im = doc()?.querySelector('img.pe-pic'); if (!im) return setPicBox(null); const r = im.getBoundingClientRect(); setPicBox({ x: r.left, y: r.top, w: r.width, h: r.height }) }
+  // Drag the corner (or the right / bottom edge) to resize: the figure keeps its shape; width is saved as a % of its column.
+  const dragStart = e => {
+    const im = picEl(); if (!im) return
+    e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId)
+    const r = im.getBoundingClientRect()
+    snap(); picDrag.current = { x: e.clientX, y: e.clientY, w: r.width, ratio: r.width / Math.max(1, r.height), col: im.parentElement?.getBoundingClientRect().width || r.width, edge: e.currentTarget.dataset.edge }
+  }
+  const dragMove = e => {
+    const st = picDrag.current, im = picEl(); if (!st || !im) return
+    const dx = (e.clientX - st.x) / kRef.current, dy = (e.clientY - st.y) / kRef.current
+    const want = st.edge === 'b' ? st.w + dy * st.ratio : st.edge === 'r' ? st.w + dx : st.w + Math.max(dx, dy * st.ratio)
+    const w = Math.min(st.col, Math.max(24, want))
+    Object.assign(im.style, { width: (w / st.col * 100).toFixed(1) + '%', maxWidth: '100%', height: 'auto', maxHeight: 'none' }); syncPic()
+  }
+  const dragEnd = () => { if (picDrag.current) { picDrag.current = null; measure() } }
+  // Crop window: drag a box over the preview to keep just that part (the sliders fine-tune it).
+  const cropDown = e => { const r = cropImg.current?.getBoundingClientRect(); if (!r) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); cropDrag.current = { r, x: e.clientX, y: e.clientY } }
+  const cropMove = e => {
+    const st = cropDrag.current; if (!st) return
+    const px = v => Math.min(1, Math.max(0, (v - st.r.left) / st.r.width)), py = v => Math.min(1, Math.max(0, (v - st.r.top) / st.r.height))
+    const x0 = Math.min(px(st.x), px(e.clientX)), x1 = Math.max(px(st.x), px(e.clientX)), y0 = Math.min(py(st.y), py(e.clientY)), y1 = Math.max(py(st.y), py(e.clientY))
+    if (x1 - x0 < 0.03 || y1 - y0 < 0.03) return
+    const c = v => Math.min(95, Math.round(v * 100))
+    setCrop(cp => ({ ...cp, l: c(x0), t: c(y0), r: c(1 - x1), b: c(1 - y1) }))
+  }
+  const cropUp = () => { cropDrag.current = null }
   const figures = () => [...(doc()?.querySelectorAll('img') || [])].filter(x => !x.closest('.lh,.wmk'))
   // width as a % of the column the figure sits in (100% = the full column); the paper's own max-height no longer limits it
   const picWidth = f => {
@@ -837,6 +866,10 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
           <div className="wd-page" style={{ width: pw * k, height: docH * k }}>
             <iframe key={gen} ref={ref} title="Paper" srcDoc={html} onLoad={onLoad} scrolling="no" sandbox="allow-same-origin allow-modals"
               style={{ border: 0, background: '#fff', width: pw, height: docH, transform: `scale(${k})`, transformOrigin: 'top left', position: 'absolute', left: 0, top: 0 }} />
+            {pic && picBox && [['c', 1, 1, 'nwse-resize', 14], ['r', 1, 0.5, 'ew-resize', 10], ['b', 0.5, 1, 'ns-resize', 10]].map(([edge, fx, fy, cur, sz]) => (
+              <div key={edge} data-edge={edge} title="Drag to make the figure bigger or smaller" onPointerDown={dragStart} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={dragEnd}
+                style={{ position: 'absolute', left: (picBox.x + picBox.w * fx) * k - sz / 2, top: (picBox.y + picBox.h * fy) * k - sz / 2, width: sz, height: sz, background: '#fff', border: '2px solid #2b579a', borderRadius: edge === 'c' ? 3 : 99, cursor: cur, zIndex: 4, touchAction: 'none', boxShadow: '0 1px 4px rgba(0,0,0,.35)' }} />))}
+            {pic && picBox && picDrag.current && <div style={{ position: 'absolute', left: (picBox.x + picBox.w) * k + 10, top: (picBox.y + picBox.h) * k - 10, zIndex: 4, background: '#2b579a', color: '#fff', fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 4 }}>{picEl()?.style.width || ''}</div>}
           </div>
         </div>
         </div>
@@ -862,9 +895,14 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
           <div className="wd-find" style={{ right: 'auto', left: '50%', top: 40, transform: 'translateX(-50%)', width: 'min(440px,94vw)' }} onMouseDown={e => e.stopPropagation()}>
             <b style={{ display: 'flex', justifyContent: 'space-between' }}>Crop figure<button style={{ border: 0, background: 'none', cursor: 'pointer', fontSize: 16 }} onClick={() => setCrop(null)}>✕</button></b>
             <div style={{ background: 'repeating-conic-gradient(#eef1f5 0 25%,#fff 0 50%) 0 0/16px 16px', border: '1px solid #c5cbd6', borderRadius: 6, padding: 8, textAlign: 'center' }}>
-              <img src={crop.src} alt="Crop preview" style={{ width: 'auto', height: 'auto', minHeight: 120, maxWidth: '100%', maxHeight: 220, clipPath: `inset(${crop.t}% ${crop.r}% ${crop.b}% ${crop.l}%)` }} />
+              <div style={{ position: 'relative', display: 'inline-block', cursor: 'crosshair', touchAction: 'none', userSelect: 'none' }} onPointerDown={cropDown} onPointerMove={cropMove} onPointerUp={cropUp} onPointerCancel={cropUp}>
+                <img ref={cropImg} src={crop.src} alt="Crop preview" draggable={false} style={{ display: 'block', width: 'auto', height: 'auto', minHeight: 140, maxWidth: '100%', maxHeight: 260, opacity: .35 }} />
+                <img src={crop.src} alt="" draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', clipPath: `inset(${crop.t}% ${crop.r}% ${crop.b}% ${crop.l}%)` }} />
+                <div style={{ position: 'absolute', left: crop.l + '%', top: crop.t + '%', right: crop.r + '%', bottom: crop.b + '%', border: '2px dashed #2b579a', pointerEvents: 'none' }} />
+              </div>
+              <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>Drag a box over the part to keep, or use the sliders.</div>
             </div>
-            {[['t', 'Top'], ['b', 'Bottom'], ['l', 'Left'], ['r', 'Right']].map(([k, l]) => <label key={k} style={{ display: 'grid', gridTemplateColumns: '60px 1fr 40px', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 600 }}>{l}<input type="range" min="0" max="45" value={crop[k]} onChange={e => setCrop({ ...crop, [k]: Number(e.target.value) })} /><span>{crop[k]}%</span></label>)}
+            {[['t', 'Top'], ['b', 'Bottom'], ['l', 'Left'], ['r', 'Right']].map(([k, l]) => <label key={k} style={{ display: 'grid', gridTemplateColumns: '60px 1fr 40px', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 600 }}>{l}<input type="range" min="0" max="95" value={crop[k]} onChange={e => setCrop({ ...crop, [k]: Number(e.target.value) })} /><span>{crop[k]}%</span></label>)}
             <div className="wd-pn"><button onClick={applyCrop}>Crop</button><button onClick={() => setCrop(null)}>Cancel</button></div>
           </div>)}
         {dlg === 'stats' && (
