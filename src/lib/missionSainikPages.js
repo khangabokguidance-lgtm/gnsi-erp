@@ -92,7 +92,8 @@ async function paginateSheet(d, sheet, body, cols, { sizes, minScale, shrinkTo }
   }
   // A node pushed into a 3rd column (or below the page) starts at or past the right edge of the page's column area.
   // Bounding boxes, not scrollWidth: they stay right when the page is shrunk with zoom.
-  const overflows = (c, g) => { const r = c.getBoundingClientRect(); return g.some(n => { const b = n.getBoundingClientRect(); return b.width > 0 && (b.left >= r.right - 2 || b.top >= r.bottom - 1) }) }
+  // A block can be split across two columns, so its own box is not enough: look at its parts (each row / line block) too.
+  const overflows = (c, g) => { const r = c.getBoundingClientRect(); return g.some(n => [n, ...n.children].some(e => [...e.getClientRects()].some(b => b.width > 0 && (b.left >= r.right - 2 || b.top >= r.bottom - 1)))) }
   let pages = []
   const layout = scale => {
     pages = []
