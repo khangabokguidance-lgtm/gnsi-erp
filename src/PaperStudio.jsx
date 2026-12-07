@@ -22,7 +22,7 @@ export function editorCss(o) {
   const r = [`body{--qnum:${o.qnum || 2.6}em;--oind:${o.oind || 0}em}`]
   if (o.paper !== 'a4' || o.orient === 'l') r.push(`@page{size:${PAPERS[o.paper]?.[2] || 'A4'} ${o.orient === 'l' ? 'landscape' : 'portrait'}}`)
   if (o.pgBorder) r.push(`body{border:${{ single: '1.2pt solid', double: '3.2pt double', thick: '3pt solid' }[o.pgBorder]} var(--ac,#132a4f);padding:4mm}`)
-  if (o.keep) r.push('.q,.sec{break-inside:avoid}')
+  if (o.keep) r.push('.q,.ps,.sh{break-inside:avoid}.sh,.sec:not(:has(.q)){break-after:avoid}')   // only a question (not a whole section) is kept on one page: whole sections jumping to a new page left big blank gaps
   if (o.bal) r.push('.cols{column-fill:balance}')
   if (o.font) r.push(`body,.q,.o,.op,.pass,.ps,.ins,.in,.sec{font-family:${String(o.font).replace(/,\s*(sans-serif|serif)\s*$/, '')},"Noto Sans Meetei Mayek",sans-serif!important}`)   // Meetei Mayek letters always have a font
   if (o.size) r.push(`body,.q,.o,.op,.pass,.ps,.ins,.in{font-size:${o.size}pt!important}`)
