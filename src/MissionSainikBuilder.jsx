@@ -119,6 +119,8 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const cleared = hasClearance({ isAdmin, value: locks?.[CLEARANCE_KEY], isMe })
   const noClearance = () => { setMsg?.('🔒 Printing and exporting papers is only for admins and staff the admin has cleared (Admin → Paper access).'); return false }
   const [qs, setQs] = useState([])
+  const qsRef = useRef([]); qsRef.current = qs   // what is loaded now, so a failed reload keeps it
+  const [loadErr, setLoadErr] = useState('')   // why the question list could not be loaded (shown instead of a blank "no questions")
   const [setup, setSetup] = useState(false)
   const [smart, setSmart] = useState(null)   // the Smart filter window (Practice Maker): { items, max, hasPyq, resolve }
   const [testNo, setTestNo] = useState(() => startTest || (cfg.tests.find(t => (t.date || t.plan) && today && (t.date || t.plan) >= today)?.no ?? (today && cfg.tests.some(t => t.date || t.plan) ? cfg.tests[cfg.tests.length - 1].no : 1)))   // opens on the present test: the next one not yet held
@@ -187,7 +189,11 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       setSoft(false)
       ;({ data, error } = await fetchAll(() => supabase.from(TABLE).select('*').eq('series', series).order('id')))
     }
-    if (error) { setSetup(true); setQs([]) } else { setSetup(false); setQs(data || []) }
+    // Rows carry their pictures (figure questions), so a big page can time out or be refused: retry in small pages before giving up.
+    if (error && !/deleted_at/.test(error.message || '')) {
+      ;({ data, error } = await fetchAll(() => supabase.from(TABLE).select('*').eq('series', series).is('deleted_at', null).order('id'), 100, 2))
+    }
+    if (error) { setLoadErr(String(error.message || error)); setQs(prev => prev); if (!qsRef.current.length) setSetup(true) } else { setLoadErr(''); setSetup(false); setQs(data || []) }
     const rv = await supabase.from('mission_sainik_reviews').select('*').eq('series', series).order('id')
     setReviews(rv.error ? [] : rv.data || [])
     const so = await supabase.from('mission_sainik_signoffs').select('*').eq('series', series)
@@ -844,7 +850,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
 .fgo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:${FIG.span ? 2 : 1.4}mm;border-left:.6pt solid #999;padding-left:${FIG.span ? 5 : 2.5}mm}.fgo figure{margin:0;text-align:center}.fgo img{box-sizing:border-box;width:100%;height:auto;max-height:${FIG.o}mm;object-fit:contain;display:block;border:.6pt solid #333;background:#fff}.fgo figcaption{font-size:${FIG.span ? 8.5 : 7.5}pt;margin-top:.5mm}`
   const shell = (bodies, title, auto) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${ver.layout === 'book' ? bookCss : docCss}${figCss}${brandCss}${previewCss}${saver ? saverCss : ''}</style></head><body>${pc.border && pc.border !== 'none' ? '<div class="pgb"></div>' : ''}${brand.watermark?.trim() ? `<div class="wm">${esc(brand.watermark.trim())}</div>` : ''}${bodies.map((b, i) => `<div class="sheet"><div class="run">${esc(runHead)}</div><div class="${i < bodies.length - 1 ? 'pb' : ''}">${b}</div><div class="pgno">${brand.footer?.trim() ? esc(brand.footer.trim()) + ' · ' : ''}P-${i + 1}</div></div>`).join('')}${auto ? '<script>window.onload=()=>window.print()</script>' : ''}</body></html>`
   const docTitle = (t, key) => `${cfg.prefix}-${String(t).padStart(2, '0')} ${key ? 'Answer Key' : 'Question Paper'}${mergeNow ? ' (all teachers)' : ''}`
-  const ready0 = t => { if (blocked(t)) { setMsg(`🔒 Locked until ${fmtShort(dateOf(t))} (embargo). Ask an admin.`); return false } if (!live(t).some(x => get(t, x.label).length)) { setMsg('❌ No questions uploaded for this test yet.'); return false } return true }
+  const ready0 = t => { if (blocked(t)) { setMsg(`🔒 Locked until ${fmtShort(dateOf(t))} (embargo). Ask an admin.`); return false } if (!live(t).some(x => get(t, x.label).length)) { setMsg(loadErr ? `❌ The questions could not be loaded (${loadErr}). Reload the page and try again.` : `❌ No questions uploaded for this test yet (${tid(t)}: 0 of ${qs.length} loaded questions belong to it). If it should have questions, reload the page.`); return false } return true }
   // Sections with no questions are left out of a printed paper; say so first.
   const okToPrint = t => {
     const empty = printLive(t).filter(sc => !get(t, sc.label).length).map(sc => sc.title || sc.label)
