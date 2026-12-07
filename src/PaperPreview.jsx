@@ -17,7 +17,7 @@ export default function PaperPreview({ html, title, isAdmin, restart = false, on
   const [fresh, setFresh] = useState(false)
   const shown = edit?.h && !fresh ? withEdits(html, edit) : html
   const discard = async () => {
-    if (!window.confirm('Discard the saved edit for everyone? The paper goes back to what the builder generates now.')) return
+    if (!window.confirm('Use the fresh paper for everyone? The old saved edit is removed and the paper is always the one the builder generates now.')) return
     const r = await deletePaperEdit(key); if (r.error) return window.alert('Could not discard: ' + r.error)
     setEdit(null); setFresh(false)
   }
@@ -38,8 +38,8 @@ export default function PaperPreview({ html, title, isAdmin, restart = false, on
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid #e2e8f0', flexWrap: 'wrap' }}>
           <b style={{ flex: 1, fontSize: 14, minWidth: 160 }}>{title}{edit?.h && <span style={{ display: 'block', fontSize: 11.5, fontWeight: 600, color: '#166534' }} title="Saved in the paper editor — everyone sees and prints this version">✏️ Edited version · {edit.saved_by || 'staff'} · {new Date(edit.saved_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>}</b>
           {edit?.h && <button className="px-btn ghost" onClick={() => setFresh(f => !f)} title="The saved edit is an older copy of the paper. Show the paper as the builder makes it now.">{fresh ? '✏️ Show saved edit' : '🔄 Show fresh paper'}</button>}
-          {edit?.h && isAdmin && <button className="px-btn ghost" onClick={discard} title="Delete the saved edit for everyone">🗑 Discard saved edit</button>}
-          {isAdmin && <button className="px-btn gold" onClick={() => setStudio(true)}>✏️ Open paper editor</button>}
+          {edit?.h && isAdmin && <button className="px-btn ghost" onClick={discard} title="Replace the old saved edit with the fresh paper, for everyone">{fresh ? '💾 Save fresh paper for everyone' : '🗑 Discard saved edit'}</button>}
+          {isAdmin && <button className="px-btn gold" onClick={() => setStudio(true)} title={fresh && edit?.h ? 'Opens the fresh paper; saving it replaces the old saved edit for everyone' : undefined}>{fresh && edit?.h ? '✏️ Edit & save fresh paper' : '✏️ Open paper editor'}</button>}
           <button className="px-btn gold" onClick={print}>🖨 Print</button>
           <button className="px-btn ghost" onClick={onClose}>Close</button>
         </div>
@@ -48,7 +48,7 @@ export default function PaperPreview({ html, title, isAdmin, restart = false, on
             style={{ border: 0, background: '#eef1f6', width: PAPER_W, height: fit.h / fit.k, transform: `scale(${fit.k})`, transformOrigin: 'top left', position: 'absolute', left: Math.max(0, (fit.w - PAPER_W * fit.k) / 2), top: 0 }} sandbox="allow-same-origin allow-modals" />
         </div>
       </div>
-      {studio && <PaperStudio html={html} title={title} restart={restart} onPrint={onPrint} shared={edit === undefined ? undefined : edit} onSaved={rec => setEdit(rec)} onClose={() => setStudio(false)} />}
+      {studio && <PaperStudio html={html} title={title} restart={restart} onPrint={onPrint} shared={edit === undefined ? undefined : fresh ? null : edit} onSaved={rec => { setEdit(rec); setFresh(false) }} onClose={() => setStudio(false)} />}
     </div>
   )
 }
