@@ -40,6 +40,7 @@ import { makeVersion, paperHealth, csvToQuestionText, CSV_TEMPLATE, wordWrap, me
 import PaperPreview from './PaperPreview'
 import { withPrintAllowed } from './lib/printGuard'
 import { bookCss as bookCssOf, previewCss as previewCssOf } from './lib/missionSainikPaperCss'
+import { paginateHtml } from './lib/missionSainikPages'
 import QuestionFilterBar from './QuestionFilterBar'
 import { EMPTY_FILTER, filterQuestions } from './lib/questionFilter'
 import MissionSainikStaffBoard from './MissionSainikStaffBoard'
@@ -849,12 +850,29 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
     const empty = printLive(t).filter(sc => !get(t, sc.label).length).map(sc => sc.title || sc.label)
     return !empty.length || window.confirm(`${empty.join(', ')} ${empty.length > 1 ? 'have' : 'has'} no questions yet and will be left out of the printed paper. Print anyway?`)
   }
+  // Page format: "booklet" lays the paper out in exactly 8 or 12 pages (blank ROUGH WORK pages fill the rest) — see lib/missionSainikPages.
+  // Practice defaults to it. The answer key and the simple one-column layout are left as they are.
+  const pageMode = pc.pageMode ?? (isPractice ? 'booklet' : 'free')
+  const paged = async (html, key) => {
+    if (key || pageMode !== 'booklet' || ver.layout !== 'book') return html
+    try {
+      const r = await paginateHtml(html)
+      setMsg?.(r.ok ? `📄 Booklet format: ${r.target} pages${String(r.pages) !== String(r.target) ? ` (${r.pages} of content)` : ''}.` : `⚠ This paper needs ${r.pages} pages — more than 12 even at the smallest readable size. Remove some questions.`)
+      return r.html
+    } catch { return html }   // the page layout could not be measured: show the paper the normal way
+  }
   const printDoc = (t, key) => {
     if (!cleared) return noClearance()
     if (!ready0(t) || (!key && !okToPrint(t))) return
     audit(key ? 'print_key' : 'print_paper', `${series}:${t}`, { verified: live(t).every(x => signoff(t, x.label)), sets: ver.sets, shuffled: ver.shuffleQ || ver.shuffleOpts })
     const w = window.open('', '_blank'); if (!w) return setMsg('❌ Allow pop-ups to print')
-    w.document.write(shell(allBodies(t, key), docTitle(t, key), true)); w.document.close()
+    const raw = shell(allBodies(t, key), docTitle(t, key), false)   // built now: merge/set switches are read at this moment
+    paged(raw, key).then(h => { w.document.write(h.replace('</body>', '<script>window.onload=()=>window.print()</script></body>')); w.document.close() })
+  }
+  const previewDoc = (t, key) => {
+    if (!cleared) return noClearance(); if (!ready0(t)) return
+    const raw = shell(allBodies(t, key), docTitle(t, key), false)
+    paged(raw, key).then(h => setPreview({ html: h, title: docTitle(t, key), t, key }))
   }
   // Subject card → "Merge sets": every teacher's set goes into ONE paper (Version A's questions, then B's…), numbered straight through.
   // Turning it on opens Paper tools and, for staff cleared to print, previews the merged paper in the same click; tapping again goes back to separate sets.
@@ -865,7 +883,6 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
     setMsg?.(`🔗 Merged: ${m.groups.map(g => `${fullName(g.by)} ${g.count}`).join(' + ')} = ${m.items.length} questions in one paper${m.groups.some(g => g.dropped) ? ` (${m.groups.reduce((a, g) => a + g.dropped, 0)} repeat(s) left out)` : ''}.${cleared ? '' : ' Preview and print need Paper access.'}`)
     if (cleared) previewDoc(testNo, false)
   }
-  const previewDoc = (t, key) => { if (!cleared) return noClearance(); if (!ready0(t)) return; setPreview({ html: shell(allBodies(t, key), docTitle(t, key), false), title: docTitle(t, key), t, key }) }
   // A setter's answer key (no Paper access needed): the answers of their own section(s); from the test date on, the whole test's key.
   const myKey = t => isPractice ? { sections: [], full: false } : setterKeyScope({ mine: live(t).filter(s => settersOf(t, s.label).some(isMe)).map(s => s.label), all: printLive(t).map(s => s.label), testDate: dateOf(t) || '', today })
   const setterKey = t => {
@@ -1336,6 +1353,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                     <label style={lab}>Size ({pc.size} pt)<input type="range" min="8" max="14" step="0.2" value={pc.size} onChange={e => setPc({ ...pc, size: Number(e.target.value) })} style={{ width: '100%' }} /></label>
                     <label style={lab}>Line spacing<select className="px-input" value={pc.line} onChange={e => setPc({ ...pc, line: Number(e.target.value) })}>{[1.1, 1.2, 1.28, 1.4, 1.6, 1.8].map(v => <option key={v} value={v}>{v}</option>)}</select></label>
                     <label style={lab}>Options<select className="px-input" value={pc.optStyle} onChange={e => setPc({ ...pc, optStyle: e.target.value })}><option value="auto">Automatic (2 rows where they fit)</option><option value="two">Always 2 rows (2 × 2)</option><option value="four">All 4 in one row</option><option value="one">One per line</option></select></label>
+                    <label style={lab}>Page format<select className="px-input" value={pageMode} onChange={e => setPc({ ...pc, pageMode: e.target.value })}><option value="booklet">Booklet — exactly 8 or 12 pages (rough-work pages fill the rest)</option><option value="free">Free — as many pages as it needs</option></select></label>
                     <label style={lab}>Figure questions<select className="px-input" value={pc.figSize || 'compact'} onChange={e => setPc({ ...pc, figSize: e.target.value })}><option value="compact">Compact — 2 per row, saves paper</option><option value="medium">Medium — full width</option><option value="large">Large — full width, big figures</option></select></label>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, justifyContent: 'center' }}>{chk('rule', 'Line between columns')}{chk('banner', 'Title banner')}{chk('note', 'Instruction note')}
                       <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 700 }} title="No cover page, banner or note — one thin header line — and tighter margins and gaps, so the paper uses fewer sheets"><input type="checkbox" checked={saver} onChange={e => setPc({ ...pc, saver: e.target.checked })} />📄 Paper saver (no cover / banner, tight layout)</label></div>
