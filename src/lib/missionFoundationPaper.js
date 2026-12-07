@@ -30,44 +30,102 @@ export function optionsHtml(opts, { cols = 2, style = 'auto' } = {}) {
   return `<div class="op ${cls}">${opts.map(o => `<span><b>(${o.k})</b> ${mathToHtml(o.text)}</span>`).join('')}</div>`
 }
 
-// The question booklet. o: { institute, title, subtitle, date, minutes, columns (1|2), size (px), set, instructions, options ('auto'|'two'|'four'|'one') }
+// Print fonts: the whole paper is set in Arial (on every Windows / Mac machine; Liberation Sans / Arimo match it on Linux and phones).
+// Manipuri (Meetei Mayek) text keeps its own self-hosted font, which the browser picks per letter because Arial has no Meetei Mayek.
+// fontBase: absolute URL of public/design-studio/fonts (left out → system fonts only).
+export function printFontsCss(fontBase) {
+  if (!fontBase) return ''
+  const base = String(fontBase).replace(/\/?$/, '/')
+  return [400, 700].map(w => `@font-face{font-family:'Noto Sans Meetei Mayek';font-style:normal;font-weight:${w};font-display:block;src:url(${base}noto-sans-meetei-mayek-meetei-mayek-${w}-normal.woff2) format('woff2');unicode-range:U+AAE0-AAFF,U+ABC0-ABFF}`).join('')
+}
+const MM = "'Noto Sans Meetei Mayek'"   // Manipuri (Meetei Mayek) passages and questions
+const ARIAL = `Arial,${MM},Helvetica,'Liberation Sans',Arimo,sans-serif`
+const SERIF = ARIAL, SANS = ARIAL, CREST_FONT = ARIAL, TITLE_FONT = ARIAL
+const cssStr = s => '"' + String(s ?? '').replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ') + '"'
+
+// The question booklet, set like an institute's official paper: letterhead, title, candidate box, instructions with the marks
+// scheme, then the questions in one or two columns.
+// o: { institute, inst: { address, phone, email, website, established }, crest (image URL), fontBase,
+//      mission, testName, batch, note, title (used when testName is not given), subtitle, date, minutes,
+//      columns (1|2), size (px), set, instructions, options ('auto'|'two'|'four'|'one'), autoPrint }
 export function paperHtml(model, o = {}) {
   const cols = Number(o.columns) === 2 ? 2 : 1
-  const size = Number(o.size) || 13
+  const size = Number(o.size) || 14
+  const A = '#13284b', G = '#b08d3c', GL = '#8a6a24'
+  const inst = o.inst || {}
+  const instName = o.institute || 'Guidance Navodaya & Sainik Institute'
+  const setTag = o.set && o.set !== 'A' ? o.set : ''
+  const mainTitle = o.testName || o.title || 'Question paper'
+  const runTitle = [o.mission, o.testName || o.title, o.batch].filter(Boolean).join(' · ')
   let lastPassage = ''
-  const body = model.sections.map(s => {
-    if (!s.items.length) return ''
+  const shown = model.sections.filter(s => s.items.length)
+  const body = shown.map(s => {
     lastPassage = ''
     const qs = s.items.map((q, i) => {
-      const p = q.passage && q.passage !== lastPassage ? `<div class="ps"><i>Read the passage and answer the questions that follow:</i><div>${mathToHtml(q.passage)}</div></div>` : ''
+      const p = q.passage && q.passage !== lastPassage ? `<div class="ps"><div class="pl">Read the passage and answer the questions that follow</div><div>${mathToHtml(q.passage)}</div></div>` : ''
       lastPassage = q.passage || ''
       return `${p}<div class="q"><div class="qt"><b>${s.start + i}.</b><span>${mathToHtml(q.question)}</span></div>${q.image_data && /^data:image\//.test(q.image_data) ? `<img class="oi" src="${esc(q.image_data)}" alt="Figure">` : ''}${optionsHtml(q.opts, { cols, style: o.options })}</div>`
     }).join('')
-    return `<div class="sec"><div class="sh">Section ${esc(s.letter)} · ${esc(s.subject)} <small>(Q ${s.start}–${s.end} · ${s.items.length} × ${s.marksEach} = ${s.marks} marks)</small></div>${qs}</div>`
+    return `<div class="sec"><div class="sh"><span class="sl">Section ${esc(s.letter)} · ${esc(s.subject)}</span><small>Q ${s.start}–${s.end} · ${s.items.length} × ${s.marksEach} = ${s.marks} marks</small></div>${qs}</div>`
   }).join('')
   const instructions = String(o.instructions || '').split(/\r?\n/).filter(x => x.trim())
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(o.title || 'Question paper')}</title><style>
-@page{size:A4;margin:12mm 12mm 14mm;@bottom-center{content:"Page " counter(page);font:600 8pt Arial,sans-serif;color:#333}}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-@media screen{body{padding:14px 18px}}
-body{font-family:Georgia,'Times New Roman',serif;color:#111;font-size:${size}px;line-height:1.45;margin:0}
-.hd{text-align:center;border-bottom:2px solid #132a4f;padding-bottom:6px;margin-bottom:8px}.hd h1{margin:0;font-size:${size + 6}px;color:#132a4f}.hd h2{margin:2px 0 0;font-size:${size + 2}px}
-.mt{display:flex;justify-content:space-between;font-family:Arial,sans-serif;font-size:${size - 1}px;margin:6px 0}
-.st{display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px;font-family:Arial,sans-serif;font-size:${size - 1}px;margin:6px 0}.st div{border:1px solid #555;padding:5px 7px}
-.in{font-family:Arial,sans-serif;font-size:${size - 2}px;border:1px solid #999;padding:6px 10px;margin:6px 0 10px}.in ol{margin:2px 0;padding-left:18px}
-.cols{column-count:${cols};column-gap:22px;${cols === 2 ? 'column-rule:1px solid #bbb;' : ''}}
-.sec{margin-bottom:6px}.sh{break-after:avoid;background:#e8ecf4;border:1px solid #132a4f;font-family:Arial,sans-serif;font-weight:700;padding:4px 8px;margin:6px 0;font-size:${size}px}.sh small{font-weight:400}
-.q{break-inside:avoid;margin:0 0 8px}.qt{display:flex;gap:6px}.qt b{min-width:24px}
-.op{margin:2px 0 0 30px;display:grid;gap:2px 12px}.op.o4{grid-template-columns:repeat(4,auto);justify-content:start}.op.o2{grid-template-columns:1fr 1fr}.op.o1{grid-template-columns:1fr}
-.ps{break-inside:avoid;border-left:3px solid #132a4f;padding:2px 8px;margin:4px 0 6px;font-size:${size - 0.5}px}
-img.oi{max-width:100%;max-height:160px;display:block;margin:4px 0}
-.end{text-align:center;font-family:Arial,sans-serif;margin-top:10px;font-weight:700}.cr{text-align:center;font:italic 9px Georgia,serif;color:#8a6118;margin-top:4px}
+  const contacts = [inst.phone ? `Ph: ${inst.phone}` : '', inst.email, inst.website].filter(Boolean).join('  ·  ')
+  const addr = [inst.address, inst.established ? `Estd. ${inst.established}` : ''].filter(Boolean).join('  ·  ')
+  const scheme = shown.length ? `<table class="sc"><thead><tr><th>Section</th><th>Subject</th><th>Q. Nos.</th><th>Marks</th></tr></thead><tbody>${shown.map(s => `<tr><td>${esc(s.letter)}</td><td>${esc(s.subject)}</td><td>${s.start}–${s.end}</td><td>${s.marks}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2">Total</td><td>${model.total}</td><td>${model.marks}</td></tr></tfoot></table>` : ''
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(runTitle || mainTitle)}${setTag ? ` · Set ${esc(setTag)}` : ''}</title><style>
+${printFontsCss(o.fontBase)}
+@page{size:A4;margin:15mm 13mm 15mm;
+@top-left{content:${cssStr(instName)};font:600 7.5pt ${SANS};letter-spacing:.06em;color:${GL};vertical-align:bottom;padding-bottom:3mm}
+@top-right{content:${cssStr(runTitle + (setTag ? ' · Set ' + setTag : ''))};font:500 7.5pt ${SANS};color:#5d6b82;vertical-align:bottom;padding-bottom:3mm}
+@bottom-left{content:${cssStr(SOFTWARE_CREDIT)};font:italic 400 7pt ${SERIF};color:#9a8a66;vertical-align:top;padding-top:3mm}
+@bottom-right{content:"Page " counter(page) " of " counter(pages);font:600 7.5pt ${SANS};letter-spacing:.04em;color:${A};vertical-align:top;padding-top:3mm}}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
+@media screen{body{padding:16px 20px;max-width:210mm;margin:0 auto}}
+body{font-family:${SERIF};font-variant-numeric:lining-nums;color:#151b26;font-size:${size}px;line-height:1.45;margin:0;-webkit-font-smoothing:antialiased}
+.wmk{position:fixed;left:50%;top:50%;width:110mm;height:110mm;transform:translate(-50%,-50%);opacity:.035;z-index:-1;pointer-events:none}.wmk img{width:100%;height:100%;object-fit:contain}
+.lh{display:flex;align-items:center;gap:12px;padding:0 2px 8px}.lh>img{width:62px;height:62px;object-fit:contain;flex:none}.lh .sp{width:62px;flex:none}
+.lh .tx{flex:1;text-align:center;min-width:0}.lh .nm{font:700 ${size + 8}px ${CREST_FONT};letter-spacing:.05em;color:${A};line-height:1.15}
+.lh .ad{font:600 8.5px ${SANS};letter-spacing:.24em;text-transform:uppercase;color:${GL};margin-top:5px}.lh .ct{font:400 9px ${SANS};color:#5d6b82;margin-top:3px;letter-spacing:.03em}
+.lh .bk{width:62px;flex:none;border:1.5px solid ${A};border-radius:6px;text-align:center;padding:4px 0 5px;color:${A}}.lh .bk small{display:block;font:700 6.5px ${SANS};letter-spacing:.18em;color:${GL}}.lh .bk b{display:block;font:700 22px ${TITLE_FONT};line-height:1.05}
+.rl{border-top:2.5px solid ${A}}.rl+.rl{border-top:.75px solid ${G};margin-top:2px}
+.ti{text-align:center;margin:12px 0 10px}.ti .ey{font:600 8.5px ${SANS};letter-spacing:.34em;text-transform:uppercase;color:${GL}}
+.ti h1{margin:5px 0 0;font:700 ${size + 13}px ${TITLE_FONT};color:${A};line-height:1.1;letter-spacing:.005em}
+.ti .bt{display:inline-block;margin-top:7px;font:700 9px ${SANS};letter-spacing:.3em;text-transform:uppercase;color:#fff;background:${A};border-radius:99px;padding:3px 12px 3px 14px}
+.ti .nt{font:italic 400 ${size - 1}px ${SERIF};color:#4a5568;margin-top:5px}
+.mt{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid ${A};border-radius:6px;overflow:hidden;margin:0 0 8px}
+.mt div{padding:5px 10px 6px;border-left:1px solid #d5dbe6}.mt div:first-child{border-left:0}
+.mt small,.cb small{display:block;font:600 7px ${SANS};letter-spacing:.2em;text-transform:uppercase;color:${GL}}.mt b{display:block;font:600 ${size - 1}px ${SANS};color:${A};margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cb{display:grid;grid-template-columns:2fr 1fr 1fr;border:1px solid #9aa6ba;border-radius:6px;margin:0 0 10px}
+.cb div{padding:4px 10px 0;min-height:36px;border-left:1px solid #d5dbe6;border-top:1px solid #d5dbe6}.cb .w{grid-column:span 2}
+.cb div:nth-child(-n+2){border-top:0}.cb div:first-child,.cb div:nth-child(3){border-left:0}.cb span{display:block;font:600 ${size}px ${SANS};color:${A};margin-top:2px}
+.ib{display:grid;grid-template-columns:${scheme ? '1.5fr 1fr' : '1fr'};gap:12px;margin:0 0 6px;align-items:start}
+.in{font:400 ${size - 2}px/1.5 ${SANS};color:#2e3b52;border:1px solid #eadbb2;background:#fffdf7;border-radius:6px;padding:7px 12px 8px}
+.in h3,.sc caption{margin:0 0 3px;font:700 8px ${SANS};letter-spacing:.24em;text-transform:uppercase;color:${A};text-align:left}.in ol{margin:0;padding-left:17px}.in li{padding-left:2px}
+.sc{width:100%;border-collapse:collapse;font:400 ${size - 2.5}px ${SANS};color:#2e3b52}.sc th{font:600 7px ${SANS};letter-spacing:.14em;text-transform:uppercase;color:#fff;background:${A};padding:4px 6px;text-align:left}
+.sc td{padding:2.5px 6px;border-bottom:1px solid #e3e7ee}.sc td:first-child{font-weight:700;color:${A}}.sc th:nth-child(n+3),.sc td:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
+.sc tfoot td{font-weight:700;color:${A};border-top:1.5px solid ${A};border-bottom:0}
+.dn{text-align:center;font:italic 600 ${size - 1.5}px ${SERIF};color:${A};margin:2px 0 8px}.dn:before,.dn:after{content:'';display:inline-block;width:40px;border-top:.75px solid ${G};vertical-align:middle;margin:0 10px}
+.cols{column-count:${cols};column-gap:24px;${cols === 2 ? `column-rule:.75px solid #cbbf9f;` : ''}column-fill:balance}
+.sec{margin-bottom:4px}
+.sh{break-after:avoid;break-inside:avoid;display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;background:${A};color:#fff;border-left:4px solid ${G};padding:4px 9px 4px 8px;margin:6px 0 8px;border-radius:2px}
+.sh .sl{font:700 ${size - 2.5}px ${SANS};letter-spacing:.08em;text-transform:uppercase}.sh small{font:500 ${size - 4}px ${SANS};color:#e9d9b0;letter-spacing:.02em;white-space:nowrap}
+.q{break-inside:avoid;margin:0 0 9px}.qt{display:flex;gap:6px}.qt b{min-width:26px;flex:none;font:700 ${size - 1}px/1.6 ${SANS};color:${A};font-variant-numeric:tabular-nums}
+.op{margin:3px 0 0 32px;display:grid;gap:2px 14px}.op.o4{grid-template-columns:repeat(4,auto);justify-content:start}.op.o2{grid-template-columns:1fr 1fr}.op.o1{grid-template-columns:1fr}
+.op b{font:600 ${size - 2.5}px ${SANS};color:#3d4a60;margin-right:2px}
+.ps{break-inside:avoid;border-left:3px solid ${G};background:#fbf8f0;padding:5px 10px 6px;margin:4px 0 8px;font-size:${size - 0.5}px}
+.ps .pl{font:700 7.5px ${SANS};letter-spacing:.14em;text-transform:uppercase;color:${GL};margin-bottom:3px;text-align:left}
+img.oi{max-width:100%;max-height:160px;display:block;margin:4px 0 4px 32px}
+.end{display:flex;align-items:center;gap:12px;margin-top:12px;font:700 8.5px ${SANS};letter-spacing:.32em;color:${A};text-transform:uppercase;break-inside:avoid}.end:before,.end:after{content:'';flex:1;border-top:.75px solid ${G}}
 ${MATH_CSS}</style></head><body>
-<div class="hd"><h1>${esc(o.institute || 'Guidance Navodaya & Sainik Institute')}</h1><h2>${esc(o.title || '')}${o.set && o.set !== 'A' ? ` · Set ${esc(o.set)}` : ''}</h2>${o.subtitle ? `<div>${esc(o.subtitle)}</div>` : ''}</div>
-<div class="mt"><span>Date: ${esc(o.date || '')}</span><span>Time: ${esc(o.minutes || '—')} minutes</span><span>Questions: ${model.total}</span><span>Full marks: ${model.marks}</span></div>
-<div class="st"><div>Name:</div><div>Batch:</div><div>GCC / Roll no.:</div></div>
-${instructions.length ? `<div class="in"><b>Instructions</b><ol>${instructions.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
-<div class="cols">${body}</div><div class="end">— End of paper —</div><div class="cr">${esc(SOFTWARE_CREDIT)}</div>
-${o.autoPrint ? '<script>window.onload=()=>setTimeout(()=>window.print(),300)<' + '/script>' : ''}</body></html>`
+${o.crest ? `<div class="wmk"><img src="${esc(o.crest)}" alt=""></div>` : ''}
+<div class="lh">${o.crest ? `<img src="${esc(o.crest)}" alt="">` : '<div class="sp"></div>'}<div class="tx"><div class="nm">${esc(instName)}</div>${addr ? `<div class="ad">${esc(addr)}</div>` : ''}${contacts ? `<div class="ct">${esc(contacts)}</div>` : ''}</div><div class="bk"><small>SET</small><b>${esc(o.set || 'A')}</b></div></div><div class="rl"></div><div class="rl"></div>
+<div class="ti">${o.mission ? `<div class="ey">${esc(o.mission)}</div>` : ''}<h1>${esc(mainTitle)}</h1>${o.batch ? `<div class="bt">${esc(o.batch)}</div>` : ''}${o.note ? `<div class="nt">${esc(o.note)}</div>` : ''}</div>
+<div class="mt"><div><small>Date</small><b>${esc(o.date || '—')}</b></div><div><small>Duration</small><b>${esc(o.minutes || '—')} minutes</b></div><div><small>Questions</small><b>${model.total}</b></div><div><small>Maximum marks</small><b>${model.marks}</b></div></div>
+<div class="cb"><div class="w"><small>Candidate's name</small></div><div><small>GCC / Roll no.</small></div><div><small>Batch</small>${o.batch ? `<span>${esc(o.batch)}</span>` : ''}</div><div><small>Candidate's signature</small></div><div><small>Invigilator's signature</small></div></div>
+${instructions.length || scheme ? `<div class="ib">${instructions.length ? `<div class="in"><h3>Instructions to candidates</h3><ol>${instructions.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}${scheme}</div>` : ''}
+<div class="dn">Do not turn over until you are told to do so</div>
+<div class="cols">${body}</div><div class="end">End of question paper</div>
+${o.autoPrint ? '<script>window.onload=()=>(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(()=>window.print(),300))<' + '/script>' : ''}</body></html>`
 }
 
 // Answer key: section by section, question number → letter (with the explanation when there is one).

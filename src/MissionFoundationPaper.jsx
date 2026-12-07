@@ -20,6 +20,8 @@ import { TestPicker } from './MissionFoundationWork'
 import { MISSION_NAME, DEFAULT_TEST_MINUTES, isSetter, settersOf, nameMatches, titled, papersForClass, questionsForSet } from './missionFoundationData'
 import MissionSainikStaffBoard from './MissionSainikStaffBoard'
 import PaperPreview from './PaperPreview'
+import { getInstitute } from './systemSettings'
+import gnsiCrest from './gnsi-crest.png'
 import QuestionFilterBar from './QuestionFilterBar'
 import { EMPTY_FILTER, filterQuestions } from './lib/questionFilter'
 
@@ -27,6 +29,9 @@ const T_QUESTIONS = 'mission_foundation_questions'
 const TILE_COLORS = ['#2f6fe0', '#17b37b', '#f08a24', '#e8477e', '#7c3aed', '#0e7490']   // one colour per section, as in the Mission Sainik builder
 const INSTITUTE = 'Guidance Navodaya & Sainik Institute'
 const Btn = ({ kind = 'ghost', children, ...p }) => <button type="button" className={'px-btn ' + kind} {...p}>{children}</button>
+// the printed paper's letterhead crest and self-hosted fonts, as absolute URLs (the paper opens in a new window or an iframe)
+const absUrl = u => { try { return new URL(u, window.location.href).href } catch { return u } }
+const printAssets = () => ({ crest: absUrl(gnsiCrest), fontBase: absUrl(`${import.meta.env.BASE_URL || '/'}design-studio/fonts/`) })
 const fmtLong = iso => iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''
 const norm = x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim()
 
@@ -60,7 +65,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   const pickType = type => { setAddMode(type === 'paste' ? 'paste' : 'cards'); setStart(type === 'paste' ? null : { type }) }
   const [pasteText, setPasteText] = useState('')
   const [busy, setBusy] = useState(false)
-  const [opt, setOpt] = useState({ set: 'A', columns: 2, size: 13, options: 'auto', instructions: PAPER_INSTRUCTIONS, explanations: false })
+  const [opt, setOpt] = useState({ set: 'A', columns: 2, size: 14, options: 'auto', instructions: PAPER_INSTRUCTIONS, explanations: false })
   const [preview, setPreview] = useState(false)
   const [qf, setQf] = useState(EMPTY_FILTER)        // search + advanced filter of the listed section
   const [editor, setEditor] = useState(false)       // admin: the advanced editor over the printable paper
@@ -109,7 +114,8 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   const keyScope = setterKeyScope({ mine: papers.filter(p => isSetter(me, p)).map(p => p.subject), all: papers.map(p => p.subject), testDate: test?.test_date || '', today: new Date().toLocaleDateString('en-CA') })
   const title = test ? (test.title || 'Test ' + String(test.test_no).padStart(2, '0')) : ''
   const minutes = test?.duration_min || DEFAULT_TEST_MINUTES
-  const head = { institute: INSTITUTE, title: `${MISSION_NAME} · ${title}${qset.cls ? ' · ' + qset.cls : ''}${isPractice ? ' · Practice questions' : ''}`, subtitle: 'Combined paper · ' + papers.map(p => p.subject).join(', '), date: fmtLong(test?.test_date), minutes, columns: opt.columns, size: opt.size, options: opt.options, set: opt.set, instructions: opt.instructions, explanations: opt.explanations }
+  const head = { institute: INSTITUTE, title: `${MISSION_NAME} · ${title}${qset.cls ? ' · ' + qset.cls : ''}${isPractice ? ' · Practice questions' : ''}`, subtitle: 'Combined paper · ' + papers.map(p => p.subject).join(', '), date: fmtLong(test?.test_date), minutes, columns: opt.columns, size: opt.size, options: opt.options, set: opt.set, instructions: opt.instructions, explanations: opt.explanations,
+    mission: MISSION_NAME, testName: title, batch: qset.cls || '', note: isPractice ? 'Practice questions' : '', inst: getInstitute(), ...printAssets() }
   const fileBase = `Mission-Foundation-${title.replace(/[^\w]+/g, '-')}${qset.cls ? '-' + qset.cls : ''}${isPractice ? '-Practice' : ''}${opt.set !== 'A' ? '-Set-' + opt.set : ''}`
 
   // ── adding questions to one subject ──
@@ -190,7 +196,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   const myBook = () => {
     const m = { ...printModel, sections: printModel.sections.filter(sec => myBookSections.includes(sec.subject)) }
     if (!m.sections.some(sec => sec.items.length)) return flash('You have not added questions in your section yet.', true)
-    const h = { ...head, title: `${head.title} · ${myBookSections.join(', ')} · set by ${me}` }
+    const h = { ...head, title: `${head.title} · ${myBookSections.join(', ')} · set by ${me}`, note: [head.note, `${myBookSections.join(', ')} · set by ${me}`].filter(Boolean).join(' · ') }
     const a = paperHtml(m, h), k = answerKeyHtml(m, h)
     const body = x => x.slice(x.indexOf('<body>') + 6, x.lastIndexOf('</body>'))
     const style = x => x.slice(x.indexOf('<style>'), x.indexOf('</style>') + 8)
