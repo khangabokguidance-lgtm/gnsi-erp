@@ -8,6 +8,7 @@ import { useStaffPhotos, findStaffPhoto } from './staffPhotos'
 // The preview's z-index (1500) sits above the app top bar (z 200), so its own title row is never hidden under it on phones.
 const CSS = `
 .ibp{position:fixed;inset:0;z-index:1500;display:flex;flex-direction:column;background:#d9dee8}
+.ibp-opt{display:none}@media (max-width:760px){.ibp-opt{display:inline-flex}.ibp-bar{padding:8px 12px;gap:6px}}
 .ibp-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:linear-gradient(135deg,#0b1c36,#14336a);color:#fff;box-shadow:0 8px 20px -10px rgba(11,28,54,.7)}
 .ibp-bar b{font-size:15px}.ibp-bar small{color:#c9d6ee}
 .ibp-bar label{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#e6eefc;cursor:pointer}
@@ -229,6 +230,7 @@ export default function MissionSainikBankPaper({ rows, who = '', photoName = '',
   const setField = (k, v) => setEdits(o => { const nx = { ...o, [theme]: { ...(o[theme] || {}), [k]: v } }; try { localStorage.setItem(storeKey, JSON.stringify(nx)) } catch { /* storage blocked */ } return nx })
   const resetCover = () => { setEdits(o => { const nx = { ...o, [theme]: {} }; try { localStorage.setItem(storeKey, JSON.stringify(nx)) } catch { /* storage blocked */ } return nx }); setPhoto('') }
   const pickPhoto = f => { if (!f) return; const r = new FileReader(); r.onload = () => setPhoto(String(r.result)); r.readAsDataURL(f) }
+  const [showOpts, setShowOpts] = useState(() => typeof window === 'undefined' || window.innerWidth > 760)   // phones: the options fold away so the book gets the screen
   let n = 1
   return (
     <div className="ibp" role="dialog" aria-modal="true" aria-label="Question paper preview">
@@ -236,6 +238,8 @@ export default function MissionSainikBankPaper({ rows, who = '', photoName = '',
       <div className="ibp-bar">
         <b>📄 Question paper preview</b><small>{rows.length} question{rows.length === 1 ? '' : 's'}{who ? ` · ${who}` : ''}</small>
         <span style={{ display: 'inline-flex', gap: 12, flexWrap: 'wrap', marginLeft: 'auto', alignItems: 'center' }}>
+          <button type="button" className="ibp-opt" aria-expanded={showOpts} onClick={() => setShowOpts(v => !v)}>⚙ {showOpts ? 'Hide options' : 'Options'}</button>
+          {showOpts && <>
           <label><input type="checkbox" checked={cover} onChange={e => { setCover(e.target.checked); setOpen(false); setGone(false) }} />Book cover</label>
           {cover && <label>Cover<select value={theme} onChange={e => { setTheme(e.target.value); setOpen(false); setGone(false) }} style={{ marginLeft: 6, padding: '3px 6px', borderRadius: 8, fontWeight: 700 }}><option value="book">Study book (navy)</option><option value="blue">Study guide (blue)</option></select></label>}
           {cover && <button type="button" onClick={() => { setEditing(v => !v); setOpen(false); setGone(false) }}>{editing ? '✔ Done editing' : '✏ Edit cover'}</button>}
@@ -251,6 +255,7 @@ export default function MissionSainikBankPaper({ rows, who = '', photoName = '',
             <small style={{ minWidth: 34, textAlign: 'center' }}>{Math.round(zoom * 100)}%</small>
             <button type="button" aria-label="Larger text" disabled={zoom >= 1.6} onClick={() => setZoom(z => Math.min(1.6, +(z + 0.1).toFixed(1)))}>A+</button>
           </span>
+          </>}
           <button type="button" className="gold" onClick={() => window.print()}>🖨 Print / PDF</button>
           <button type="button" onClick={onClose} aria-label="Close the preview">✕ Close</button>
         </span>
