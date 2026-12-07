@@ -4,6 +4,7 @@
 // The paper is shown in a same-origin, script-free iframe laid out at true A4 width and scaled to fit.
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { trimmedSrc, croppedSrc } from './lib/figureCrop'
 
 const PAPERS = { a4: [794, 1123, 'A4'], a5: [559, 794, 'A5'], letter: [816, 1056, 'Letter'], legal: [816, 1344, 'Legal'] }
 export const PAPER_W = 820   // A4 (210mm = 794px) plus a little margin
@@ -37,6 +38,7 @@ export function editorCss(o) {
   if (!o.note) r.push('.note,.in{display:none!important}')
   if (!o.wm) r.push('.wm{display:none!important}')
   r.push('.pe-sel{outline:1.5pt dashed #c58b00;outline-offset:1.5pt}.pe-break{break-before:column}.pe-pbreak{break-before:page}@media print{.pe-sel{outline:none}}')
+  r.push('img.pe-pic{outline:2px solid #2b579a;outline-offset:2px;cursor:pointer}@media print{img.pe-pic{outline:none}}')
   return r.join('\n')
 }
 
@@ -85,6 +87,8 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const [spell, setSpell] = useState(true)
   const [nav, setNav] = useState(false)
   const [navItems, setNavItems] = useState({ heads: [], cmts: [] })
+  const [pic, setPic] = useState(false)               // a figure is selected: the Picture tools tab shows
+  const [crop, setCrop] = useState(null)              // the Crop window: { src, t, r, b, l } in % of each side
   const [dlg, setDlg] = useState(null)               // 'stats'
   const [inTable, setInTable] = useState(false)
   const [painting, setPainting] = useState(false)
@@ -221,6 +225,10 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
       } catch { /* ignore */ }
       readFmt() })
     d.addEventListener('click', e => {
+      // a click on a figure (not the letterhead crest or watermark) selects it and opens Picture tools
+      const im = e.target.tagName === 'IMG' && !e.target.closest('.lh,.wmk') ? e.target : null
+      d.querySelectorAll('img.pe-pic').forEach(x => x.classList.remove('pe-pic'))
+      if (im) { im.classList.add('pe-pic'); setPic(true); setTab('picture'); setRibbon(true) } else { setPic(false); setTab(t => (t === 'picture' ? 'home' : t)) }
       const q = e.target.closest?.('.q, .sec, .pass, .ps, .ins, .in, .note'); d.querySelectorAll('.pe-sel').forEach(x => x.classList.remove('pe-sel'))
       if (q) { q.classList.add('pe-sel'); setSel(q.classList.contains('q') ? 'q' : q.classList.contains('sec') ? 'sec' : 'block') } else setSel(null)
     })
@@ -299,9 +307,32 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     measure(); setNote(n ? `Replaced ${n} match${n > 1 ? 'es' : ''}` : 'No matches')
   }
 
+  // ── Picture tools: size, trim the blank margin, crop by edges ──
+  const picEl = () => doc()?.querySelector('img.pe-pic')
+  const figures = () => [...(doc()?.querySelectorAll('img') || [])].filter(x => !x.closest('.lh,.wmk'))
+  // width as a % of the column the figure sits in (100% = the full column); the paper's own max-height no longer limits it
+  const picWidth = f => {
+    const im = picEl(); if (!im) return
+    const box = im.parentElement?.getBoundingClientRect().width || 1, now = im.getBoundingClientRect().width / box * 100
+    const pct = Math.round(Math.min(100, Math.max(10, typeof f === 'function' ? f(now) : f)))
+    snap(); Object.assign(im.style, { width: pct + '%', maxWidth: '100%', height: 'auto', maxHeight: 'none' }); measure()
+  }
+  const picReset = () => { const im = picEl(); if (!im) return; snap(); ['width', 'maxWidth', 'height', 'maxHeight', 'marginLeft', 'marginRight'].forEach(k => { im.style[k] = '' }); measure() }
+  const picAlign = where => { const im = picEl(); if (!im) return; snap(); im.style.display = 'block'; im.style.marginLeft = where === 'left' ? '' : 'auto'; im.style.marginRight = where === 'right' ? '0' : where === 'center' ? 'auto' : ''; measure() }
+  const trimOne = async im => { try { const s = await trimmedSrc(im); if (s) { im.src = s; return true } } catch { /* a picture from another site can't be read */ } return false }
+  const picTrim = async () => { const im = picEl(); if (!im) return; snap(); setNote(await trimOne(im) ? 'Blank space trimmed' : 'No blank space to trim'); measure() }
+  const trimAll = async () => { const list = figures(); if (!list.length) return setNote('No figures in this paper'); snap(); let n = 0; for (const im of list) if (await trimOne(im)) n++; setNote(n ? `Blank space trimmed in ${n} figure${n > 1 ? 's' : ''}` : 'No blank space to trim'); measure() }
+  const openCrop = () => { const im = picEl(); if (im) setCrop({ src: im.src, t: 0, r: 0, b: 0, l: 0 }) }
+  const applyCrop = async () => {
+    const im = picEl(); if (!im || !crop) return setCrop(null)
+    snap(); try { im.src = await croppedSrc(im, crop); setNote('Figure cropped') } catch { setNote('This picture cannot be cropped') }
+    setCrop(null); measure()
+  }
+  const picDelete = () => { const im = picEl(); if (!im) return; snap(); im.remove(); setPic(false); setTab('home'); measure() }
+
   // ── Export ──
   const cleanHtml = () => {
-    const d = doc(); d.querySelectorAll('.pe-sel').forEach(x => x.classList.remove('pe-sel'))
+    const d = doc(); d.querySelectorAll('.pe-sel').forEach(x => x.classList.remove('pe-sel')); d.querySelectorAll('img.pe-pic').forEach(x => x.classList.remove('pe-pic'))
     const c = d.documentElement.cloneNode(true)
     c.querySelectorAll('.pe-cmt').forEach(x => x.replaceWith(...x.childNodes))
     c.querySelectorAll('[contenteditable],[spellcheck]').forEach(x => { x.removeAttribute('contenteditable'); x.removeAttribute('spellcheck') })
@@ -592,7 +623,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
         <div className="wd-tabs" role="tablist">
         <button className="wd-tab file" onClick={() => setFileMenu(v => !v)}>File</button>
         <button type="button" className="wd-tab" style={{ marginLeft: 'auto', order: 9 }} title="Collapse / expand the ribbon (Ctrl+F1)" onClick={() => setRibbon(v => !v)}>{ribbon ? '⌃' : '⌄'}</button>
-        <Tab id="home">Home</Tab><Tab id="insert">Insert</Tab><Tab id="layout">Layout</Tab><Tab id="review">Review</Tab><Tab id="paper">Paper</Tab><Tab id="view">View</Tab>{inTable && <button type="button" className={'wd-tab' + (tab === 'table' ? ' on' : '')} style={tab === 'table' ? undefined : { background: '#217346' }} onClick={() => setTab('table')}>Table tools</button>}
+        <Tab id="home">Home</Tab><Tab id="insert">Insert</Tab><Tab id="layout">Layout</Tab><Tab id="review">Review</Tab><Tab id="paper">Paper</Tab><Tab id="view">View</Tab>{pic && <button type="button" className={'wd-tab' + (tab === 'picture' ? ' on' : '')} style={tab === 'picture' ? undefined : { background: '#7c3aed' }} onClick={() => { setTab('picture'); setRibbon(true) }}>Picture tools</button>}{inTable && <button type="button" className={'wd-tab' + (tab === 'table' ? ' on' : '')} style={tab === 'table' ? undefined : { background: '#217346' }} onClick={() => setTab('table')}>Table tools</button>}
       </div>
         <b>{title} — Paper editor</b>
         <div className="wd-tell" style={{ position: 'relative' }}>
@@ -729,6 +760,23 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
           <Group name="Speech"><Big icon={dictating ? '⏹' : '🎤'} label={dictating ? 'Stop' : 'Dictate'} onClick={dictate} /><Big icon={reading ? '⏹' : '🔊'} label={reading ? 'Stop' : 'Read aloud'} onClick={readAloud} tip="Reads the selection, or the whole paper" /></Group>
         </>}
 
+        {tab === 'picture' && <>
+          <Group name="Size">
+            <Big icon="➖" label="Smaller" onClick={() => picWidth(w => w - 10)} tip="10% narrower" /><Big icon="➕" label="Bigger" onClick={() => picWidth(w => w + 10)} tip="10% wider" />
+            <Btn wide onClick={() => picWidth(25)}>25%</Btn><Btn wide onClick={() => picWidth(50)}>50%</Btn><Btn wide onClick={() => picWidth(75)}>75%</Btn><Btn wide onClick={() => picWidth(100)} tip="Full column width">100%</Btn>
+            <Big icon="↺" label="Original size" onClick={picReset} />
+          </Group>
+          <Group name="Crop">
+            <Big icon="✂️" label="Trim blank space" onClick={picTrim} tip="Cut away the white margin round this figure" />
+            <Big icon="⬚" label="Crop…" onClick={openCrop} tip="Cut each side by hand" />
+            <Big icon="🧹" label="Trim all figures" onClick={trimAll} tip="Cut away the white margin round every figure in the paper" />
+          </Group>
+          <Group name="Position">
+            <Big icon="⇤" label="Left" onClick={() => picAlign('left')} /><Big icon="↔" label="Centre" onClick={() => picAlign('center')} /><Big icon="⇥" label="Right" onClick={() => picAlign('right')} />
+          </Group>
+          <Group name="Figure"><Big icon="🗑" label="Delete" onClick={picDelete} /></Group>
+        </>}
+
         {tab === 'table' && <>
           <Group name="Rows & columns">
             <Big icon="⤒" label="Row above" onClick={() => addRow(false)} /><Big icon="⤓" label="Row below" onClick={() => addRow(true)} /><Big icon="⇤" label="Column left" onClick={() => addCol(false)} /><Big icon="⇥" label="Column right" onClick={() => addCol(true)} />
@@ -809,6 +857,15 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
                 ['Ctrl+Z / Ctrl+Y', 'Undo / redo (Ctrl+Shift+Z also redoes)'], ['Ctrl+X / C / V', 'Cut / copy / paste'], ['Ctrl+A', 'Select all'], ['Ctrl+F / H / F3', 'Find / replace / find next'], ['Ctrl+S', 'Save as Word file'], ['Ctrl+P', 'Print / save as PDF'], ['Alt+Shift+↑ / ↓', 'Move the question or block up / down'], ['Ctrl+← → / Home / End', 'Move by word / line (Ctrl+Home / End: start / end)'], ['Shift + arrows', 'Select text'], ['PageUp / PageDown', 'Scroll one screen'], ['Ctrl+0', 'Fit page to width'], ['Esc', 'Close dialog, then the editor'],
                 ['Double-click', 'Select a word'], ['Triple-click', 'Select a paragraph'], ['Ctrl + mouse wheel', 'Zoom in / out'], ['Drag selected text', 'Move it'], ['Right-click', 'Spelling, cut, copy, paste']].map(([a, b]) => <div key={a + b} style={{ display: 'flex', gap: 10, padding: '3px 0', borderBottom: '1px solid #eef1f5' }}><kbd style={{ flex: 'none', minWidth: 140, fontFamily: 'inherit', fontWeight: 700, color: '#2b579a' }}>{a}</kbd><span>{b}</span></div>)}
             </div>
+          </div>)}
+        {crop && (
+          <div className="wd-find" style={{ right: 'auto', left: '50%', top: 40, transform: 'translateX(-50%)', width: 'min(440px,94vw)' }} onMouseDown={e => e.stopPropagation()}>
+            <b style={{ display: 'flex', justifyContent: 'space-between' }}>Crop figure<button style={{ border: 0, background: 'none', cursor: 'pointer', fontSize: 16 }} onClick={() => setCrop(null)}>✕</button></b>
+            <div style={{ background: 'repeating-conic-gradient(#eef1f5 0 25%,#fff 0 50%) 0 0/16px 16px', border: '1px solid #c5cbd6', borderRadius: 6, padding: 8, textAlign: 'center' }}>
+              <img src={crop.src} alt="Crop preview" style={{ width: 'auto', height: 'auto', minHeight: 120, maxWidth: '100%', maxHeight: 220, clipPath: `inset(${crop.t}% ${crop.r}% ${crop.b}% ${crop.l}%)` }} />
+            </div>
+            {[['t', 'Top'], ['b', 'Bottom'], ['l', 'Left'], ['r', 'Right']].map(([k, l]) => <label key={k} style={{ display: 'grid', gridTemplateColumns: '60px 1fr 40px', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 600 }}>{l}<input type="range" min="0" max="45" value={crop[k]} onChange={e => setCrop({ ...crop, [k]: Number(e.target.value) })} /><span>{crop[k]}%</span></label>)}
+            <div className="wd-pn"><button onClick={applyCrop}>Crop</button><button onClick={() => setCrop(null)}>Cancel</button></div>
           </div>)}
         {dlg === 'stats' && (
           <div className="wd-find" style={{ right: 'auto', left: '50%', top: 40, transform: 'translateX(-50%)', width: 320 }} onMouseDown={e => e.stopPropagation()}>
