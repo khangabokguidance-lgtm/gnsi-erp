@@ -10,7 +10,7 @@ import { figFromFile, svgToJpeg } from './lib/figImage'
 import { vennSvg, vennPresetSvg, VENN_PRESETS } from './lib/vennSvg'
 import ScanFigure from './ScanFigure'
 import { WhyFailed } from './UploadHelp'
-import StripSplit, { splitFileAuto, splitPageAuto, splitSeriesPageAuto } from './StripSplit'
+import StripSplit, { splitFileAuto, splitPageAuto, splitSeriesPageAuto, splitVennPageAuto } from './StripSplit'
 import EquationEditor from './EquationEditor'
 import { expandPdfs, isPdf } from './lib/pdfPages'
 import { solveFractionQuestion, answerNote } from './lib/fractionSolver'
@@ -403,6 +403,26 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
     setCards(cs => [...cs.filter(c => !isEmptyCard(c)), ...made]); setKeyIds(made.map(c => c.id)); setKeyText('')
     setBulkMsg(`${made.length} series question${made.length === 1 ? '' : 's'} found on ${list.length} page${list.length === 1 ? '' : 's'}. Type the answer key below (or tap each correct letter)${guessed ? ` · ${guessed} row${guessed === 1 ? '' : 's'} could not be cut exactly — check those pictures` : ''}.`)
   }
+  // VENN DIAGRAM pages (a PDF or pictures): each question's text and its box of four diagrams (a)–(d) are found by themselves →
+  // one Venn question per box, the question text as a picture and the four diagrams as the options, then the answer key in one go.
+  const addVennPages = async rawFiles => {
+    const files = await withPdfPages(rawFiles); if (!files.length) return
+    const list = files[0] && /-p\d{3}\.jpg$/.test(files[0].name) ? files : [...files].sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }))
+    const stem = window.prompt('Question line for these Venn questions (the question itself is kept as a picture; you can change each one later):', 'Choose the Venn diagram that best represents the relationship.')
+    if (stem === null) return
+    const line = stem.trim() || 'Choose the Venn diagram that best represents the relationship.'
+    const made = []; let carry = null
+    for (let i = 0; i < list.length; i++) {
+      setBulkMsg(`Finding Venn diagrams… page ${i + 1} of ${list.length}`)
+      try {
+        const r = await splitVennPageAuto(list[i], carry); carry = r.carry
+        r.rows.forEach(x => made.push({ ...blankCard(), type: 'venn', question: line, topic: chapters.length === 1 ? chapters[0] : 'Venn Diagram', image: x.image, a: withPicture('', x.options[0]), b: withPicture('', x.options[1]), c: withPicture('', x.options[2]), d: withPicture('', x.options[3]) }))
+      } catch (er) { setImgErr(list[i].name + ': ' + er.message) }
+    }
+    if (!made.length) return setBulkMsg('No Venn diagram boxes were found. The four diagrams need to sit in a ruled box marked (a)–(d). Add them one by one with each option\'s 🖼 instead.')
+    setCards(cs => [...cs.filter(c => !isEmptyCard(c)), ...made]); setKeyIds(made.map(c => c.id)); setKeyText('')
+    setBulkMsg(`${made.length} Venn question${made.length === 1 ? '' : 's'} found on ${list.length} page${list.length === 1 ? '' : 's'}. Check each one, then type the answer key below (or tap each correct letter).`)
+  }
   const parseKey = (t, n) => {
     const up = String(t).toUpperCase(), pairs = [...up.matchAll(/(\d+)\s*[-:.)=]?\s*([A-D])/g)]
     if (pairs.length) { const m = new Map(pairs.map(p => [Number(p[1]), p[2]])); return Array.from({ length: n }, (_, i) => m.get(i + 1) || '') }
@@ -679,6 +699,7 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
               <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="Pick many strip pictures (question figure + four options in one picture); each becomes a question">✂ Add figure strips<input type="file" multiple accept="image/*" aria-label="Add many strip pictures" style={{ display: 'none' }} onChange={e => { const fs = [...(e.target.files || [])]; if (fs.length) addStrips(fs); e.target.value = '' }} /></label>
               <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="One picture of a whole page: rows of four option figures with (A)–(D) captions. Every row becomes a question.">🗂 Add a page of figure questions<input type="file" multiple accept="image/*,.pdf,application/pdf" aria-label="Add a page of figure questions" style={{ display: 'none' }} onChange={e => { const fs = [...(e.target.files || [])]; if (fs.length) addPages(fs); e.target.value = '' }} /></label>
               <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="A picture or a scanned PDF of Navodaya / Sainik-style pages: question figures on the left, answer figures A–D on the right. Every row becomes a question with the question figure and four options in place.">📄 Add series pages — picture or PDF (question + answer figures)<input type="file" multiple accept="image/*,.pdf,application/pdf" aria-label="Add a series page" style={{ display: 'none' }} onChange={e => { const fs = [...(e.target.files || [])]; if (fs.length) addSeriesPages(fs); e.target.value = '' }} /></label>
+              <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="A PDF or pictures of Venn diagram questions: each question with a box of four diagrams (a)–(d). Every box becomes a Venn question with its four options in place.">🔵 Add Venn pages — PDF or picture (auto-detect)<input type="file" multiple accept="image/*,.pdf,application/pdf" aria-label="Add Venn diagram pages" style={{ display: 'none' }} onChange={e => { const fs = [...(e.target.files || [])]; if (fs.length) addVennPages(fs); e.target.value = '' }} /></label>
               <label className="px-btn ghost" style={{ borderStyle: 'dashed', cursor: 'pointer' }} title="Take a photo of the page with the camera">📷 Photo of a page<input type="file" accept="image/*" capture="environment" aria-label="Take a photo of a series page" style={{ display: 'none' }} onChange={e => { const fs = [...(e.target.files || [])]; if (fs.length) addSeriesPages(fs); e.target.value = '' }} /></label>
             </div>
             {keyIds.length > 0 && <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
