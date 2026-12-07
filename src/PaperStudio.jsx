@@ -5,6 +5,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { trimmedSrc, croppedSrc } from './lib/figureCrop'
+import { typeBmeiKey } from './meetei_mayek'
+import { BmeiKeyPad } from './BmeiKeyboard'
+import { bmeiToUnicode } from './mayekSegments'
+import { BMEI04_BASE64 } from './bmei04_font_base64'
 
 const PAPERS = { a4: [794, 1123, 'A4'], a5: [559, 794, 'A5'], letter: [816, 1056, 'Letter'], legal: [816, 1344, 'Legal'] }
 export const PAPER_W = 820   // A4 (210mm = 794px) plus a little margin
@@ -18,7 +22,7 @@ export function editorCss(o) {
   if (o.pgBorder) r.push(`body{border:${{ single: '1.2pt solid', double: '3.2pt double', thick: '3pt solid' }[o.pgBorder]} var(--ac,#132a4f);padding:4mm}`)
   if (o.keep) r.push('.q,.sec{break-inside:avoid}')
   if (o.bal) r.push('.cols{column-fill:balance}')
-  if (o.font) r.push(`body,.q,.o,.op,.pass,.ps,.ins,.in,.sec{font-family:${o.font}!important}`)
+  if (o.font) r.push(`body,.q,.o,.op,.pass,.ps,.ins,.in,.sec{font-family:${String(o.font).replace(/,\s*(sans-serif|serif)\s*$/, '')},"Noto Sans Meetei Mayek",sans-serif!important}`)   // Meetei Mayek letters always have a font
   if (o.size) r.push(`body,.q,.o,.op,.pass,.ps,.ins,.in{font-size:${o.size}pt!important}`)
   if (o.line) r.push(`body,.q,.o,.op{line-height:${o.line}!important}`)
   if (o.cols) r.push(`.cols{column-count:${o.cols}!important}`)
@@ -56,9 +60,15 @@ const download = (name, text, type) => {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000)
 }
 
-const FONTS = ['Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Cambria', 'Verdana', 'Segoe UI', 'Tahoma', 'Courier New', 'Mangal', 'Noto Sans Devanagari']
+const FONTS = ['Calibri', 'Arial', 'Noto Sans Meetei Mayek', 'Bmei04', 'Times New Roman', 'Georgia', 'Cambria', 'Verdana', 'Segoe UI', 'Tahoma', 'Courier New', 'Mangal', 'Noto Sans Devanagari']
 const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36]
 const SYMBOLS = ['°', '±', '×', '÷', '√', '∛', 'π', '∞', '≈', '≠', '≤', '≥', '∠', '△', '⊥', '∥', '²', '³', '½', '¼', '¾', '→', '←', '↑', '↓', '∴', '∵', 'α', 'β', 'γ', 'θ', 'λ', 'μ', 'Δ', 'Σ', 'Ω', '₹', '✓', '✗']
+// Meetei Mayek fonts inside the editor: Noto Sans Meetei Mayek for Unicode text, and the legacy Bmei04 font (Bmei keys typed as
+// plain letters show as Meetei Mayek, as in Word). Both travel with the paper when it is printed, saved or downloaded.
+const fontBase = () => { try { return new URL(`${import.meta.env.BASE_URL || '/'}design-studio/fonts/`, window.location.href).href } catch { return '/design-studio/fonts/' } }
+const MAYEK_FONTS_CSS = () => [400, 700].map(w => `@font-face{font-family:'Noto Sans Meetei Mayek';font-weight:${w};src:url(${fontBase()}noto-sans-meetei-mayek-meetei-mayek-${w}-normal.woff2) format('woff2')}`).join('')
+  + `@font-face{font-family:'Bmei04';src:url(data:font/ttf;base64,${BMEI04_BASE64}) format('truetype')}`
+
 const STYLES = [['p', 'Normal'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3']]
 
 export default function PaperStudio({ html, title, restart = false, onClose, onPrint }) {
@@ -88,6 +98,8 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const [nav, setNav] = useState(false)
   const [navItems, setNavItems] = useState({ heads: [], cmts: [] })
   const [pic, setPic] = useState(false)               // a figure is selected: the Picture tools tab shows
+  const [mayek, setMayek] = useState(false), [mayekPad, setMayekPad] = useState(false)   // Bmei keyboard: Bmei keys type Unicode Meetei Mayek
+  const mayekRef = useRef(false)
   const [picBox, setPicBox] = useState(null)         // the selected figure's box in page pixels, for the drag-to-resize handles
   const picDrag = useRef(null), cropDrag = useRef(null), cropImg = useRef(null)
   const [crop, setCrop] = useState(null)              // the Crop window: { src, t, r, b, l } in % of each side
@@ -140,6 +152,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
 
   const apply = () => {
     const d = doc(); if (!d?.head) return
+    if (!d.getElementById('pe-fonts')) { const ff = d.createElement('style'); ff.id = 'pe-fonts'; ff.textContent = MAYEK_FONTS_CSS(); d.head.appendChild(ff) }
     let st = d.getElementById('pe-style'); if (!st) { st = d.createElement('style'); st.id = 'pe-style'; d.head.appendChild(st) }
     const css = editorCss(o) + '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}.pe-cmt{background:#fff3a3;border-bottom:2px solid #f5b400;cursor:help}.pe-fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 2px}.pe-fr>span{display:block;padding:0 3px;line-height:1.25}.pe-fr>span:first-child{border-bottom:.8pt solid currentColor}.pe-rt{border-top:.8pt solid currentColor;padding:0 2px}.q:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);column-gap:0;padding-left:0!important;text-indent:0!important}.q:has(>b:first-child)>b{grid-column:1;width:auto!important;display:block!important;text-indent:0}.q:has(>b:first-child)>*:not(b){grid-column:2;min-width:0}.q:has(>b:first-child) .o,.q:has(>b:first-child) .op{padding-left:var(--oind,0em)!important;margin-left:0!important}.o>span,.op>span{display:flex!important;gap:.4em;padding-left:0!important;text-indent:0!important;min-width:0;overflow-wrap:break-word}.o>span>i,.op>span>i{flex:none;min-width:1.9em}.sol:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);padding-left:0!important;text-indent:0!important}.sol:has(>b:first-child)>b{width:auto!important;display:block!important}.o.pic{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:1.5mm 2.5mm!important}.o.pic>span{flex-direction:column-reverse;align-items:center;text-align:center}.o.pic>span>i{text-transform:uppercase;font-size:.85em}.o.pic img.oi{width:100%;height:auto;max-height:30mm;object-fit:contain;border:.6pt solid #333;background:#fff}.pe-lock{outline:1px dotted #888}@media print{.pe-lock{outline:none!important}}.pe-tb{border:1pt solid #444;padding:3mm;margin:2mm 0;resize:both;overflow:auto;min-height:14mm}.pe-lines{margin:1.5mm 0}.pe-lines i{display:block;border-bottom:.7pt dotted #666;height:6.5mm}'
     if (st.textContent !== css) st.textContent = css
@@ -235,6 +248,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
       if (q) { q.classList.add('pe-sel'); setSel(q.classList.contains('q') ? 'q' : q.classList.contains('sec') ? 'sec' : 'block') } else setSel(null)
     })
     d.addEventListener('keydown', e => keyRef.current(e))
+    d.addEventListener('beforeinput', e => { if (mayekRef.current && e.inputType === 'insertText' && e.data?.length === 1 && !e.isComposing && mayekType(e.data)) e.preventDefault() })
     d.addEventListener('wheel', e => wheelRef.current(e), { passive: false })
     d.addEventListener('input', measure)
     new ResizeObserver(measure).observe(d.body)
@@ -311,6 +325,22 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
 
   // ── Picture tools: size, trim the blank margin, crop by edges ──
   const picEl = () => doc()?.querySelector('img.pe-pic')
+  // ── Meitei Mayek: Bmei keys → Unicode at the caret; Bmei04 font; convert old Bmei04 text to Unicode ──
+  const mayekType = key => {
+    const d = doc(), sel = d?.getSelection(); if (!sel?.rangeCount) return false
+    if (key !== 'Backspace' && !typeBmeiKey('', key)) return false
+    const r = sel.getRangeAt(0); if (!r.collapsed) r.deleteContents()
+    let n = r.startContainer, off = r.startOffset
+    if (n.nodeType !== 3) { const t = d.createTextNode(''); r.insertNode(t); n = t; off = 0 }
+    const before = n.data.slice(0, off), after = n.data.slice(off)
+    const next = key === 'Backspace' ? [...before].slice(0, -1).join('') : typeBmeiKey(before, key)
+    if (next == null) return false
+    n.data = next + after; const nr = d.createRange(); nr.setStart(n, next.length); nr.collapse(true); sel.removeAllRanges(); sel.addRange(nr); savedRange.current = nr.cloneRange()
+    measure(); return true
+  }
+  const toggleMayek = () => { const v = !mayekRef.current; mayekRef.current = v; setMayek(v); if (!v) setMayekPad(false); setNote(v ? 'Bmei keyboard on: type Bmei04 keys' : 'Bmei keyboard off'); win()?.focus() }
+  const mayekPress = key => { const w = win(), d = doc(); if (!d) return; w.focus(); const r = savedRange.current; if (r) { const s2 = d.getSelection(); s2.removeAllRanges(); s2.addRange(r) } snap(); if (!mayekType(key)) withSel(dd => dd.execCommand('insertText', false, key === 'Backspace' ? '' : key)) }
+  const bmeiToUni = () => withSel(d => { const sn = d.getSelection(); const t = sn?.toString(); if (!t) return setNote('Select the old Bmei04 text first'); snap(); d.execCommand('insertText', false, bmeiToUnicode(t)); setNote('Converted to Unicode Meetei Mayek') })
   function syncPic() { const im = doc()?.querySelector('img.pe-pic'); if (!im) return setPicBox(null); const r = im.getBoundingClientRect(); setPicBox({ x: r.left, y: r.top, w: r.width, h: r.height }) }
   // Drag the corner (or the right / bottom edge) to resize: the figure keeps its shape; width is saved as a % of its column.
   const dragStart = e => {
@@ -652,7 +682,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
         <div className="wd-tabs" role="tablist">
         <button className="wd-tab file" onClick={() => setFileMenu(v => !v)}>File</button>
         <button type="button" className="wd-tab" style={{ marginLeft: 'auto', order: 9 }} title="Collapse / expand the ribbon (Ctrl+F1)" onClick={() => setRibbon(v => !v)}>{ribbon ? '⌃' : '⌄'}</button>
-        <Tab id="home">Home</Tab><Tab id="insert">Insert</Tab><Tab id="layout">Layout</Tab><Tab id="review">Review</Tab><Tab id="paper">Paper</Tab><Tab id="view">View</Tab>{pic && <button type="button" className={'wd-tab' + (tab === 'picture' ? ' on' : '')} style={tab === 'picture' ? undefined : { background: '#7c3aed' }} onClick={() => { setTab('picture'); setRibbon(true) }}>Picture tools</button>}{inTable && <button type="button" className={'wd-tab' + (tab === 'table' ? ' on' : '')} style={tab === 'table' ? undefined : { background: '#217346' }} onClick={() => setTab('table')}>Table tools</button>}
+        <Tab id="home">Home</Tab><Tab id="insert">Insert</Tab><Tab id="layout">Layout</Tab><Tab id="review">Review</Tab><Tab id="paper">Paper</Tab><Tab id="view">View</Tab><Tab id="mayek">ꯃ Meitei Mayek</Tab>{pic && <button type="button" className={'wd-tab' + (tab === 'picture' ? ' on' : '')} style={tab === 'picture' ? undefined : { background: '#7c3aed' }} onClick={() => { setTab('picture'); setRibbon(true) }}>Picture tools</button>}{inTable && <button type="button" className={'wd-tab' + (tab === 'table' ? ' on' : '')} style={tab === 'table' ? undefined : { background: '#217346' }} onClick={() => setTab('table')}>Table tools</button>}
       </div>
         <b>{title} — Paper editor</b>
         <div className="wd-tell" style={{ position: 'relative' }}>
@@ -834,6 +864,18 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
           <Group name="Help"><div style={{ fontSize: 12, color: '#555', maxWidth: 260, padding: '4px 2px' }}>{sel ? `A ${sel === 'q' ? 'question' : sel === 'sec' ? 'section heading' : 'text block'} is selected (dashed outline). Click another to switch.` : 'Click a question, heading or text block on the page to select it.'}</div></Group>
         </>}
 
+        {tab === 'mayek' && <>
+          <Group name="Keyboard">
+            <Big icon="⌨" label={mayek ? 'Bmei keyboard: on' : 'Bmei keyboard: off'} onClick={toggleMayek} tip="Type with Bmei04 keys (as in Word with the Bmei04 font); letters come out as Unicode Meetei Mayek" />
+            <Big icon="🔤" label={mayekPad ? 'Hide keys' : 'Show keys'} onClick={() => { if (!mayekRef.current) toggleMayek(); setMayekPad(v => !v) }} tip="On-screen Meitei Mayek keys" />
+          </Group>
+          <Group name="Font">
+            <Big icon="ꯃ" label="Noto Meitei Mayek" onClick={() => fontFamilyPick('Noto Sans Meetei Mayek')} tip="Unicode Meetei Mayek font for the selected text" />
+            <Big icon="Ꮖ" label="Bmei04 font" onClick={() => fontFamilyPick('Bmei04')} tip="Old Bmei04 font: plain letters show as Meetei Mayek (as in Word)" />
+          </Group>
+          <Group name="Convert"><Big icon="🔁" label="Bmei04 → Unicode" onClick={bmeiToUni} tip="Turn selected text typed in the old Bmei04 font into Unicode Meetei Mayek" /></Group>
+        </>}
+
         {tab === 'view' && <>
           <Group name="Zoom">
             <Big icon="🔎" label="Fit width" onClick={() => setZoom(0)} /><Big icon="100%" label="100%" onClick={() => setZoom(1)} />
@@ -890,6 +932,11 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
                 ['Ctrl+Z / Ctrl+Y', 'Undo / redo (Ctrl+Shift+Z also redoes)'], ['Ctrl+X / C / V', 'Cut / copy / paste'], ['Ctrl+A', 'Select all'], ['Ctrl+F / H / F3', 'Find / replace / find next'], ['Ctrl+S', 'Save as Word file'], ['Ctrl+P', 'Print / save as PDF'], ['Alt+Shift+↑ / ↓', 'Move the question or block up / down'], ['Ctrl+← → / Home / End', 'Move by word / line (Ctrl+Home / End: start / end)'], ['Shift + arrows', 'Select text'], ['PageUp / PageDown', 'Scroll one screen'], ['Ctrl+0', 'Fit page to width'], ['Esc', 'Close dialog, then the editor'],
                 ['Double-click', 'Select a word'], ['Triple-click', 'Select a paragraph'], ['Ctrl + mouse wheel', 'Zoom in / out'], ['Drag selected text', 'Move it'], ['Right-click', 'Spelling, cut, copy, paste']].map(([a, b]) => <div key={a + b} style={{ display: 'flex', gap: 10, padding: '3px 0', borderBottom: '1px solid #eef1f5' }}><kbd style={{ flex: 'none', minWidth: 140, fontFamily: 'inherit', fontWeight: 700, color: '#2b579a' }}>{a}</kbd><span>{b}</span></div>)}
             </div>
+          </div>)}
+        {mayek && mayekPad && (
+          <div className="wd-find" style={{ right: 16, left: 'auto', top: 50, width: 'min(520px,94vw)', maxHeight: '70%', overflow: 'auto' }} onMouseDown={e => { e.preventDefault(); e.stopPropagation() }}>
+            <b style={{ display: 'flex', justifyContent: 'space-between' }}>Meitei Mayek keys<button style={{ border: 0, background: 'none', cursor: 'pointer', fontSize: 16 }} onClick={() => setMayekPad(false)}>✕</button></b>
+            <BmeiKeyPad kb={{ on: true, pad: true, press: mayekPress }} style={{ marginTop: 0 }} />
           </div>)}
         {crop && (
           <div className="wd-find" style={{ right: 'auto', left: '50%', top: 40, transform: 'translateX(-50%)', width: 'min(440px,94vw)' }} onMouseDown={e => e.stopPropagation()}>
