@@ -841,6 +841,15 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
     const w = window.open('', '_blank'); if (!w) return setMsg('❌ Allow pop-ups to print')
     w.document.write(shell(allBodies(t, key), docTitle(t, key), true)); w.document.close()
   }
+  // Subject card → "Merge sets": every teacher's set goes into ONE paper (Version A's questions, then B's…), numbered straight through.
+  // Turning it on opens Paper tools and, for staff cleared to print, previews the merged paper in the same click; tapping again goes back to separate sets.
+  const mergeSetsNow = label => {
+    if (ver.merge) { setVer(v => ({ ...v, merge: false })); setMsg?.('Back to separate sets (Version A, B…).'); return }
+    mergeNow = true; setVer(v => ({ ...v, merge: true })); setShowTools(true); setSection(label)
+    const m = mergedOf(testNo, label)
+    setMsg?.(`🔗 Merged: ${m.groups.map(g => `${fullName(g.by)} ${g.count}`).join(' + ')} = ${m.items.length} questions in one paper${m.groups.some(g => g.dropped) ? ` (${m.groups.reduce((a, g) => a + g.dropped, 0)} repeat(s) left out)` : ''}.${cleared ? '' : ' Preview and print need Paper access.'}`)
+    if (cleared) previewDoc(testNo, false)
+  }
   const previewDoc = (t, key) => { if (!cleared) return noClearance(); if (!ready0(t)) return; setPreview({ html: shell(allBodies(t, key), docTitle(t, key), false), title: docTitle(t, key), t, key }) }
   // A setter's answer key (no Paper access needed): the answers of their own section(s); from the test date on, the whole test's key.
   const myKey = t => isPractice ? { sections: [], full: false } : setterKeyScope({ mine: live(t).filter(s => settersOf(t, s.label).some(isMe)).map(s => s.label), all: printLive(t).map(s => s.label), testDate: dateOf(t) || '', today })
@@ -1234,6 +1243,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
             if (other.length) ups.filter(u => !assigned.some(a => matchesOne(u, a, staffNames))).forEach(u => parts.push({ name: u, n: other.filter(q => q.uploaded_by === u).length }))
             const combined = rowsHere.length
             const split = parts.length > 1
+            const nFl = byVersion ? flavours(setRows(testNo, s.label), s.q).length : 0   // how many teachers' own sets this subject holds
             return (
               <button key={s.label} type="button" className={'msb-tile' + (on ? ' on' : '')} aria-pressed={on} onClick={() => setSection(s.label)} style={{ '--c': hue }}>
                 <div className="top"><span className="mk">{String(s.short).slice(0, 2)}</span><span className="rg">{s.short}<small>{range(s)}</small></span></div>
@@ -1249,6 +1259,15 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                       <em className={combined >= s.q ? 'ok' : ''}>{combined >= s.q ? '✓ ' : ''}Combined {combined}/{s.q}</em>
                     </div>
                   : <div className="who faces" title={who}>{(ups.length ? ups : assigned).slice(0, 3).map(n => <Avatar key={n} name={fullName(n)} size={22} />)}<span>{who}</span></div>}
+                {nFl > 1 && (
+                  // a <span role="button"> because a <button> may not sit inside the tile's own <button>
+                  <span role="button" tabIndex={0} aria-pressed={!!ver.merge}
+                    title={ver.merge ? 'Printing one merged paper: every teacher\'s set, numbered straight through. Tap to go back to separate sets.' : `Put the ${nFl} teachers' sets into one paper, numbered straight through`}
+                    onClick={e => { e.stopPropagation(); mergeSetsNow(s.label) }}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); mergeSetsNow(s.label) } }}
+                    style={{ display: 'block', marginTop: 8, padding: '7px 10px', borderRadius: 10, fontSize: 12.5, fontWeight: 800, textAlign: 'center', cursor: 'pointer', border: `1.5px solid ${ver.merge ? '#16794a' : hue}`, color: ver.merge ? '#fff' : hue, background: ver.merge ? '#16794a' : '#fff' }}>
+                    {ver.merge ? '✓ Merged into one paper · tap to split' : `🔗 Merge ${nFl} sets into one paper`}
+                  </span>)}
               </button>
             )
           })}
