@@ -30,29 +30,17 @@ export function optionsHtml(opts, { cols = 2, style = 'auto' } = {}) {
   return `<div class="op ${cls}">${opts.map(o => `<span><b>(${o.k})</b> ${mathToHtml(o.text)}</span>`).join('')}</div>`
 }
 
-// Self-hosted print fonts (public/design-studio/fonts): the paper looks the same on every machine that prints it.
-// fontBase: absolute URL of that folder (left out → the system fallbacks below).
-const PRINT_FONTS = [
-  ['Source Serif 4', 400, 'normal', 'source-serif-4', true], ['Source Serif 4', 600, 'normal', 'source-serif-4', true], ['Source Serif 4', 700, 'normal', 'source-serif-4', true],
-  ['Source Serif 4', 400, 'italic', 'source-serif-4', true],
-  ['Inter', 400, 'normal', 'inter'], ['Inter', 500, 'normal', 'inter'], ['Inter', 600, 'normal', 'inter'], ['Inter', 700, 'normal', 'inter'],
-  ['Cinzel', 600, 'normal', 'cinzel'], ['Cinzel', 700, 'normal', 'cinzel'],
-  ['Playfair Display', 700, 'normal', 'playfair-display'],
-]
-const LATIN = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
-const LATIN_EXT = 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF'
+// Print fonts: the whole paper is set in Arial (on every Windows / Mac machine; Liberation Sans / Arimo match it on Linux and phones).
+// Manipuri (Meetei Mayek) text keeps its own self-hosted font, which the browser picks per letter because Arial has no Meetei Mayek.
+// fontBase: absolute URL of public/design-studio/fonts (left out → system fonts only).
 export function printFontsCss(fontBase) {
   if (!fontBase) return ''
   const base = String(fontBase).replace(/\/?$/, '/')
-  const face = (fam, w, st, file, range) => `@font-face{font-family:'${fam}';font-style:${st};font-weight:${w};font-display:block;src:url(${base}${file}.woff2) format('woff2')${range ? `;unicode-range:${range}` : ''}}`
-  return PRINT_FONTS.map(([fam, w, st, id, ext]) => face(fam, w, st, `${id}-latin-${w}-${st}`, ext ? LATIN : '') + (ext ? face(fam, w, st, `${id}-latin-ext-${w}-${st}`, LATIN_EXT) : '')).join('')
-    + [400, 700].map(w => face('Noto Sans Meetei Mayek', w, 'normal', `noto-sans-meetei-mayek-meetei-mayek-${w}-normal`, 'U+AAE0-AAFF,U+ABC0-ABFF')).join('')
+  return [400, 700].map(w => `@font-face{font-family:'Noto Sans Meetei Mayek';font-style:normal;font-weight:${w};font-display:block;src:url(${base}noto-sans-meetei-mayek-meetei-mayek-${w}-normal.woff2) format('woff2');unicode-range:U+AAE0-AAFF,U+ABC0-ABFF}`).join('')
 }
 const MM = "'Noto Sans Meetei Mayek'"   // Manipuri (Meetei Mayek) passages and questions
-const SERIF = `'Source Serif 4',${MM},Cambria,Georgia,'Times New Roman',serif`
-const SANS = `Inter,${MM},'Segoe UI',Arial,Helvetica,sans-serif`
-const CREST_FONT = "Cinzel,'Trajan Pro',Georgia,serif"
-const TITLE_FONT = "'Playfair Display',Georgia,serif"
+const ARIAL = `Arial,${MM},Helvetica,'Liberation Sans',Arimo,sans-serif`
+const SERIF = ARIAL, SANS = ARIAL, CREST_FONT = ARIAL, TITLE_FONT = ARIAL
 const cssStr = s => '"' + String(s ?? '').replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ') + '"'
 
 // The question booklet, set like an institute's official paper: letterhead, title, candidate box, instructions with the marks
@@ -62,7 +50,7 @@ const cssStr = s => '"' + String(s ?? '').replace(/[\\"]/g, '\\$&').replace(/[\r
 //      columns (1|2), size (px), set, instructions, options ('auto'|'two'|'four'|'one'), autoPrint }
 export function paperHtml(model, o = {}) {
   const cols = Number(o.columns) === 2 ? 2 : 1
-  const size = Number(o.size) || 13
+  const size = Number(o.size) || 14
   const A = '#13284b', G = '#b08d3c', GL = '#8a6a24'
   const inst = o.inst || {}
   const instName = o.institute || 'Guidance Navodaya & Sainik Institute'

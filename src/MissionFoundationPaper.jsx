@@ -65,7 +65,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   const pickType = type => { setAddMode(type === 'paste' ? 'paste' : 'cards'); setStart(type === 'paste' ? null : { type }) }
   const [pasteText, setPasteText] = useState('')
   const [busy, setBusy] = useState(false)
-  const [opt, setOpt] = useState({ set: 'A', columns: 2, size: 13, options: 'auto', instructions: PAPER_INSTRUCTIONS, explanations: false })
+  const [opt, setOpt] = useState({ set: 'A', columns: 2, size: 14, options: 'auto', instructions: PAPER_INSTRUCTIONS, explanations: false })
   const [preview, setPreview] = useState(false)
   const [qf, setQf] = useState(EMPTY_FILTER)        // search + advanced filter of the listed section
   const [editor, setEditor] = useState(false)       // admin: the advanced editor over the printable paper
