@@ -42,7 +42,7 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestId, papersByTest, allPapersByTest = {}, classNames = [], initialSet = null, photoOf = n => n, me, isAdmin, flash: toast, savePaper, isMobile }) {
+export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestId, papersByTest, allPapersByTest = {}, classNames = [], initialSet = null, photoOf = n => n, me, isAdmin, paperCleared = false, flash: toast, savePaper, isMobile }) {
   // Every message goes to the app's toast; a failure also stays on screen with why it happened and what to do.
   const [failure, setFailure] = useState('')
   const flash = useCallback((m, bad) => { toast(m, bad); setFailure(bad ? m : '') }, [toast])
@@ -104,7 +104,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   // As in Mission Sainik: a section's questions are seen only by its setter(s), its checker and the admin; the whole paper and
   // its key only by the admin and the checker. Other teachers see how many questions are in, nothing more.
   const canSee = p => canEdit(p) || (!!p?.verifier && nameMatches(me, p.verifier))
-  const canSeeAll = isAdmin || papers.some(p => p?.verifier && nameMatches(me, p.verifier))
+  const canSeeAll = isAdmin || paperCleared || papers.some(p => p?.verifier && nameMatches(me, p.verifier))
   // A setter's answer key: their own section(s) always; from the test date on, the whole test's key (as in Mission Sainik).
   const keyScope = setterKeyScope({ mine: papers.filter(p => isSetter(me, p)).map(p => p.subject), all: papers.map(p => p.subject), testDate: test?.test_date || '', today: new Date().toLocaleDateString('en-CA') })
   const title = test ? (test.title || 'Test ' + String(test.test_no).padStart(2, '0')) : ''

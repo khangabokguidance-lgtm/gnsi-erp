@@ -27,6 +27,8 @@ import { Faces, WithFace } from './MissionFoundationFaces'
 import MissionFoundationOmr from './MissionFoundationOmr'
 import MissionFoundationAdmit from './MissionFoundationAdmit'
 import MissionFoundationGuide from './MissionFoundationGuide'
+import MissionFoundationPaperAccess from './MissionFoundationPaperAccess'
+import { FOUNDATION_CLEARANCE_KEY, hasFoundationClearance } from './lib/missionFoundationClearance'
 import MissionSainikShell from './MissionSainikShell'
 import MissionSainikArrange from './MissionSainikArrange'
 import MissionSainikNotices, { NoticeFlash, useSainikNotices } from './MissionSainikNotices'
@@ -273,6 +275,24 @@ function MissionFoundationInner({ currentUser }) {
     if (error) { flash('Not saved: ' + error.message + ' (admins only)', true); return false }
     await loadArr(); return true
   }
+  // Paper access: staff the admin cleared (Allotment → Paper access) may print and download whole papers, like the admin.
+  const [clearanceValue, setClearanceValue] = useState('')
+  const loadClearance = useCallback(async () => {
+    const { data } = await supabase.from('mission_sainik_settings').select('value').eq('key', FOUNDATION_CLEARANCE_KEY).maybeSingle()
+    setClearanceValue(data?.value || '')
+  }, [])
+  useEffect(() => { loadClearance() }, [loadClearance])
+  const paperCleared = hasFoundationClearance({ isAdmin, value: clearanceValue, me })
+  const putClearance = async (key, value) => {
+    const { error } = await supabase.from('mission_sainik_settings').upsert({ key, value: String(value), updated_by: me || '', updated_at: new Date().toISOString() }, { onConflict: 'key' })
+    if (error) { flash('Not saved: ' + error.message + ' (admins only)', true); return false }
+    audit?.('setting_' + key, key, { value }); await loadClearance(); flash('Paper access saved.'); return true
+  }
+  const delClearance = async key => {
+    const { error } = await supabase.from('mission_sainik_settings').delete().eq('key', key)
+    if (error) { flash('Not saved: ' + error.message, true); return false }
+    audit?.('setting_clear_' + key, key, null); await loadClearance(); return true
+  }
   const arrKinds = useMemo(() => ({ foundation: { label: 'Foundation Test', series: MISSION_NAME, tests: () => tests.map(t => ({ no: t.test_no, id: t.title || 'Test ' + String(t.test_no).padStart(2, '0'), date: t.test_date })) } }), [tests])
   const omrStudents = useMemo(() => (students || []).filter(s => BATCHES.includes(s.batchName)).map(s => ({ id: s.id, name: s.name, gcc: s.gcc_no, phone: s.phone, batch: s.batchName, photo: s.photo_url || '', photoPath: s.photo_path || '', raw: { course: s.course || null, batch: s.batchName || s.batch || null, class_name: null } })), [students])
   const arrStudents = useMemo(() => omrStudents.map(x => ({ ...x, batchKey: String(x.batch || '').toLowerCase(), group: 'foundation' })), [omrStudents])
@@ -364,10 +384,11 @@ function MissionFoundationInner({ currentUser }) {
               {tab === 'prizes' && <PrizesTab {...{ tests, papersByTest, allMarks, prizes, setPrizes, me, flash, today }} />}
               {tab === 'schedule' && <ScheduleTab {...{ photoOf, allPapersByTest, classNames, classRows, batchOptions: [...new Set([...(students || []), ...unplaced].map(x => x.batchName).filter(Boolean))], reloadStudents, tests, papersByTest, panel, today, isAdmin, me, openTest, setOpenTest, savePaper, saveTest, peopleFor, load, flash }} />}
               {tab === 'students' && <StudentsTab {...{ students, unplaced, allMarks, tests, isAdmin, flash, reloadStudents }} />}
-              {tab === 'maker' && <QuestionMakerTab key={activeTest || 'none'} {...askProps} {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, allPapersByTest, classNames, photoOf, me, isAdmin, flash, savePaper, isMobile }} />}
-              {tab === 'practice' && <QuestionMakerTab key={'practice:' + (activeTest || 'none')} {...askProps} initialSet={{ cls: '', kind: 'practice' }} {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, allPapersByTest, classNames, photoOf, me, isAdmin, flash, savePaper, isMobile }} />}
+              {tab === 'maker' && <QuestionMakerTab key={activeTest || 'none'} {...askProps} {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, allPapersByTest, classNames, photoOf, me, isAdmin, paperCleared, flash, savePaper, isMobile }} />}
+              {tab === 'practice' && <QuestionMakerTab key={'practice:' + (activeTest || 'none')} {...askProps} initialSet={{ cls: '', kind: 'practice' }} {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, allPapersByTest, classNames, photoOf, me, isAdmin, paperCleared, flash, savePaper, isMobile }} />}
               {tab === 'mine' && <MineTab {...{ photoOf, papers, testById, me, isAdmin, allTeachers, savePaper, today, goMaker: id => { openWork(id); setTab('maker') } }} />}
               {tab === 'teachers' && <TeachersTab {...{ panel, panelFromDb, staffDir, tests, papersByTest, savePaper, isAdmin, me, load, flash }} />}
+              {tab === 'teachers' && isAdmin && <MissionFoundationPaperAccess staffDir={staffDir} value={clearanceValue} putSetting={putClearance} delSetting={delClearance} />}
               {tab === 'marks' && <MarksTab {...{ allPapersByTest, tests, papersByTest, me, flash, students, isAdmin, audit, initialTest: activeTest, onSaved: loadMarks }} />}
               {tab === 'notices' && <MissionSainikNotices notices={notices} isAdmin={isAdmin} currentUser={currentUser} isMobile={isMobile} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} />}
               {tab === 'arrange' && <MissionSainikArrange kinds={arrKinds} lastKey="gnsi_arrange_last_foundation" settings={arrSettings} putSetting={putArr} canEdit={isAdmin}
