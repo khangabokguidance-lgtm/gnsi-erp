@@ -329,7 +329,7 @@ export function planFramePage(lum, w, h, { dark = 170 } = {}) {
       if (y < h && M[y] >= top * 0.5) { if (s < 0) s = y; last = y }
       else if (s >= 0 && (y >= h || y - last > 4)) { bands.push([s, last + 1]); s = -1 }
     }
-    let any = false
+    let any = false; const colStart = out.length
     for (const [y0, y1] of bands) {
       const bh = y1 - y0
       if (bh < minRun * 1.5 || bh > h * 0.25) continue
@@ -354,6 +354,13 @@ export function planFramePage(lum, w, h, { dark = 170 } = {}) {
       if (!five) continue
       const pad = 3, box = ([a, b]) => ({ x0: Math.max(0, a - pad), x1: Math.min(w, b + 1 + pad), y0: Math.max(0, y0 - pad), y1: Math.min(h, y1 + pad) })
       out.push({ question: box(five[0]), options: five.slice(1).map(box), exact: true }); any = true
+    }
+    // A worked EXAMPLE sits above the numbered questions, set apart by its answer / explanation / "PRACTICE" text, so the gap under it is
+    // far wider than the gap between questions. It is not a question: leave it out.
+    const colRows = out.slice(colStart)
+    if (colRows.length >= 4) {
+      const gaps = colRows.slice(1).map((r, i) => r.question.y0 - colRows[i].question.y1), rest = gaps.slice(1).sort((a, b) => a - b)
+      if (gaps[0] > rest[Math.floor(rest.length / 2)] * 2.5 + 20) out.splice(colStart, 1)
     }
     if (any) columns++
   }
