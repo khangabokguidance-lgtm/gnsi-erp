@@ -100,6 +100,8 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const [pic, setPic] = useState(false)               // a figure is selected: the Picture tools tab shows
   const [mayek, setMayek] = useState(false), [mayekPad, setMayekPad] = useState(false)   // Bmei keyboard: Bmei keys type Unicode Meetei Mayek
   const mayekRef = useRef(false)
+  const touch = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches   // phones and tablets: bigger drag handles
+  useEffect(() => { document.querySelector('.wd-tab.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) }, [tab, pic])   // keeps the open tab (e.g. Picture tools) in view on a narrow screen
   const [picBox, setPicBox] = useState(null)         // the selected figure's box in page pixels, for the drag-to-resize handles
   const picDrag = useRef(null), cropDrag = useRef(null), cropImg = useRef(null)
   const [crop, setCrop] = useState(null)              // the Crop window: { src, t, r, b, l } in % of each side
@@ -672,6 +674,17 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
 .wd-file{position:absolute;left:0;top:var(--wd-h);bottom:26px;width:270px;background:#1e3f73;z-index:5;padding:14px 0;box-shadow:6px 0 24px rgba(0,0,0,.3)}.wd-file button{display:block;width:100%;text-align:left;background:transparent;border:0;color:#fff;padding:12px 22px;font-size:13.5px;cursor:pointer}.wd-file button:hover{background:rgba(255,255,255,.14)}.wd-file h5{margin:6px 22px 4px;color:#a9c2ea;font-size:11px;letter-spacing:.1em;text-transform:uppercase}
 .wd-find{position:absolute;right:22px;top:calc(var(--wd-h) + 44px);z-index:6;width:300px;background:#fff;border:1px solid #c5cbd6;border-radius:8px;box-shadow:0 12px 34px rgba(0,0,0,.28);padding:12px;display:grid;gap:8px}.wd-find input{height:30px;border:1px solid #c5cbd6;border-radius:5px;padding:0 8px;font-size:13px;width:100%}
 @media (max-width:1100px){.wd-title b{display:none}}@media (max-width:800px){.wd-tell{display:none}}
+@media (max-width:760px){
+.wd{--wd-h:74px}
+.wd-title{flex-wrap:wrap;height:auto;min-height:var(--wd-h);padding:0 4px;row-gap:0;align-content:flex-start}
+.wd-title>.wd-qa{height:34px;min-width:40px;font-size:17px}.wd-title>.wd-qa[title^="Find"]{margin-left:auto}
+.wd-tabs{order:5;flex-basis:100%;height:38px;padding:0 2px;scroll-snap-type:x proximity}.wd-tab{padding:8px 13px;font-size:14px;scroll-snap-align:start}
+.wd-rib{min-height:0;padding:3px 4px 2px;scroll-snap-type:x proximity}.wd-g{padding:0 5px;scroll-snap-align:start}.wd-gn{display:none}.wd-gi{flex-wrap:nowrap;max-width:none}
+.wd-big{min-width:50px;padding:3px 4px;font-size:10.5px}.wd-big span{font-size:19px}.wd-b{min-width:36px;height:36px}.wd-sel{height:34px}
+.wd-ruler{display:none}.wd-canvas{padding:8px 0 24px}
+.wd-status{gap:8px;height:34px;padding:0 8px;white-space:nowrap;overflow:hidden}.wd-status .wd-words{display:none}.wd-note{overflow:hidden;text-overflow:ellipsis;max-width:42vw}.wd-status input[type=range]{width:90px}
+.wd-file{width:min(270px,82vw)}.wd-find{max-width:94vw}
+}
 .wd-pn{display:grid;grid-template-columns:1fr 1fr;gap:6px}.wd-pn button{height:30px;border:1px solid #c5cbd6;border-radius:5px;background:#f6f8fb;cursor:pointer;font-weight:600;font-size:12px}.wd-pn button:hover{background:#e5ebf4}
 `}</style>
 
@@ -908,9 +921,9 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
           <div className="wd-page" style={{ width: pw * k, height: docH * k }}>
             <iframe key={gen} ref={ref} title="Paper" srcDoc={html} onLoad={onLoad} scrolling="no" sandbox="allow-same-origin allow-modals"
               style={{ border: 0, background: '#fff', width: pw, height: docH, transform: `scale(${k})`, transformOrigin: 'top left', position: 'absolute', left: 0, top: 0 }} />
-            {pic && picBox && [['c', 1, 1, 'nwse-resize', 14], ['r', 1, 0.5, 'ew-resize', 10], ['b', 0.5, 1, 'ns-resize', 10]].map(([edge, fx, fy, cur, sz]) => (
+            {pic && picBox && [['c', 1, 1, 'nwse-resize', 14], ['r', 1, 0.5, 'ew-resize', 10], ['b', 0.5, 1, 'ns-resize', 10]].map(([edge, fx, fy, cur, sz0]) => { const sz = touch ? sz0 + 14 : sz0; return (
               <div key={edge} data-edge={edge} title="Drag to make the figure bigger or smaller" onPointerDown={dragStart} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={dragEnd}
-                style={{ position: 'absolute', left: (picBox.x + picBox.w * fx) * k - sz / 2, top: (picBox.y + picBox.h * fy) * k - sz / 2, width: sz, height: sz, background: '#fff', border: '2px solid #2b579a', borderRadius: edge === 'c' ? 3 : 99, cursor: cur, zIndex: 4, touchAction: 'none', boxShadow: '0 1px 4px rgba(0,0,0,.35)' }} />))}
+                style={{ position: 'absolute', left: (picBox.x + picBox.w * fx) * k - sz / 2, top: (picBox.y + picBox.h * fy) * k - sz / 2, width: sz, height: sz, background: '#fff', border: '2px solid #2b579a', borderRadius: edge === 'c' ? 3 : 99, cursor: cur, zIndex: 4, touchAction: 'none', boxShadow: '0 1px 4px rgba(0,0,0,.35)' }} />) })}
             {pic && picBox && picDrag.current && <div style={{ position: 'absolute', left: (picBox.x + picBox.w) * k + 10, top: (picBox.y + picBox.h) * k - 10, zIndex: 4, background: '#2b579a', color: '#fff', fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 4 }}>{picEl()?.style.width || ''}</div>}
           </div>
         </div>
@@ -1003,7 +1016,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
       </div>
 
       <div className="wd-status">
-        <span style={pages > (o.fitPages || 8) && o.fitOn ? { color: '#ffd166', fontWeight: 700 } : undefined} title={`Target: ${o.fitPages || 8} pages`}>Page 1 of ≈{pages}{pages > (o.fitPages || 8) && o.fitOn ? ' ⚠' : ''}</span><span style={{ cursor: 'pointer' }} title="Word count" onClick={() => setDlg('stats')}>{stats.words} words</span>{note && <span className="wd-note">{note}</span>}
+        <span style={pages > (o.fitPages || 8) && o.fitOn ? { color: '#ffd166', fontWeight: 700 } : undefined} title={`Target: ${o.fitPages || 8} pages`}>Page 1 of ≈{pages}{pages > (o.fitPages || 8) && o.fitOn ? ' ⚠' : ''}</span><span style={{ cursor: 'pointer' }} className="wd-words" title="Word count" onClick={() => setDlg('stats')}>{stats.words} words</span>{note && <span className="wd-note">{note}</span>}
         <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
           <button className="wd-qa" style={{ height: 20, minWidth: 20, fontSize: 14 }} onClick={() => setZoom(Math.max(.4, +(k - .1).toFixed(2)))}>−</button>
           <input type="range" min="40" max="200" value={Math.round(k * 100)} onChange={e => setZoom(Number(e.target.value) / 100)} aria-label="Zoom" />
