@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { trimmedSrc, croppedSrc } from './lib/figureCrop'
 import * as drafts from './lib/draftStore'
+import { loadPaperEdit, savePaperEdit, deletePaperEdit } from './lib/paperEdits'
 import { typeBmeiKey } from './meetei_mayek'
 import { BmeiKeyPad } from './BmeiKeyboard'
 import { bmeiToUnicode } from './mayekSegments'
@@ -56,6 +57,25 @@ export function renumber(doc, restart) {
   })
 }
 
+// The editor's own extra styles (tables, headings, comments, fractions …), also applied to a saved edited paper.
+const EXTRA_CSS = '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}.pe-cmt{background:#fff3a3;border-bottom:2px solid #f5b400;cursor:help}.pe-fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 2px}.pe-fr>span{display:block;padding:0 3px;line-height:1.25}.pe-fr>span:first-child{border-bottom:.8pt solid currentColor}.pe-rt{border-top:.8pt solid currentColor;padding:0 2px}.q:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);column-gap:0;padding-left:0!important;text-indent:0!important}.q:has(>b:first-child)>b{grid-column:1;width:auto!important;display:block!important;text-indent:0}.q:has(>b:first-child)>*:not(b){grid-column:2;min-width:0}.q:has(>b:first-child) .o,.q:has(>b:first-child) .op{padding-left:var(--oind,0em)!important;margin-left:0!important}.o>span,.op>span{display:flex!important;gap:.4em;padding-left:0!important;text-indent:0!important;min-width:0;overflow-wrap:break-word}.o>span>i,.op>span>i{flex:none;min-width:1.9em}.sol:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);padding-left:0!important;text-indent:0!important}.sol:has(>b:first-child)>b{width:auto!important;display:block!important}.o.pic{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:1.5mm 2.5mm!important}.o.pic>span{flex-direction:column-reverse;align-items:center;text-align:center}.o.pic>span>i{text-transform:uppercase;font-size:.85em}.o.pic img.oi{width:100%;height:auto;max-height:30mm;object-fit:contain;border:.6pt solid #333;background:#fff}.pe-lock{outline:1px dotted #888}@media print{.pe-lock{outline:none!important}}.pe-tb{border:1pt solid #444;padding:3mm;margin:2mm 0;resize:both;overflow:auto;min-height:14mm}.pe-lines{margin:1.5mm 0}.pe-lines i{display:block;border-bottom:.7pt dotted #666;height:6.5mm}'
+
+// A paper with the editor's saved changes (from paper_edits) put on top of the freshly built paper: the same body and layout
+// the editor shows, for the preview, the print and anyone else who opens it. Comments are left out, as in an export.
+export function withEdits(html, rec) {
+  if (!rec?.h || typeof DOMParser === 'undefined') return html
+  try {
+    const d = new DOMParser().parseFromString(html, 'text/html')
+    d.body.innerHTML = rec.h
+    d.querySelectorAll('.pe-cmt').forEach(x => x.replaceWith(...x.childNodes))
+    d.querySelectorAll('.pe-sel,img.pe-pic').forEach(x => x.classList.remove('pe-sel', 'pe-pic'))
+    d.querySelectorAll('[contenteditable],[spellcheck]').forEach(x => { x.removeAttribute('contenteditable'); x.removeAttribute('spellcheck') })
+    const ff = d.createElement('style'); ff.id = 'pe-fonts'; ff.textContent = MAYEK_FONTS_CSS(); d.head.appendChild(ff)
+    const st = d.createElement('style'); st.id = 'pe-style'; st.textContent = editorCss({ ...DEFAULTS, ...(rec.o || {}) }) + EXTRA_CSS.replace('body{min-height:1000px;outline:none}', ''); d.head.appendChild(st)
+    return '<!doctype html>\n' + d.documentElement.outerHTML
+  } catch { return html }
+}
+
 const download = (name, text, type) => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000)
@@ -72,7 +92,8 @@ const MAYEK_FONTS_CSS = () => [400, 700].map(w => `@font-face{font-family:'Noto 
 
 const STYLES = [['p', 'Normal'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3']]
 
-export default function PaperStudio({ html, title, restart = false, onClose, onPrint }) {
+// shared: the paper's saved online edits (undefined = look them up); onSaved(rec | null) tells the caller when they change.
+export default function PaperStudio({ html, title, restart = false, onClose, onPrint, shared, onSaved }) {
   const ref = useRef(null), boxRef = useRef(null), savedRange = useRef(null), fileRef = useRef(null)
   const [o, setO] = useState(DEFAULTS)
   const [tab, setTab] = useState('home')
@@ -137,11 +158,43 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     lastSaved.current = h; drafts.setItem(draftKey, { h, o: oRef.current, at: Date.now() }).then(ok => { if (!ok) setNote('Could not keep a draft — browser storage is full') })
   }
   const saveRef = useRef(saveDraft); saveRef.current = saveDraft
-  const close = () => { saveDraft(); onClose() }   // the changes are kept before the editor goes away
+  // Changes are also saved online (every 15 s, on Ctrl+S and when the editor closes), so the edited paper shows on every device,
+  // in the preview and the print, for every staff member. "Undo all changes" brings back the original paper for everyone.
+  const shareKey = title || 'paper'
+  const server = useRef({ h: null, o: null }), noTable = useRef(false), skipShared = useRef(false)
+  const [online, setOnline] = useState('')
+  const tm = t => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+  const pushServer = async (force = false) => {
+    const d = doc(); if (!d?.body || !loadedHtml.current || (noTable.current && !force)) return
+    const h = d.body.innerHTML, oj = JSON.stringify(oRef.current)
+    if (h === server.current.h && oj === server.current.o) { if (force) setNote('Already saved for everyone'); return }
+    const orig = h === loadedHtml.current && server.current.h === null
+    if (orig) { server.current = { h, o: oj }; return }   // nothing edited yet
+    const back = h === loadedHtml.current && oj === JSON.stringify(DEFAULTS)
+    const was = server.current; server.current = { h, o: oj }; setOnline('Saving…')
+    const r = back ? await deletePaperEdit(shareKey) : await savePaperEdit(shareKey, { h, o: oRef.current })
+    if (r.missing) { noTable.current = true; server.current = was; setOnline('Saved on this device only'); if (force) setNote('Online saving needs the one-time setup (SQL) — kept on this device'); return }
+    if (r.error) { server.current = was; setOnline('Not saved online yet — will retry'); if (force) setNote('Could not save online: ' + r.error); return }
+    setOnline(back ? 'Original paper restored for everyone' : '✓ Saved for everyone · ' + tm(r.rec.saved_at)); if (force) setNote('Saved — everyone now sees this paper')
+    onSaved?.(back ? null : r.rec)
+  }
+  const pushRef = useRef(pushServer); pushRef.current = pushServer
+  useEffect(() => { const t = setInterval(() => pushRef.current(), 15000); return () => clearInterval(t) }, [])
+  // The online edits are put on the freshly built paper when it opens (Undo, Ctrl+Z, goes back to the plain paper).
+  const applyShared = rec => {
+    const d = doc(); if (!d?.body || skipShared.current) return
+    if (!rec?.h) { server.current = { h: null, o: null }; return }
+    if (d.body.innerHTML !== loadedHtml.current) return   // already editing: keep what is on screen
+    d.body.innerHTML = rec.h; d.querySelectorAll('.pe-sel,img.pe-pic').forEach(x => x.classList.remove('pe-sel', 'pe-pic'))
+    const no = { ...DEFAULTS, ...(rec.o || {}) }; oRef.current = no; setO(no)
+    server.current = { h: d.body.innerHTML, o: JSON.stringify(no) }; lastSaved.current = d.body.innerHTML
+    setOnline(`Edited by ${rec.saved_by || 'staff'} · ${tm(rec.saved_at)}`); measure()
+  }
+  const close = () => { saveDraft(); pushServer(); onClose() }   // the changes are kept (here and online) before the editor goes away
   useEffect(() => {
     const t = setInterval(() => saveRef.current(), 3000)
     const hide = () => { if (document.visibilityState === 'hidden') saveRef.current() }
-    const leave = () => saveRef.current()
+    const leave = () => { saveRef.current(); pushRef.current() }
     document.addEventListener('visibilitychange', hide); window.addEventListener('pagehide', leave)
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', hide); window.removeEventListener('pagehide', leave); saveRef.current() }
   }, [])
@@ -165,7 +218,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     const d = doc(); if (!d?.head) return
     if (!d.getElementById('pe-fonts')) { const ff = d.createElement('style'); ff.id = 'pe-fonts'; ff.textContent = MAYEK_FONTS_CSS(); d.head.appendChild(ff) }
     let st = d.getElementById('pe-style'); if (!st) { st = d.createElement('style'); st.id = 'pe-style'; d.head.appendChild(st) }
-    const css = editorCss(o) + '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}.pe-cmt{background:#fff3a3;border-bottom:2px solid #f5b400;cursor:help}.pe-fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 2px}.pe-fr>span{display:block;padding:0 3px;line-height:1.25}.pe-fr>span:first-child{border-bottom:.8pt solid currentColor}.pe-rt{border-top:.8pt solid currentColor;padding:0 2px}.q:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);column-gap:0;padding-left:0!important;text-indent:0!important}.q:has(>b:first-child)>b{grid-column:1;width:auto!important;display:block!important;text-indent:0}.q:has(>b:first-child)>*:not(b){grid-column:2;min-width:0}.q:has(>b:first-child) .o,.q:has(>b:first-child) .op{padding-left:var(--oind,0em)!important;margin-left:0!important}.o>span,.op>span{display:flex!important;gap:.4em;padding-left:0!important;text-indent:0!important;min-width:0;overflow-wrap:break-word}.o>span>i,.op>span>i{flex:none;min-width:1.9em}.sol:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);padding-left:0!important;text-indent:0!important}.sol:has(>b:first-child)>b{width:auto!important;display:block!important}.o.pic{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:1.5mm 2.5mm!important}.o.pic>span{flex-direction:column-reverse;align-items:center;text-align:center}.o.pic>span>i{text-transform:uppercase;font-size:.85em}.o.pic img.oi{width:100%;height:auto;max-height:30mm;object-fit:contain;border:.6pt solid #333;background:#fff}.pe-lock{outline:1px dotted #888}@media print{.pe-lock{outline:none!important}}.pe-tb{border:1pt solid #444;padding:3mm;margin:2mm 0;resize:both;overflow:auto;min-height:14mm}.pe-lines{margin:1.5mm 0}.pe-lines i{display:block;border-bottom:.7pt dotted #666;height:6.5mm}'
+    const css = editorCss(o) + EXTRA_CSS
     if (st.textContent !== css) st.textContent = css
     if (d.designMode !== 'on') d.designMode = 'on'
     if (d.body && d.body.spellcheck !== spell) d.body.spellcheck = spell
@@ -237,7 +290,8 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     const d = doc(); if (!d) return
     apply(); measure(); loadedHtml.current = d.body.innerHTML
     if (oRef.current.fitOn) setTimeout(() => fitPages(oRef.current.fitPages || 8), 250)
-    drafts.getItem(draftKey).then(sv => { if (sv?.h && sv.h !== loadedHtml.current) setDraft(sv) })
+    const withDraft = rec => { applyShared(rec); drafts.getItem(draftKey).then(sv => { if (sv?.h && sv.h !== doc()?.body.innerHTML && (!rec?.saved_at || (sv.at || 0) > Date.parse(rec.saved_at))) setDraft(sv) }) }
+    if (shared !== undefined) withDraft(shared); else loadPaperEdit(shareKey).then(r => withDraft(r.rec))
     d.addEventListener('mouseup', () => {
       const pt = painter.current; if (!pt) return
       const sn = d.getSelection(); if (!sn || sn.isCollapsed || !sn.rangeCount) return
@@ -419,7 +473,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const doWord = () => { const out = cleanHtml().replace('<html', '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"'); download(slug + '.doc', '﻿' + out, 'application/msword'); setFileMenu(false); setNote('Word file downloaded') }
   const doHtml = () => { download(slug + '.html', cleanHtml(), 'text/html'); setFileMenu(false); setNote('HTML file downloaded') }
   const doCopy = async () => { try { await navigator.clipboard.writeText(doc().body.innerText); setNote('Paper text copied') } catch { setNote('Copy blocked by the browser') } setFileMenu(false) }
-  const reset = () => { if (!window.confirm('Undo every change and reload the original paper?')) return; setO(DEFAULTS); setSel(null); undo.current = []; redo.current = []; sync(); setGen(g => g + 1); setFileMenu(false); lastSaved.current = ''; dropDraft('Before “Undo all changes”') }
+  const reset = () => { if (!window.confirm('Undo every change and bring back the original paper — for everyone?')) return; skipShared.current = true; setTimeout(() => pushRef.current(true), 1500); setO(DEFAULTS); setSel(null); undo.current = []; redo.current = []; sync(); setGen(g => g + 1); setFileMenu(false); lastSaved.current = ''; dropDraft('Before “Undo all changes”') }
 
   // ── Advanced features ──
   const blockOf = () => { const n = savedRange.current?.startContainer; return (n?.nodeType === 1 ? n : n?.parentElement)?.closest('.q,.sec,.ins,.in,.note,.pass,.ps,p,div,li,td,h1,h2,h3') }
@@ -603,6 +657,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     const typing = !inPage && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')
     if (key === 'escape') { if (help) setHelp(false); else if (find) setFind(null); else if (fileMenu) setFileMenu(false); else close(); return }
     if (key === 'f1' && mod) { stop(); setRibbon(v => !v); return }
+    if (key === 's' && mod && !sh && !alt) { stop(); saveDraft(); pushServer(true); return }
     if (key === 'f1') { stop(); setHelp(h => !h); return }
     if (key === 'f3') { stop(); findNext(); return }
     if (typing) return
@@ -698,7 +753,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
 .wd-rib{min-height:0;padding:3px 4px 2px;scroll-snap-type:x proximity}.wd-g{padding:0 5px;scroll-snap-align:start}.wd-gn{display:none}.wd-gi{flex-wrap:nowrap;max-width:none}
 .wd-big{min-width:50px;padding:3px 4px;font-size:10.5px}.wd-big span{font-size:19px}.wd-b{min-width:36px;height:36px}.wd-sel{height:34px}
 .wd-ruler{display:none}.wd-canvas{padding:8px 0 24px}
-.wd-status{gap:8px;height:34px;padding:0 8px;white-space:nowrap;overflow:hidden}.wd-status .wd-words{display:none}.wd-note{overflow:hidden;text-overflow:ellipsis;max-width:42vw}.wd-status input[type=range]{width:90px}
+.wd-status{gap:8px;height:34px;padding:0 8px;white-space:nowrap;overflow:hidden}.wd-status .wd-words{display:none}.wd-online{max-width:38vw;overflow:hidden;text-overflow:ellipsis}.wd-note{overflow:hidden;text-overflow:ellipsis;max-width:42vw}.wd-status input[type=range]{width:90px}
 .wd-file{width:min(270px,82vw)}.wd-find{max-width:94vw}
 }
 .wd-pn{display:grid;grid-template-columns:1fr 1fr;gap:6px}.wd-pn button{height:30px;border:1px solid #c5cbd6;border-radius:5px;background:#f6f8fb;cursor:pointer;font-weight:600;font-size:12px}.wd-pn button:hover{background:#e5ebf4}
@@ -706,6 +761,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
 
       <div className="wd-title">
         <button className="wd-qa" onClick={doPrint} title="Print (Ctrl+P)">🖨</button>
+        <button className="wd-qa" onClick={() => { saveDraft(); pushServer(true) }} title={'Save for everyone (Ctrl+S)' + (online ? ' — ' + online : '')}>💾</button>
         <button className="wd-qa" onClick={doUndo} title="Undo (Ctrl+Z)">↶</button>
         <button className="wd-qa" onClick={doRedo} title="Redo (Ctrl+Y)">↷</button>
         <div className="wd-tabs" role="tablist">
@@ -949,7 +1005,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
             <h5>Export & share</h5>
             <button onClick={doPrint}>🖨 Print / Save as PDF</button><button onClick={doWord}>📝 Download Word (.doc)</button><button onClick={doHtml}>🌐 Download HTML</button><button onClick={doCopy}>📋 Copy all text</button>
             <h5 style={{ marginTop: 14 }}>Versions</h5>
-            <button onClick={recoverDraft}>♻ Restore my last changes</button><button onClick={saveVersion}>💾 Save a version…</button><button onClick={openVersions}>🕘 Version history…</button>
+            <button onClick={() => { saveDraft(); pushServer(true); setFileMenu(false) }}>💾 Save for everyone (Ctrl+S)</button><button onClick={recoverDraft}>♻ Restore my last changes</button><button onClick={saveVersion}>💾 Save a version…</button><button onClick={openVersions}>🕘 Version history…</button>
             <h5 style={{ marginTop: 14 }}>Document</h5>
             <button onClick={reset}>↺ Undo all changes</button><button onClick={() => close()}>✕ Close editor</button>
           </div>)}
@@ -1032,7 +1088,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
       </div>
 
       <div className="wd-status">
-        <span style={pages > (o.fitPages || 8) && o.fitOn ? { color: '#ffd166', fontWeight: 700 } : undefined} title={`Target: ${o.fitPages || 8} pages`}>Page 1 of ≈{pages}{pages > (o.fitPages || 8) && o.fitOn ? ' ⚠' : ''}</span><span style={{ cursor: 'pointer' }} className="wd-words" title="Word count" onClick={() => setDlg('stats')}>{stats.words} words</span>{note && <span className="wd-note">{note}</span>}
+        <span style={pages > (o.fitPages || 8) && o.fitOn ? { color: '#ffd166', fontWeight: 700 } : undefined} title={`Target: ${o.fitPages || 8} pages`}>Page 1 of ≈{pages}{pages > (o.fitPages || 8) && o.fitOn ? ' ⚠' : ''}</span>{online && <span className="wd-online" title="Saved changes show on every device, in the preview and the print">☁ {online}</span>}<span style={{ cursor: 'pointer' }} className="wd-words" title="Word count" onClick={() => setDlg('stats')}>{stats.words} words</span>{note && <span className="wd-note">{note}</span>}
         <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
           <button className="wd-qa" style={{ height: 20, minWidth: 20, fontSize: 14 }} onClick={() => setZoom(Math.max(.4, +(k - .1).toFixed(2)))}>−</button>
           <input type="range" min="40" max="200" value={Math.round(k * 100)} onChange={e => setZoom(Number(e.target.value) / 100)} aria-label="Zoom" />

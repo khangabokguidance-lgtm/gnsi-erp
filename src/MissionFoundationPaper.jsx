@@ -20,6 +20,8 @@ import { TestPicker } from './MissionFoundationWork'
 import { MISSION_NAME, DEFAULT_TEST_MINUTES, isSetter, settersOf, nameMatches, titled, papersForClass, questionsForSet } from './missionFoundationData'
 import MissionSainikStaffBoard from './MissionSainikStaffBoard'
 import PaperPreview from './PaperPreview'
+import { withEdits } from './PaperStudio'
+import { loadPaperEdit } from './lib/paperEdits'
 import { getInstitute } from './systemSettings'
 import gnsiCrest from './gnsi-crest.png'
 import QuestionFilterBar from './QuestionFilterBar'
@@ -69,6 +71,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   const [preview, setPreview] = useState(false)
   const [qf, setQf] = useState(EMPTY_FILTER)        // search + advanced filter of the listed section
   const [editor, setEditor] = useState(false)       // admin: the advanced editor over the printable paper
+  const [paperEdit, setPaperEdit] = useState(null)   // changes saved in the paper editor: shown in the preview, print and Word file
   const [allQ, setAllQ] = useState([])              // every test's questions (who, level), for the staff board
   const [tick, setTick] = useState(0)
   const reload = () => setTick(n => n + 1)
@@ -205,12 +208,16 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   }
 
   // ── outputs ──
+  const editKey = `${MISSION_NAME} · ${title}${opt.set !== 'A' ? ' · Set ' + opt.set : ''}`
+  useEffect(() => { let on = true; loadPaperEdit(editKey).then(r => { if (on) setPaperEdit(r.rec || null) }); return () => { on = false } }, [editKey])
   const needAll = () => {
     if (!model.total) { flash('Add questions first.', true); return false }
     if (!audit.ready && !window.confirm(`The paper is not ready: ${audit.text}\n\nPrint anyway?`)) return false
     return true
   }
-  const printPaper = () => { if (needAll() && !openDoc(paperHtml(printModel, { ...head, autoPrint: true }))) flash('Allow pop-ups to print.', true) }
+  const AUTO_PRINT = '<script>window.onload=()=>(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(()=>window.print(),300))<' + '/script>'
+  const shownHtml = (auto = false) => paperEdit?.h ? withEdits(paperHtml(printModel, head), paperEdit).replace('</body>', (auto ? AUTO_PRINT : '') + '</body>') : paperHtml(printModel, auto ? { ...head, autoPrint: true } : head)
+  const printPaper = () => { if (needAll() && !openDoc(shownHtml(true))) flash('Allow pop-ups to print.', true) }
   const myKey = () => {
     const m = { ...printModel, sections: printModel.sections.filter(s => keyScope.sections.includes(s.subject)) }
     if (!m.sections.some(s => s.items.length)) return flash('No questions in your section yet.', true)
@@ -220,7 +227,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   const printOmr = () => { if (!openDoc(omrHtml({ title: `${MISSION_NAME} · ${title}`, institute: INSTITUTE, total: model.total || model.wanted, setLabel: opt.set !== 'A' ? opt.set : '' }))) flash('Allow pop-ups to print.', true) }
   const wordFile = () => {
     if (!needAll()) return
-    const html = paperHtml(printModel, head)
+    const html = shownHtml()
     const inner = html.slice(html.indexOf('<body>') + 6, html.lastIndexOf('</body>'))
     const style = html.slice(html.indexOf('<style>'), html.indexOf('</style>') + 8)
     download(fileBase + '.doc', wordWrap(style + inner, title), 'application/msword')
@@ -406,7 +413,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
         )
       })()}
 
-      {editor && <PaperPreview html={paperHtml(printModel, head)} title={`${MISSION_NAME} · ${title}${opt.set !== 'A' ? ' · Set ' + opt.set : ''}`} isAdmin={isAdmin || paperCleared} onClose={() => setEditor(false)} />}
+      {editor && <PaperPreview html={paperHtml(printModel, head)} title={editKey} isAdmin={isAdmin || paperCleared} onClose={() => { setEditor(false); loadPaperEdit(editKey).then(r => setPaperEdit(r.rec || null)) }} />}
 
       {preview && canSeeAll && (
         <PremiumCard title="Full paper" subtitle="This is what prints. Change the layout here.">
@@ -424,7 +431,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
             <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>Instructions on the paper</summary>
             <textarea className="px-input" rows={5} value={opt.instructions} onChange={e => setOpt({ ...opt, instructions: e.target.value })} style={{ width: '100%', marginTop: 6 }} />
           </details>
-          <iframe title="Combined paper preview" srcDoc={paperHtml(printModel, head)} style={{ width: '100%', height: isMobile ? 520 : 760, border: `1px solid ${PX.line}`, borderRadius: 12, background: '#fff' }} />
+          <iframe title="Combined paper preview" srcDoc={shownHtml()} style={{ width: '100%', height: isMobile ? 520 : 760, border: `1px solid ${PX.line}`, borderRadius: 12, background: '#fff' }} />
         </PremiumCard>
       )}
     </div>
