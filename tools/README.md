@@ -15,3 +15,16 @@ and directions repeated across questions. A small knowledge base suggests the ex
 
 **Fixer** – applies the typo/grammar rules in `FIXES` and writes `questions.json` + `questions_clean.md`.
 Extend `FIXES` / `KB` for new content. OCR text should still be proofread; figures themselves are not analysed.
+
+## Text extractor
+
+```bash
+.venv/bin/python tools/venn_pdf_tool.py exam.pdf --extract -o out     # out/text.txt + out/pages.json
+.venv/bin/python tools/venn_pdf_tool.py exam.pdf --extract --no-ocr   # text layer only (fast)
+```
+
+Per page: the PDF text layer, plus OCR of every picture on the page (stems baked into images, scanned pages).
+Each page is labelled `text`, `text+images`, `ocr` or `empty`.
+
+In the app, the same idea is `src/lib/textExtract.js` (PDF text via pdf.js; picture pages via the existing `/api/gemini`
+page-image reader), reached from Question Bank → Bulk Paste → "Read text from PDF / photo".
