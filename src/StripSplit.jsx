@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { PX } from './premiumUI'
 import { planSplit, planPage, planSeriesPage, planFramePage } from './lib/stripSplit'
 import { WORD_PICTURE, WORD_PICTURE_HELP } from './lib/figImage'
+import { planVennPage } from './lib/vennPage'
 
 const MAX_W = 2400
 const LABELS = ['A', 'B', 'C', 'D']
@@ -89,6 +90,38 @@ export async function splitSeriesPageAuto(file) {
     const framed = planFramePage(lum, w, h)
     const plan = framed.found >= 2 ? framed : planSeriesPage(lum, w, h)
     return plan.rows.map(r => ({ image: r.question ? crop(img, toOriginal(r.question, scale), 640, 0.82) : '', options: r.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)), checked: r.exact }))
+  } finally { URL.revokeObjectURL(url) }
+}
+
+// A page of VENN DIAGRAM questions (question text, then a ruled box of four diagrams (a)–(d)) → one entry per question:
+// { image: the question's text as a picture, options: [4 pictures] }. `carry` is a question started at the foot of the previous
+// page (its picture); the result's `carry` goes to the next page.
+export async function splitVennPageAuto(file, carry = null) {
+  const { img, url } = await loadImage(file)
+  try {
+    const scale = Math.min(1, MAX_W / img.naturalWidth)
+    const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale)
+    const c = document.createElement('canvas'); c.width = w; c.height = h
+    const g = c.getContext('2d', { willReadFrequently: true })
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h)
+    const px = g.getImageData(0, 0, w, h).data, lum = new Uint8Array(w * h)
+    for (let i = 0; i < w * h; i++) lum[i] = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000
+    const plan = planVennPage(lum, w, h, carry ? { carried: carry } : null)
+    const pic = q => (!q ? '' : q.carried || crop(img, toOriginal(q, scale), 700, 0.8))
+    // A question of a "Directions" set: the directions, then its own line, as one picture.
+    const withDir = (d, q) => {
+      if (!d || d.carried) return pic(q)
+      const a = toOriginal(d, scale), b = toOriginal(q, scale), x0 = Math.min(a.x0, b.x0), x1 = Math.max(a.x1, b.x1)
+      const sw = x1 - x0, ha = a.y1 - a.y0, hb = b.y1 - b.y0, gap = 10, k = Math.min(1, 700 / sw)
+      const cv = document.createElement('canvas'); cv.width = Math.round(sw * k); cv.height = Math.round((ha + gap + hb) * k)
+      const g2 = cv.getContext('2d'); g2.fillStyle = '#fff'; g2.fillRect(0, 0, cv.width, cv.height)
+      g2.drawImage(img, x0, a.y0, sw, ha, 0, 0, sw * k, ha * k); g2.drawImage(img, x0, b.y0, sw, hb, 0, (ha + gap) * k, sw * k, hb * k)
+      return cv.toDataURL('image/jpeg', 0.8)
+    }
+    return {
+      rows: plan.items.map(it => ({ image: it.directions ? withDir(it.directions, it.question) : pic(it.question), options: it.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)) })),
+      carry: plan.pending ? pic(plan.pending) : null,
+    }
   } finally { URL.revokeObjectURL(url) }
 }
 
