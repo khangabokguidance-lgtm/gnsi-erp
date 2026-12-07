@@ -12,6 +12,8 @@
 // 5. TabManualAdd / TabBulkPaste: StudyMaterialsRefPanel + emit QUESTION_SAVED
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { vennPresetFromText } from './lib/vennText'
+import { vennPresetSvg } from './lib/vennSvg'
 import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react'
 import { supabase } from './supabase'
 import { useStudyMaterialsByChapter, useMaterialCountsByChapter, normalizeToQBank, openChapterIn, useChapterFocus } from './StudyMaterialBridge'
@@ -1284,7 +1286,7 @@ function QCard({ q, index, showAnswer=false, selectable, selected, onToggle, onD
                 <div key={l} style={optionStyle(correct)}>
                   <OptionLetter letter={l} correct={correct} />
                   <div style={{ minWidth:0, paddingTop:1 }}>
-                    {q[`option_${l.toLowerCase()}`] || <span style={{ color:T.faint }}>—</span>}
+                    <VennOption text={q[`option_${l.toLowerCase()}`]} />
                     {q[`option_${l.toLowerCase()}_mayek`] && (
                       <div style={{ fontFamily:mayekFontFamily(q.question_mayek_font), fontWeight:400, marginTop:2 }}>
                         <MayekText text={q[`option_${l.toLowerCase()}_mayek`]} font={q.question_mayek_font} />
@@ -1300,6 +1302,20 @@ function QCard({ q, index, showAnswer=false, selectable, selected, onToggle, onD
           </button>
         </div>
       </div>
+    </div>
+  )
+}
+
+// An option written as Venn text-art or words ("( ( O ) ( O ) ) (Two separate circles inside one large circle)") shows its
+// picture, with the original wording kept under it; any other option is plain text.
+function VennOption({ text }) {
+  const id = vennPresetFromText(text)
+  if (!id) return text || <span style={{ color:T.faint }}>—</span>
+  return (
+    <div>
+      <img alt={String(text).replace(/\s+/g, ' ').trim()} src={`data:image/svg+xml;utf8,${encodeURIComponent(vennPresetSvg(id))}`}
+        style={{ width:120, maxWidth:'100%', height:'auto', display:'block', background:'#fff', borderRadius:6 }} />
+      <div style={{ fontSize:11, color:T.muted, fontWeight:400, marginTop:2 }}>{String(text).replace(/^\s*\([\s()Oo0]*\)\s*/, '').replace(/^\((.*)\)$/, '$1').trim() || text}</div>
     </div>
   )
 }
