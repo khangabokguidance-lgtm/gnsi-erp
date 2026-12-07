@@ -109,7 +109,41 @@ function lastBlock(lum, w, h, r) {
     for (let x = r.x0; x < r.x1 && !ink; x++) ink = lum[y * w + x] < DARK
     if (ink) { if (blank >= gap) cut = y; blank = 0 } else blank++
   }
-  return cut > r.y0 ? inkBox(lum, w, { ...r, y0: cut }) || r : r
+  if (cut <= r.y0) return r
+  if (numberedEntries(lum, w, { ...r, y1: cut }).filter(e => e.num).length >= 2) return r   // a list of numbered questions above is kept
+  return inkBox(lum, w, { ...r, y0: cut }) || r
+}
+
+// The numbered entries of a text block: a line whose number sits at the left margin, followed by a wide gap ("11.    Cabinet …"),
+// starts an entry; lines under it without a number belong to it. Used for "Directions (Qs. 11–20)" sets, where a list of
+// questions shares the box printed above them.
+export function numberedEntries(lum, w, r) {
+  if (!r) return []
+  const lines = []; let s = -1
+  for (let y = r.y0; y <= r.y1; y++) {
+    let ink = false
+    if (y < r.y1) for (let x = r.x0; x < r.x1 && !ink; x++) ink = lum[y * w + x] < DARK
+    if (ink && s < 0) s = y
+    if (!ink && s >= 0) { if (y - s >= 4) lines.push([s, y]); s = -1 }
+  }
+  const cw = r.x1 - r.x0, gapMin = Math.max(24, Math.round(w * 0.022)), zone = Math.round(cw * 0.16)
+  const colInk = (y0, y1, x) => { for (let y = y0; y < y1; y++) if (lum[y * w + x] < DARK) return true; return false }
+  const numbered = ([y0, y1]) => {
+    let first = -1
+    for (let x = r.x0; x < r.x0 + zone; x++) if (colInk(y0, y1, x)) { first = x; break }
+    if (first < 0 || first > r.x0 + Math.max(8, cw * 0.02)) return false   // starts indented: a continuation line
+    let gap = 0, seenInk = false
+    for (let x = first; x < Math.min(r.x1, r.x0 + zone + gapMin); x++) {
+      if (colInk(y0, y1, x)) { if (seenInk && gap >= gapMin) return true; seenInk = true; gap = 0 } else gap++
+    }
+    return false
+  }
+  const out = []
+  for (const ln of lines) {
+    if (numbered(ln) || !out.length) out.push({ x0: r.x0, x1: r.x1, y0: Math.max(r.y0, ln[0] - 3), y1: Math.min(r.y1, ln[1] + 3), num: numbered(ln) })
+    else out[out.length - 1].y1 = Math.min(r.y1, ln[1] + 3)
+  }
+  return out
 }
 
 // pending: a question's text left at the end of the previous page or column (passed back in for the next page).
@@ -134,10 +168,24 @@ export function planVennPage(lum, w, h, pending = null) {
       items.push({ question: text || carry || null, cells: b.cells })
       carry = null; top = b.y1 + 2
     }
-    const tail = inkBox(lum, w, { x0: cx0, x1: cx1, y0: top, y1: h })
+    let tail = inkBox(lum, w, { x0: cx0, x1: cx1, y0: top, y1: h })
+    if (tail) { const first = numberedEntries(lum, w, tail).find(e => e.num); if (first && first.y0 > tail.y0) tail = inkBox(lum, w, { ...tail, y0: first.y0 }) }   // answer lines like "(a) 1 (b) 2" of the box above are not the next question
     if (tail && tail.y1 - tail.y0 < h * 0.4) carry = tail   // a question started at the bottom; its box is in the next column
     else if (!mine.length && tail) carry = null
   }
+  // A "Directions (Qs. 11–20)" set: the text above a box holds several numbered questions. All but the last share the box before
+  // (whose own text is the directions, kept with each of them); the last is the question of its own box.
+  const out = []
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i], q = it.question
+    const ents = q && !q.carried ? numberedEntries(lum, w, q).filter(e => e.num) : []
+    const short = ents.slice(0, -1).every(e => e.y1 - e.y0 < h * 0.045)   // one-line entries ("11. Cabinet, Home Minister, Minister.")
+    if (ents.length >= 2 && short && out.length) {
+      const prev = out.pop(), dir = prev.question
+      ents.slice(0, -1).forEach(e => out.push({ question: e, directions: dir, cells: prev.cells }))
+      out.push({ question: { ...q, y0: ents[ents.length - 1].y0 }, cells: it.cells })
+    } else out.push(it)
+  }
   // Each option is trimmed to its drawing.
-  return { items: items.map(it => ({ question: it.question, options: it.cells.map(c => inkBox(lum, w, c, 6) || c) })), pending: carry }
+  return { items: out.map(it => ({ question: it.question, ...(it.directions ? { directions: it.directions } : {}), options: it.cells.map(c => inkBox(lum, w, c, 6) || c) })), pending: carry }
 }

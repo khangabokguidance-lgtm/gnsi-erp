@@ -108,8 +108,18 @@ export async function splitVennPageAuto(file, carry = null) {
     for (let i = 0; i < w * h; i++) lum[i] = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000
     const plan = planVennPage(lum, w, h, carry ? { carried: carry } : null)
     const pic = q => (!q ? '' : q.carried || crop(img, toOriginal(q, scale), 700, 0.8))
+    // A question of a "Directions" set: the directions, then its own line, as one picture.
+    const withDir = (d, q) => {
+      if (!d || d.carried) return pic(q)
+      const a = toOriginal(d, scale), b = toOriginal(q, scale), x0 = Math.min(a.x0, b.x0), x1 = Math.max(a.x1, b.x1)
+      const sw = x1 - x0, ha = a.y1 - a.y0, hb = b.y1 - b.y0, gap = 10, k = Math.min(1, 700 / sw)
+      const cv = document.createElement('canvas'); cv.width = Math.round(sw * k); cv.height = Math.round((ha + gap + hb) * k)
+      const g2 = cv.getContext('2d'); g2.fillStyle = '#fff'; g2.fillRect(0, 0, cv.width, cv.height)
+      g2.drawImage(img, x0, a.y0, sw, ha, 0, 0, sw * k, ha * k); g2.drawImage(img, x0, b.y0, sw, hb, 0, (ha + gap) * k, sw * k, hb * k)
+      return cv.toDataURL('image/jpeg', 0.8)
+    }
     return {
-      rows: plan.items.map(it => ({ image: pic(it.question), options: it.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)) })),
+      rows: plan.items.map(it => ({ image: it.directions ? withDir(it.directions, it.question) : pic(it.question), options: it.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)) })),
       carry: plan.pending ? pic(plan.pending) : null,
     }
   } finally { URL.revokeObjectURL(url) }

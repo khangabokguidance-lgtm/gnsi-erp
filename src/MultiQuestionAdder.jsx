@@ -419,9 +419,12 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
         r.rows.forEach(x => made.push({ ...blankCard(), type: 'venn', question: line, topic: chapters.length === 1 ? chapters[0] : 'Venn Diagram', image: x.image, a: withPicture('', x.options[0]), b: withPicture('', x.options[1]), c: withPicture('', x.options[2]), d: withPicture('', x.options[3]) }))
       } catch (er) { setImgErr(list[i].name + ': ' + er.message) }
     }
+    // A last question with no box of diagrams (e.g. one figure and answers (a) 4 (b) 3 …) comes in as a figure question to finish by hand.
+    let open = 0
+    if (carry) { open = 1; made.push({ ...blankCard(), type: 'figure', question: 'Answer the question in the figure.', topic: chapters.length === 1 ? chapters[0] : 'Venn Diagram', image: carry }) }
     if (!made.length) return setBulkMsg('No Venn diagram boxes were found. The four diagrams need to sit in a ruled box marked (a)–(d). Add them one by one with each option\'s 🖼 instead.')
     setCards(cs => [...cs.filter(c => !isEmptyCard(c)), ...made]); setKeyIds(made.map(c => c.id)); setKeyText('')
-    setBulkMsg(`${made.length} Venn question${made.length === 1 ? '' : 's'} found on ${list.length} page${list.length === 1 ? '' : 's'}. Check each one, then type the answer key below (or tap each correct letter).`)
+    setBulkMsg(`${made.length} Venn question${made.length === 1 ? '' : 's'} found on ${list.length} page${list.length === 1 ? '' : 's'}. Check each one, then type the answer key below (or tap each correct letter)${open ? ' · the last one has no diagram box: type its four options' : ''}.`)
   }
   const parseKey = (t, n) => {
     const up = String(t).toUpperCase(), pairs = [...up.matchAll(/(\d+)\s*[-:.)=]?\s*([A-D])/g)]
