@@ -37,8 +37,8 @@ test('paper and answer key html', () => {
   assert.match(html, /Section A · Mathematics I/)
   assert.match(html, /Section B · Reasoning/)
   assert.doesNotMatch(html, /Section C · EVS/)       // empty section left out
-  assert.match(html, /Time: 120 minutes/)
-  assert.match(html, /Full marks: 6/)
+  assert.match(html, /<small>Duration<\/small><b>120 minutes<\/b>/)
+  assert.match(html, /<small>Maximum marks<\/small><b>6<\/b>/)
   assert.match(html, /<b>3\.<\/b>/)
   const key = answerKeyHtml(m, { title: 'Test 01' })
   assert.match(key, /<b>3\.<\/b> B/)
