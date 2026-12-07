@@ -2,7 +2,7 @@
 // Changes saved in the paper editor (online, table paper_edits) show here and in the print, on every device.
 import { useEffect, useRef, useState } from 'react'
 import PaperStudio, { PAPER_W, withEdits } from './PaperStudio'
-import { loadPaperEdit } from './lib/paperEdits'
+import { loadPaperEdit, deletePaperEdit } from './lib/paperEdits'
 export { editorCss, renumber } from './PaperStudio'
 
 export default function PaperPreview({ html, title, isAdmin, restart = false, onClose, onPrint }) {
@@ -12,7 +12,15 @@ export default function PaperPreview({ html, title, isAdmin, restart = false, on
   const [edit, setEdit] = useState(undefined)   // the saved edits: undefined while loading, null when there are none
   const key = title || 'paper'
   useEffect(() => { let on = true; loadPaperEdit(key).then(r => { if (on) setEdit(r.rec || null) }); return () => { on = false } }, [key])
-  const shown = edit?.h ? withEdits(html, edit) : html
+  // A saved edit is a snapshot of the paper body from the day it was saved: after questions or the layout change, it can show an old,
+  // broken or short paper over the fresh one. So the fresh paper can be shown instead, and an admin can discard the saved edit.
+  const [fresh, setFresh] = useState(false)
+  const shown = edit?.h && !fresh ? withEdits(html, edit) : html
+  const discard = async () => {
+    if (!window.confirm('Discard the saved edit for everyone? The paper goes back to what the builder generates now.')) return
+    const r = await deletePaperEdit(key); if (r.error) return window.alert('Could not discard: ' + r.error)
+    setEdit(null); setFresh(false)
+  }
   useEffect(() => {
     const el = boxRef.current; if (!el) return
     const measure = () => { const w = el.clientWidth, h = el.clientHeight; if (w && h) setFit({ w, h, k: Math.min(1, w / PAPER_W) }) }
@@ -29,6 +37,8 @@ export default function PaperPreview({ html, title, isAdmin, restart = false, on
       <div className="msx-dialog" role="dialog" aria-modal="true" aria-label="Paper preview" onClick={e => e.stopPropagation()} style={{ width: 'min(900px,100%)', height: '90vh', background: '#fff', borderRadius: 14, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid #e2e8f0', flexWrap: 'wrap' }}>
           <b style={{ flex: 1, fontSize: 14, minWidth: 160 }}>{title}{edit?.h && <span style={{ display: 'block', fontSize: 11.5, fontWeight: 600, color: '#166534' }} title="Saved in the paper editor — everyone sees and prints this version">✏️ Edited version · {edit.saved_by || 'staff'} · {new Date(edit.saved_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>}</b>
+          {edit?.h && <button className="px-btn ghost" onClick={() => setFresh(f => !f)} title="The saved edit is an older copy of the paper. Show the paper as the builder makes it now.">{fresh ? '✏️ Show saved edit' : '🔄 Show fresh paper'}</button>}
+          {edit?.h && isAdmin && <button className="px-btn ghost" onClick={discard} title="Delete the saved edit for everyone">🗑 Discard saved edit</button>}
           {isAdmin && <button className="px-btn gold" onClick={() => setStudio(true)}>✏️ Open paper editor</button>}
           <button className="px-btn gold" onClick={print}>🖨 Print</button>
           <button className="px-btn ghost" onClick={onClose}>Close</button>
