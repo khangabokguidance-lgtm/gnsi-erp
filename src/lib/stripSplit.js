@@ -281,3 +281,81 @@ function seriesRow(lum, w, h, dx, rx0, rx1, lx1, rows, i) {
   }
   return { question, exact: exact && !!question, options: cols.map(([a, b]) => ({ x0: a, x1: b, y0: top, y1: bottom })) }
 }
+
+// ───────────────────────── A FRAMED-GRID PAGE (model-paper "Problem Figure / Answer Figures") ─────────────────────────
+// Some books (Radian, Navodaya model papers) print every question as ONE row of five boxes: the problem figure, then four answer
+// figures (A)–(D), often two columns of such rows on a page. The boxes have long straight borders, so instead of guessing from blank
+// gaps (planSeriesPage) this finds the borders themselves, row by row, which also copes with scans whose rows sit a few pixels
+// off each other:
+//   1. every long vertical dark run on the page (a box border), grouped into page columns by their x;
+//   2. in a column, a row of boxes is a band of y where many such runs stand together (figure strokes and text never do);
+//   3. in the band, the runs that span it are the box borders: boxes are border pairs about one band-height apart, and five
+//      boxes in a line (touching or a small gap apart) make one question: the first is the problem figure, then four answers.
+// Pure: works on grayscale pixels. → { rows: [{ question, options: [box ×4], exact: true }], found, columns }
+// Reading order: left column top to bottom, then the next column. found = 0 when the page is not a framed grid (the caller then
+// falls back to planSeriesPage).
+export function planFramePage(lum, w, h, { dark = 170 } = {}) {
+  const none = { rows: [], found: 0, columns: 0 }
+  const minRun = Math.max(12, Math.round(h * 0.02))
+  // 1. long vertical runs: { x, y0, y1 }
+  const runs = [], start = new Int32Array(w).fill(-1)
+  for (let y = 0; y <= h; y++) {
+    for (let x = 0; x < w; x++) {
+      const on = y < h && lum[y * w + x] < dark
+      if (on) { if (start[x] < 0) start[x] = y }
+      else if (start[x] >= 0) { if (y - start[x] >= minRun) runs.push({ x, y0: start[x], y1: y }); start[x] = -1 }
+    }
+  }
+  if (runs.length < 30) return none
+  // page columns: runs whose x are close together
+  const modeLen = list => { let best = 0, cnt = 0; for (const d of list) { const c = list.filter(v => Math.abs(v - d) <= d * 0.06).length; if (c > cnt || (c === cnt && d > best)) { cnt = c; best = d } } return best }
+  const boxH = modeLen(runs.map(r => r.y1 - r.y0))        // a box border is as long as the box is tall
+  const xsAll = [...new Set(runs.map(r => r.x))].sort((a, b) => a - b), gutter = Math.max(20, Math.round(boxH * 1.5)), groups = []
+  for (const x of xsAll) { const g = groups[groups.length - 1]; if (g && x - g.hi <= gutter) g.hi = x; else groups.push({ lo: x, hi: x }) }
+  const out = []; let columns = 0
+  for (const g of groups.filter(v => v.hi - v.lo >= w * 0.1)) {
+    let mine = runs.filter(r => r.x >= g.lo && r.x <= g.hi)
+    // a box border is as long as the box is tall, and every box has the same height: keep the most common long-run length
+    const fh = modeLen(mine.map(r => r.y1 - r.y0))
+    mine = mine.filter(r => (r.y1 - r.y0) >= fh * 0.75 && (r.y1 - r.y0) <= fh * 1.3)
+    if (mine.length < 12) continue
+    // 2. bands: how many border runs cross each y
+    const diff = new Int32Array(h + 2)
+    for (const r of mine) { diff[r.y0]++; diff[r.y1]-- }
+    const M = new Int32Array(h); for (let y = 0, c = 0; y < h; y++) { c += diff[y]; M[y] = c }
+    const top = Math.max(...M); if (top < 6) continue
+    const bands = []; let s = -1, last = 0
+    for (let y = 0; y <= h; y++) {
+      if (y < h && M[y] >= top * 0.5) { if (s < 0) s = y; last = y }
+      else if (s >= 0 && (y >= h || y - last > 4)) { bands.push([s, last + 1]); s = -1 }
+    }
+    let any = false
+    for (const [y0, y1] of bands) {
+      const bh = y1 - y0
+      if (bh < minRun * 1.5 || bh > h * 0.25) continue
+      // 3. borders = runs spanning the band; group neighbouring x into one line
+      const xs = [...new Set(mine.filter(r => Math.min(r.y1, y1) - Math.max(r.y0, y0) >= bh * 0.7).map(r => r.x))].sort((a, b) => a - b)
+      const lines = []
+      for (const x of xs) { const l = lines[lines.length - 1]; if (l && x - l.hi <= 3) l.hi = x; else lines.push({ lo: x, hi: x }) }
+      for (const l of lines) l.x = Math.round((l.lo + l.hi) / 2)
+      const boxes = []
+      for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) { const d = lines[j].x - lines[i].x; if (d >= bh * 0.85 && d <= bh * 1.15) boxes.push([lines[i].x, lines[j].x]) }
+      boxes.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+      const chains = []; let chain = []
+      for (const b of boxes) {
+        const prev = chain[chain.length - 1]
+        if (!prev) chain.push(b)
+        else if (b[0] >= prev[1] - 4 && b[0] - prev[1] <= bh * 0.6) chain.push(b)
+        else if (b[0] < prev[1] - 4) continue                          // overlaps the box before: the same figure seen twice
+        else { chains.push(chain); chain = [b] }
+      }
+      if (chain.length) chains.push(chain)
+      const five = chains.find(c => c.length === 5)
+      if (!five) continue
+      const pad = 3, box = ([a, b]) => ({ x0: Math.max(0, a - pad), x1: Math.min(w, b + 1 + pad), y0: Math.max(0, y0 - pad), y1: Math.min(h, y1 + pad) })
+      out.push({ question: box(five[0]), options: five.slice(1).map(box), exact: true }); any = true
+    }
+    if (any) columns++
+  }
+  return { rows: out, found: out.length, columns }
+}

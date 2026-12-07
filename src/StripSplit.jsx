@@ -4,7 +4,7 @@
 // text by the paper, so they line up and the options can be shuffled.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PX } from './premiumUI'
-import { planSplit, planPage, planSeriesPage } from './lib/stripSplit'
+import { planSplit, planPage, planSeriesPage, planFramePage } from './lib/stripSplit'
 import { WORD_PICTURE, WORD_PICTURE_HELP } from './lib/figImage'
 
 const MAX_W = 2400
@@ -84,7 +84,10 @@ export async function splitSeriesPageAuto(file) {
     g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h)
     const px = g.getImageData(0, 0, w, h).data, lum = new Uint8Array(w * h)
     for (let i = 0; i < w * h; i++) lum[i] = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000
-    const plan = planSeriesPage(lum, w, h)
+    // A page of boxed rows (problem figure + four answer figures, one or two columns) is cut along the printed borders; any other layout
+    // goes the older way, by blank gaps.
+    const framed = planFramePage(lum, w, h)
+    const plan = framed.found >= 2 ? framed : planSeriesPage(lum, w, h)
     return plan.rows.map(r => ({ image: r.question ? crop(img, toOriginal(r.question, scale), 640, 0.82) : '', options: r.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)), checked: r.exact }))
   } finally { URL.revokeObjectURL(url) }
 }
