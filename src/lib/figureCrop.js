@@ -21,11 +21,11 @@ export function trimBox(pixels, w, h, { threshold = 235, pad = 4 } = {}) {
   return { x: x0, y: y0, w: Math.min(w - 1, right + pad) - x0 + 1, h: Math.min(h - 1, bottom + pad) - y0 + 1 }
 }
 
-// Crop box from edge percentages { t, r, b, l } (0–45 each).
+// Crop box from edge percentages { t, r, b, l } (0–95 each; at least 2% of each side is always kept).
 export function edgeBox(w, h, { t = 0, r = 0, b = 0, l = 0 } = {}) {
-  const c = v => Math.min(45, Math.max(0, Number(v) || 0)) / 100
-  const x = Math.round(w * c(l)), y = Math.round(h * c(t))
-  return { x, y, w: Math.max(1, Math.round(w * (1 - c(l) - c(r)))), h: Math.max(1, Math.round(h * (1 - c(t) - c(b)))) }
+  const c = v => Math.min(95, Math.max(0, Number(v) || 0)) / 100
+  const L = c(l), T = c(t), R = Math.min(c(r), 0.98 - L), B = Math.min(c(b), 0.98 - T)
+  return { x: Math.round(w * L), y: Math.round(h * T), w: Math.max(1, Math.round(w * (1 - L - R))), h: Math.max(1, Math.round(h * (1 - T - B))) }
 }
 
 const loaded = img => (img.complete && img.naturalWidth ? Promise.resolve(img) : new Promise((ok, no) => { img.onload = () => ok(img); img.onerror = no }))

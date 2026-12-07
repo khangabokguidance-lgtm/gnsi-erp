@@ -15,7 +15,8 @@ test('transparent pixels count as blank', () => {
   const p = new Uint8ClampedArray(4 * 4 * 4); const i = (2 * 4 + 1) * 4; p[i + 3] = 255
   assert.deepEqual(trimBox(p, 4, 4, { pad: 0 }), { x: 1, y: 2, w: 1, h: 1 })
 })
-test('edge crop by percentages, capped at 45% a side', () => {
+test('edge crop by percentages; opposite sides always leave 2% of the picture', () => {
   assert.deepEqual(edgeBox(200, 100, { t: 10, r: 25, b: 0, l: 5 }), { x: 10, y: 10, w: 140, h: 90 })
-  assert.deepEqual(edgeBox(100, 100, { l: 90 }), { x: 45, y: 0, w: 55, h: 100 })
+  assert.deepEqual(edgeBox(100, 100, { l: 90 }), { x: 90, y: 0, w: 10, h: 100 })
+  assert.deepEqual(edgeBox(100, 100, { l: 60, r: 60 }), { x: 60, y: 0, w: 2, h: 100 })
 })

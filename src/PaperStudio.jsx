@@ -5,6 +5,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { trimmedSrc, croppedSrc } from './lib/figureCrop'
+import * as drafts from './lib/draftStore'
+import { loadPaperEdit, savePaperEdit, deletePaperEdit } from './lib/paperEdits'
+import { typeBmeiKey } from './meetei_mayek'
+import { BmeiKeyPad } from './BmeiKeyboard'
+import { bmeiToUnicode } from './mayekSegments'
+import { BMEI04_BASE64 } from './bmei04_font_base64'
 
 const PAPERS = { a4: [794, 1123, 'A4'], a5: [559, 794, 'A5'], letter: [816, 1056, 'Letter'], legal: [816, 1344, 'Legal'] }
 export const PAPER_W = 820   // A4 (210mm = 794px) plus a little margin
@@ -16,9 +22,9 @@ export function editorCss(o) {
   const r = [`body{--qnum:${o.qnum || 2.6}em;--oind:${o.oind || 0}em}`]
   if (o.paper !== 'a4' || o.orient === 'l') r.push(`@page{size:${PAPERS[o.paper]?.[2] || 'A4'} ${o.orient === 'l' ? 'landscape' : 'portrait'}}`)
   if (o.pgBorder) r.push(`body{border:${{ single: '1.2pt solid', double: '3.2pt double', thick: '3pt solid' }[o.pgBorder]} var(--ac,#132a4f);padding:4mm}`)
-  if (o.keep) r.push('.q,.sec{break-inside:avoid}')
+  if (o.keep) r.push('.q,.ps,.sh{break-inside:avoid}.sh,.sec:not(:has(.q)){break-after:avoid}')   // only a question (not a whole section) is kept on one page: whole sections jumping to a new page left big blank gaps
   if (o.bal) r.push('.cols{column-fill:balance}')
-  if (o.font) r.push(`body,.q,.o,.op,.pass,.ps,.ins,.in,.sec{font-family:${o.font}!important}`)
+  if (o.font) r.push(`body,.q,.o,.op,.pass,.ps,.ins,.in,.sec{font-family:${String(o.font).replace(/,\s*(sans-serif|serif)\s*$/, '')},"Noto Sans Meetei Mayek",sans-serif!important}`)   // Meetei Mayek letters always have a font
   if (o.size) r.push(`body,.q,.o,.op,.pass,.ps,.ins,.in{font-size:${o.size}pt!important}`)
   if (o.line) r.push(`body,.q,.o,.op{line-height:${o.line}!important}`)
   if (o.cols) r.push(`.cols{column-count:${o.cols}!important}`)
@@ -51,17 +57,43 @@ export function renumber(doc, restart) {
   })
 }
 
+// The editor's own extra styles (tables, headings, comments, fractions …), also applied to a saved edited paper.
+const EXTRA_CSS = '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}.pe-cmt{background:#fff3a3;border-bottom:2px solid #f5b400;cursor:help}.pe-fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 2px}.pe-fr>span{display:block;padding:0 3px;line-height:1.25}.pe-fr>span:first-child{border-bottom:.8pt solid currentColor}.pe-rt{border-top:.8pt solid currentColor;padding:0 2px}.q:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);column-gap:0;padding-left:0!important;text-indent:0!important}.q:has(>b:first-child)>b{grid-column:1;width:auto!important;display:block!important;text-indent:0}.q:has(>b:first-child)>*:not(b){grid-column:2;min-width:0}.q:has(>b:first-child) .o,.q:has(>b:first-child) .op{padding-left:var(--oind,0em)!important;margin-left:0!important}.o>span,.op>span{display:flex!important;gap:.4em;padding-left:0!important;text-indent:0!important;min-width:0;overflow-wrap:break-word}.o>span>i,.op>span>i{flex:none;min-width:1.9em}.sol:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);padding-left:0!important;text-indent:0!important}.sol:has(>b:first-child)>b{width:auto!important;display:block!important}.o.pic{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:1.5mm 2.5mm!important}.o.pic>span{flex-direction:column-reverse;align-items:center;text-align:center}.o.pic>span>i{text-transform:uppercase;font-size:.85em}.o.pic img.oi{width:100%;height:auto;max-height:30mm;object-fit:contain;border:.6pt solid #333;background:#fff}.pe-lock{outline:1px dotted #888}@media print{.pe-lock{outline:none!important}}.pe-tb{border:1pt solid #444;padding:3mm;margin:2mm 0;resize:both;overflow:auto;min-height:14mm}.pe-lines{margin:1.5mm 0}.pe-lines i{display:block;border-bottom:.7pt dotted #666;height:6.5mm}'
+
+// A paper with the editor's saved changes (from paper_edits) put on top of the freshly built paper: the same body and layout
+// the editor shows, for the preview, the print and anyone else who opens it. Comments are left out, as in an export.
+export function withEdits(html, rec) {
+  if (!rec?.h || typeof DOMParser === 'undefined') return html
+  try {
+    const d = new DOMParser().parseFromString(html, 'text/html')
+    d.body.innerHTML = rec.h
+    d.querySelectorAll('.pe-cmt').forEach(x => x.replaceWith(...x.childNodes))
+    d.querySelectorAll('.pe-sel,img.pe-pic').forEach(x => x.classList.remove('pe-sel', 'pe-pic'))
+    d.querySelectorAll('[contenteditable],[spellcheck]').forEach(x => { x.removeAttribute('contenteditable'); x.removeAttribute('spellcheck') })
+    const ff = d.createElement('style'); ff.id = 'pe-fonts'; ff.textContent = MAYEK_FONTS_CSS(); d.head.appendChild(ff)
+    const st = d.createElement('style'); st.id = 'pe-style'; st.textContent = editorCss({ ...DEFAULTS, ...(rec.o || {}) }) + EXTRA_CSS.replace('body{min-height:1000px;outline:none}', ''); d.head.appendChild(st)
+    return '<!doctype html>\n' + d.documentElement.outerHTML
+  } catch { return html }
+}
+
 const download = (name, text, type) => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000)
 }
 
-const FONTS = ['Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Cambria', 'Verdana', 'Segoe UI', 'Tahoma', 'Courier New', 'Mangal', 'Noto Sans Devanagari']
+const FONTS = ['Calibri', 'Arial', 'Noto Sans Meetei Mayek', 'Bmei04', 'Times New Roman', 'Georgia', 'Cambria', 'Verdana', 'Segoe UI', 'Tahoma', 'Courier New', 'Mangal', 'Noto Sans Devanagari']
 const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36]
 const SYMBOLS = ['°', '±', '×', '÷', '√', '∛', 'π', '∞', '≈', '≠', '≤', '≥', '∠', '△', '⊥', '∥', '²', '³', '½', '¼', '¾', '→', '←', '↑', '↓', '∴', '∵', 'α', 'β', 'γ', 'θ', 'λ', 'μ', 'Δ', 'Σ', 'Ω', '₹', '✓', '✗']
+// Meetei Mayek fonts inside the editor: Noto Sans Meetei Mayek for Unicode text, and the legacy Bmei04 font (Bmei keys typed as
+// plain letters show as Meetei Mayek, as in Word). Both travel with the paper when it is printed, saved or downloaded.
+const fontBase = () => { try { return new URL(`${import.meta.env.BASE_URL || '/'}design-studio/fonts/`, window.location.href).href } catch { return '/design-studio/fonts/' } }
+const MAYEK_FONTS_CSS = () => [400, 700].map(w => `@font-face{font-family:'Noto Sans Meetei Mayek';font-weight:${w};src:url(${fontBase()}noto-sans-meetei-mayek-meetei-mayek-${w}-normal.woff2) format('woff2')}`).join('')
+  + `@font-face{font-family:'Bmei04';src:url(data:font/ttf;base64,${BMEI04_BASE64}) format('truetype')}`
+
 const STYLES = [['p', 'Normal'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3']]
 
-export default function PaperStudio({ html, title, restart = false, onClose, onPrint }) {
+// shared: the paper's saved online edits (undefined = look them up); onSaved(rec | null) tells the caller when they change.
+export default function PaperStudio({ html, title, restart = false, onClose, onPrint, shared, onSaved }) {
   const ref = useRef(null), boxRef = useRef(null), savedRange = useRef(null), fileRef = useRef(null)
   const [o, setO] = useState(DEFAULTS)
   const [tab, setTab] = useState('home')
@@ -88,6 +120,12 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const [nav, setNav] = useState(false)
   const [navItems, setNavItems] = useState({ heads: [], cmts: [] })
   const [pic, setPic] = useState(false)               // a figure is selected: the Picture tools tab shows
+  const [mayek, setMayek] = useState(false), [mayekPad, setMayekPad] = useState(false)   // Bmei keyboard: Bmei keys type Unicode Meetei Mayek
+  const mayekRef = useRef(false)
+  const touch = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches   // phones and tablets: bigger drag handles
+  useEffect(() => { document.querySelector('.wd-tab.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) }, [tab, pic])   // keeps the open tab (e.g. Picture tools) in view on a narrow screen
+  const [picBox, setPicBox] = useState(null)         // the selected figure's box in page pixels, for the drag-to-resize handles
+  const picDrag = useRef(null), cropDrag = useRef(null), cropImg = useRef(null)
   const [crop, setCrop] = useState(null)              // the Crop window: { src, t, r, b, l } in % of each side
   const [dlg, setDlg] = useState(null)               // 'stats'
   const [inTable, setInTable] = useState(false)
@@ -97,7 +135,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const [draft, setDraft] = useState(null)           // a saved draft found for this paper
   const oRef = useRef(DEFAULTS), phRef = useRef(1123), kRef = useRef(1)
   const painter = useRef(null), recog = useRef(null), loadedHtml = useRef('')
-  const draftKey = 'gnsi_paperstudio_' + (title || 'paper')
+  const draftKey = 'gnsi_paperstudio_' + (title || 'paper'), verKey = draftKey + '_v'
   const [fmtState, setFmtState] = useState({})
   oRef.current = o
   const doc = () => ref.current?.contentDocument
@@ -112,14 +150,54 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     const m = () => setFit({ w: el.clientWidth, h: el.clientHeight })
     m(); const ro = new ResizeObserver(m); ro.observe(el); return () => ro.disconnect()
   }, [])
+  // Every change is kept as a draft (every 3 s, and when the editor closes or the tab is hidden), so it can be restored later.
+  const lastSaved = useRef('')
+  const saveDraft = () => {
+    const d = doc(); if (!d?.body || !loadedHtml.current) return
+    const h = d.body.innerHTML; if (h === loadedHtml.current || h === lastSaved.current) return
+    lastSaved.current = h; drafts.setItem(draftKey, { h, o: oRef.current, at: Date.now() }).then(ok => { if (!ok) setNote('Could not keep a draft — browser storage is full') })
+  }
+  const saveRef = useRef(saveDraft); saveRef.current = saveDraft
+  // Changes are also saved online (every 15 s, on Ctrl+S and when the editor closes), so the edited paper shows on every device,
+  // in the preview and the print, for every staff member. "Undo all changes" brings back the original paper for everyone.
+  const shareKey = title || 'paper'
+  const server = useRef({ h: null, o: null }), noTable = useRef(false), skipShared = useRef(false)
+  const [online, setOnline] = useState('')
+  const tm = t => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+  const pushServer = async (force = false) => {
+    const d = doc(); if (!d?.body || !loadedHtml.current || (noTable.current && !force)) return
+    const h = d.body.innerHTML, oj = JSON.stringify(oRef.current)
+    if (h === server.current.h && oj === server.current.o) { if (force) setNote('Already saved for everyone'); return }
+    const orig = h === loadedHtml.current && server.current.h === null
+    if (orig) { server.current = { h, o: oj }; return }   // nothing edited yet
+    const back = h === loadedHtml.current && oj === JSON.stringify(DEFAULTS)
+    const was = server.current; server.current = { h, o: oj }; setOnline('Saving…')
+    const r = back ? await deletePaperEdit(shareKey) : await savePaperEdit(shareKey, { h, o: oRef.current })
+    if (r.missing) { noTable.current = true; server.current = was; setOnline('Saved on this device only'); if (force) setNote('Online saving needs the one-time setup (SQL) — kept on this device'); return }
+    if (r.error) { server.current = was; setOnline('Not saved online yet — will retry'); if (force) setNote('Could not save online: ' + r.error); return }
+    setOnline(back ? 'Original paper restored for everyone' : '✓ Saved for everyone · ' + tm(r.rec.saved_at)); if (force) setNote('Saved — everyone now sees this paper')
+    onSaved?.(back ? null : r.rec)
+  }
+  const pushRef = useRef(pushServer); pushRef.current = pushServer
+  useEffect(() => { const t = setInterval(() => pushRef.current(), 15000); return () => clearInterval(t) }, [])
+  // The online edits are put on the freshly built paper when it opens (Undo, Ctrl+Z, goes back to the plain paper).
+  const applyShared = rec => {
+    const d = doc(); if (!d?.body || skipShared.current) return
+    if (!rec?.h) { server.current = { h: null, o: null }; return }
+    if (d.body.innerHTML !== loadedHtml.current) return   // already editing: keep what is on screen
+    d.body.innerHTML = rec.h; d.querySelectorAll('.pe-sel,img.pe-pic').forEach(x => x.classList.remove('pe-sel', 'pe-pic'))
+    const no = { ...DEFAULTS, ...(rec.o || {}) }; oRef.current = no; setO(no)
+    server.current = { h: d.body.innerHTML, o: JSON.stringify(no) }; lastSaved.current = d.body.innerHTML
+    setOnline(`Edited by ${rec.saved_by || 'staff'} · ${tm(rec.saved_at)}`); measure()
+  }
+  const close = () => { saveDraft(); pushServer(); onClose() }   // the changes are kept (here and online) before the editor goes away
   useEffect(() => {
-    const t = setInterval(() => {
-      const d = doc(); if (!d?.body || !loadedHtml.current) return
-      const h = d.body.innerHTML; if (h === loadedHtml.current) return
-      try { localStorage.setItem(draftKey, JSON.stringify({ h, o, at: Date.now() })) } catch { /* quota or private mode */ }
-    }, 4000)
-    return () => clearInterval(t)
-  })
+    const t = setInterval(() => saveRef.current(), 3000)
+    const hide = () => { if (document.visibilityState === 'hidden') saveRef.current() }
+    const leave = () => { saveRef.current(); pushRef.current() }
+    document.addEventListener('visibilitychange', hide); window.addEventListener('pagehide', leave)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', hide); window.removeEventListener('pagehide', leave); saveRef.current() }
+  }, [])
   const keyRef = useRef(() => {})
   useEffect(() => {
     const h = e => keyRef.current(e)
@@ -138,8 +216,9 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
 
   const apply = () => {
     const d = doc(); if (!d?.head) return
+    if (!d.getElementById('pe-fonts')) { const ff = d.createElement('style'); ff.id = 'pe-fonts'; ff.textContent = MAYEK_FONTS_CSS(); d.head.appendChild(ff) }
     let st = d.getElementById('pe-style'); if (!st) { st = d.createElement('style'); st.id = 'pe-style'; d.head.appendChild(st) }
-    const css = editorCss(o) + '\nbody{min-height:1000px;outline:none}table.pe-t{border-collapse:collapse;margin:2mm 0}table.pe-t td{border:.7pt solid #555;padding:2px 6px;min-width:18mm}h1,h2,h3{break-after:avoid;margin:3mm 0 1.5mm;color:var(--ac,#132a4f)}h1{font-size:15pt}h2{font-size:12.5pt}h3{font-size:11pt}.pe-cmt{background:#fff3a3;border-bottom:2px solid #f5b400;cursor:help}.pe-fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 2px}.pe-fr>span{display:block;padding:0 3px;line-height:1.25}.pe-fr>span:first-child{border-bottom:.8pt solid currentColor}.pe-rt{border-top:.8pt solid currentColor;padding:0 2px}.q:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);column-gap:0;padding-left:0!important;text-indent:0!important}.q:has(>b:first-child)>b{grid-column:1;width:auto!important;display:block!important;text-indent:0}.q:has(>b:first-child)>*:not(b){grid-column:2;min-width:0}.q:has(>b:first-child) .o,.q:has(>b:first-child) .op{padding-left:var(--oind,0em)!important;margin-left:0!important}.o>span,.op>span{display:flex!important;gap:.4em;padding-left:0!important;text-indent:0!important;min-width:0;overflow-wrap:break-word}.o>span>i,.op>span>i{flex:none;min-width:1.9em}.sol:has(>b:first-child){display:grid!important;grid-template-columns:var(--qnum,2.6em) minmax(0,1fr);padding-left:0!important;text-indent:0!important}.sol:has(>b:first-child)>b{width:auto!important;display:block!important}.o.pic{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:1.5mm 2.5mm!important}.o.pic>span{flex-direction:column-reverse;align-items:center;text-align:center}.o.pic>span>i{text-transform:uppercase;font-size:.85em}.o.pic img.oi{width:100%;height:auto;max-height:30mm;object-fit:contain;border:.6pt solid #333;background:#fff}.pe-lock{outline:1px dotted #888}@media print{.pe-lock{outline:none!important}}.pe-tb{border:1pt solid #444;padding:3mm;margin:2mm 0;resize:both;overflow:auto;min-height:14mm}.pe-lines{margin:1.5mm 0}.pe-lines i{display:block;border-bottom:.7pt dotted #666;height:6.5mm}'
+    const css = editorCss(o) + EXTRA_CSS
     if (st.textContent !== css) st.textContent = css
     if (d.designMode !== 'on') d.designMode = 'on'
     if (d.body && d.body.spellcheck !== spell) d.body.spellcheck = spell
@@ -185,7 +264,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const mt = useRef(0), navOpen = useRef(false)
   navOpen.current = nav
   const measure = () => { clearTimeout(mt.current); mt.current = setTimeout(measureNow, 150) }
-  const measureNow = () => { const d = doc(); if (!d?.documentElement) return; smartFit(); setDocH(Math.max(phRef.current, d.documentElement.offsetHeight + 40)); setStats({ words: (d.body.textContent.match(/\S+/g) || []).length })
+  const measureNow = () => { const d = doc(); if (!d?.documentElement) return; smartFit(); syncPic(); setDocH(Math.max(phRef.current, d.documentElement.offsetHeight + 40)); setStats({ words: (d.body.textContent.match(/\S+/g) || []).length })
     const label = el => (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 52)
     if (navOpen.current) setNavItems({ heads: [...d.querySelectorAll('.sec,h1,h2,h3,.q')].slice(0, 500).map(el => ({ el, t: el.classList.contains('q') ? 'q' : 'h', text: label(el) })), cmts: [...d.querySelectorAll('.pe-cmt')].map(el => ({ el, text: el.title, ref: label(el) })) })
     try { const st = d.getSelection(); const n = st?.anchorNode; setInTable(!!(n?.nodeType === 1 ? n : n?.parentElement)?.closest('td,th')) } catch { /* ignore */ } }
@@ -211,7 +290,8 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     const d = doc(); if (!d) return
     apply(); measure(); loadedHtml.current = d.body.innerHTML
     if (oRef.current.fitOn) setTimeout(() => fitPages(oRef.current.fitPages || 8), 250)
-    try { const sv = JSON.parse(localStorage.getItem(draftKey) || 'null'); if (sv?.h && sv.h !== loadedHtml.current) setDraft(sv) } catch { /* storage unavailable */ }
+    const withDraft = rec => { applyShared(rec); drafts.getItem(draftKey).then(sv => { if (sv?.h && sv.h !== doc()?.body.innerHTML && (!rec?.saved_at || (sv.at || 0) > Date.parse(rec.saved_at))) setDraft(sv) }) }
+    if (shared !== undefined) withDraft(shared); else loadPaperEdit(shareKey).then(r => withDraft(r.rec))
     d.addEventListener('mouseup', () => {
       const pt = painter.current; if (!pt) return
       const sn = d.getSelection(); if (!sn || sn.isCollapsed || !sn.rangeCount) return
@@ -228,11 +308,12 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
       // a click on a figure (not the letterhead crest or watermark) selects it and opens Picture tools
       const im = e.target.tagName === 'IMG' && !e.target.closest('.lh,.wmk') ? e.target : null
       d.querySelectorAll('img.pe-pic').forEach(x => x.classList.remove('pe-pic'))
-      if (im) { im.classList.add('pe-pic'); setPic(true); setTab('picture'); setRibbon(true) } else { setPic(false); setTab(t => (t === 'picture' ? 'home' : t)) }
+      if (im) { im.classList.add('pe-pic'); syncPic(); setPic(true); setTab('picture'); setRibbon(true) } else { setPic(false); setPicBox(null); setTab(t => (t === 'picture' ? 'home' : t)) }
       const q = e.target.closest?.('.q, .sec, .pass, .ps, .ins, .in, .note'); d.querySelectorAll('.pe-sel').forEach(x => x.classList.remove('pe-sel'))
       if (q) { q.classList.add('pe-sel'); setSel(q.classList.contains('q') ? 'q' : q.classList.contains('sec') ? 'sec' : 'block') } else setSel(null)
     })
     d.addEventListener('keydown', e => keyRef.current(e))
+    d.addEventListener('beforeinput', e => { if (mayekRef.current && e.inputType === 'insertText' && e.data?.length === 1 && !e.isComposing && mayekType(e.data)) e.preventDefault() })
     d.addEventListener('wheel', e => wheelRef.current(e), { passive: false })
     d.addEventListener('input', measure)
     new ResizeObserver(measure).observe(d.body)
@@ -309,6 +390,49 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
 
   // ── Picture tools: size, trim the blank margin, crop by edges ──
   const picEl = () => doc()?.querySelector('img.pe-pic')
+  // ── Meitei Mayek: Bmei keys → Unicode at the caret; Bmei04 font; convert old Bmei04 text to Unicode ──
+  const mayekType = key => {
+    const d = doc(), sel = d?.getSelection(); if (!sel?.rangeCount) return false
+    if (key !== 'Backspace' && !typeBmeiKey('', key)) return false
+    const r = sel.getRangeAt(0); if (!r.collapsed) r.deleteContents()
+    let n = r.startContainer, off = r.startOffset
+    if (n.nodeType !== 3) { const t = d.createTextNode(''); r.insertNode(t); n = t; off = 0 }
+    const before = n.data.slice(0, off), after = n.data.slice(off)
+    const next = key === 'Backspace' ? [...before].slice(0, -1).join('') : typeBmeiKey(before, key)
+    if (next == null) return false
+    n.data = next + after; const nr = d.createRange(); nr.setStart(n, next.length); nr.collapse(true); sel.removeAllRanges(); sel.addRange(nr); savedRange.current = nr.cloneRange()
+    measure(); return true
+  }
+  const toggleMayek = () => { const v = !mayekRef.current; mayekRef.current = v; setMayek(v); if (!v) setMayekPad(false); setNote(v ? 'Bmei keyboard on: type Bmei04 keys' : 'Bmei keyboard off'); win()?.focus() }
+  const mayekPress = key => { const w = win(), d = doc(); if (!d) return; w.focus(); const r = savedRange.current; if (r) { const s2 = d.getSelection(); s2.removeAllRanges(); s2.addRange(r) } snap(); if (!mayekType(key)) withSel(dd => dd.execCommand('insertText', false, key === 'Backspace' ? '' : key)) }
+  const bmeiToUni = () => withSel(d => { const sn = d.getSelection(); const t = sn?.toString(); if (!t) return setNote('Select the old Bmei04 text first'); snap(); d.execCommand('insertText', false, bmeiToUnicode(t)); setNote('Converted to Unicode Meetei Mayek') })
+  function syncPic() { const im = doc()?.querySelector('img.pe-pic'); if (!im) return setPicBox(null); const r = im.getBoundingClientRect(); setPicBox({ x: r.left, y: r.top, w: r.width, h: r.height }) }
+  // Drag the corner (or the right / bottom edge) to resize: the figure keeps its shape; width is saved as a % of its column.
+  const dragStart = e => {
+    const im = picEl(); if (!im) return
+    e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId)
+    const r = im.getBoundingClientRect()
+    snap(); picDrag.current = { x: e.clientX, y: e.clientY, w: r.width, ratio: r.width / Math.max(1, r.height), col: im.parentElement?.getBoundingClientRect().width || r.width, edge: e.currentTarget.dataset.edge }
+  }
+  const dragMove = e => {
+    const st = picDrag.current, im = picEl(); if (!st || !im) return
+    const dx = (e.clientX - st.x) / kRef.current, dy = (e.clientY - st.y) / kRef.current
+    const want = st.edge === 'b' ? st.w + dy * st.ratio : st.edge === 'r' ? st.w + dx : st.w + Math.max(dx, dy * st.ratio)
+    const w = Math.min(st.col, Math.max(24, want))
+    Object.assign(im.style, { width: (w / st.col * 100).toFixed(1) + '%', maxWidth: '100%', height: 'auto', maxHeight: 'none' }); syncPic()
+  }
+  const dragEnd = () => { if (picDrag.current) { picDrag.current = null; measure() } }
+  // Crop window: drag a box over the preview to keep just that part (the sliders fine-tune it).
+  const cropDown = e => { const r = cropImg.current?.getBoundingClientRect(); if (!r) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); cropDrag.current = { r, x: e.clientX, y: e.clientY } }
+  const cropMove = e => {
+    const st = cropDrag.current; if (!st) return
+    const px = v => Math.min(1, Math.max(0, (v - st.r.left) / st.r.width)), py = v => Math.min(1, Math.max(0, (v - st.r.top) / st.r.height))
+    const x0 = Math.min(px(st.x), px(e.clientX)), x1 = Math.max(px(st.x), px(e.clientX)), y0 = Math.min(py(st.y), py(e.clientY)), y1 = Math.max(py(st.y), py(e.clientY))
+    if (x1 - x0 < 0.03 || y1 - y0 < 0.03) return
+    const c = v => Math.min(95, Math.round(v * 100))
+    setCrop(cp => ({ ...cp, l: c(x0), t: c(y0), r: c(1 - x1), b: c(1 - y1) }))
+  }
+  const cropUp = () => { cropDrag.current = null }
   const figures = () => [...(doc()?.querySelectorAll('img') || [])].filter(x => !x.closest('.lh,.wmk'))
   // width as a % of the column the figure sits in (100% = the full column); the paper's own max-height no longer limits it
   const picWidth = f => {
@@ -321,6 +445,24 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const picAlign = where => { const im = picEl(); if (!im) return; snap(); im.style.display = 'block'; im.style.marginLeft = where === 'left' ? '' : 'auto'; im.style.marginRight = where === 'right' ? '0' : where === 'center' ? 'auto' : ''; measure() }
   const trimOne = async im => { try { const s = await trimmedSrc(im); if (s) { im.src = s; return true } } catch { /* a picture from another site can't be read */ } return false }
   const picTrim = async () => { const im = picEl(); if (!im) return; snap(); setNote(await trimOne(im) ? 'Blank space trimmed' : 'No blank space to trim'); measure() }
+  // 🩹 Fix blank space: one tap removes what leaves gaps in the printed paper: page and column breaks, empty lines and boxes,
+  // stray spacing and forced breaks on any part, and sections being kept whole on one page; figures' blank edges are trimmed too.
+  const fixGaps = async () => {
+    const d = doc(); if (!d?.body) return; snap(); let n = 0
+    d.querySelectorAll('.pe-pbreak,.pe-break').forEach(el => { n++; if (!el.textContent.trim() && !el.querySelector('img,table')) el.remove(); else el.classList.remove('pe-pbreak', 'pe-break') })
+    d.body.querySelectorAll('*').forEach(el => {
+      const st = el.style; if (!st) return
+      for (const k of ['breakBefore', 'breakAfter', 'pageBreakBefore', 'pageBreakAfter', 'breakInside', 'pageBreakInside']) if (st[k]) { st[k] = ''; n++ }
+      for (const k of ['marginTop', 'marginBottom', 'paddingTop', 'paddingBottom', 'height', 'minHeight']) { const v = parseFloat(st[k]); if (v > 12 && !el.matches('img,.pe-tb,.pe-lines,.pe-lines i')) { st[k] = ''; n++ } }
+    })
+    const empty = el => !el.textContent.replace(/[\s\u00a0\u200b]/g, '') && !el.querySelector('img,table,svg,hr,input,.pe-lines,.pe-tb')
+    d.body.querySelectorAll('p,div,h1,h2,h3,span').forEach(el => { if (el.isConnected && empty(el) && (el.matches('p,h1,h2,h3') || !el.className) && !el.closest('.wmk,.wm,.lh,.mt,.cb,.op,.o,.pe-tb,.pe-lines,table')) { el.remove(); n++ } })   // only blank lines the editor or a paste made; the paper's own boxes stay
+    d.body.querySelectorAll('br+br').forEach(el => { el.remove(); n++ })
+    d.body.querySelectorAll('.q > br:last-child, .sec > br:last-child, .q > br:first-child').forEach(el => { el.remove(); n++ })
+    if (oRef.current.bal) set({ bal: false })
+    let t = 0; for (const im of figures()) if (await trimOne(im)) t++
+    measure(); setNote(n || t ? `Fixed ${n} gap${n === 1 ? '' : 's'}${t ? ` · trimmed ${t} figure${t === 1 ? '' : 's'}` : ''}` : 'No blank space found to fix')
+  }
   const trimAll = async () => { const list = figures(); if (!list.length) return setNote('No figures in this paper'); snap(); let n = 0; for (const im of list) if (await trimOne(im)) n++; setNote(n ? `Blank space trimmed in ${n} figure${n > 1 ? 's' : ''}` : 'No blank space to trim'); measure() }
   const openCrop = () => { const im = picEl(); if (im) setCrop({ src: im.src, t: 0, r: 0, b: 0, l: 0 }) }
   const applyCrop = async () => {
@@ -349,7 +491,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const doWord = () => { const out = cleanHtml().replace('<html', '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"'); download(slug + '.doc', '﻿' + out, 'application/msword'); setFileMenu(false); setNote('Word file downloaded') }
   const doHtml = () => { download(slug + '.html', cleanHtml(), 'text/html'); setFileMenu(false); setNote('HTML file downloaded') }
   const doCopy = async () => { try { await navigator.clipboard.writeText(doc().body.innerText); setNote('Paper text copied') } catch { setNote('Copy blocked by the browser') } setFileMenu(false) }
-  const reset = () => { if (!window.confirm('Undo every change and reload the original paper?')) return; setO(DEFAULTS); setSel(null); undo.current = []; redo.current = []; sync(); setGen(g => g + 1); setFileMenu(false); dropDraft() }
+  const reset = () => { if (!window.confirm('Undo every change and bring back the original paper — for everyone?')) return; skipShared.current = true; setTimeout(() => pushRef.current(true), 1500); setO(DEFAULTS); setSel(null); undo.current = []; redo.current = []; sync(); setGen(g => g + 1); setFileMenu(false); lastSaved.current = ''; dropDraft('Before “Undo all changes”') }
 
   // ── Advanced features ──
   const blockOf = () => { const n = savedRange.current?.startContainer; return (n?.nodeType === 1 ? n : n?.parentElement)?.closest('.q,.sec,.ins,.in,.note,.pass,.ps,p,div,li,td,h1,h2,h3') }
@@ -414,8 +556,15 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     const d = doc(); const t = d?.body.innerText || ''; const w = (t.match(/\S+/g) || []).length
     return [['Pages (approx.)', pages], ['Words', w], ['Characters (no spaces)', t.replace(/\s/g, '').length], ['Characters (with spaces)', t.length], ['Sections', d?.querySelectorAll('.sec').length || 0], ['Questions', d?.querySelectorAll('.q').length || 0], ['Tables', d?.querySelectorAll('table').length || 0], ['Pictures', d?.querySelectorAll('img').length || 0], ['Comments', d?.querySelectorAll('.pe-cmt').length || 0], ['Reading time', Math.max(1, Math.round(w / 200)) + ' min']]
   }
-  const restoreDraft = () => { const d = doc(); d.body.innerHTML = draft.h; if (draft.o) setO({ ...DEFAULTS, ...draft.o }); setDraft(null); measure(); setNote('Draft restored') }
-  const dropDraft = () => { try { localStorage.removeItem(draftKey) } catch { /* ignore */ } setDraft(null) }
+  const restoreDraft = () => { const d = doc(); snap(); d.body.innerHTML = draft.h; lastSaved.current = draft.h; if (draft.o) setO({ ...DEFAULTS, ...draft.o }); setDraft(null); measure(); setNote('Draft restored') }
+  // Nothing is lost: a draft that is set aside (Discard, or Undo all changes) is kept in Version history first.
+  const dropDraft = async (why = 'Changes not restored') => {
+    const sv = draft || await drafts.getItem(draftKey); setDraft(null)
+    if (sv?.h) { const v0 = await drafts.getItem(verKey); const v = Array.isArray(v0) ? v0 : []; v.unshift({ name: `${why} · ${new Date(sv.at || Date.now()).toLocaleString('en-GB')}`, at: sv.at || Date.now(), h: sv.h, o: sv.o }); await drafts.setItem(verKey, v.slice(0, 20)) }
+    await drafts.removeItem(draftKey)
+  }
+  // File → Restore my last changes: brings back the last kept draft even after the banner was closed
+  const recoverDraft = async () => { setFileMenu(false); const sv = await drafts.getItem(draftKey); if (!sv?.h) return setNote('No saved changes for this paper'); if (sv.h === doc()?.body.innerHTML) return setNote('Your last changes are already showing'); setDraft(sv) }
 
   // ── More advanced features ──
   const wrapSel = style => withSel(d => { const sn = d.getSelection(); if (!sn || sn.isCollapsed) return; snap(); const r = sn.getRangeAt(0); const sp = d.createElement('span'); Object.assign(sp.style, style); sp.appendChild(r.extractContents()); r.insertNode(sp) })
@@ -465,16 +614,16 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     d.querySelectorAll('img:not([alt])').forEach(el => out.push({ el, msg: 'A picture has no description (alt text)' }))
     setIssues(out); setDlg('check')
   }
-  const verKey = draftKey + '_v'
-  const loadVers = () => { try { setVersions(JSON.parse(localStorage.getItem(verKey) || '[]')) } catch { setVersions([]) } }
+  const loadVers = async () => { const v = await drafts.getItem(verKey); setVersions(Array.isArray(v) ? v : []) }
   const saveVersion = () => {
     const name = window.prompt('Name this version', new Date().toLocaleString('en-GB')); if (!name) return
-    try { const v = JSON.parse(localStorage.getItem(verKey) || '[]'); v.unshift({ name, at: Date.now(), h: doc().body.innerHTML, o }); localStorage.setItem(verKey, JSON.stringify(v.slice(0, 12))); setNote('Version saved') } catch { setNote('Could not save — browser storage is full') }
+    const h = doc().body.innerHTML
+    drafts.getItem(verKey).then(v0 => { const v = Array.isArray(v0) ? v0 : []; v.unshift({ name, at: Date.now(), h, o }); return drafts.setItem(verKey, v.slice(0, 20)) }).then(ok => setNote(ok ? 'Version saved' : 'Could not save — browser storage is full'))
     setFileMenu(false)
   }
   const openVersions = () => { loadVers(); setDlg('vers'); setFileMenu(false) }
   const restoreVersion = v => { if (!window.confirm(`Restore “${v.name}”? Your current text will be replaced (Ctrl+Z brings it back).`)) return; snap(); doc().body.innerHTML = v.h; if (v.o) setO({ ...DEFAULTS, ...v.o }); setDlg(null); measure() }
-  const deleteVersion = i => { try { const v = JSON.parse(localStorage.getItem(verKey) || '[]'); v.splice(i, 1); localStorage.setItem(verKey, JSON.stringify(v)); setVersions(v) } catch { /* ignore */ } }
+  const deleteVersion = async i => { const v0 = await drafts.getItem(verKey); const v = Array.isArray(v0) ? v0 : []; v.splice(i, 1); await drafts.setItem(verKey, v); setVersions(v) }
   const readAloud = () => {
     const ss = window.speechSynthesis; if (!ss) return setNote('Read aloud is not supported in this browser')
     if (reading || ss.speaking) { ss.cancel(); setReading(false); return }
@@ -488,7 +637,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     ['Insert table', addTable], ['Insert picture', () => fileRef.current?.click()], ['Insert text box', addBox], ['Insert page break', addPage], ['Add question', addQuestion], ['Add section heading', addSection], ['Insert paper map', addMap],
     ['Find and replace', () => setFind(f => f || { q: '', r: '' })], ['Print / save as PDF', doPrint], ['Download Word', doWord], ['Download HTML', doHtml], ['Word count', () => setDlg('stats')],
     ['Check paper for problems', checkPaper], ['Toggle spelling check', () => setSpell(v => !v)], ['Read aloud', readAloud], ['Dictate', dictate], ['Paragraph settings', openPara], ['Add comment', addComment],
-    ['Zoom fit width', () => setZoom(0)], ['Zoom 100%', () => setZoom(1)], ['Navigation pane', () => setNav(v => !v)], ['Auto-fit options', autoFitAll], ['Renumber questions', () => { snap(); renum() }],
+    ['Zoom fit width', () => setZoom(0)], ['Zoom 100%', () => setZoom(1)], ['Navigation pane', () => setNav(v => !v)], ['Auto-fit options', autoFitAll], ['Fix blank space', fixGaps], ['Renumber questions', () => { snap(); renum() }],
     ['Save version', saveVersion], ['Version history', openVersions], ['Keyboard shortcuts', () => setHelp(true)], ['Format painter', formatPainter], ['Lock selected block', toggleLock], ['Page setup', () => setTab('layout')],
   ]
   const tellHits = tell.trim() ? COMMANDS.filter(([n]) => n.toLowerCase().includes(tell.trim().toLowerCase())).slice(0, 8) : []
@@ -524,8 +673,9 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     const stop = () => { e.preventDefault(); e.stopPropagation() }
     const inPage = e.target?.ownerDocument === doc()
     const typing = !inPage && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')
-    if (key === 'escape') { if (help) setHelp(false); else if (find) setFind(null); else if (fileMenu) setFileMenu(false); else onClose(); return }
+    if (key === 'escape') { if (help) setHelp(false); else if (find) setFind(null); else if (fileMenu) setFileMenu(false); else close(); return }
     if (key === 'f1' && mod) { stop(); setRibbon(v => !v); return }
+    if (key === 's' && mod && !sh && !alt) { stop(); saveDraft(); pushServer(true); return }
     if (key === 'f1') { stop(); setHelp(h => !h); return }
     if (key === 'f3') { stop(); findNext(); return }
     if (typing) return
@@ -613,17 +763,29 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
 .wd-file{position:absolute;left:0;top:var(--wd-h);bottom:26px;width:270px;background:#1e3f73;z-index:5;padding:14px 0;box-shadow:6px 0 24px rgba(0,0,0,.3)}.wd-file button{display:block;width:100%;text-align:left;background:transparent;border:0;color:#fff;padding:12px 22px;font-size:13.5px;cursor:pointer}.wd-file button:hover{background:rgba(255,255,255,.14)}.wd-file h5{margin:6px 22px 4px;color:#a9c2ea;font-size:11px;letter-spacing:.1em;text-transform:uppercase}
 .wd-find{position:absolute;right:22px;top:calc(var(--wd-h) + 44px);z-index:6;width:300px;background:#fff;border:1px solid #c5cbd6;border-radius:8px;box-shadow:0 12px 34px rgba(0,0,0,.28);padding:12px;display:grid;gap:8px}.wd-find input{height:30px;border:1px solid #c5cbd6;border-radius:5px;padding:0 8px;font-size:13px;width:100%}
 @media (max-width:1100px){.wd-title b{display:none}}@media (max-width:800px){.wd-tell{display:none}}
+@media (max-width:760px){
+.wd{--wd-h:74px}
+.wd-title{flex-wrap:wrap;height:auto;min-height:var(--wd-h);padding:0 4px;row-gap:0;align-content:flex-start}
+.wd-title>.wd-qa{height:34px;min-width:40px;font-size:17px}.wd-title>.wd-qa[title^="Find"]{margin-left:auto}
+.wd-tabs{order:5;flex-basis:100%;height:38px;padding:0 2px;scroll-snap-type:x proximity}.wd-tab{padding:8px 13px;font-size:14px;scroll-snap-align:start}
+.wd-rib{min-height:0;padding:3px 4px 2px;scroll-snap-type:x proximity}.wd-g{padding:0 5px;scroll-snap-align:start}.wd-gn{display:none}.wd-gi{flex-wrap:nowrap;max-width:none}
+.wd-big{min-width:50px;padding:3px 4px;font-size:10.5px}.wd-big span{font-size:19px}.wd-b{min-width:36px;height:36px}.wd-sel{height:34px}
+.wd-ruler{display:none}.wd-canvas{padding:8px 0 24px}
+.wd-status{gap:8px;height:34px;padding:0 8px;white-space:nowrap;overflow:hidden}.wd-status .wd-words{display:none}.wd-online{max-width:38vw;overflow:hidden;text-overflow:ellipsis}.wd-note{overflow:hidden;text-overflow:ellipsis;max-width:42vw}.wd-status input[type=range]{width:90px}
+.wd-file{width:min(270px,82vw)}.wd-find{max-width:94vw}
+}
 .wd-pn{display:grid;grid-template-columns:1fr 1fr;gap:6px}.wd-pn button{height:30px;border:1px solid #c5cbd6;border-radius:5px;background:#f6f8fb;cursor:pointer;font-weight:600;font-size:12px}.wd-pn button:hover{background:#e5ebf4}
 `}</style>
 
       <div className="wd-title">
         <button className="wd-qa" onClick={doPrint} title="Print (Ctrl+P)">🖨</button>
+        <button className="wd-qa" onClick={() => { saveDraft(); pushServer(true) }} title={'Save for everyone (Ctrl+S)' + (online ? ' — ' + online : '')}>💾</button>
         <button className="wd-qa" onClick={doUndo} title="Undo (Ctrl+Z)">↶</button>
         <button className="wd-qa" onClick={doRedo} title="Redo (Ctrl+Y)">↷</button>
         <div className="wd-tabs" role="tablist">
         <button className="wd-tab file" onClick={() => setFileMenu(v => !v)}>File</button>
         <button type="button" className="wd-tab" style={{ marginLeft: 'auto', order: 9 }} title="Collapse / expand the ribbon (Ctrl+F1)" onClick={() => setRibbon(v => !v)}>{ribbon ? '⌃' : '⌄'}</button>
-        <Tab id="home">Home</Tab><Tab id="insert">Insert</Tab><Tab id="layout">Layout</Tab><Tab id="review">Review</Tab><Tab id="paper">Paper</Tab><Tab id="view">View</Tab>{pic && <button type="button" className={'wd-tab' + (tab === 'picture' ? ' on' : '')} style={tab === 'picture' ? undefined : { background: '#7c3aed' }} onClick={() => { setTab('picture'); setRibbon(true) }}>Picture tools</button>}{inTable && <button type="button" className={'wd-tab' + (tab === 'table' ? ' on' : '')} style={tab === 'table' ? undefined : { background: '#217346' }} onClick={() => setTab('table')}>Table tools</button>}
+        <Tab id="home">Home</Tab><Tab id="insert">Insert</Tab><Tab id="layout">Layout</Tab><Tab id="review">Review</Tab><Tab id="paper">Paper</Tab><Tab id="view">View</Tab><Tab id="mayek">ꯃ Meitei Mayek</Tab>{pic && <button type="button" className={'wd-tab' + (tab === 'picture' ? ' on' : '')} style={tab === 'picture' ? undefined : { background: '#7c3aed' }} onClick={() => { setTab('picture'); setRibbon(true) }}>Picture tools</button>}{inTable && <button type="button" className={'wd-tab' + (tab === 'table' ? ' on' : '')} style={tab === 'table' ? undefined : { background: '#217346' }} onClick={() => setTab('table')}>Table tools</button>}
       </div>
         <b>{title} — Paper editor</b>
         <div className="wd-tell" style={{ position: 'relative' }}>
@@ -633,7 +795,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
           </div>}
         </div>
         <button className="wd-qa" onClick={() => setFind(f => f || { q: '', r: '' })} title="Find & replace (Ctrl+F)">🔍</button>
-        <button className="wd-qa" style={{ fontSize: 18, padding: '0 12px' }} onClick={onClose} title="Close (Esc)">✕</button>
+        <button className="wd-qa" style={{ fontSize: 18, padding: '0 12px' }} onClick={() => close()} title="Close (Esc)">✕</button>
       </div>
       {ribbon && <div className="wd-rib" onMouseDown={e => { if (!/^(SELECT|INPUT|OPTION)$/.test(e.target.tagName)) e.preventDefault() }}>
         {tab === 'home' && <>
@@ -731,6 +893,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
             <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600 }}><input type="checkbox" checked={o.keep} onChange={e => set({ keep: e.target.checked })} />Keep question together</label>
             <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600 }}><input type="checkbox" checked={o.bal} onChange={e => set({ bal: e.target.checked })} />Balance columns</label>
             <Btn wide tip="Re-fit every question's options to the current font size and column width" onClick={autoFitAll}>⚡ Auto-fit all</Btn>
+            <Btn wide tip="Remove blank space: page/column breaks, empty lines, big gaps and figures' blank edges" onClick={fixGaps}>🩹 Fix blank space</Btn>
           </Group>
           <Group name="Options">
             <label style={lab}>Option layout<select className="wd-sel" value={o.opts} onChange={e => set({ opts: e.target.value })}><option value="auto">As printed</option><option value="two">2 × 2</option><option value="four">4 in a row</option><option value="one">One per line</option></select></label>
@@ -805,6 +968,18 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
           <Group name="Help"><div style={{ fontSize: 12, color: '#555', maxWidth: 260, padding: '4px 2px' }}>{sel ? `A ${sel === 'q' ? 'question' : sel === 'sec' ? 'section heading' : 'text block'} is selected (dashed outline). Click another to switch.` : 'Click a question, heading or text block on the page to select it.'}</div></Group>
         </>}
 
+        {tab === 'mayek' && <>
+          <Group name="Keyboard">
+            <Big icon="⌨" label={mayek ? 'Bmei keyboard: on' : 'Bmei keyboard: off'} onClick={toggleMayek} tip="Type with Bmei04 keys (as in Word with the Bmei04 font); letters come out as Unicode Meetei Mayek" />
+            <Big icon="🔤" label={mayekPad ? 'Hide keys' : 'Show keys'} onClick={() => { if (!mayekRef.current) toggleMayek(); setMayekPad(v => !v) }} tip="On-screen Meitei Mayek keys" />
+          </Group>
+          <Group name="Font">
+            <Big icon="ꯃ" label="Noto Meitei Mayek" onClick={() => fontFamilyPick('Noto Sans Meetei Mayek')} tip="Unicode Meetei Mayek font for the selected text" />
+            <Big icon="Ꮖ" label="Bmei04 font" onClick={() => fontFamilyPick('Bmei04')} tip="Old Bmei04 font: plain letters show as Meetei Mayek (as in Word)" />
+          </Group>
+          <Group name="Convert"><Big icon="🔁" label="Bmei04 → Unicode" onClick={bmeiToUni} tip="Turn selected text typed in the old Bmei04 font into Unicode Meetei Mayek" /></Group>
+        </>}
+
         {tab === 'view' && <>
           <Group name="Zoom">
             <Big icon="🔎" label="Fit width" onClick={() => setZoom(0)} /><Big icon="100%" label="100%" onClick={() => setZoom(1)} />
@@ -837,6 +1012,10 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
           <div className="wd-page" style={{ width: pw * k, height: docH * k }}>
             <iframe key={gen} ref={ref} title="Paper" srcDoc={html} onLoad={onLoad} scrolling="no" sandbox="allow-same-origin allow-modals"
               style={{ border: 0, background: '#fff', width: pw, height: docH, transform: `scale(${k})`, transformOrigin: 'top left', position: 'absolute', left: 0, top: 0 }} />
+            {pic && picBox && [['c', 1, 1, 'nwse-resize', 14], ['r', 1, 0.5, 'ew-resize', 10], ['b', 0.5, 1, 'ns-resize', 10]].map(([edge, fx, fy, cur, sz0]) => { const sz = touch ? sz0 + 14 : sz0; return (
+              <div key={edge} data-edge={edge} title="Drag to make the figure bigger or smaller" onPointerDown={dragStart} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={dragEnd}
+                style={{ position: 'absolute', left: (picBox.x + picBox.w * fx) * k - sz / 2, top: (picBox.y + picBox.h * fy) * k - sz / 2, width: sz, height: sz, background: '#fff', border: '2px solid #2b579a', borderRadius: edge === 'c' ? 3 : 99, cursor: cur, zIndex: 4, touchAction: 'none', boxShadow: '0 1px 4px rgba(0,0,0,.35)' }} />) })}
+            {pic && picBox && picDrag.current && <div style={{ position: 'absolute', left: (picBox.x + picBox.w) * k + 10, top: (picBox.y + picBox.h) * k - 10, zIndex: 4, background: '#2b579a', color: '#fff', fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 4 }}>{picEl()?.style.width || ''}</div>}
           </div>
         </div>
         </div>
@@ -845,9 +1024,9 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
             <h5>Export & share</h5>
             <button onClick={doPrint}>🖨 Print / Save as PDF</button><button onClick={doWord}>📝 Download Word (.doc)</button><button onClick={doHtml}>🌐 Download HTML</button><button onClick={doCopy}>📋 Copy all text</button>
             <h5 style={{ marginTop: 14 }}>Versions</h5>
-            <button onClick={saveVersion}>💾 Save a version…</button><button onClick={openVersions}>🕘 Version history…</button>
+            <button onClick={() => { saveDraft(); pushServer(true); setFileMenu(false) }}>💾 Save for everyone (Ctrl+S)</button><button onClick={recoverDraft}>♻ Restore my last changes</button><button onClick={saveVersion}>💾 Save a version…</button><button onClick={openVersions}>🕘 Version history…</button>
             <h5 style={{ marginTop: 14 }}>Document</h5>
-            <button onClick={reset}>↺ Undo all changes</button><button onClick={onClose}>✕ Close editor</button>
+            <button onClick={() => { setFileMenu(false); fixGaps() }}>🩹 Fix blank space</button><button onClick={reset}>↺ Undo all changes</button><button onClick={() => close()}>✕ Close editor</button>
           </div>)}
         {help && (
           <div className="wd-find" style={{ right: 'auto', left: '50%', top: 20, transform: 'translateX(-50%)', width: 'min(680px,94vw)', maxHeight: '80%', overflow: 'auto' }} onMouseDown={e => e.stopPropagation()}>
@@ -858,13 +1037,23 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
                 ['Double-click', 'Select a word'], ['Triple-click', 'Select a paragraph'], ['Ctrl + mouse wheel', 'Zoom in / out'], ['Drag selected text', 'Move it'], ['Right-click', 'Spelling, cut, copy, paste']].map(([a, b]) => <div key={a + b} style={{ display: 'flex', gap: 10, padding: '3px 0', borderBottom: '1px solid #eef1f5' }}><kbd style={{ flex: 'none', minWidth: 140, fontFamily: 'inherit', fontWeight: 700, color: '#2b579a' }}>{a}</kbd><span>{b}</span></div>)}
             </div>
           </div>)}
+        {mayek && mayekPad && (
+          <div className="wd-find" style={{ right: 16, left: 'auto', top: 50, width: 'min(520px,94vw)', maxHeight: '70%', overflow: 'auto' }} onMouseDown={e => { e.preventDefault(); e.stopPropagation() }}>
+            <b style={{ display: 'flex', justifyContent: 'space-between' }}>Meitei Mayek keys<button style={{ border: 0, background: 'none', cursor: 'pointer', fontSize: 16 }} onClick={() => setMayekPad(false)}>✕</button></b>
+            <BmeiKeyPad kb={{ on: true, pad: true, press: mayekPress }} style={{ marginTop: 0 }} />
+          </div>)}
         {crop && (
           <div className="wd-find" style={{ right: 'auto', left: '50%', top: 40, transform: 'translateX(-50%)', width: 'min(440px,94vw)' }} onMouseDown={e => e.stopPropagation()}>
             <b style={{ display: 'flex', justifyContent: 'space-between' }}>Crop figure<button style={{ border: 0, background: 'none', cursor: 'pointer', fontSize: 16 }} onClick={() => setCrop(null)}>✕</button></b>
             <div style={{ background: 'repeating-conic-gradient(#eef1f5 0 25%,#fff 0 50%) 0 0/16px 16px', border: '1px solid #c5cbd6', borderRadius: 6, padding: 8, textAlign: 'center' }}>
-              <img src={crop.src} alt="Crop preview" style={{ width: 'auto', height: 'auto', minHeight: 120, maxWidth: '100%', maxHeight: 220, clipPath: `inset(${crop.t}% ${crop.r}% ${crop.b}% ${crop.l}%)` }} />
+              <div style={{ position: 'relative', display: 'inline-block', cursor: 'crosshair', touchAction: 'none', userSelect: 'none' }} onPointerDown={cropDown} onPointerMove={cropMove} onPointerUp={cropUp} onPointerCancel={cropUp}>
+                <img ref={cropImg} src={crop.src} alt="Crop preview" draggable={false} style={{ display: 'block', width: 'auto', height: 'auto', minHeight: 140, maxWidth: '100%', maxHeight: 260, opacity: .35 }} />
+                <img src={crop.src} alt="" draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', clipPath: `inset(${crop.t}% ${crop.r}% ${crop.b}% ${crop.l}%)` }} />
+                <div style={{ position: 'absolute', left: crop.l + '%', top: crop.t + '%', right: crop.r + '%', bottom: crop.b + '%', border: '2px dashed #2b579a', pointerEvents: 'none' }} />
+              </div>
+              <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>Drag a box over the part to keep, or use the sliders.</div>
             </div>
-            {[['t', 'Top'], ['b', 'Bottom'], ['l', 'Left'], ['r', 'Right']].map(([k, l]) => <label key={k} style={{ display: 'grid', gridTemplateColumns: '60px 1fr 40px', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 600 }}>{l}<input type="range" min="0" max="45" value={crop[k]} onChange={e => setCrop({ ...crop, [k]: Number(e.target.value) })} /><span>{crop[k]}%</span></label>)}
+            {[['t', 'Top'], ['b', 'Bottom'], ['l', 'Left'], ['r', 'Right']].map(([k, l]) => <label key={k} style={{ display: 'grid', gridTemplateColumns: '60px 1fr 40px', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 600 }}>{l}<input type="range" min="0" max="95" value={crop[k]} onChange={e => setCrop({ ...crop, [k]: Number(e.target.value) })} /><span>{crop[k]}%</span></label>)}
             <div className="wd-pn"><button onClick={applyCrop}>Crop</button><button onClick={() => setCrop(null)}>Cancel</button></div>
           </div>)}
         {dlg === 'stats' && (
@@ -875,7 +1064,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
         {draft && (
           <div style={{ position: 'absolute', left: '50%', top: 10, transform: 'translateX(-50%)', zIndex: 7, background: '#fff8d6', border: '1px solid #e6c84a', borderRadius: 8, padding: '8px 14px', boxShadow: '0 8px 24px rgba(0,0,0,.2)', display: 'flex', gap: 10, alignItems: 'center', fontSize: 13 }}>
             A saved draft of this paper was found{draft.at ? ' (' + new Date(draft.at).toLocaleString('en-GB') + ')' : ''}.
-            <button className="wd-b wide" style={{ border: '1px solid #c5a600', background: '#ffe680' }} onClick={restoreDraft}>Restore</button><button className="wd-b wide" style={{ border: '1px solid #c5cbd6', background: '#fff' }} onClick={dropDraft}>Discard</button>
+            <button className="wd-b wide" style={{ border: '1px solid #c5a600', background: '#ffe680' }} onClick={restoreDraft}>Restore</button><button className="wd-b wide" style={{ border: '1px solid #c5cbd6', background: '#fff' }} onClick={() => dropDraft()}>Discard</button>
           </div>)}
         {dlg === 'para' && (
           <div className="wd-find" style={{ right: 'auto', left: '50%', top: 40, transform: 'translateX(-50%)', width: 360 }} onMouseDown={e => e.stopPropagation()}>
@@ -918,7 +1107,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
       </div>
 
       <div className="wd-status">
-        <span style={pages > (o.fitPages || 8) && o.fitOn ? { color: '#ffd166', fontWeight: 700 } : undefined} title={`Target: ${o.fitPages || 8} pages`}>Page 1 of ≈{pages}{pages > (o.fitPages || 8) && o.fitOn ? ' ⚠' : ''}</span><span style={{ cursor: 'pointer' }} title="Word count" onClick={() => setDlg('stats')}>{stats.words} words</span>{note && <span className="wd-note">{note}</span>}
+        <span style={pages > (o.fitPages || 8) && o.fitOn ? { color: '#ffd166', fontWeight: 700 } : undefined} title={`Target: ${o.fitPages || 8} pages`}>Page 1 of ≈{pages}{pages > (o.fitPages || 8) && o.fitOn ? ' ⚠' : ''}</span>{online && <span className="wd-online" title="Saved changes show on every device, in the preview and the print">☁ {online}</span>}<span style={{ cursor: 'pointer' }} className="wd-words" title="Word count" onClick={() => setDlg('stats')}>{stats.words} words</span>{note && <span className="wd-note">{note}</span>}
         <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
           <button className="wd-qa" style={{ height: 20, minWidth: 20, fontSize: 14 }} onClick={() => setZoom(Math.max(.4, +(k - .1).toFixed(2)))}>−</button>
           <input type="range" min="40" max="200" value={Math.round(k * 100)} onChange={e => setZoom(Number(e.target.value) / 100)} aria-label="Zoom" />
