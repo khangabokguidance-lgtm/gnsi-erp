@@ -691,12 +691,17 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:2p
   const saverCss = `@page{margin:8mm 8mm 9mm 8mm;@top-left{content:none;border:none}@top-center{content:none;border:none}@top-right{content:none;border:none}}
 .run{display:none}.sv{display:flex;align-items:flex-end;gap:4mm;margin:0 0 1.6mm;padding:0 0 1mm;border-bottom:1.2pt solid var(--ac,#132a4f);font:800 8.6pt ${F};color:var(--ac,#132a4f)}.sv b{flex:2.4;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sv span{display:flex;align-items:flex-end;gap:1.4mm;flex:1;color:#2b3550;font-weight:700}.sv i{flex:1;border-bottom:.7pt solid #8a93a8;height:3.4mm;min-width:10mm}
 .cols{column-gap:5mm}.sec{margin:1.8mm 0 1mm;padding:.5mm 2.4mm .4mm;font-size:9.4pt}.q{margin:0 0 .8mm;padding-bottom:.4mm}.o{margin:0}.pass{margin:0 0 1mm}.ins,.note{margin:1mm 0;padding:.8mm 2.4mm;line-height:1.3}.ins:before,.note:before{display:none}.fig{margin:.8mm 0 .5mm}.fig img{max-height:36mm}
-.conf{margin-top:1.2mm;font-size:7.5pt}.draft{margin:0 0 1.5mm;padding:1mm 2mm;font-size:8pt}.lh,.meta{margin-bottom:1.5mm}.lh{padding-bottom:2px}.lh h1{font-size:14px}.q{margin-bottom:2px}`  // ── Branding: logo, name, tagline, cover page, watermark, footer ──
+.conf{margin-top:1.2mm;font-size:7.5pt}.draft{margin:0 0 1.5mm;padding:1mm 2mm;font-size:8pt}.lh,.meta{margin-bottom:1.5mm}.lh{padding-bottom:2px}.lh h1{font-size:14px}.q{margin-bottom:2px}`
+  // Answers marked inside the paper for chosen sections (Practice default: GK, Science, Vocabulary — facts to learn); the other
+  // sections stay unmarked for the student to practise, and the answer key page still has every answer.
+  const markKeys = Array.isArray(pc.markSecs) ? pc.markSecs : (isPractice ? ['gk', 'science', 'vocab'] : [])
+  const markOf = x => !!x?.key && markKeys.includes(x.key)
+  // ── Branding: logo, name, tagline, cover page, watermark, footer ──
   const brand = pc.brand || {}
   const instName = brand.name?.trim() || institute?.name || 'Guidance Navodaya & Sainik Institute'
   const accent = /^#[0-9a-f]{6}$/i.test(brand.accent || '') ? brand.accent : '#ef5a2b'
   const logoImg = brand.logo && /^data:image\//.test(brand.logo) ? `<img class="logo" src="${brand.logo}" alt="">` : ''
-  const brandCss = `:root{--ac:${accent};--tint:color-mix(in srgb,${accent} 30%,#fff)}${MATH_CSS}.logo{max-height:18mm;max-width:34mm;object-fit:contain;flex:none}.bn-t{font:600 8.5pt ${F};color:#444;margin-top:1mm}
+  const brandCss = `:root{--ac:${accent};--tint:color-mix(in srgb,${accent} 30%,#fff)}${MATH_CSS}.logo{max-height:18mm;max-width:34mm;object-fit:contain;flex:none}.bn-t{font:600 8.5pt ${F};color:#444;margin-top:1mm}.o>span.ok{font-weight:800;color:#0b6b3a;background:#e3f4ea;border-radius:2pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}.o>span.ok i{color:#0b6b3a}
 .cover{display:flex;flex-direction:column;align-items:stretch;text-align:center;padding:0 2mm;position:relative}
 .cover .logo{max-height:20mm;max-width:50mm;margin:0 auto 2mm}.cover .brandname{font:800 21pt ${F};color:#141414;line-height:1.1}.cover .brandname b{color:var(--ac,#132a4f)}
 .cover .tagrow{display:flex;align-items:center;gap:4mm;justify-content:center;margin:2mm 0 0;font:600 10.5pt ${F};color:#333}.cover .tagrow i{flex:0 1 26mm;height:1.4pt;background:var(--ac,#132a4f)}
@@ -740,14 +745,15 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:2p
 <div class="tm"><span>Time: ${esc(cfg.duration || '')}</span><span>${cfg.noMarks ? '' : `Maximum Marks: ${total}`}</span></div>
 <h4>GENERAL INSTRUCTIONS FOR CANDIDATES</h4><ol>${rules.map(x => `<li>${esc(x)}</li>`).join('')}</ol>${tbl}</div>`
   }
-  const optLayout = q => {
+  const optLayout = (q, mark = false) => {
     const o = (q.opts || ['A', 'B', 'C', 'D'].map(k => ({ k, text: q['option_' + k.toLowerCase()] }))).map(x => ({ k: x.k.toLowerCase(), text: String(x.text ?? '') }))
     const len = Math.max(...o.map(x => mathPlain(x.text).length))
     const wide = pc.columns === 1 || ver.layout !== 'book'   // a one-column page has about twice the room per option
     // Automatic: options in 2 rows (a b / c d) wherever they fit in half the column; one per line only when an option is too long.
     const hasPic = o.some(x => /\[\[img:/.test(x.text))
     const cls = hasPic ? 'pic' : ['two', 'one', 'four'].includes(pc.optStyle) ? pc.optStyle : len <= (wide ? 50 : 24) ? 'two' : 'one'
-    return `<div class="o ${cls}">${o.map(x => `<span><i>(${x.k})</i> ${mathToHtml(x.text)}</span>`).join('')}</div>`
+    const right = mark && q.answer ? String(q.answer).trim().toLowerCase() : ''
+    return `<div class="o ${cls}">${o.map(x => `<span${right && x.k === right ? ' class="ok"' : ''}><i>(${x.k})</i> ${mathToHtml(x.text)}${right && x.k === right ? ' ✓' : ''}</span>`).join('')}</div>`
   }
   // Passage header for the first question of a run that shares a passage, plus the figure under a stem.
   const passageHtml = (items, i) => {
@@ -784,7 +790,7 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:2p
     x.items.forEach((q, i) => {
       if (isFigQ(q)) { run.push(q); return }
       flush()
-      out.push(`${byHead(q)}${passageHtml(x.items, i)}<div class="q"><b>${q.no}.</b><span class="t">${mathToHtml(splitStatementLines(q.question))}</span>${figHtml(q)}${optLayout(q)}</div>`)
+      out.push(`${byHead(q)}${passageHtml(x.items, i)}<div class="q"><b>${q.no}.</b><span class="t">${mathToHtml(splitStatementLines(q.question))}</span>${figHtml(q)}${optLayout(q, markOf(x))}</div>`)
     })
     flush(); return out.join('')
   }
@@ -809,11 +815,11 @@ ${saver ? `<div class="conf">${[count < qTotal(t, secs) ? `DRAFT — ${count} of
     const id = `${cfg.prefix}-${String(t).padStart(2, '0')}${series === 'practice' ? ` (for PMT-${String(t).padStart(2, '0')})` : ''}`
     const date = cfg.tests.find(x => x.no === t)?.date
     const setTag = mergeNow ? ' · ALL TEACHERS' : nSets() > 1 ? ` · SET ${SET_LETTERS[setIdx]}` : ''
-    const opts = q => (q.opts || ['A', 'B', 'C', 'D'].map(k => ({ k, text: q['option_' + k.toLowerCase()] }))).map(o => `<span>(${o.k}) ${mathToHtml(o.text)}</span>`).join('')
+    const opts = (q, mark = false) => (q.opts || ['A', 'B', 'C', 'D'].map(k => ({ k, text: q['option_' + k.toLowerCase()] }))).map(o => { const ok = mark && q.answer && String(q.answer).trim().toLowerCase() === String(o.k).toLowerCase(); return `<span${ok ? ' class="ok"' : ''}>(${o.k}) ${mathToHtml(o.text)}${ok ? ' ✓' : ''}</span>` }).join('')
     const body = key
       ? `<table><tr><th>Q</th><th>Ans</th><th>Topic</th><th>Level</th><th>Explanation</th></tr>${secs.flatMap(x => [`<tr><td colspan="5" class="sec">${esc(x.label)} · Q${x.from}–Q${lastNo(x)}</td></tr>`, ...x.items.map(q => `<tr><td>${q.no}</td><td><b>${q.answer || '—'}</b></td><td>${esc(q.topic || '')}</td><td>${esc(q.difficulty || '')}</td><td>${mathToHtml(q.explanation || '')}</td></tr>`)]).join('')}</table>`
-      : secs.map(x => (x.items.length ? s => s : s => `<div class="emptysec">${s}</div>`)(`<div class="sec">${esc(x.title)} · Q${x.from}–Q${lastNo(x)} — ${x.q} question(s)${cfg.noMarks ? '' : ' × ' + x.marks + ' mark(s)'}</div>${x.items.length || key ? '' : '<div class="empty">No questions uploaded yet for this section</div>'}${missHtml(x)}${x.items.map((q, i) => `${byHead(q)}${passageHtml(x.items, i).replace('class="pass"', 'class="pass" style="font-size:12px;margin:0 0 6px;text-align:justify"')}<div class="q"><b>${q.no}.</b> ${mathToHtml(q.question)}${figHtml(q)}<div class="o">${opts(q)}</div></div>`).join('')}`)).join('')
-    if (saver) return `<div class="sv"><b>${esc(paperName)} · ${id}${esc(setTag)}${key ? ' · ANSWER KEY' : ''}</b>${key ? '' : '<span>Name<i></i></span><span>Roll No.<i></i></span><span>Date<i></i></span>'}</div>
+      : secs.map(x => (x.items.length ? s => s : s => `<div class="emptysec">${s}</div>`)(`<div class="sec">${esc(x.title)} · Q${x.from}–Q${lastNo(x)} — ${x.q} question(s)${cfg.noMarks ? '' : ' × ' + x.marks + ' mark(s)'}</div>${x.items.length || key ? '' : '<div class="empty">No questions uploaded yet for this section</div>'}${missHtml(x)}${x.items.map((q, i) => `${byHead(q)}${passageHtml(x.items, i).replace('class="pass"', 'class="pass" style="font-size:12px;margin:0 0 6px;text-align:justify"')}<div class="q"><b>${q.no}.</b> ${mathToHtml(q.question)}${figHtml(q)}<div class="o">${opts(q, markOf(x))}</div></div>`).join('')}`)).join('')
+    if (saver) return `<div class="sv"><b>${esc(paperName)} · ${id}${esc(setTag)}${key ? ' · ANSWER KEY' : ''}</b>${key ? '' : `<span>Candidate Name<i></i></span><span>${isPractice ? 'GCC Number' : 'Roll No.'}<i></i></span><span>Date<i></i></span>`}</div>
 ${draftTop(secs)}${body}<div class="conf">${[count < qTotal(t, secs) ? `DRAFT — ${count} of ${qTotal(t, secs)} questions uploaded so far` : '', allVerified ? '' : 'NOT FULLY VERIFIED', 'Confidential until the test is held'].filter(Boolean).join(' · ')}</div>`
     return `<div class="lh">${logoImg}<h1>${esc(instName)}</h1>${brand.tagline ? `<div>${esc(brand.tagline)}</div>` : ''}<div>Mission Sainik 2027 · ${esc(paperName)}${esc(setTag)} ${key ? '· ANSWER KEY (CONFIDENTIAL)' : ''}</div></div>
 ${draftTop(secs)}<div class="meta"><span>${id}${date ? ' · ' + esc(fmtShort(date)) : ''}${esc(setTag)}</span>${cfg.noMarks ? '' : `<span>Marks: ${secs.reduce((a, x) => a + x.q * x.marks, 0)}</span><span>Time: ${esc(cfg.duration)}</span>`}</div>
@@ -1333,6 +1339,15 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                     <label style={lab}>Figure questions<select className="px-input" value={pc.figSize || 'compact'} onChange={e => setPc({ ...pc, figSize: e.target.value })}><option value="compact">Compact — 2 per row, saves paper</option><option value="medium">Medium — full width</option><option value="large">Large — full width, big figures</option></select></label>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, justifyContent: 'center' }}>{chk('rule', 'Line between columns')}{chk('banner', 'Title banner')}{chk('note', 'Instruction note')}
                       <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 700 }} title="No cover page, banner or note — one thin header line — and tighter margins and gaps, so the paper uses fewer sheets"><input type="checkbox" checked={saver} onChange={e => setPc({ ...pc, saver: e.target.checked })} />📄 Paper saver (no cover / banner, tight layout)</label></div>
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <div style={{ fontSize: 12, fontWeight: 800, color: PX.sub, marginBottom: 4 }}>✓ Mark the correct answer in the paper for:</div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', alignItems: 'center' }}>
+                        {cfg.sections.map(sc => <label key={sc.label} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}><input type="checkbox" checked={markOf(sc)} onChange={e => setPc({ ...pc, markSecs: e.target.checked ? [...new Set([...markKeys, sc.key])] : markKeys.filter(k => k !== sc.key) })} />{sc.short || sc.label}</label>)}
+                        <button type="button" className="px-btn ghost" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => setPc({ ...pc, markSecs: ['gk', 'science', 'vocab'] })}>GK + Science + Vocabulary</button>
+                        <button type="button" className="px-btn ghost" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => setPc({ ...pc, markSecs: [] })}>None (all for practice)</button>
+                      </div>
+                      <div style={{ fontSize: 11.5, color: PX.sub, marginTop: 3 }}>Marked sections show the right option in bold green with a ✓ — facts to learn. Unticked sections stay blank for practice. The answer key still has every answer.</div>
+                    </div>
                   </div>
                   <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 10, background: '#fff', border: `1px solid ${line}`, fontFamily: FONT_STACKS[pc.font][1], fontSize: `${pc.size}pt`, lineHeight: pc.line }}>
                     <b>1.</b> Sample question — what is the value of 3/4 + 1/4?&nbsp;&nbsp;<i>(a) 1/2&nbsp;&nbsp;(b) 1&nbsp;&nbsp;(c) 3/4&nbsp;&nbsp;(d) 2</i>
