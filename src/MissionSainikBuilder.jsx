@@ -677,7 +677,8 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
 .sec{background:#eef1f6;border:1px solid #c9d1de;padding:3px 8px;font-weight:700;margin:6px 0 4px}
 .q{margin:0 0 4px;page-break-inside:avoid}.o{display:grid;grid-template-columns:1fr 1fr;gap:1px 14px;margin-left:18px}
 table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:2px 5px;text-align:left;vertical-align:top}th{background:#eef1f6}
-.conf{margin-top:10px;font-size:10.5px;color:#a00;text-align:center}.pb{page-break-after:always}`
+.conf{margin-top:10px;font-size:10.5px;color:#a00;text-align:center}.pb{page-break-after:always}
+.cand{display:flex;gap:18px;align-items:flex-end;margin:0 0 8px;font-weight:700;font-size:12px}.cand span{display:flex;align-items:flex-end;gap:6px;flex:1}.cand span.w{flex:2.2}.cand i{flex:1;border-bottom:1px solid #666;height:14px;min-width:50px}`
   // One document body for one version (Set A/B/…) — paper or answer key.
   // "Exam book" layout (modelled on printed Sainik School papers): two columns, small-caps section boxes, bold numbers,
   // italic (a)(b)(c)(d) options laid out 4-up / 2-up / stacked by length, running header and page badge.
@@ -729,7 +730,7 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:2p
 <div class="tiles">${facts.map(([v, l]) => `<div class="tile"><b>${esc(String(v))}</b><span>${esc(l)}</span></div>`).join('')}</div>
 <div class="dn">DO NOT OPEN THIS BOOKLET UNTIL YOU ARE TOLD TO DO SO</div></div>
 <div class="bk"><div class="top"><div class="mid"><small>TEST BOOKLET</small><span class="codebox">${esc(id)}</span><h3>${esc(paperName)}</h3></div><div class="side">Test Booklet No.<span class="no"></span>Test Booklet Code<br><span class="setbox">${esc(setLetter)}</span></div></div>
-<div class="roll">Roll Number <span>${'<i></i>'.repeat(8)}</span></div><div class="fld"><b>Name of the Candidate</b><i></i></div><div class="fld"><b>Signature of the Candidate</b><i></i></div>
+<div class="roll">Roll Number <span>${'<i></i>'.repeat(8)}</span></div><div class="fld"><b>Name of the Candidate</b><i></i></div>${isPractice ? '<div class="fld"><b>GCC Number</b><i></i></div>' : ''}<div class="fld"><b>Signature of the Candidate</b><i></i></div>
 <div class="tm"><span>Time: ${esc(cfg.duration || '')}</span><span>${cfg.noMarks ? '' : `Maximum Marks: ${total}`}</span></div>
 <h4>GENERAL INSTRUCTIONS FOR CANDIDATES</h4><ol>${rules.map(x => `<li>${esc(x)}</li>`).join('')}</ol>${tbl}</div>`
   }
@@ -789,7 +790,8 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:2p
       if (!x.items.length) return `<div class="emptysec">${head}<div class="empty">No questions uploaded yet for this section${mergeNow ? '' : ` (Q${x.from}–Q${lastNo(x)})`}. It is left out of the printed paper.</div>${missHtml(x)}</div>`
       return head + renderItems(x) + missHtml(x)
     }).join('')
-    return `${first && pc.banner && !(brand.cover !== false && !key) ? banner + (key ? '' : '<div class="cand"><span class="w">Candidate Name<i></i></span><span>Roll No.<i></i></span><span>Date<i></i></span></div>') : ''}${draftTop(secs)}${key || !pc.note || brand.cover !== false ? '' : '<div class="note">Read each question carefully. Each question has four options; choose the one correct answer and darken its bubble on the OMR sheet. There is no negative marking.</div>'}
+    const bannerShown = first && pc.banner && !(brand.cover !== false && !key)
+    return `${bannerShown ? banner : ''}${key || !(bannerShown || (isPractice && first)) ? '' : candRow}${draftTop(secs)}${key || !pc.note || brand.cover !== false ? '' : '<div class="note">Read each question carefully. Each question has four options; choose the one correct answer and darken its bubble on the OMR sheet. There is no negative marking.</div>'}
 <div class="cols">${sections}</div>
 ${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qTotal(t, secs)} questions uploaded so far.</div>` : ''}${allVerified ? '' : '<div class="conf">NOT FULLY VERIFIED — some sections have no verification sign-off.</div>'}
 <div class="conf">All questions are confidential until the test is held.</div>`
@@ -806,6 +808,7 @@ ${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qTotal(t,
       : secs.map(x => (x.items.length ? s => s : s => `<div class="emptysec">${s}</div>`)(`<div class="sec">${esc(x.title)} · Q${x.from}–Q${lastNo(x)} — ${x.q} question(s)${cfg.noMarks ? '' : ' × ' + x.marks + ' mark(s)'}</div>${x.items.length || key ? '' : '<div class="empty">No questions uploaded yet for this section</div>'}${missHtml(x)}${x.items.map((q, i) => `${byHead(q)}${passageHtml(x.items, i).replace('class="pass"', 'class="pass" style="font-size:12px;margin:0 0 6px;text-align:justify"')}<div class="q"><b>${q.no}.</b> ${mathToHtml(q.question)}${figHtml(q)}<div class="o">${opts(q)}</div></div>`).join('')}`)).join('')
     return `<div class="lh">${logoImg}<h1>${esc(instName)}</h1>${brand.tagline ? `<div>${esc(brand.tagline)}</div>` : ''}<div>Mission Sainik 2027 · ${esc(paperName)}${esc(setTag)} ${key ? '· ANSWER KEY (CONFIDENTIAL)' : ''}</div></div>
 ${draftTop(secs)}<div class="meta"><span>${id}${date ? ' · ' + esc(fmtShort(date)) : ''}${esc(setTag)}</span>${cfg.noMarks ? '' : `<span>Marks: ${secs.reduce((a, x) => a + x.q * x.marks, 0)}</span><span>Time: ${esc(cfg.duration)}</span>`}</div>
+${key || !isPractice ? '' : candRow}
 ${key || brand.cover !== false ? '' : '<div class="note">Each question has four options. Choose the one correct answer and darken the bubble on the OMR sheet. There is no negative marking.</div>'}
 ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qTotal(t, secs)} questions uploaded so far.</div>` : ''}${allVerified ? '' : '<div class="conf">NOT FULLY VERIFIED — some sections have no verification sign-off.</div>'}
 <div class="conf">All questions are confidential until the test is held.</div>`
@@ -814,6 +817,8 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
   // On screen (the preview) the print CSS is shown as an A4 sheet on a grey desk — margins, running header and page frame
   // that @page rules only give when printing. Print output is unchanged.
   const previewCss = previewCssOf(F)
+  // Every Practice set carries blanks for the candidate's name and GCC number (other series: name and roll number).
+  const candRow = `<div class="cand"><span class="w">Candidate Name<i></i></span><span>${isPractice ? 'GCC Number' : 'Roll No.'}<i></i></span><span>Date<i></i></span></div>`
   // Figure-series rows. Compact: the rows stay inside the paper's columns (two questions side by side on a 2-column page);
   // Medium / Large: each row runs the full width of the page.
   const FIG = { compact: { span: false, q: 22, o: 16, gap: 2 }, medium: { span: true, q: 24, o: 19, gap: 2.4 }, large: { span: true, q: 30, o: 26, gap: 3.2 } }[pc.figSize] || { span: false, q: 22, o: 16, gap: 2 }
