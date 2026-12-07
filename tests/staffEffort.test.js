@@ -59,3 +59,9 @@ test('merging keeps figure questions that share the same wording but have differ
   const m = mergeTeacherSets([f(1, 'Sunder', 'data:i1'), f(2, 'Sunder', 'data:i2'), f(3, 'Kabiraj', 'data:i1'), f(4, 'Kabiraj', 'data:i3')], 2, [])
   assert.deepEqual(m.items.map(x => x.id), [1, 2, 4])   // 3 is a true repeat (same figure and options); 2 and 4 only share the wording
 })
+
+test('a teacher\'s own questions are never dropped as repeats of each other', () => {
+  const r = (id, by) => ({ id, uploaded_by: by, question: 'Same stem', option_a: '1', option_b: '2', option_c: '3', option_d: '4' })
+  const m = mergeTeacherSets([r(1, 'Sunder'), r(2, 'Sunder'), r(3, 'Kabiraj')], 5, [])
+  assert.deepEqual(m.items.map(x => x.id), [1, 2])
+})
