@@ -5,8 +5,9 @@ import { PaperPreview, questionsToCards } from './MultiQuestionAdder'
 import { PX } from './premiumUI'
 import { useStaffPhotos, findStaffPhoto } from './staffPhotos'
 
+// The preview's z-index (1500) sits above the app top bar (z 200), so its own title row is never hidden under it on phones.
 const CSS = `
-.ibp{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;background:#d9dee8}
+.ibp{position:fixed;inset:0;z-index:1500;display:flex;flex-direction:column;background:#d9dee8}
 .ibp-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:linear-gradient(135deg,#0b1c36,#14336a);color:#fff;box-shadow:0 8px 20px -10px rgba(11,28,54,.7)}
 .ibp-bar b{font-size:15px}.ibp-bar small{color:#c9d6ee}
 .ibp-bar label{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#e6eefc;cursor:pointer}
