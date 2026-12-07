@@ -445,6 +445,24 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const picAlign = where => { const im = picEl(); if (!im) return; snap(); im.style.display = 'block'; im.style.marginLeft = where === 'left' ? '' : 'auto'; im.style.marginRight = where === 'right' ? '0' : where === 'center' ? 'auto' : ''; measure() }
   const trimOne = async im => { try { const s = await trimmedSrc(im); if (s) { im.src = s; return true } } catch { /* a picture from another site can't be read */ } return false }
   const picTrim = async () => { const im = picEl(); if (!im) return; snap(); setNote(await trimOne(im) ? 'Blank space trimmed' : 'No blank space to trim'); measure() }
+  // 🩹 Fix blank space: one tap removes what leaves gaps in the printed paper: page and column breaks, empty lines and boxes,
+  // stray spacing and forced breaks on any part, and sections being kept whole on one page; figures' blank edges are trimmed too.
+  const fixGaps = async () => {
+    const d = doc(); if (!d?.body) return; snap(); let n = 0
+    d.querySelectorAll('.pe-pbreak,.pe-break').forEach(el => { n++; if (!el.textContent.trim() && !el.querySelector('img,table')) el.remove(); else el.classList.remove('pe-pbreak', 'pe-break') })
+    d.body.querySelectorAll('*').forEach(el => {
+      const st = el.style; if (!st) return
+      for (const k of ['breakBefore', 'breakAfter', 'pageBreakBefore', 'pageBreakAfter', 'breakInside', 'pageBreakInside']) if (st[k]) { st[k] = ''; n++ }
+      for (const k of ['marginTop', 'marginBottom', 'paddingTop', 'paddingBottom', 'height', 'minHeight']) { const v = parseFloat(st[k]); if (v > 12 && !el.matches('img,.pe-tb,.pe-lines,.pe-lines i')) { st[k] = ''; n++ } }
+    })
+    const empty = el => !el.textContent.replace(/[\s\u00a0\u200b]/g, '') && !el.querySelector('img,table,svg,hr,input,.pe-lines,.pe-tb')
+    d.body.querySelectorAll('p,div,h1,h2,h3,span').forEach(el => { if (el.isConnected && empty(el) && (el.matches('p,h1,h2,h3') || !el.className) && !el.closest('.wmk,.wm,.lh,.mt,.cb,.op,.o,.pe-tb,.pe-lines,table')) { el.remove(); n++ } })   // only blank lines the editor or a paste made; the paper's own boxes stay
+    d.body.querySelectorAll('br+br').forEach(el => { el.remove(); n++ })
+    d.body.querySelectorAll('.q > br:last-child, .sec > br:last-child, .q > br:first-child').forEach(el => { el.remove(); n++ })
+    if (oRef.current.bal) set({ bal: false })
+    let t = 0; for (const im of figures()) if (await trimOne(im)) t++
+    measure(); setNote(n || t ? `Fixed ${n} gap${n === 1 ? '' : 's'}${t ? ` · trimmed ${t} figure${t === 1 ? '' : 's'}` : ''}` : 'No blank space found to fix')
+  }
   const trimAll = async () => { const list = figures(); if (!list.length) return setNote('No figures in this paper'); snap(); let n = 0; for (const im of list) if (await trimOne(im)) n++; setNote(n ? `Blank space trimmed in ${n} figure${n > 1 ? 's' : ''}` : 'No blank space to trim'); measure() }
   const openCrop = () => { const im = picEl(); if (im) setCrop({ src: im.src, t: 0, r: 0, b: 0, l: 0 }) }
   const applyCrop = async () => {
@@ -619,7 +637,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     ['Insert table', addTable], ['Insert picture', () => fileRef.current?.click()], ['Insert text box', addBox], ['Insert page break', addPage], ['Add question', addQuestion], ['Add section heading', addSection], ['Insert paper map', addMap],
     ['Find and replace', () => setFind(f => f || { q: '', r: '' })], ['Print / save as PDF', doPrint], ['Download Word', doWord], ['Download HTML', doHtml], ['Word count', () => setDlg('stats')],
     ['Check paper for problems', checkPaper], ['Toggle spelling check', () => setSpell(v => !v)], ['Read aloud', readAloud], ['Dictate', dictate], ['Paragraph settings', openPara], ['Add comment', addComment],
-    ['Zoom fit width', () => setZoom(0)], ['Zoom 100%', () => setZoom(1)], ['Navigation pane', () => setNav(v => !v)], ['Auto-fit options', autoFitAll], ['Renumber questions', () => { snap(); renum() }],
+    ['Zoom fit width', () => setZoom(0)], ['Zoom 100%', () => setZoom(1)], ['Navigation pane', () => setNav(v => !v)], ['Auto-fit options', autoFitAll], ['Fix blank space', fixGaps], ['Renumber questions', () => { snap(); renum() }],
     ['Save version', saveVersion], ['Version history', openVersions], ['Keyboard shortcuts', () => setHelp(true)], ['Format painter', formatPainter], ['Lock selected block', toggleLock], ['Page setup', () => setTab('layout')],
   ]
   const tellHits = tell.trim() ? COMMANDS.filter(([n]) => n.toLowerCase().includes(tell.trim().toLowerCase())).slice(0, 8) : []
@@ -875,6 +893,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
             <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600 }}><input type="checkbox" checked={o.keep} onChange={e => set({ keep: e.target.checked })} />Keep question together</label>
             <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600 }}><input type="checkbox" checked={o.bal} onChange={e => set({ bal: e.target.checked })} />Balance columns</label>
             <Btn wide tip="Re-fit every question's options to the current font size and column width" onClick={autoFitAll}>⚡ Auto-fit all</Btn>
+            <Btn wide tip="Remove blank space: page/column breaks, empty lines, big gaps and figures' blank edges" onClick={fixGaps}>🩹 Fix blank space</Btn>
           </Group>
           <Group name="Options">
             <label style={lab}>Option layout<select className="wd-sel" value={o.opts} onChange={e => set({ opts: e.target.value })}><option value="auto">As printed</option><option value="two">2 × 2</option><option value="four">4 in a row</option><option value="one">One per line</option></select></label>
@@ -1007,7 +1026,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
             <h5 style={{ marginTop: 14 }}>Versions</h5>
             <button onClick={() => { saveDraft(); pushServer(true); setFileMenu(false) }}>💾 Save for everyone (Ctrl+S)</button><button onClick={recoverDraft}>♻ Restore my last changes</button><button onClick={saveVersion}>💾 Save a version…</button><button onClick={openVersions}>🕘 Version history…</button>
             <h5 style={{ marginTop: 14 }}>Document</h5>
-            <button onClick={reset}>↺ Undo all changes</button><button onClick={() => close()}>✕ Close editor</button>
+            <button onClick={() => { setFileMenu(false); fixGaps() }}>🩹 Fix blank space</button><button onClick={reset}>↺ Undo all changes</button><button onClick={() => close()}>✕ Close editor</button>
           </div>)}
         {help && (
           <div className="wd-find" style={{ right: 'auto', left: '50%', top: 20, transform: 'translateX(-50%)', width: 'min(680px,94vw)', maxHeight: '80%', overflow: 'auto' }} onMouseDown={e => e.stopPropagation()}>
