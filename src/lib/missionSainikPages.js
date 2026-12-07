@@ -24,6 +24,7 @@ const PAGE_CSS = `@page{size:A4;margin:0}
 @media print{html,body{background:#fff!important;margin:0!important;padding:0!important}.pgwarn{display:none!important}}`
 
 const HEAD = '.sec,.ins,.pass,.by'
+const FIG_ROWS = 4   // figure questions per piece
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()))
 
 // html: a full paper document (as the builder's `shell` makes it, without the auto-print script).
@@ -59,7 +60,24 @@ async function paginateSheet(d, sheet, body, cols, { sizes, minScale, shrinkTo }
   // Read the column settings once, now: `cols` is taken out of the document while pages are built, and a live computed style of a detached node is empty.
   const cs0 = getComputedStyle(cols)
   const cs = { columnCount: cs0.columnCount, columnGap: cs0.columnGap, columnRuleStyle: cs0.columnRuleStyle, columnRuleWidth: cs0.columnRuleWidth, columnRuleColor: cs0.columnRuleColor }
-  const nodes = [...cols.children]
+  // A run of figure questions is ONE block (.figgrid). Taller than a page it would be clipped, so cut it into short pieces that
+  // each repeat the column heading; the pages then take as many pieces as fit.
+  const splitFig = g => {
+    const kids = [...g.children], at = kids.findIndex(k => k.matches('.fgr'))
+    if (at < 0 || kids.filter(k => k.matches('.fgr')).length <= FIG_ROWS) return [g]
+    const hd = kids.find(k => k.matches('.fgh')), rows = []
+    let hold = []
+    kids.slice(at > 0 && kids[at - 1].matches('.fgi') ? at - 1 : at).forEach(k => { hold.push(k); if (k.matches('.fgr')) { rows.push(hold); hold = [] } })
+    const out = []
+    for (let i = 0; i < rows.length; i += FIG_ROWS) {
+      const piece = g.cloneNode(false)
+      if (i === 0) piece.append(...kids.slice(0, at > 0 && kids[at - 1].matches('.fgi') ? at - 1 : at))
+      else if (hd) piece.append(hd.cloneNode(true))
+      piece.append(...rows.slice(i, i + FIG_ROWS).flat()); out.push(piece)
+    }
+    return out
+  }
+  const nodes = [...cols.children].flatMap(n => n.matches('.figgrid') ? splitFig(n) : [n])
   const groups = []; let hold = []
   for (const n of nodes) { if (n.matches(HEAD)) hold.push(n); else { groups.push([...hold, n]); hold = [] } }
   if (hold.length) groups.push(hold)
