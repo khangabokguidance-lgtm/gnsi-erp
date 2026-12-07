@@ -67,7 +67,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const [zoom, setZoom] = useState(0)                 // 0 = fit width
   const [fit, setFit] = useState({ w: PAPER_W, h: 600 })
   const [docH, setDocH] = useState(1123)
-  const [ribbon, setRibbon] = useState(() => typeof window === 'undefined' || window.innerHeight >= 760)   // short screens start with the ribbon folded; a tab click opens it
+  const [ribbon, setRibbon] = useState(true)   // the ribbon always starts open (folding it on short laptop screens hid every tool); ⌃ or a double-click on a tab folds it
   const [mini, setMini] = useState(null)
   const [tell, setTell] = useState('')
   const [para, setPara] = useState({})
