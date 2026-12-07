@@ -1,0 +1,424 @@
+[
+  {
+    "q": 1,
+    "page": 1,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Which one of the following Venn diagrams represents the best relationship between Snake, Lizard, Reptiles?",
+    "stem_clean": "Which one of the following Venn diagrams represents the best relationship between Snake, Lizard, Reptiles?",
+    "items": [
+      "Snake",
+      "Lizard",
+      "Reptiles"
+    ],
+    "shape_hint": "two circles inside one (separate)",
+    "ocr_conf": 0.84,
+    "issues": []
+  },
+  {
+    "q": 2,
+    "page": 1,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Which diagram correctly represents the relationship between Human beings, Teachers Graduates?",
+    "stem_clean": "Which diagram correctly represents the relationship between Human beings, Teachers, Graduates?",
+    "items": [
+      "Human beings",
+      "Teachers",
+      "Graduates"
+    ],
+    "shape_hint": null,
+    "ocr_conf": 0.79,
+    "issues": [
+      "wording/typo fixed"
+    ]
+  },
+  {
+    "q": 3,
+    "page": 1,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Which of the following diagram represents the relationship among sun, moon and stars?",
+    "stem_clean": "Which of the following diagrams represents the relationship among sun, moon and stars?",
+    "items": [
+      "Sun",
+      "Moon",
+      "Stars"
+    ],
+    "shape_hint": "one inside another + one separate",
+    "ocr_conf": 0.83,
+    "issues": [
+      "wording/typo fixed"
+    ]
+  },
+  {
+    "q": 4,
+    "page": 1,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Which of the following diagram represents correct relationship Judge, Thief, Criminal?",
+    "stem_clean": "Which of the following diagrams represents the correct relationship Judge, Thief, Criminal?",
+    "items": [
+      "Judge",
+      "Thief",
+      "Criminal"
+    ],
+    "shape_hint": "one inside another + one separate",
+    "ocr_conf": 0.84,
+    "issues": [
+      "wording/typo fixed"
+    ]
+  },
+  {
+    "q": 5,
+    "page": 1,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Which diagram correctly represents the relationship between politician, poets and women?",
+    "stem_clean": "Which diagram correctly represents the relationship between politicians, poets and women?",
+    "items": [
+      "Politicians",
+      "Poets",
+      "Women"
+    ],
+    "shape_hint": null,
+    "ocr_conf": 0.79,
+    "issues": [
+      "wording/typo fixed"
+    ]
+  },
+  {
+    "q": 6,
+    "page": 2,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Which of the following four diagram represent correctly the relationship between musician instrumentalists, violinists?",
+    "stem_clean": "Which of the following four diagrams represent correctly the relationship between musicians, instrumentalists, violinists?",
+    "items": [
+      "Musicians",
+      "Instrumentalists",
+      "Violinists"
+    ],
+    "shape_hint": "concentric",
+    "ocr_conf": 0.85,
+    "issues": [
+      "wording/typo fixed"
+    ]
+  },
+  {
+    "q": 7,
+    "page": 2,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Choose the diagram which represent the relationship among the following:- Capsules, Antibiotics, Injection.",
+    "stem_clean": "Choose the diagram which represents the relationship among the following: Capsules, Antibiotics, Injection.",
+    "items": [
+      "Capsules Antibiotics",
+      "Injection"
+    ],
+    "shape_hint": null,
+    "ocr_conf": 0.79,
+    "issues": [
+      "wording/typo fixed",
+      "only 2 items detected, expected 3 (missing comma/word?)"
+    ]
+  },
+  {
+    "q": 8,
+    "page": 2,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Selects the efigures which represent the relationship between athletes, football players and cricket-players.",
+    "stem_clean": "Select the figures which represent the relationship between athletes, football players and cricket players.",
+    "items": [
+      "Athletes",
+      "Football players",
+      "Cricket players"
+    ],
+    "shape_hint": null,
+    "ocr_conf": 0.8,
+    "issues": [
+      "wording/typo fixed"
+    ]
+  },
+  {
+    "q": 9,
+    "page": 2,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Which of the following diagram represents the country, states and District?",
+    "stem_clean": "Which of the following diagrams represents the Country, States and Districts?",
+    "items": [
+      "Country",
+      "States",
+      "Districts"
+    ],
+    "shape_hint": "concentric",
+    "ocr_conf": 0.84,
+    "issues": [
+      "wording/typo fixed"
+    ]
+  },
+  {
+    "q": 10,
+    "page": 2,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Which of the diagram represents the given statements:- Some of the players are tennis players, some tennis players are hockey players No Cricket player is a hockey players?",
+    "stem_clean": "Which of the diagrams represents the given statements: Some of the players are tennis players; some tennis players are hockey players; no cricket player is a hockey player?",
+    "items": [],
+    "shape_hint": null,
+    "ocr_conf": 0.86,
+    "issues": [],
+    "verified": true,
+    "answer": "C",
+    "note": "4 terms but only 3 circles. Chain (c) with Tennis in the middle fits best: Tennis overlaps both ends, and the two ends (Cricket/Hockey) are disjoint. (a) fails because it lets Cricket overlap Hockey. Ambiguous question - confirm against your official key.",
+    "options": null
+  },
+  {
+    "q": 11,
+    "page": 3,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Cabinet, Home Minister, Minister.",
+    "stem_clean": "Cabinet, Home Minister, Minister.",
+    "items": [
+      "Cabinet",
+      "Home Minister",
+      "Minister"
+    ],
+    "shape_hint": "concentric",
+    "ocr_conf": 0.86,
+    "issues": [
+      "directions block repeated in Qs 11-20 (move to a single heading)"
+    ]
+  },
+  {
+    "q": 12,
+    "page": 3,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Professors, Researchers, Scientists.",
+    "stem_clean": "Professors, Researchers, Scientists.",
+    "items": [
+      "Professors",
+      "Researchers",
+      "Scientists"
+    ],
+    "shape_hint": null,
+    "ocr_conf": 0.87,
+    "issues": [
+      "directions block repeated in Qs 11-20 (move to a single heading)"
+    ]
+  },
+  {
+    "q": 13,
+    "page": 3,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Men, Rodents, Living beings.",
+    "stem_clean": "Men, Rodents, Living beings.",
+    "items": [
+      "Men",
+      "Rodents",
+      "Living beings"
+    ],
+    "shape_hint": "two circles inside one (separate)",
+    "ocr_conf": 0.87,
+    "issues": [
+      "directions block repeated in Qs 11-20 (move to a single heading)"
+    ]
+  },
+  {
+    "q": 14,
+    "page": 3,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Parents, Mothers, Fathers.",
+    "stem_clean": "Parents, Mothers, Fathers.",
+    "items": [
+      "Parents",
+      "Mothers",
+      "Fathers"
+    ],
+    "shape_hint": "two circles inside one (separate)",
+    "ocr_conf": 0.86,
+    "issues": [
+      "directions block repeated in Qs 11-20 (move to a single heading)"
+    ]
+  },
+  {
+    "q": 15,
+    "page": 3,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Nitrogen, Ice, Air.",
+    "stem_clean": "Nitrogen, Ice, Air.",
+    "items": [
+      "Nitrogen",
+      "Ice",
+      "Air"
+    ],
+    "shape_hint": "one inside another + one separate",
+    "ocr_conf": 0.87,
+    "issues": [
+      "directions block repeated in Qs 11-20 (move to a single heading)"
+    ]
+  },
+  {
+    "q": 16,
+    "page": 4,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Musicians, Singers, Women",
+    "stem_clean": "Musicians, Singers, Women",
+    "items": [
+      "Musicians",
+      "Singers",
+      "Women"
+    ],
+    "shape_hint": null,
+    "ocr_conf": 0.84,
+    "issues": [
+      "directions block repeated in Qs 11-20 (move to a single heading)"
+    ]
+  },
+  {
+    "q": 17,
+    "page": 4,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Elephants, Carnivore, Tiger.",
+    "stem_clean": "Elephants, Carnivore, Tiger.",
+    "items": [
+      "Elephants",
+      "Carnivore",
+      "Tiger"
+    ],
+    "shape_hint": "one inside another + one separate",
+    "ocr_conf": 0.86,
+    "issues": [
+      "directions block repeated in Qs 11-20 (move to a single heading)"
+    ]
+  },
+  {
+    "q": 18,
+    "page": 4,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Rings, Ornaments, Diamond Rings.",
+    "stem_clean": "Rings, Ornaments, Diamond Rings.",
+    "items": [
+      "Rings",
+      "Ornaments",
+      "Diamond Rings"
+    ],
+    "shape_hint": "concentric",
+    "ocr_conf": 0.84,
+    "issues": [
+      "directions block repeated in Qs 11-20 (move to a single heading)"
+    ]
+  },
+  {
+    "q": 19,
+    "page": 4,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Indoor games, Chess, Table tennis.",
+    "stem_clean": "Indoor games, Chess, Table tennis.",
+    "items": [
+      "Indoor games",
+      "Chess",
+      "Table tennis"
+    ],
+    "shape_hint": null,
+    "ocr_conf": 0.86,
+    "issues": [
+      "directions block repeated in Qs 11-20 (move to a single heading)"
+    ]
+  },
+  {
+    "q": 20,
+    "page": 4,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Fish, Herring, Animal living in water",
+    "stem_clean": "Fish, Herring, Animal living in water",
+    "items": [
+      "Fish",
+      "Herring",
+      "Animal living in water"
+    ],
+    "shape_hint": "concentric",
+    "ocr_conf": 0.88,
+    "issues": [
+      "directions block repeated in Qs 11-20 (move to a single heading)"
+    ]
+  },
+  {
+    "q": 21,
+    "page": 5,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Which one of the following diagrams represents the relationship among Delhi, Lucknow, Uttar Pradesh?",
+    "stem_clean": "Which one of the following diagrams represents the relationship among Delhi, Lucknow, Uttar Pradesh?",
+    "items": [
+      "Delhi",
+      "Lucknow",
+      "Uttar Pradesh"
+    ],
+    "shape_hint": "one inside another + one separate",
+    "ocr_conf": 0.83,
+    "issues": []
+  },
+  {
+    "q": 22,
+    "page": 5,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Which one of the following diagrams represents the correct relationship among day, week, year?",
+    "stem_clean": "Which one of the following diagrams represents the correct relationship among day, week, year?",
+    "items": [
+      "Day",
+      "Week",
+      "Year"
+    ],
+    "shape_hint": "concentric",
+    "ocr_conf": 0.83,
+    "issues": []
+  },
+  {
+    "q": 23,
+    "page": 5,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Which one of the following diagrams best depicts the relationship among Human Society- Youth Club. Political Party and Youths?",
+    "stem_clean": "Which one of the following diagrams best depicts the relationship among Human Society- Youth Club, Political Party and Youths?",
+    "items": [
+      "Human Society- Youth Club",
+      "Political Party",
+      "Youths"
+    ],
+    "shape_hint": null,
+    "ocr_conf": 0.84,
+    "issues": [
+      "wording/typo fixed"
+    ]
+  },
+  {
+    "q": 24,
+    "page": 5,
+    "prompt": "Choose the Venn diagram that best represents the relationship.",
+    "stem_raw": "Which one of the following diagramsre represent correct relationship among pigeon, birds, dogs?",
+    "stem_clean": "Which one of the following diagrams represents the correct relationship among Pigeons, Birds, Dogs?",
+    "items": [
+      "Pigeons",
+      "Birds",
+      "Dogs"
+    ],
+    "shape_hint": "one inside another + one separate",
+    "ocr_conf": 0.81,
+    "issues": [
+      "image option labels ['1', '2', '3', '4', 'a', 'b', 'c', 'd'] do not match printed (A)-(D)",
+      "wording/typo fixed"
+    ]
+  },
+  {
+    "q": 25,
+    "page": 5,
+    "prompt": "Answer the question in the figure.",
+    "stem_raw": "In the given figure in a the area where jackfruit represent mango trees ano coconut trees. Which nun common area in which all grown. (a) 4 (c) 7 (d) 8 (a) Option A (b) Option B (c) Option C",
+    "stem_clean": "In the given figure of a garden, the square represents the area where jackfruit trees are grown, the circle represents mango trees and the triangle represents coconut trees. Which number represents the common area in which all types of trees are grown?",
+    "items": [],
+    "shape_hint": null,
+    "ocr_conf": 0.81,
+    "issues": [],
+    "options_ocr": "(a) 4 (b) 3 (c) 7 (d) 8",
+    "verified": true,
+    "answer": "B",
+    "note": "Circle holds regions 8,2,7,3. Square covers the right half (2,3). Triangle covers the lower half (7,3). Only 3 lies in all three.",
+    "options": {
+      "A": "4",
+      "B": "3",
+      "C": "7",
+      "D": "8"
+    }
+  }
+]
