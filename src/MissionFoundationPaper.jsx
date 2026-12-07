@@ -100,7 +100,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   const model = useMemo(() => paperModel(papers, rows), [papers, rows])
   const audit = useMemo(() => auditPaper(model), [model])   // what the paper really holds: sections, options, answers, repeats
   const printModel = useMemo(() => (opt.set === 'A' ? model : paperModel(papers, rows, { set: opt.set, seed: testId })), [model, papers, rows, opt.set, testId])
-  const canEdit = p => isAdmin || isSetter(me, p)
+  const canEdit = p => isAdmin || paperCleared || isSetter(me, p)   // staff with Paper access may also fix any section's errors
   // As in Mission Sainik: a section's questions are seen only by its setter(s), its checker and the admin; the whole paper and
   // its key only by the admin and the checker. Other teachers see how many questions are in, nothing more.
   const canSee = p => canEdit(p) || (!!p?.verifier && nameMatches(me, p.verifier))
@@ -255,7 +255,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
               {!canSeeAll && keyScope.sections.length > 0 && <button type="button" className="gold" onClick={myKey} disabled={!model.total}>🔑 Answer key</button>}
               {canSeeAll && <button type="button" onClick={wordFile}>📄 Paper .doc</button>}
               {!isPractice && <button type="button" onClick={printOmr}>🟢 OMR sheet</button>}
-              {isAdmin && <button type="button" onClick={() => setEditor(true)} disabled={!model.total}>✏️ Advanced editor</button>}
+              {(isAdmin || paperCleared) && <button type="button" onClick={() => setEditor(true)} disabled={!model.total}>✏️ Advanced editor</button>}
             </div>
             {myBookSections.length > 0 && <div className="acts" style={{ marginTop: 8 }}>
               <button type="button" onClick={myBook} title="Print the questions you set, with your answer key">📖 Print my questions (book)</button>
@@ -400,7 +400,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
         )
       })()}
 
-      {editor && <PaperPreview html={paperHtml(printModel, head)} title={`${MISSION_NAME} · ${title}${opt.set !== 'A' ? ' · Set ' + opt.set : ''}`} isAdmin={isAdmin} onClose={() => setEditor(false)} />}
+      {editor && <PaperPreview html={paperHtml(printModel, head)} title={`${MISSION_NAME} · ${title}${opt.set !== 'A' ? ' · Set ' + opt.set : ''}`} isAdmin={isAdmin || paperCleared} onClose={() => setEditor(false)} />}
 
       {preview && canSeeAll && (
         <PremiumCard title="Full paper" subtitle="This is what prints. Change the layout here.">

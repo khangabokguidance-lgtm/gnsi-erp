@@ -1,5 +1,5 @@
 // MissionFoundationPaperAccess.jsx — Admin → Allotment → "Paper access" for Mission Foundation.
-// The admin ticks, by name, the staff (for example computer staff) who may see, print and download the whole Foundation paper,
+// The admin ticks, by name, the staff (for example computer staff) who may see, fix, print and download the whole Foundation paper (edit any section's questions),
 // its answer key and the .doc file from the Foundation paper and Practice Maker builders. Everyone else keeps the old rule
 // (only their own section, or the whole paper if they are its checker). Kept as one mission_sainik_settings row, names split by "|".
 import { useMemo } from 'react'
@@ -15,7 +15,7 @@ export default function MissionFoundationPaperAccess({ staffDir = [], value = ''
     if (next) await putSetting(FOUNDATION_CLEARANCE_KEY, next); else await delSetting(FOUNDATION_CLEARANCE_KEY)
   }
   return (
-    <PremiumCard title="Paper access" subtitle="Staff who may see, print and download the whole Foundation paper, its answer key and the .doc file (Foundation paper and Practice Maker). Admins always can.">
+    <PremiumCard title="Paper access" subtitle="Staff who may see, fix, print and download the whole Foundation paper: edit or correct questions in any section, open the paper editor, and download the answer key and .doc file (Foundation paper and Practice Maker). Admins always can.">
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         {names.map(n => {
           const on = picked.includes(n)
