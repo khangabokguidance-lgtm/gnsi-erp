@@ -199,3 +199,11 @@ test('framed page: a single column works; a page that is not a framed grid gives
   const s = strip()
   assert.equal(planFramePage(s.lum, s.w, s.h).found, 0)
 })
+
+test('framed page: a worked example set far above the numbered rows is left out', () => {
+  const { lum, w, h } = framedPage({ w: 800, h: 1300, cols: [100], rows: [60, 450, 620, 790, 960] })   // example, then a long gap of text, then 4 questions
+  const r = planFramePage(lum, w, h)
+  assert.equal(r.found, 4)
+  assert.ok(r.rows[0].question.y0 > 400)
+  assert.equal(planFramePage(...(p => [p.lum, p.w, p.h])(framedPage({ cols: [100], rows: [100, 330, 560] }))).found, 3)   // evenly spaced rows: nothing dropped
+})
