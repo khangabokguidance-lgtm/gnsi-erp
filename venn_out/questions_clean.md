@@ -11,7 +11,7 @@ Directions: Choose the Venn diagram that best represents the relationship.
 | 5 | Which diagram correctly represents the relationship between politicians, poets and women? | Politicians, Poets, Women |  | wording/typo fixed |
 | 6 | Which of the following four diagrams represent correctly the relationship between musicians, instrumentalists, violinists? | Musicians, Instrumentalists, Violinists | concentric | wording/typo fixed |
 | 7 | Choose the diagram which represents the relationship among the following: Capsules Antibiotics, Injection. | Capsules Antibiotics, Injection |  | wording/typo fixed; only 2 items detected, expected 3 (missing comma/word?) |
-| 8 | Select the figures which represents the relationship between athletes, football players and cricket players. | Athletes, Football players, Cricket players |  | wording/typo fixed |
+| 8 | Select the figures which represent the relationship between athletes, football players and cricket players. | Athletes, Football players, Cricket players |  | wording/typo fixed |
 | 9 | Which of the following diagrams represents the Country, States and Districts? | Country, States, Districts | concentric | wording/typo fixed |
 | 10 | Which of the diagrams represent the given statements: Some of the players are tennis players, some tennis players are hockey players. No Cricket player is a hockey player? |  |  | wording/typo fixed |
 | 11 | Cabinet, Home Minister, Minister. | Cabinet, Home Minister, Minister | concentric | directions block repeated in Qs 11-20 (move to a single heading) |

@@ -121,7 +121,7 @@
     "page": 2,
     "prompt": "Choose the Venn diagram that best represents the relationship.",
     "stem_raw": "Selects the efigures which represent the relationship between athletes, football players and cricket-players.",
-    "stem_clean": "Select the figures which represents the relationship between athletes, football players and cricket players.",
+    "stem_clean": "Select the figures which represent the relationship between athletes, football players and cricket players.",
     "items": [
       "Athletes",
       "Football players",

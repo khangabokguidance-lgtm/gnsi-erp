@@ -128,7 +128,6 @@ def hint_shape(items):
 FIXES = [
     (r"\bSelects the e?figures?\b", "Select the figures"),
     (r"\bthefollowing\b", "the following"),
-    (r"\bfigures which represents\b", "figures which represent"),
     (r"\brepresents correct relationship\b", "represents the correct relationship"),
     (r"\bhockey players No\b", "hockey players. No"), (r"\ba hockey players\b", "a hockey player"),
     (r"\bthe diagram represents the given\b", "the diagrams represent the given"),
@@ -149,6 +148,7 @@ FIXES = [
     (r"\bfive diagram\b", "diagrams"), (r"\bcountry, states and District\b", "Country, States and Districts"),
     (r"\bpigeon, birds, dogs\b", "Pigeons, Birds, Dogs"),
     (r"\bYouth Club\. Political\b", "Youth Club, Political"),
+    (r"\bfigures which represents\b", "figures which represent"),   # keep last: earlier rules re-add the "s"
 ]
 def fix(text):
     out = text
