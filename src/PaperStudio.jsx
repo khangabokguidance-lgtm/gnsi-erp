@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { trimmedSrc, croppedSrc } from './lib/figureCrop'
+import * as drafts from './lib/draftStore'
 import { typeBmeiKey } from './meetei_mayek'
 import { BmeiKeyPad } from './BmeiKeyboard'
 import { bmeiToUnicode } from './mayekSegments'
@@ -113,7 +114,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const [draft, setDraft] = useState(null)           // a saved draft found for this paper
   const oRef = useRef(DEFAULTS), phRef = useRef(1123), kRef = useRef(1)
   const painter = useRef(null), recog = useRef(null), loadedHtml = useRef('')
-  const draftKey = 'gnsi_paperstudio_' + (title || 'paper')
+  const draftKey = 'gnsi_paperstudio_' + (title || 'paper'), verKey = draftKey + '_v'
   const [fmtState, setFmtState] = useState({})
   oRef.current = o
   const doc = () => ref.current?.contentDocument
@@ -128,14 +129,22 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     const m = () => setFit({ w: el.clientWidth, h: el.clientHeight })
     m(); const ro = new ResizeObserver(m); ro.observe(el); return () => ro.disconnect()
   }, [])
+  // Every change is kept as a draft (every 3 s, and when the editor closes or the tab is hidden), so it can be restored later.
+  const lastSaved = useRef('')
+  const saveDraft = () => {
+    const d = doc(); if (!d?.body || !loadedHtml.current) return
+    const h = d.body.innerHTML; if (h === loadedHtml.current || h === lastSaved.current) return
+    lastSaved.current = h; drafts.setItem(draftKey, { h, o: oRef.current, at: Date.now() }).then(ok => { if (!ok) setNote('Could not keep a draft — browser storage is full') })
+  }
+  const saveRef = useRef(saveDraft); saveRef.current = saveDraft
+  const close = () => { saveDraft(); onClose() }   // the changes are kept before the editor goes away
   useEffect(() => {
-    const t = setInterval(() => {
-      const d = doc(); if (!d?.body || !loadedHtml.current) return
-      const h = d.body.innerHTML; if (h === loadedHtml.current) return
-      try { localStorage.setItem(draftKey, JSON.stringify({ h, o, at: Date.now() })) } catch { /* quota or private mode */ }
-    }, 4000)
-    return () => clearInterval(t)
-  })
+    const t = setInterval(() => saveRef.current(), 3000)
+    const hide = () => { if (document.visibilityState === 'hidden') saveRef.current() }
+    const leave = () => saveRef.current()
+    document.addEventListener('visibilitychange', hide); window.addEventListener('pagehide', leave)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', hide); window.removeEventListener('pagehide', leave); saveRef.current() }
+  }, [])
   const keyRef = useRef(() => {})
   useEffect(() => {
     const h = e => keyRef.current(e)
@@ -228,7 +237,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     const d = doc(); if (!d) return
     apply(); measure(); loadedHtml.current = d.body.innerHTML
     if (oRef.current.fitOn) setTimeout(() => fitPages(oRef.current.fitPages || 8), 250)
-    try { const sv = JSON.parse(localStorage.getItem(draftKey) || 'null'); if (sv?.h && sv.h !== loadedHtml.current) setDraft(sv) } catch { /* storage unavailable */ }
+    drafts.getItem(draftKey).then(sv => { if (sv?.h && sv.h !== loadedHtml.current) setDraft(sv) })
     d.addEventListener('mouseup', () => {
       const pt = painter.current; if (!pt) return
       const sn = d.getSelection(); if (!sn || sn.isCollapsed || !sn.rangeCount) return
@@ -410,7 +419,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
   const doWord = () => { const out = cleanHtml().replace('<html', '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"'); download(slug + '.doc', '﻿' + out, 'application/msword'); setFileMenu(false); setNote('Word file downloaded') }
   const doHtml = () => { download(slug + '.html', cleanHtml(), 'text/html'); setFileMenu(false); setNote('HTML file downloaded') }
   const doCopy = async () => { try { await navigator.clipboard.writeText(doc().body.innerText); setNote('Paper text copied') } catch { setNote('Copy blocked by the browser') } setFileMenu(false) }
-  const reset = () => { if (!window.confirm('Undo every change and reload the original paper?')) return; setO(DEFAULTS); setSel(null); undo.current = []; redo.current = []; sync(); setGen(g => g + 1); setFileMenu(false); dropDraft() }
+  const reset = () => { if (!window.confirm('Undo every change and reload the original paper?')) return; setO(DEFAULTS); setSel(null); undo.current = []; redo.current = []; sync(); setGen(g => g + 1); setFileMenu(false); lastSaved.current = ''; dropDraft('Before “Undo all changes”') }
 
   // ── Advanced features ──
   const blockOf = () => { const n = savedRange.current?.startContainer; return (n?.nodeType === 1 ? n : n?.parentElement)?.closest('.q,.sec,.ins,.in,.note,.pass,.ps,p,div,li,td,h1,h2,h3') }
@@ -475,8 +484,15 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     const d = doc(); const t = d?.body.innerText || ''; const w = (t.match(/\S+/g) || []).length
     return [['Pages (approx.)', pages], ['Words', w], ['Characters (no spaces)', t.replace(/\s/g, '').length], ['Characters (with spaces)', t.length], ['Sections', d?.querySelectorAll('.sec').length || 0], ['Questions', d?.querySelectorAll('.q').length || 0], ['Tables', d?.querySelectorAll('table').length || 0], ['Pictures', d?.querySelectorAll('img').length || 0], ['Comments', d?.querySelectorAll('.pe-cmt').length || 0], ['Reading time', Math.max(1, Math.round(w / 200)) + ' min']]
   }
-  const restoreDraft = () => { const d = doc(); d.body.innerHTML = draft.h; if (draft.o) setO({ ...DEFAULTS, ...draft.o }); setDraft(null); measure(); setNote('Draft restored') }
-  const dropDraft = () => { try { localStorage.removeItem(draftKey) } catch { /* ignore */ } setDraft(null) }
+  const restoreDraft = () => { const d = doc(); snap(); d.body.innerHTML = draft.h; lastSaved.current = draft.h; if (draft.o) setO({ ...DEFAULTS, ...draft.o }); setDraft(null); measure(); setNote('Draft restored') }
+  // Nothing is lost: a draft that is set aside (Discard, or Undo all changes) is kept in Version history first.
+  const dropDraft = async (why = 'Changes not restored') => {
+    const sv = draft || await drafts.getItem(draftKey); setDraft(null)
+    if (sv?.h) { const v0 = await drafts.getItem(verKey); const v = Array.isArray(v0) ? v0 : []; v.unshift({ name: `${why} · ${new Date(sv.at || Date.now()).toLocaleString('en-GB')}`, at: sv.at || Date.now(), h: sv.h, o: sv.o }); await drafts.setItem(verKey, v.slice(0, 20)) }
+    await drafts.removeItem(draftKey)
+  }
+  // File → Restore my last changes: brings back the last kept draft even after the banner was closed
+  const recoverDraft = async () => { setFileMenu(false); const sv = await drafts.getItem(draftKey); if (!sv?.h) return setNote('No saved changes for this paper'); if (sv.h === doc()?.body.innerHTML) return setNote('Your last changes are already showing'); setDraft(sv) }
 
   // ── More advanced features ──
   const wrapSel = style => withSel(d => { const sn = d.getSelection(); if (!sn || sn.isCollapsed) return; snap(); const r = sn.getRangeAt(0); const sp = d.createElement('span'); Object.assign(sp.style, style); sp.appendChild(r.extractContents()); r.insertNode(sp) })
@@ -526,16 +542,16 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     d.querySelectorAll('img:not([alt])').forEach(el => out.push({ el, msg: 'A picture has no description (alt text)' }))
     setIssues(out); setDlg('check')
   }
-  const verKey = draftKey + '_v'
-  const loadVers = () => { try { setVersions(JSON.parse(localStorage.getItem(verKey) || '[]')) } catch { setVersions([]) } }
+  const loadVers = async () => { const v = await drafts.getItem(verKey); setVersions(Array.isArray(v) ? v : []) }
   const saveVersion = () => {
     const name = window.prompt('Name this version', new Date().toLocaleString('en-GB')); if (!name) return
-    try { const v = JSON.parse(localStorage.getItem(verKey) || '[]'); v.unshift({ name, at: Date.now(), h: doc().body.innerHTML, o }); localStorage.setItem(verKey, JSON.stringify(v.slice(0, 12))); setNote('Version saved') } catch { setNote('Could not save — browser storage is full') }
+    const h = doc().body.innerHTML
+    drafts.getItem(verKey).then(v0 => { const v = Array.isArray(v0) ? v0 : []; v.unshift({ name, at: Date.now(), h, o }); return drafts.setItem(verKey, v.slice(0, 20)) }).then(ok => setNote(ok ? 'Version saved' : 'Could not save — browser storage is full'))
     setFileMenu(false)
   }
   const openVersions = () => { loadVers(); setDlg('vers'); setFileMenu(false) }
   const restoreVersion = v => { if (!window.confirm(`Restore “${v.name}”? Your current text will be replaced (Ctrl+Z brings it back).`)) return; snap(); doc().body.innerHTML = v.h; if (v.o) setO({ ...DEFAULTS, ...v.o }); setDlg(null); measure() }
-  const deleteVersion = i => { try { const v = JSON.parse(localStorage.getItem(verKey) || '[]'); v.splice(i, 1); localStorage.setItem(verKey, JSON.stringify(v)); setVersions(v) } catch { /* ignore */ } }
+  const deleteVersion = async i => { const v0 = await drafts.getItem(verKey); const v = Array.isArray(v0) ? v0 : []; v.splice(i, 1); await drafts.setItem(verKey, v); setVersions(v) }
   const readAloud = () => {
     const ss = window.speechSynthesis; if (!ss) return setNote('Read aloud is not supported in this browser')
     if (reading || ss.speaking) { ss.cancel(); setReading(false); return }
@@ -585,7 +601,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
     const stop = () => { e.preventDefault(); e.stopPropagation() }
     const inPage = e.target?.ownerDocument === doc()
     const typing = !inPage && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')
-    if (key === 'escape') { if (help) setHelp(false); else if (find) setFind(null); else if (fileMenu) setFileMenu(false); else onClose(); return }
+    if (key === 'escape') { if (help) setHelp(false); else if (find) setFind(null); else if (fileMenu) setFileMenu(false); else close(); return }
     if (key === 'f1' && mod) { stop(); setRibbon(v => !v); return }
     if (key === 'f1') { stop(); setHelp(h => !h); return }
     if (key === 'f3') { stop(); findNext(); return }
@@ -705,7 +721,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
           </div>}
         </div>
         <button className="wd-qa" onClick={() => setFind(f => f || { q: '', r: '' })} title="Find & replace (Ctrl+F)">🔍</button>
-        <button className="wd-qa" style={{ fontSize: 18, padding: '0 12px' }} onClick={onClose} title="Close (Esc)">✕</button>
+        <button className="wd-qa" style={{ fontSize: 18, padding: '0 12px' }} onClick={() => close()} title="Close (Esc)">✕</button>
       </div>
       {ribbon && <div className="wd-rib" onMouseDown={e => { if (!/^(SELECT|INPUT|OPTION)$/.test(e.target.tagName)) e.preventDefault() }}>
         {tab === 'home' && <>
@@ -933,9 +949,9 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
             <h5>Export & share</h5>
             <button onClick={doPrint}>🖨 Print / Save as PDF</button><button onClick={doWord}>📝 Download Word (.doc)</button><button onClick={doHtml}>🌐 Download HTML</button><button onClick={doCopy}>📋 Copy all text</button>
             <h5 style={{ marginTop: 14 }}>Versions</h5>
-            <button onClick={saveVersion}>💾 Save a version…</button><button onClick={openVersions}>🕘 Version history…</button>
+            <button onClick={recoverDraft}>♻ Restore my last changes</button><button onClick={saveVersion}>💾 Save a version…</button><button onClick={openVersions}>🕘 Version history…</button>
             <h5 style={{ marginTop: 14 }}>Document</h5>
-            <button onClick={reset}>↺ Undo all changes</button><button onClick={onClose}>✕ Close editor</button>
+            <button onClick={reset}>↺ Undo all changes</button><button onClick={() => close()}>✕ Close editor</button>
           </div>)}
         {help && (
           <div className="wd-find" style={{ right: 'auto', left: '50%', top: 20, transform: 'translateX(-50%)', width: 'min(680px,94vw)', maxHeight: '80%', overflow: 'auto' }} onMouseDown={e => e.stopPropagation()}>
@@ -973,7 +989,7 @@ export default function PaperStudio({ html, title, restart = false, onClose, onP
         {draft && (
           <div style={{ position: 'absolute', left: '50%', top: 10, transform: 'translateX(-50%)', zIndex: 7, background: '#fff8d6', border: '1px solid #e6c84a', borderRadius: 8, padding: '8px 14px', boxShadow: '0 8px 24px rgba(0,0,0,.2)', display: 'flex', gap: 10, alignItems: 'center', fontSize: 13 }}>
             A saved draft of this paper was found{draft.at ? ' (' + new Date(draft.at).toLocaleString('en-GB') + ')' : ''}.
-            <button className="wd-b wide" style={{ border: '1px solid #c5a600', background: '#ffe680' }} onClick={restoreDraft}>Restore</button><button className="wd-b wide" style={{ border: '1px solid #c5cbd6', background: '#fff' }} onClick={dropDraft}>Discard</button>
+            <button className="wd-b wide" style={{ border: '1px solid #c5a600', background: '#ffe680' }} onClick={restoreDraft}>Restore</button><button className="wd-b wide" style={{ border: '1px solid #c5cbd6', background: '#fff' }} onClick={() => dropDraft()}>Discard</button>
           </div>)}
         {dlg === 'para' && (
           <div className="wd-find" style={{ right: 'auto', left: '50%', top: 40, transform: 'translateX(-50%)', width: 360 }} onMouseDown={e => e.stopPropagation()}>
