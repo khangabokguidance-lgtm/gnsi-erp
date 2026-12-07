@@ -31,3 +31,16 @@ test('every preset draws, with the right number of circles', () => {
   assert.ok(vennPresetSvg('nope').includes('<circle'))
   assert.equal(new Set(VENN_PRESETS.map(p => p.id)).size, VENN_PRESETS.length)
 })
+
+test('long labels are cut with an ellipsis, and the svg is labelled for screen readers', () => {
+  const s = vennSvg({ sets: 2, labels: ['Animal living in water', 'Fish'] })
+  assert.ok(s.includes('Animal living…'))
+  assert.ok(s.includes('role="img"') && s.includes('aria-label="Venn diagram: Animal living in water, Fish"'))
+  assert.equal((vennSvg({ sets: '3', labels: [] }).match(/<circle/g) || []).length, 3)
+})
+
+test('presets keep every circle inside the 200x120 canvas and the chain keeps its ends apart', () => {
+  for (const p of VENN_PRESETS) for (const [x, y, r] of p.circles) assert.ok(x - r >= 0 && x + r <= 200 && y - r >= 0 && y + r <= 120, p.id)
+  const [a, , c] = VENN_PRESETS.find(p => p.id === 'chain3').circles
+  assert.ok(Math.hypot(a[0] - c[0], a[1] - c[1]) > a[2] + c[2])
+})
