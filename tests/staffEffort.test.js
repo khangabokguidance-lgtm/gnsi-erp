@@ -53,3 +53,9 @@ test('merging teachers keeps each set in order, drops repeats and names who is m
   assert.deepEqual(m.groups.map(g => [g.by, g.letter, g.count, g.dropped]), [['Sunder', 'A', 2, 0], ['Kabiraj', 'B', 1, 1]])
   assert.deepEqual(m.missing, [{ name: 'Bronson', have: 0, q: 2 }])
 })
+
+test('merging keeps figure questions that share the same wording but have different figures', () => {
+  const f = (id, by, img) => ({ id, uploaded_by: by, question: 'Choose the figure that completes the series.', image_data: img, option_a: 'data:a', option_b: 'data:b' })
+  const m = mergeTeacherSets([f(1, 'Sunder', 'data:i1'), f(2, 'Sunder', 'data:i2'), f(3, 'Kabiraj', 'data:i1'), f(4, 'Kabiraj', 'data:i3')], 2, [])
+  assert.deepEqual(m.items.map(x => x.id), [1, 2, 4])   // 3 is a true repeat (same figure and options); 2 and 4 only share the wording
+})

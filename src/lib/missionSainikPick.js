@@ -78,7 +78,9 @@ export function mergeTeacherSets(list, q, setters = [], same = (a, b) => String(
   const seen = new Set(), items = [], groups = []
   flavours(list, q).forEach(f => {
     let dropped = 0
-    const mine = f.items.slice(0, q).filter(x => { const k = norm(x.question); if (k && seen.has(k)) { dropped++; return false } if (k) seen.add(k); return true })
+    // A repeat = the same wording AND the same figure and options: figure-series questions all share "Choose the figure that completes the series", so wording alone would drop all but one.
+    const keyOf = x => { const k = norm(x.question); if (!k) return ''; return [k, x.image_data || '', ...(Array.isArray(x.opts) ? x.opts.map(o => o?.text ?? o) : ['option_a', 'option_b', 'option_c', 'option_d'].map(n => x[n]))].map(norm).join('\u0001') }
+    const mine = f.items.slice(0, q).filter(x => { const k = keyOf(x); if (k && seen.has(k)) { dropped++; return false } if (k) seen.add(k); return true })
     groups.push({ by: f.by, letter: f.letter, count: mine.length, dropped })
     mine.forEach(x => items.push({ ...x, by: f.by }))
   })
