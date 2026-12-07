@@ -28,3 +28,10 @@ Each page is labelled `text`, `text+images`, `ocr` or `empty`.
 
 In the app, the same idea is `src/lib/textExtract.js` (PDF text via pdf.js; picture pages via the existing `/api/gemini`
 page-image reader), reached from Question Bank → Bulk Paste → "Read text from PDF / photo".
+
+## Word (.docx) input
+
+`python tools/venn_pdf_tool.py exam.docx -o out` runs the same detector on a Word file whose questions are pictures
+(e.g. an export from the ERP's PDF import): it walks the document in order, starts a question at each "N." paragraph,
+OCRs the pictures after it (bare and with a white border, keeping the better read) and takes the picture with sentence
+text as the stem.

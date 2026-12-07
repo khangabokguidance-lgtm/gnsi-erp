@@ -40,6 +40,7 @@ import { makeVersion, paperHealth, csvToQuestionText, CSV_TEMPLATE, wordWrap, me
 import PaperPreview from './PaperPreview'
 import { withPrintAllowed } from './lib/printGuard'
 import { bookCss as bookCssOf, previewCss as previewCssOf } from './lib/missionSainikPaperCss'
+import { paginateHtml } from './lib/missionSainikPages'
 import QuestionFilterBar from './QuestionFilterBar'
 import { EMPTY_FILTER, filterQuestions } from './lib/questionFilter'
 import MissionSainikStaffBoard from './MissionSainikStaffBoard'
@@ -685,12 +686,23 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:2p
   // Print frame: A4, even margins, a thin ruled running header (not on the first page, which has the banner) and a thin ruled footer
   // (institute line on the left, "Page x of y" on the right). The rules run across the text width only, so nothing touches the paper edge.
   const bookCss = bookCssOf(pc, F, runHead)
+  // Paper saver (on by default for Practice): no cover/booklet pages, no big title banner or note — one thin line carries the
+  // paper's name and the Name / Roll / Date blanks — and tighter margins and gaps, so a practice set uses fewer sheets.
+  const saver = pc.saver ?? isPractice
+  const saverCss = `@page{margin:8mm 8mm 9mm 8mm;@top-left{content:none;border:none}@top-center{content:none;border:none}@top-right{content:none;border:none}}
+.run{display:none}.sv{display:flex;align-items:flex-end;gap:4mm;margin:0 0 1.6mm;padding:0 0 1mm;border-bottom:1.2pt solid var(--ac,#132a4f);font:800 8.6pt ${F};color:var(--ac,#132a4f)}.sv b{flex:2.4;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sv span{display:flex;align-items:flex-end;gap:1.4mm;flex:1;color:#2b3550;font-weight:700}.sv i{flex:1;border-bottom:.7pt solid #8a93a8;height:3.4mm;min-width:10mm}
+.cols{column-gap:5mm}.sec{margin:1.8mm 0 1mm;padding:.5mm 2.4mm .4mm;font-size:9.4pt}.q{margin:0 0 .8mm;padding-bottom:.4mm}.o{margin:0}.pass{margin:0 0 1mm}.ins,.note{margin:1mm 0;padding:.8mm 2.4mm;line-height:1.3}.ins:before,.note:before{display:none}.fig{margin:.8mm 0 .5mm}.fig img{max-height:36mm}
+.conf{margin-top:1.2mm;font-size:7.5pt}.draft{margin:0 0 1.5mm;padding:1mm 2mm;font-size:8pt}.lh,.meta{margin-bottom:1.5mm}.lh{padding-bottom:2px}.lh h1{font-size:14px}.q{margin-bottom:2px}`
+  // Answers marked inside the paper for chosen sections (Practice default: GK, Science, Vocabulary — facts to learn); the other
+  // sections stay unmarked for the student to practise, and the answer key page still has every answer.
+  const markKeys = Array.isArray(pc.markSecs) ? pc.markSecs : (isPractice ? ['gk', 'science', 'vocab'] : [])
+  const markOf = x => !!x?.key && markKeys.includes(x.key)
   // ── Branding: logo, name, tagline, cover page, watermark, footer ──
   const brand = pc.brand || {}
   const instName = brand.name?.trim() || institute?.name || 'Guidance Navodaya & Sainik Institute'
   const accent = /^#[0-9a-f]{6}$/i.test(brand.accent || '') ? brand.accent : '#ef5a2b'
   const logoImg = brand.logo && /^data:image\//.test(brand.logo) ? `<img class="logo" src="${brand.logo}" alt="">` : ''
-  const brandCss = `:root{--ac:${accent};--tint:color-mix(in srgb,${accent} 30%,#fff)}${MATH_CSS}.logo{max-height:18mm;max-width:34mm;object-fit:contain;flex:none}.bn-t{font:600 8.5pt ${F};color:#444;margin-top:1mm}
+  const brandCss = `:root{--ac:${accent};--tint:color-mix(in srgb,${accent} 30%,#fff)}${MATH_CSS}.logo{max-height:18mm;max-width:34mm;object-fit:contain;flex:none}.bn-t{font:600 8.5pt ${F};color:#444;margin-top:1mm}.o>span.ok{font-weight:800;color:#0b6b3a;background:#e3f4ea;border-radius:2pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}.o>span.ok i{color:#0b6b3a}
 .cover{display:flex;flex-direction:column;align-items:stretch;text-align:center;padding:0 2mm;position:relative}
 .cover .logo{max-height:20mm;max-width:50mm;margin:0 auto 2mm}.cover .brandname{font:800 21pt ${F};color:#141414;line-height:1.1}.cover .brandname b{color:var(--ac,#132a4f)}
 .cover .tagrow{display:flex;align-items:center;gap:4mm;justify-content:center;margin:2mm 0 0;font:600 10.5pt ${F};color:#333}.cover .tagrow i{flex:0 1 26mm;height:1.4pt;background:var(--ac,#132a4f)}
@@ -711,7 +723,7 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:2p
 .wm{position:fixed;left:0;right:0;top:42%;text-align:center;font:800 64pt ${F};color:rgba(19,42,79,.07);transform:rotate(-28deg);z-index:0;pointer-events:none;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .ftr{position:fixed;left:0;right:0;bottom:0;text-align:center;font:600 8pt ${F};color:#555;border-top:.5pt solid #bbb;padding-top:1mm}`
   const coverHtml = (t, key, setIdx) => {
-    if (brand.cover === false || key) return ''   // on unless an admin turns it off
+    if (saver || brand.cover === false || key) return ''   // on unless an admin turns it off (Paper saver never prints a cover)
     const secs = assemble(t, setIdx)
     const id = `${cfg.prefix}-${String(t).padStart(2, '0')}${series === 'practice' ? ` (for PMT-${String(t).padStart(2, '0')})` : ''}`
     const date = cfg.tests.find(x => x.no === t)?.date
@@ -734,14 +746,15 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:2p
 <div class="tm"><span>Time: ${esc(cfg.duration || '')}</span><span>${cfg.noMarks ? '' : `Maximum Marks: ${total}`}</span></div>
 <h4>GENERAL INSTRUCTIONS FOR CANDIDATES</h4><ol>${rules.map(x => `<li>${esc(x)}</li>`).join('')}</ol>${tbl}</div>`
   }
-  const optLayout = q => {
+  const optLayout = (q, mark = false) => {
     const o = (q.opts || ['A', 'B', 'C', 'D'].map(k => ({ k, text: q['option_' + k.toLowerCase()] }))).map(x => ({ k: x.k.toLowerCase(), text: String(x.text ?? '') }))
     const len = Math.max(...o.map(x => mathPlain(x.text).length))
     const wide = pc.columns === 1 || ver.layout !== 'book'   // a one-column page has about twice the room per option
     // Automatic: options in 2 rows (a b / c d) wherever they fit in half the column; one per line only when an option is too long.
     const hasPic = o.some(x => /\[\[img:/.test(x.text))
     const cls = hasPic ? 'pic' : ['two', 'one', 'four'].includes(pc.optStyle) ? pc.optStyle : len <= (wide ? 50 : 24) ? 'two' : 'one'
-    return `<div class="o ${cls}">${o.map(x => `<span><i>(${x.k})</i> ${mathToHtml(x.text)}</span>`).join('')}</div>`
+    const right = mark && q.answer ? String(q.answer).trim().toLowerCase() : ''
+    return `<div class="o ${cls}">${o.map(x => `<span${right && x.k === right ? ' class="ok"' : ''}><i>(${x.k})</i> ${mathToHtml(x.text)}${right && x.k === right ? ' ✓' : ''}</span>`).join('')}</div>`
   }
   // Passage header for the first question of a run that shares a passage, plus the figure under a stem.
   const passageHtml = (items, i) => {
@@ -778,7 +791,7 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:2p
     x.items.forEach((q, i) => {
       if (isFigQ(q)) { run.push(q); return }
       flush()
-      out.push(`${byHead(q)}${passageHtml(x.items, i)}<div class="q"><b>${q.no}.</b><span class="t">${mathToHtml(splitStatementLines(q.question))}</span>${figHtml(q)}${optLayout(q)}</div>`)
+      out.push(`${byHead(q)}${passageHtml(x.items, i)}<div class="q"><b>${q.no}.</b><span class="t">${mathToHtml(splitStatementLines(q.question))}</span>${figHtml(q)}${optLayout(q, markOf(x))}</div>`)
     })
     flush(); return out.join('')
   }
@@ -791,10 +804,11 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:2p
       return head + renderItems(x) + missHtml(x)
     }).join('')
     const bannerShown = first && pc.banner && !(brand.cover !== false && !key)
-    return `${bannerShown ? banner : ''}${key || !(bannerShown || (isPractice && first)) ? '' : candRow}${draftTop(secs)}${key || !pc.note || brand.cover !== false ? '' : '<div class="note">Read each question carefully. Each question has four options; choose the one correct answer and darken its bubble on the OMR sheet. There is no negative marking.</div>'}
+    const svLine = `<div class="sv"><b>${esc(paperName)} · ${esc(id)}${esc(setTag)}${key ? ' · ANSWER KEY' : ''}</b>${key ? '' : `<span>Candidate Name<i></i></span><span>${isPractice ? 'GCC Number' : 'Roll No.'}<i></i></span><span>Date<i></i></span>`}</div>`
+    return `${saver ? (first ? svLine : '') : `${bannerShown ? banner : ''}${key || !(bannerShown || (isPractice && first)) ? '' : candRow}`}${draftTop(secs)}${saver || key || !pc.note || brand.cover !== false ? '' : '<div class="note">Read each question carefully. Each question has four options; choose the one correct answer and darken its bubble on the OMR sheet. There is no negative marking.</div>'}
 <div class="cols">${sections}</div>
-${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qTotal(t, secs)} questions uploaded so far.</div>` : ''}${allVerified ? '' : '<div class="conf">NOT FULLY VERIFIED — some sections have no verification sign-off.</div>'}
-<div class="conf">All questions are confidential until the test is held.</div>`
+${saver ? `<div class="conf">${[count < qTotal(t, secs) ? `DRAFT — ${count} of ${qTotal(t, secs)} questions uploaded so far` : '', allVerified ? '' : 'NOT FULLY VERIFIED', 'Confidential until the test is held'].filter(Boolean).join(' · ')}</div>` : `${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qTotal(t, secs)} questions uploaded so far.</div>` : ''}${allVerified ? '' : '<div class="conf">NOT FULLY VERIFIED — some sections have no verification sign-off.</div>'}
+<div class="conf">All questions are confidential until the test is held.</div>`}`
   }
   const docBody = (t, key, setIdx) => {
     const secs = assemble(t, setIdx); const count = secs.reduce((a, x) => a + x.items.length, 0)
@@ -802,10 +816,12 @@ ${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qTotal(t,
     const id = `${cfg.prefix}-${String(t).padStart(2, '0')}${series === 'practice' ? ` (for PMT-${String(t).padStart(2, '0')})` : ''}`
     const date = cfg.tests.find(x => x.no === t)?.date
     const setTag = mergeNow ? ' · ALL TEACHERS' : nSets() > 1 ? ` · SET ${SET_LETTERS[setIdx]}` : ''
-    const opts = q => (q.opts || ['A', 'B', 'C', 'D'].map(k => ({ k, text: q['option_' + k.toLowerCase()] }))).map(o => `<span>(${o.k}) ${mathToHtml(o.text)}</span>`).join('')
+    const opts = (q, mark = false) => (q.opts || ['A', 'B', 'C', 'D'].map(k => ({ k, text: q['option_' + k.toLowerCase()] }))).map(o => { const ok = mark && q.answer && String(q.answer).trim().toLowerCase() === String(o.k).toLowerCase(); return `<span${ok ? ' class="ok"' : ''}>(${o.k}) ${mathToHtml(o.text)}${ok ? ' ✓' : ''}</span>` }).join('')
     const body = key
       ? `<table><tr><th>Q</th><th>Ans</th><th>Topic</th><th>Level</th><th>Explanation</th></tr>${secs.flatMap(x => [`<tr><td colspan="5" class="sec">${esc(x.label)} · Q${x.from}–Q${lastNo(x)}</td></tr>`, ...x.items.map(q => `<tr><td>${q.no}</td><td><b>${q.answer || '—'}</b></td><td>${esc(q.topic || '')}</td><td>${esc(q.difficulty || '')}</td><td>${mathToHtml(q.explanation || '')}</td></tr>`)]).join('')}</table>`
-      : secs.map(x => (x.items.length ? s => s : s => `<div class="emptysec">${s}</div>`)(`<div class="sec">${esc(x.title)} · Q${x.from}–Q${lastNo(x)} — ${x.q} question(s)${cfg.noMarks ? '' : ' × ' + x.marks + ' mark(s)'}</div>${x.items.length || key ? '' : '<div class="empty">No questions uploaded yet for this section</div>'}${missHtml(x)}${x.items.map((q, i) => `${byHead(q)}${passageHtml(x.items, i).replace('class="pass"', 'class="pass" style="font-size:12px;margin:0 0 6px;text-align:justify"')}<div class="q"><b>${q.no}.</b> ${mathToHtml(q.question)}${figHtml(q)}<div class="o">${opts(q)}</div></div>`).join('')}`)).join('')
+      : secs.map(x => (x.items.length ? s => s : s => `<div class="emptysec">${s}</div>`)(`<div class="sec">${esc(x.title)} · Q${x.from}–Q${lastNo(x)} — ${x.q} question(s)${cfg.noMarks ? '' : ' × ' + x.marks + ' mark(s)'}</div>${x.items.length || key ? '' : '<div class="empty">No questions uploaded yet for this section</div>'}${missHtml(x)}${x.items.map((q, i) => `${byHead(q)}${passageHtml(x.items, i).replace('class="pass"', 'class="pass" style="font-size:12px;margin:0 0 6px;text-align:justify"')}<div class="q"><b>${q.no}.</b> ${mathToHtml(q.question)}${figHtml(q)}<div class="o">${opts(q, markOf(x))}</div></div>`).join('')}`)).join('')
+    if (saver) return `<div class="sv"><b>${esc(paperName)} · ${id}${esc(setTag)}${key ? ' · ANSWER KEY' : ''}</b>${key ? '' : `<span>Candidate Name<i></i></span><span>${isPractice ? 'GCC Number' : 'Roll No.'}<i></i></span><span>Date<i></i></span>`}</div>
+${draftTop(secs)}${body}<div class="conf">${[count < qTotal(t, secs) ? `DRAFT — ${count} of ${qTotal(t, secs)} questions uploaded so far` : '', allVerified ? '' : 'NOT FULLY VERIFIED', 'Confidential until the test is held'].filter(Boolean).join(' · ')}</div>`
     return `<div class="lh">${logoImg}<h1>${esc(instName)}</h1>${brand.tagline ? `<div>${esc(brand.tagline)}</div>` : ''}<div>Mission Sainik 2027 · ${esc(paperName)}${esc(setTag)} ${key ? '· ANSWER KEY (CONFIDENTIAL)' : ''}</div></div>
 ${draftTop(secs)}<div class="meta"><span>${id}${date ? ' · ' + esc(fmtShort(date)) : ''}${esc(setTag)}</span>${cfg.noMarks ? '' : `<span>Marks: ${secs.reduce((a, x) => a + x.q * x.marks, 0)}</span><span>Time: ${esc(cfg.duration)}</span>`}</div>
 ${key || !isPractice ? '' : candRow}
@@ -826,7 +842,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
   const figCss = `.figgrid{${FIG.span ? 'column-span:all;' : ''}margin:0 0 ${FIG.gap}mm}.fgi{font-size:.95em;margin:0 0 1.5mm;break-after:avoid}.fgh{display:grid;grid-template-columns:${figCols};column-gap:${FIG.span ? 6 : 3}mm;font:700 7pt ${F};letter-spacing:.1em;text-transform:uppercase;text-align:center;color:#4a5366;border-bottom:.5pt solid #b9c0cf;padding-bottom:.8mm;margin-bottom:${FIG.gap}mm;break-after:avoid}
 .fgr{display:grid;grid-template-columns:${figCols};width:100%;box-sizing:border-box;overflow:hidden;column-gap:${FIG.span ? 6 : 3}mm;align-items:center;break-inside:avoid;margin:0 0 ${FIG.gap}mm}.fgn{font-size:1.05em;color:var(--ac,#132a4f)}.fgq img{width:100%;max-height:${FIG.q}mm;object-fit:contain;display:block}
 .fgo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:${FIG.span ? 2 : 1.4}mm;border-left:.6pt solid #999;padding-left:${FIG.span ? 5 : 2.5}mm}.fgo figure{margin:0;text-align:center}.fgo img{box-sizing:border-box;width:100%;height:auto;max-height:${FIG.o}mm;object-fit:contain;display:block;border:.6pt solid #333;background:#fff}.fgo figcaption{font-size:${FIG.span ? 8.5 : 7.5}pt;margin-top:.5mm}`
-  const shell = (bodies, title, auto) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${ver.layout === 'book' ? bookCss : docCss}${figCss}${brandCss}${previewCss}</style></head><body>${pc.border && pc.border !== 'none' ? '<div class="pgb"></div>' : ''}${brand.watermark?.trim() ? `<div class="wm">${esc(brand.watermark.trim())}</div>` : ''}${bodies.map((b, i) => `<div class="sheet"><div class="run">${esc(runHead)}</div><div class="${i < bodies.length - 1 ? 'pb' : ''}">${b}</div><div class="pgno">${brand.footer?.trim() ? esc(brand.footer.trim()) + ' · ' : ''}P-${i + 1}</div></div>`).join('')}${auto ? '<script>window.onload=()=>window.print()</script>' : ''}</body></html>`
+  const shell = (bodies, title, auto) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${ver.layout === 'book' ? bookCss : docCss}${figCss}${brandCss}${previewCss}${saver ? saverCss : ''}</style></head><body>${pc.border && pc.border !== 'none' ? '<div class="pgb"></div>' : ''}${brand.watermark?.trim() ? `<div class="wm">${esc(brand.watermark.trim())}</div>` : ''}${bodies.map((b, i) => `<div class="sheet"><div class="run">${esc(runHead)}</div><div class="${i < bodies.length - 1 ? 'pb' : ''}">${b}</div><div class="pgno">${brand.footer?.trim() ? esc(brand.footer.trim()) + ' · ' : ''}P-${i + 1}</div></div>`).join('')}${auto ? '<script>window.onload=()=>window.print()</script>' : ''}</body></html>`
   const docTitle = (t, key) => `${cfg.prefix}-${String(t).padStart(2, '0')} ${key ? 'Answer Key' : 'Question Paper'}${mergeNow ? ' (all teachers)' : ''}`
   const ready0 = t => { if (blocked(t)) { setMsg(`🔒 Locked until ${fmtShort(dateOf(t))} (embargo). Ask an admin.`); return false } if (!live(t).some(x => get(t, x.label).length)) { setMsg('❌ No questions uploaded for this test yet.'); return false } return true }
   // Sections with no questions are left out of a printed paper; say so first.
@@ -834,14 +850,39 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
     const empty = printLive(t).filter(sc => !get(t, sc.label).length).map(sc => sc.title || sc.label)
     return !empty.length || window.confirm(`${empty.join(', ')} ${empty.length > 1 ? 'have' : 'has'} no questions yet and will be left out of the printed paper. Print anyway?`)
   }
+  // Page format: "booklet" lays the paper out in exactly 8 or 12 pages (blank ROUGH WORK pages fill the rest) — see lib/missionSainikPages.
+  // Practice defaults to it. The answer key and the simple one-column layout are left as they are.
+  const pageMode = pc.pageMode ?? (isPractice ? 'booklet' : 'free')
+  const paged = async (html, key) => {
+    if (key || pageMode !== 'booklet' || ver.layout !== 'book') return html
+    try {
+      const r = await paginateHtml(html)
+      setMsg?.(r.ok ? `📄 Booklet format: ${r.target} pages${String(r.pages) !== String(r.target) ? ` (${r.pages} of content)` : ''}.` : `⚠ This paper needs ${r.pages} pages — more than 12 even at the smallest readable size. Remove some questions.`)
+      return r.html
+    } catch { return html }   // the page layout could not be measured: show the paper the normal way
+  }
   const printDoc = (t, key) => {
     if (!cleared) return noClearance()
     if (!ready0(t) || (!key && !okToPrint(t))) return
     audit(key ? 'print_key' : 'print_paper', `${series}:${t}`, { verified: live(t).every(x => signoff(t, x.label)), sets: ver.sets, shuffled: ver.shuffleQ || ver.shuffleOpts })
     const w = window.open('', '_blank'); if (!w) return setMsg('❌ Allow pop-ups to print')
-    w.document.write(shell(allBodies(t, key), docTitle(t, key), true)); w.document.close()
+    const raw = shell(allBodies(t, key), docTitle(t, key), false)   // built now: merge/set switches are read at this moment
+    paged(raw, key).then(h => { w.document.write(h.replace('</body>', '<script>window.onload=()=>window.print()</script></body>')); w.document.close() })
   }
-  const previewDoc = (t, key) => { if (!cleared) return noClearance(); if (!ready0(t)) return; setPreview({ html: shell(allBodies(t, key), docTitle(t, key), false), title: docTitle(t, key), t, key }) }
+  const previewDoc = (t, key) => {
+    if (!cleared) return noClearance(); if (!ready0(t)) return
+    const raw = shell(allBodies(t, key), docTitle(t, key), false)
+    paged(raw, key).then(h => setPreview({ html: h, title: docTitle(t, key), t, key }))
+  }
+  // Subject card → "Merge sets": every teacher's set goes into ONE paper (Version A's questions, then B's…), numbered straight through.
+  // Turning it on opens Paper tools and, for staff cleared to print, previews the merged paper in the same click; tapping again goes back to separate sets.
+  const mergeSetsNow = label => {
+    if (ver.merge) { setVer(v => ({ ...v, merge: false })); setMsg?.('Back to separate sets (Version A, B…).'); return }
+    mergeNow = true; setVer(v => ({ ...v, merge: true })); setShowTools(true); setSection(label)
+    const m = mergedOf(testNo, label)
+    setMsg?.(`🔗 Merged: ${m.groups.map(g => `${fullName(g.by)} ${g.count}`).join(' + ')} = ${m.items.length} questions in one paper${m.groups.some(g => g.dropped) ? ` (${m.groups.reduce((a, g) => a + g.dropped, 0)} repeat(s) left out)` : ''}.${cleared ? '' : ' Preview and print need Paper access.'}`)
+    if (cleared) previewDoc(testNo, false)
+  }
   // A setter's answer key (no Paper access needed): the answers of their own section(s); from the test date on, the whole test's key.
   const myKey = t => isPractice ? { sections: [], full: false } : setterKeyScope({ mine: live(t).filter(s => settersOf(t, s.label).some(isMe)).map(s => s.label), all: printLive(t).map(s => s.label), testDate: dateOf(t) || '', today })
   const setterKey = t => {
@@ -1234,6 +1275,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
             if (other.length) ups.filter(u => !assigned.some(a => matchesOne(u, a, staffNames))).forEach(u => parts.push({ name: u, n: other.filter(q => q.uploaded_by === u).length }))
             const combined = rowsHere.length
             const split = parts.length > 1
+            const nFl = byVersion ? flavours(setRows(testNo, s.label), s.q).length : 0   // how many teachers' own sets this subject holds
             return (
               <button key={s.label} type="button" className={'msb-tile' + (on ? ' on' : '')} aria-pressed={on} onClick={() => setSection(s.label)} style={{ '--c': hue }}>
                 <div className="top"><span className="mk">{String(s.short).slice(0, 2)}</span><span className="rg">{s.short}<small>{range(s)}</small></span></div>
@@ -1249,6 +1291,15 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                       <em className={combined >= s.q ? 'ok' : ''}>{combined >= s.q ? '✓ ' : ''}Combined {combined}/{s.q}</em>
                     </div>
                   : <div className="who faces" title={who}>{(ups.length ? ups : assigned).slice(0, 3).map(n => <Avatar key={n} name={fullName(n)} size={22} />)}<span>{who}</span></div>}
+                {nFl > 1 && (
+                  // a <span role="button"> because a <button> may not sit inside the tile's own <button>
+                  <span role="button" tabIndex={0} aria-pressed={!!ver.merge}
+                    title={ver.merge ? 'Printing one merged paper: every teacher\'s set, numbered straight through. Tap to go back to separate sets.' : `Put the ${nFl} teachers' sets into one paper, numbered straight through`}
+                    onClick={e => { e.stopPropagation(); mergeSetsNow(s.label) }}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); mergeSetsNow(s.label) } }}
+                    style={{ display: 'block', marginTop: 8, padding: '7px 10px', borderRadius: 10, fontSize: 12.5, fontWeight: 800, textAlign: 'center', cursor: 'pointer', border: `1.5px solid ${ver.merge ? '#16794a' : hue}`, color: ver.merge ? '#fff' : hue, background: ver.merge ? '#16794a' : '#fff' }}>
+                    {ver.merge ? '✓ Merged into one paper · tap to split' : `🔗 Merge ${nFl} sets into one paper`}
+                  </span>)}
               </button>
             )
           })}
@@ -1302,8 +1353,19 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                     <label style={lab}>Size ({pc.size} pt)<input type="range" min="8" max="14" step="0.2" value={pc.size} onChange={e => setPc({ ...pc, size: Number(e.target.value) })} style={{ width: '100%' }} /></label>
                     <label style={lab}>Line spacing<select className="px-input" value={pc.line} onChange={e => setPc({ ...pc, line: Number(e.target.value) })}>{[1.1, 1.2, 1.28, 1.4, 1.6, 1.8].map(v => <option key={v} value={v}>{v}</option>)}</select></label>
                     <label style={lab}>Options<select className="px-input" value={pc.optStyle} onChange={e => setPc({ ...pc, optStyle: e.target.value })}><option value="auto">Automatic (2 rows where they fit)</option><option value="two">Always 2 rows (2 × 2)</option><option value="four">All 4 in one row</option><option value="one">One per line</option></select></label>
+                    <label style={lab}>Page format<select className="px-input" value={pageMode} onChange={e => setPc({ ...pc, pageMode: e.target.value })}><option value="booklet">Booklet — exactly 8 or 12 pages (rough-work pages fill the rest)</option><option value="free">Free — as many pages as it needs</option></select></label>
                     <label style={lab}>Figure questions<select className="px-input" value={pc.figSize || 'compact'} onChange={e => setPc({ ...pc, figSize: e.target.value })}><option value="compact">Compact — 2 per row, saves paper</option><option value="medium">Medium — full width</option><option value="large">Large — full width, big figures</option></select></label>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, justifyContent: 'center' }}>{chk('rule', 'Line between columns')}{chk('banner', 'Title banner')}{chk('note', 'Instruction note')}</div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, justifyContent: 'center' }}>{chk('rule', 'Line between columns')}{chk('banner', 'Title banner')}{chk('note', 'Instruction note')}
+                      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 700 }} title="No cover page, banner or note — one thin header line — and tighter margins and gaps, so the paper uses fewer sheets"><input type="checkbox" checked={saver} onChange={e => setPc({ ...pc, saver: e.target.checked })} />📄 Paper saver (no cover / banner, tight layout)</label></div>
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <div style={{ fontSize: 12, fontWeight: 800, color: PX.sub, marginBottom: 4 }}>✓ Mark the correct answer in the paper for:</div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', alignItems: 'center' }}>
+                        {cfg.sections.map(sc => <label key={sc.label} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}><input type="checkbox" checked={markOf(sc)} onChange={e => setPc({ ...pc, markSecs: e.target.checked ? [...new Set([...markKeys, sc.key])] : markKeys.filter(k => k !== sc.key) })} />{sc.short || sc.label}</label>)}
+                        <button type="button" className="px-btn ghost" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => setPc({ ...pc, markSecs: ['gk', 'science', 'vocab'] })}>GK + Science + Vocabulary</button>
+                        <button type="button" className="px-btn ghost" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => setPc({ ...pc, markSecs: [] })}>None (all for practice)</button>
+                      </div>
+                      <div style={{ fontSize: 11.5, color: PX.sub, marginTop: 3 }}>Marked sections show the right option in bold green with a ✓ — facts to learn. Unticked sections stay blank for practice. The answer key still has every answer.</div>
+                    </div>
                   </div>
                   <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 10, background: '#fff', border: `1px solid ${line}`, fontFamily: FONT_STACKS[pc.font][1], fontSize: `${pc.size}pt`, lineHeight: pc.line }}>
                     <b>1.</b> Sample question — what is the value of 3/4 + 1/4?&nbsp;&nbsp;<i>(a) 1/2&nbsp;&nbsp;(b) 1&nbsp;&nbsp;(c) 3/4&nbsp;&nbsp;(d) 2</i>

@@ -7,7 +7,7 @@ the option labels from the figure, and flags problems.
 Fixer: corrects typos/grammar/placeholder text and writes clean Markdown + JSON.
 
 Needs: poppler (pdftotext, pdftoppm) and `pip install rapidocr-onnxruntime pillow`.
-Usage: python tools/venn_pdf_tool.py in.pdf [-o out_dir] [--detect-only | --extract [--no-ocr]]
+Usage: python tools/venn_pdf_tool.py in.pdf|in.docx [-o out_dir] [--detect-only | --extract [--no-ocr]]
 """
 import argparse, json, re, subprocess, sys, tempfile, xml.etree.ElementTree as ET
 from pathlib import Path
@@ -76,7 +76,7 @@ JUNK = re.compile(r"Embedded\s?Figure|Incomplete|won.t upload|^\(?[A-D]\)?$|^Dir
 def clean_lines(items):
     keep = [(t.strip(), c) for t, c in items if t.strip() and not JUNK.search(t.strip())]
     # drop lone figure labels like (a) (b) b) (1)
-    return [(t, c) for t, c in keep if not re.fullmatch(r"\(?[a-dA-D1-4]\)?|[a-d]\)", t)]
+    return [(t, c) for t, c in keep if not re.fullmatch(r"\(?[a-dA-D1-4]\)?|[a-d]\)|\d{1,2}\.", t)]   # option labels and a lone question-number box
 
 def stem_from(lines):
     txt = " ".join(t for t, _ in lines)
@@ -125,7 +125,10 @@ def hint_shape(items):
     return None
 
 # ---------- fixer ----------
-FIXES = [
+FIXES = [   # OCR slips first: a stray letter before a word that starts with it ("b best", "f following"), lone consonants, glued words
+    (r"(?i)\b([a-z])\s+(?=\1[a-z]{2,}\b)", ""), (r"(?<=[a-z]) [b-hj-z] (?=[a-z]{2,})", " "),
+    (r"\bWhichdiagram\b", "Which diagram"), (r"\brelationshipb\b", "relationship"),
+    (r"^Selects?\s+[a-z]*the[a-z]*\s+figures?\b", "Select the figures"),
     (r"\bSelects the e?figures?\b", "Select the figures"),
     (r"\bthefollowing\b", "the following"),
     (r"\brepresents correct relationship\b", "represents the correct relationship"),
@@ -166,7 +169,7 @@ def analyse(pdf):
         directions = " ".join(t for t, _ in raw_lines if t.startswith("Directions") or "words are related" in t)
         lines = clean_lines(raw_lines)
         stem, conf = stem_from(lines)
-        stem = re.sub(r"^.*?(?:diagrams?|five\s?diagram)\.\s*(?=\d+\.\s)", "", stem, flags=re.I) if directions or "words are related" in stem else stem
+        stem = re.sub(r"^.*?by one of the\s*(?:five\s?)?diagrams?\.\s*", "", stem, flags=re.I) if directions or "words are related" in stem else stem
         stem = re.sub(r"^\d+\.\s*", "", stem)
         labels = fig_labels(ocr[(n, "figure")] + raw_lines)
         issues = []
@@ -231,6 +234,66 @@ def apply_verified(qs, path):
             q["issues"] = [i for i in q["issues"] if i.startswith("directions")]
     return qs
 
+def analyse_docx(path):
+    """Same detector for a .docx whose questions are pictures: walk the document in order, start a question at each
+    "N." paragraph, OCR the pictures that follow it, and take the picture with real sentence text as the stem."""
+    import zipfile, numpy as np
+    from PIL import Image, ImageOps
+    from rapidocr_onnxruntime import RapidOCR
+    import io
+    z = zipfile.ZipFile(path)
+    rels = dict(re.findall(r'Id="(rId\d+)"[^>]*?Target="([^"]+)"', z.read("word/_rels/document.xml.rels").decode()))
+    rels.update({a: b for b, a in re.findall(r'Target="([^"]+)"[^>]*?Id="(rId\d+)"', z.read("word/_rels/document.xml.rels").decode())})
+    xml = z.read("word/document.xml").decode("utf8")
+    ocr, cache, qs, cur = RapidOCR(), {}, [], None
+    for para in re.findall(r"<w:p[ >].*?</w:p>", xml, flags=re.S):
+        text = "".join(re.findall(r"<w:t[^>]*>([^<]*)</w:t>", para)).strip()
+        m = re.match(r"(\d{1,2})\.\s*(.*)", text)
+        if m and not text.startswith("Topic"):
+            cur = dict(q=int(m.group(1)), prompt=m.group(2), imgs=[]); qs.append(cur)
+        if cur:
+            cur["imgs"] += [rels[r] for r in re.findall(r'r:embed="(rId\d+)"', para) if r in rels]
+    def read(target):
+        if target not in cache:
+            im = Image.open(io.BytesIO(z.read("word/" + target.lstrip("/").replace("word/", "")))).convert("RGB")
+            if im.width < 60 or im.height < 20: cache[target] = []
+            else:   # a tight crop can confuse the detector (a 700x75 stem read as garbage); try bare and bordered, keep the better read
+                def go(img): r, _ = ocr(np.array(img.resize((img.width * 3, img.height * 3), Image.LANCZOS))); return reading_order(r or [])
+                def score(ln):
+                    c = clean_lines(ln); w = sum(len(t.split()) for t, _ in c)
+                    return (w >= 4, sum(cf for _, cf in c) / len(c) if c else 0)
+                cache[target] = max((go(im), go(ImageOps.expand(im, 40, "white"))), key=score)
+        return cache[target]
+    out, seen_dir = [], {}
+    for q in qs:
+        reads = [read(t) for t in q["imgs"]]
+        # the stem is the picture with the most real sentence text; the rest are diagrams (labels only)
+        words = lambda ln: sum(len(t.split()) for t, _ in clean_lines(ln))
+        stem_ln = max(reads, key=words, default=[])
+        raw_lines = stem_ln if words(stem_ln) >= 4 else []
+        directions = " ".join(t for t, _ in raw_lines if t.startswith("Directions") or "words are related" in t)
+        lines = clean_lines(raw_lines); stem, conf = stem_from(lines)
+        stem = re.sub(r"^.*?by one of the\s*(?:five\s?)?diagrams?\.\s*", "", stem, flags=re.I) if directions or "words are related" in stem else stem
+        stem = re.sub(r"^\d+\.\s*", "", stem)
+        labels = sorted({l for ln in reads if ln is not stem_ln for l in fig_labels(ln)})
+        issues = []
+        if not stem or conf < 0.75: issues.append(f"low-confidence/empty stem OCR (conf {conf:.2f})")
+        if labels and set(labels) != set("abcd"): issues.append(f"image option labels {labels} do not match printed (A)-(D)")
+        if re.search(r"\([a-d]\)\s*\d", stem): issues.append("option text merged into stem – question likely truncated, check manually")
+        fixed = fix(stem)
+        if fixed != stem: issues.append("wording/typo fixed")
+        if directions: seen_dir.setdefault(directions, []).append(q["q"])
+        its = [i[0].upper() + i[1:] for i in extract_items(fixed)]
+        if q["q"] not in (10, 25) and 0 < len(its) < 3 and "relationship" in fixed:
+            issues.append(f"only {len(its)} items detected, expected 3 (missing comma/word?)")
+        out.append(dict(q=q["q"], page=0, prompt=q["prompt"], stem_raw=stem, stem_clean=fixed, items=its, shape_hint=hint_shape(its),
+                        ocr_conf=round(conf, 2), issues=issues, pictures=len(q["imgs"])))
+    for d, ns in seen_dir.items():
+        if len(ns) > 1:
+            for q in out:
+                if q["q"] in ns: q["issues"].append(f"directions block repeated in Qs {ns[0]}-{ns[-1]} (move to a single heading)")
+    return out
+
 def write_md(qs, path):
     L = ["# Section: Reasoning – Venn Diagrams (auto-cleaned)\n",
          "Directions: Choose the Venn diagram that best represents the relationship.\n",
@@ -291,8 +354,8 @@ if __name__ == "__main__":
         (out / "text.txt").write_text("\n\n".join(f"--- page {p['page']} ({p['source']}) ---\n" + "\n".join(filter(None, [p["text"]] + p["images"])) for p in pages) + "\n")
         for p in pages: print(f"page {p['page']}: {p['source']}, {len(p['text'])} chars, {len(p['images'])} pictures read")
         sys.exit(0)
-    qs = analyse(a.pdf)
-    qs = refine_from_embedded(a.pdf, qs, None)
+    if a.pdf.lower().endswith(".docx"): qs = analyse_docx(a.pdf)
+    else: qs = analyse(a.pdf); qs = refine_from_embedded(a.pdf, qs, None)
     qs = apply_verified(qs, Path(__file__).with_name('verified.json'))
     for q in qs:
         print(f"Q{q['q']:>2} [{q['ocr_conf']:.2f}] {q['stem_raw']!r}" + (f"\n      -> {q['stem_clean']!r}" if q['stem_clean'] != q['stem_raw'] else ""))
