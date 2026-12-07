@@ -56,7 +56,9 @@ async function paginateSheet(d, sheet, body, cols, { sizes, minScale, shrinkTo }
   const pre = kids.filter(k => !fronts.includes(k) && kids.indexOf(k) < kids.indexOf(cols))
   const post = kids.filter(k => kids.indexOf(k) > kids.indexOf(cols))
   const running = sheet.querySelector(':scope > .run')?.textContent || ''
-  const cs = getComputedStyle(cols)
+  // Read the column settings once, now: `cols` is taken out of the document while pages are built, and a live computed style of a detached node is empty.
+  const cs0 = getComputedStyle(cols)
+  const cs = { columnCount: cs0.columnCount, columnGap: cs0.columnGap, columnRuleStyle: cs0.columnRuleStyle, columnRuleWidth: cs0.columnRuleWidth, columnRuleColor: cs0.columnRuleColor }
   const nodes = [...cols.children]
   const groups = []; let hold = []
   for (const n of nodes) { if (n.matches(HEAD)) hold.push(n); else { groups.push([...hold, n]); hold = [] } }
