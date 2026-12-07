@@ -14,6 +14,7 @@ const PAGE_CSS = `@page{size:A4;margin:0}
 .pg{box-sizing:border-box;width:210mm;height:296.5mm;padding:11mm 10mm 0;position:relative;overflow:hidden;display:flex;flex-direction:column;break-after:page;page-break-after:always;background:#fff}
 .pg:last-child{break-after:auto;page-break-after:auto}
 .pgh{flex:none}.pgc{flex:1;min-height:0;column-fill:auto}.pg.front .pgc{column-count:1!important;column-rule:none!important}
+.pgc .figgrid{column-span:none!important}.pgc .fgr{overflow:hidden}
 .pgf{flex:none;height:11mm;margin-top:1mm;border-top:.5pt solid #b9c0cf;display:flex;justify-content:space-between;align-items:flex-start;padding-top:1.6mm;font:700 7.6pt Arial,Helvetica,sans-serif;color:#4a5366;letter-spacing:.04em}
 .pg.blank .pgc{column-count:1!important;column-rule:none!important;display:flex;flex-direction:column}
 .pg.blank .rw{font:800 11pt Arial,Helvetica,sans-serif;letter-spacing:.2em;color:#4a5366;border-bottom:1.2pt solid #4a5366;padding-bottom:1.5mm;margin-bottom:3mm}
