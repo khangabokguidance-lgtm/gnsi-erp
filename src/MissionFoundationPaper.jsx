@@ -7,6 +7,7 @@ import { PremiumCard, PX } from './premiumUI'
 import { Pill, Avatar } from './MissionSainikUI'
 import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems, PastePreview } from './MultiQuestionAdder'
 import UploadTypeChooser, { UploadStartDialog } from './UploadTypeChooser'
+import { pickedType } from './lib/uploadTypes'
 import { FailureCard, UploadHelpGuide, TextCheck } from './UploadHelp'
 import { applyAnswerKey } from './lib/questionPaste'
 import { setterKeyScope, setterKeyNote } from './lib/setterKey'
@@ -354,7 +355,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
       {adding && section && (
         <PremiumCard title={`Section ${section.letter} · ${adding}`} subtitle={`Numbering continues from Q${section.start + section.items.length}. ${Math.max(0, section.wanted - section.items.length)} more needed.`}
           right={<Btn onClick={() => setAdding(null)}>Close</Btn>}>
-          <UploadTypeChooser id="upload-types" picked={addMode === 'paste' ? 'paste' : addMode === 'cards' ? cards[cards.length - 1]?.type : null} onPick={pickType} />
+          <UploadTypeChooser id="upload-types" picked={pickedType(addMode, cards)} onPick={pickType} />
           {addMode === 'cards' ? <MultiQuestionAdder who={me} where="Navodaya builder" start={start} onStarted={() => setStart(null)} noExplanation key={`${testId}:${adding}`} draftKey={`mf-draft:${testId}:${setTag}:${adding}`} cards={cards} setCards={setCards}
             remaining={Math.max(0, section.wanted - section.items.length)} startNo={section.start + section.items.length}
             title={`Section ${section.letter}: ${adding}`} existing={section.items.map(q => q.question)} isMobile={isMobile} />

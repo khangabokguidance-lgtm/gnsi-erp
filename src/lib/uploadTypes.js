@@ -43,11 +43,20 @@ export function startCards(cards, type, blankCard, extra) {
   const kept = (cards || []).filter(c => !untouched(c))
   if (type === 'passage') {
     const group = blankCard().id
-    return [...kept, ...Array.from({ length: PASSAGE_CARDS }, () => ({ ...blankCard(), type: 'passage', group }))]
+    return [...kept, ...Array.from({ length: PASSAGE_CARDS }, () => ({ ...blankCard(), type: 'passage', group, pick: type }))]
   }
-  const card = { ...blankCard(), type: CARD_TYPE[type] || 'normal' }
+  const card = { ...blankCard(), type: CARD_TYPE[type] || 'normal', pick: type }
   const filled = { ...card, ...(TEMPLATES[type] || {}), ...(extra ? extra(card) : {}) }
   return [...kept, textOf(filled) === textOf(card) ? filled : { ...filled, pristine: textOf(filled) }]
+}
+
+// Which "What do you want to upload?" card shows as chosen. Several types (Statements, Match, Assertion–Reason …) open a
+// normal or figure card, so the card remembers the type that was picked (`pick`) and that is what lights up.
+export function pickedType(addMode, cards) {
+  if (addMode === 'paste') return 'paste'
+  if (addMode !== 'cards') return null
+  const last = (cards || [])[(cards || []).length - 1]
+  return last ? last.pick || last.type : null
 }
 
 // Typing the passage in one card of a group writes it into all of that group.
