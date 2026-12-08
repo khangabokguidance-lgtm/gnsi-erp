@@ -10,7 +10,7 @@ const r = buildReports({ rows: [{ who: '1001', result: sc(4) }, { who: '1002', r
 test('each class is its own section, in Achiever, Champion, Leader order, ranked inside the class', () => {
   const parts = reportsByClass(r)
   assert.deepEqual(parts.map(p => p.batch), ['Achiever', 'Leader'])
-  assert.deepEqual(parts[0].report.cards.map(c => [c.name, c.rank, c.overall]), [['C', 1, 1], ['B', 2, 3]])
+  assert.deepEqual(parts[0].report.cards.map(c => [c.name, c.rank, c.overall]), [['C', 1, 1], ['B', 2, 2]])
   const html = byClassHtml('merit', r, { title: 'PMT-02' }, { autoPrint: false })
   assert.equal((html.match(/<section/g) || []).length, 2)
   assert.ok(html.includes('Overall rank'))

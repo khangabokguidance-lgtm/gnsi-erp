@@ -112,7 +112,7 @@ export function rankResults(rows, papers) {
   let rank = 0, prev = null
   list.forEach((s, i) => {
     if (!s.sat) { s.rank = null; return }
-    if (s.pct !== prev) { rank = i + 1; prev = s.pct }
+    if (s.pct !== prev) { rank++; prev = s.pct }
     s.rank = rank
   })
   return list
@@ -223,7 +223,7 @@ export function seriesRanking(marks, tests, papersByTest) {
   })
   list.sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1) || String(a.student_name).localeCompare(String(b.student_name)))
   let rank = 0, prev = null
-  list.forEach((s, i) => { if (s.pct == null) { s.rank = null; return } if (s.pct !== prev) { rank = i + 1; prev = s.pct } s.rank = rank })
+  list.forEach((s, i) => { if (s.pct == null) { s.rank = null; return } if (s.pct !== prev) { rank++; prev = s.pct } s.rank = rank })
   return list
 }
 
@@ -232,7 +232,7 @@ export function topPerBatch(ranked, n = 3) {
   return BATCHES.flatMap(b => {
     const l = ranked.filter(r => r.batch === b && r.pct != null)
     let rank = 0, prev = null
-    const withRank = l.map((r, i) => { if (r.pct !== prev) { rank = i + 1; prev = r.pct } return { ...r, batchRank: rank } })
+    const withRank = l.map((r, i) => { if (r.pct !== prev) { rank++; prev = r.pct } return { ...r, batchRank: rank } })
     return withRank.filter(r => r.batchRank <= n)
   })
 }
