@@ -9,7 +9,7 @@ test('ranks by percentage, ties share a rank, students without a result come las
   const ps = people(5)
   const res = results(ps.slice(0, 4), i => [80, 90, 90, 70][i])
   const r = rankStudents(ps, res, { series: 'Pre Mock Test 2026' })
-  assert.deepEqual(r.map(x => x.rank), [1, 1, 3, 4, null])
+  assert.deepEqual(r.map(x => x.rank), [1, 1, 2, 3, null])
   assert.equal(r[4].pct, null)
   assert.equal(r[0].pct, 90)
 })
@@ -121,7 +121,7 @@ test('Sainik and Combined students can be ranked together by percentage on one t
   const marks = [{ student_id: 1, exam_id: 1, marks_obtained: 270 }, { student_id: 2, exam_id: 2, marks_obtained: 95 }, { student_id: 3, exam_id: 2, marks_obtained: 90 }, { student_id: 4, exam_id: 1, marks_obtained: 200 }]
   const everyone = [{ id: 1, name: 'S1', batchKey: 'achiever' }, { id: 2, name: 'C1', batchKey: 'combined-mm' }, { id: 3, name: 'C2', batchKey: 'combined-mm' }, { id: 4, name: 'S2', batchKey: 'achiever' }]
   const r = rankFromExams(everyone, schedules, marks)
-  assert.deepEqual(r.map(x => [x.name, x.pct, x.rank]), [['C1', 95, 1], ['S1', 90, 2], ['C2', 90, 2], ['S2', 66.7, 4]])
+  assert.deepEqual(r.map(x => [x.name, x.pct, x.rank]), [['C1', 95, 1], ['S1', 90, 2], ['C2', 90, 2], ['S2', 66.7, 3]])
 })
 
 import { groupNames } from '../src/lib/missionSainikGroups.js'

@@ -40,7 +40,7 @@ test('strongest and weakest subject; none when every subject is equal', () => {
 test('ties share a rank; the same student scanned twice counts once; unmatched sheets are kept', () => {
   const rep = buildReports({ rows: [row('1114', ['A', 'B', 'C', 'D', 'A']), row('Abhinav Laishram [1114]', ['A']), row('0809', ['A', 'B', 'C', 'D', 'A']), row('9999', [])], roster, sections: SECS, marks: MARKS })
   assert.equal(rep.count, 3)
-  assert.deepEqual(rep.cards.map(c => c.rank), [1, 1, 3])
+  assert.deepEqual(rep.cards.map(c => c.rank), [1, 1, 2])
   assert.equal(rep.cards[2].matched, false)
 })
 
@@ -103,4 +103,11 @@ test('merit list and qualified column in the class summary', () => {
   const m = meritListHtml(rep, { title: 'PMT-01', cutText: 'Cut-off 50%' }, { autoPrint: false })
   assert.match(m, /Merit list/); assert.match(m, /Not qualified/); assert.match(m, /Percentile/); assert.match(m, /Cut-off 50%/)
   assert.match(classSummaryHtml(rep, {}, { autoPrint: false }), /Qualified/)
+})
+
+test('ranks never skip a number after a tie (1, 1, 2 — not 1, 1, 3), overall and inside the batch', () => {
+  const rep = buildReports({ rows: [row('1114', ['A', 'B', 'C', 'D', 'A']), row('0809', ['A', 'B', 'C', 'D', 'A']), row('9999', ['A'])], roster, sections: SECS, marks: MARKS })
+  const ranks = rep.cards.map(c => c.rank)
+  assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b))
+  assert.ok(ranks.every((r, i) => i === 0 ? r === 1 : r === ranks[i - 1] || r === ranks[i - 1] + 1))
 })
