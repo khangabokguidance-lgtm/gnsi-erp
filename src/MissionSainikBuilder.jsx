@@ -9,6 +9,7 @@ import { PremiumCard, PX } from './premiumUI'
 import MissionSainikQuickAdd from './MissionSainikQuickAdd'
 import MissionSainikFileViewer from './MissionSainikFileViewer'
 import UploadTypeChooser, { UploadStartDialog } from './UploadTypeChooser'
+import { pickedType } from './lib/uploadTypes'
 import { FailureCard, UploadHelpGuide, TextCheck } from './UploadHelp'
 import { isFailure } from './lib/uploadHelp.js'
 import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems, PastePreview, MATH_TOOLS } from './MultiQuestionAdder'
@@ -1516,7 +1517,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                 </div>
                 {untagged > 0 && <div style={{ fontSize: 12, color: PX.warn, marginTop: 6 }}>{untagged} question{untagged === 1 ? '' : 's'} not tagged with a planned chapter.</div>}
               </div>)}
-            <UploadTypeChooser id="upload-types" picked={addMode === 'paste' ? 'paste' : addMode === 'cards' ? cards[cards.length - 1]?.type : null} onPick={pickType} />
+            <UploadTypeChooser id="upload-types" picked={pickedType(addMode, cards)} onPick={pickType} />
             <div className="msb-meth" data-ti-skip role="tablist" aria-label="How to add questions">
               {[['one', 'marks', 'One by one', 'Type a question, tap the answer. Saved instantly.', isMobile ? 'Best on a phone' : 'Easy to start'], ['cards', 'practice', 'Many at once', 'Fill several question cards, then upload together.', isMobile ? '' : 'Fastest on a computer'], ['paste', 'material', 'Paste or file', 'Bring questions from Word, a .txt or a .csv file.', 'Already typed?']].map(([k, ic, t, d, tag]) => (
                 <button key={k} type="button" role="tab" aria-selected={addMode === k} className={addMode === k ? 'on' : ''} onClick={() => setAddMode(k)}>

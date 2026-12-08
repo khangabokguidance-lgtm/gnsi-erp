@@ -293,11 +293,23 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
   }, [cards, draftKey])
 
   const upd = (id, patch) => setCards(cs => cs.map(c => (c.id === id ? { ...c, ...patch } : c)))
+  const cardsNow = useRef(cards), showNew = useRef(null)
+  useEffect(() => () => clearTimeout(showNew.current), [])
+  cardsNow.current = cards
   // The type picked in "What do you want to upload?". Declared after the draft loader, so it adds to a restored draft.
   useEffect(() => {
     if (!start) return
     setCards(cs => startCards(cs, start.type, blankCard, start.type === 'statement' ? STATEMENT_CARD : null))
     onStarted?.()
+    // Bring the card that just opened into view (the first of a passage group): it opens below the long type list,
+    // so without this a pick looked like nothing happened.
+    // Not cleared when `start` goes back to null (onStarted just above), or the scroll would never happen.
+    clearTimeout(showNew.current)
+    showNew.current = setTimeout(() => {
+      const cs = cardsNow.current, last = cs[cs.length - 1]
+      const first = last?.group ? cs.find(c => c.group === last.group) : last
+      document.getElementById('qc-' + first?.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 400)
   }, [start]) // eslint-disable-line react-hooks/exhaustive-deps
   // ✨ Smart solution: works out fraction / decimal questions and writes the steps into the explanation.
   const [solNote, setSolNote] = useState({}), [solAll, setSolAll] = useState('')
