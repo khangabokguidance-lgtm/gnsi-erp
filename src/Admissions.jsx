@@ -37,6 +37,7 @@ import { allocateStudent } from './hostelAllocation'
 import { concessionRowsFor, newConcessionRows } from './lib/admissionConcessions'
 import StudentLocker from './StudentLocker'
 import AdmissionPortalAdmin from './AdmissionPortalAdmin'
+import AdmissionPipeline from './AdmissionPipeline'
 import ExamRegistrationAdmin from './ExamRegistrationAdmin'
 import { printAdmissionConfirmation } from './admissionConfirmation'
 import { useLiveCourseBatches } from './useLiveCourseBatches'
@@ -4416,7 +4417,11 @@ export default function Admissions({ onNavigate } = {}) {
     } catch { /* ignore */ }
   }, [])
 
-  const sessionOptions = useMemo(() => [...new Set(apps.map(a=>a.session).filter(Boolean))].sort().reverse(), [apps])
+  // Every admission session (Admissions → Sessions) plus any other session written on an application, newest first,
+  // so the Session filter shows even before a session has its first application.
+  const [sessionNames, setSessionNames] = useState([])
+  useEffect(() => { supabase.from('admission_sessions').select('session_name').then(({ data }) => setSessionNames((data || []).map(x => x.session_name).filter(Boolean))) }, [])
+  const sessionOptions = useMemo(() => [...new Set([...sessionNames, ...apps.map(a=>a.session).filter(Boolean)])].sort().reverse(), [apps, sessionNames])
   const courseOptions  = useMemo(() => [...new Set(apps.map(a=>a.course).filter(Boolean))].sort(), [apps])
   const subtypeOptions = useMemo(() => {
     const src = filterCourse !== 'All' ? apps.filter(a=>a.course===filterCourse) : apps
@@ -5088,7 +5093,8 @@ export default function Admissions({ onNavigate } = {}) {
         <div style={{ paddingTop: isMobile ? 12 : 16 }}>
           <PremiumStyles />
           <PremiumHero isMobile={isMobile} eyebrow="GNSI · Admissions · AISSEE · JNVST · Foundation" title="Admissions"
-            subtitle={moduleView==='ledger' ? 'Application ↔ Student ↔ Fee ledger'
+            subtitle={moduleView==='pipeline' ? 'Inquiry → form → entrance test → result → admission, session by session'
+              : moduleView==='ledger' ? 'Application ↔ Student ↔ Fee ledger'
               : moduleView==='newApplication' ? 'Admission portal — online applications, counter form, public link'
               : moduleView==='exam' ? 'Entrance exam registration and admit cards'
               : moduleView==='sessions' ? 'Admission sessions — create, activate, lock'
@@ -5102,13 +5108,13 @@ export default function Admissions({ onNavigate } = {}) {
             ]} />
           {isMobile ? createPortal(
             <nav className="adm-bottom" role="tablist" aria-label="Admissions sections">
-              <style>{`.adm-bottom{position:fixed;left:0;right:0;bottom:0;z-index:120;display:grid;grid-template-columns:repeat(4,1fr);background:#132a4f;box-shadow:0 -8px 24px rgba(11,30,61,.4);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+              <style>{`.adm-bottom{position:fixed;left:0;right:0;bottom:0;z-index:120;display:grid;grid-template-columns:repeat(6,1fr);background:#132a4f;box-shadow:0 -8px 24px rgba(11,30,61,.4);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
 .adm-nb{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:3px 0;font:600 10.5px 'Plus Jakarta Sans',system-ui,sans-serif;color:#b9c3d6;cursor:pointer}
 .adm-nb .adm-bi{display:flex;align-items:center;justify-content:center;width:42px;height:27px;border-radius:10px}
 .adm-nb.on{color:#fff;font-weight:800}
 .adm-nb.on .adm-bi{background:linear-gradient(180deg,#d4ae58,#b8923a);color:#1a1406;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 4px 10px -4px rgba(184,146,58,.8)}
 .adm-nb:focus-visible{outline:2px solid #e9d9b0;outline-offset:-2px;border-radius:10px}`}</style>
-              {[['newApplication','Portal','admissions'],['applications','Applications','students'],['ledger','Ledger','studentfeeledger'],['exam','Exam reg.','exams'],['sessions','Sessions','timetable']].map(([key,label,icon]) => (
+              {[['pipeline','Pipeline','dashboard'],['newApplication','Portal','admissions'],['applications','Applications','students'],['ledger','Ledger','studentfeeledger'],['exam','Exam reg.','exams'],['sessions','Sessions','timetable']].map(([key,label,icon]) => (
                 <button key={key} type="button" role="tab" aria-selected={moduleView===key} className={'adm-nb'+(moduleView===key?' on':'')} onClick={()=>{setModuleView(key);window.scrollTo({top:0})}}>
                   <span className="adm-bi"><NavIcon id={icon} size={20} /></span><span>{label}</span>
                 </button>
@@ -5118,7 +5124,7 @@ export default function Admissions({ onNavigate } = {}) {
           ) : null}
           {!isMobile && (
             <nav className="px-tabs" role="tablist" aria-label="Admissions sections">
-              {[['newApplication','Admission Portal','admissions'],['applications','Applications','students'],['ledger','Student Ledger','studentfeeledger'],['exam','Exam Registration','exams'],['sessions','Sessions','timetable']].map(([key,label,icon]) => (
+              {[['pipeline','Pipeline','dashboard'],['newApplication','Admission Portal','admissions'],['applications','Applications','students'],['ledger','Student Ledger','studentfeeledger'],['exam','Exam Registration','exams'],['sessions','Sessions','timetable']].map(([key,label,icon]) => (
                 <button key={key} type="button" role="tab" aria-selected={moduleView===key} className={'px-tab' + (moduleView===key ? ' on' : '')} onClick={()=>setModuleView(key)}>
                   <NavIcon id={icon} size={15} />{label}
                 </button>
@@ -5127,7 +5133,14 @@ export default function Admissions({ onNavigate } = {}) {
           )}
         </div>
 
-        {moduleView === 'newApplication' ? (
+        {moduleView === 'pipeline' ? (
+          <AdmissionPipeline
+            canWrite={checkPermission(userRole, 'create')}
+            defaultSession={filterSession !== 'All' ? filterSession : (activeSession?.session_name || '')}
+            onAdmitted={() => loadAll()}
+            onOpenGcc={gcc => { const hit = apps.find(x => String(parseInt(x.gcc)) === String(parseInt(gcc))); if (hit) { setModuleView('applications'); setViewChosen?.(true); setDetailApp(hit) } else showToast(`No admission record for GCC ${gcc}`, T.amber[600]) }}
+          />
+        ) : moduleView === 'newApplication' ? (
           <AdmissionPortalAdmin
             canWrite={checkPermission(userRole, 'create')}
             isAdmin={isAdminRole(userRole)}
