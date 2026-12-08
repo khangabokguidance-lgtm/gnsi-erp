@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useState, useRef, useMemo } from 'react';
 import {
   getActiveNotices, getRankers, getGallery, getVideos, getYouTubeThumb, getYouTubeEmbed,
-  getPublishedPosts, getFeaturedReviews, getPapers, getActiveBanners, getFaculty,
+  getPublishedPosts, getFeaturedReviews, getPapers, getActiveBanners, getFaculty, groupFaculty,
   getEvents, submitEnquiry, submitScholarRegistration, submitGrievance,
   getStats, getFeaturedTestimonials, getExamCalendar, getTimeline,
   groupRankersBySession, EARLIER_SESSION,
@@ -565,13 +565,17 @@ function hydrateTabSections(setFeePaymentInfo) {
     try {
       const faculty = await cachedFetch('faculty', getFaculty);
       if (!faculty.length) { if (homeGrid) homeGrid.closest('.home-faculty').style.display = 'none'; return; }
-      const cardsHtml = (list) => list.map((f, idx) => {
+      // Grouped from the ERP (Website Manager → Faculty): Leadership, Heads
+      // of Department, Incharges, Teaching Faculty, Hostel, Office.
+      const groups = groupFaculty(faculty);
+      const card = (f, idx, badge) => {
         const initials = (f.name || 'F').split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
         // Accept whichever photo column the row has (photo_url preferred).
         const photo = f.photo_url || f.image_url || f.photo || '';
         return `
           <div class="faculty-card">
             <div class="fc-rank">${String(idx + 1).padStart(2, '0')}</div>
+            ${badge ? `<div class="fc-badge">${escapeHtml(badge)}</div>` : ''}
             <div class="faculty-photo" style="position:relative;overflow:hidden">
               ${photo ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(f.name)}" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top" onerror="this.remove()" />` : ''}
               ${escapeHtml(initials)}
@@ -585,9 +589,15 @@ function hydrateTabSections(setFeePaymentInfo) {
               ${f.experience ? `<div class="exp">${escapeHtml(f.experience)}</div>` : ''}
             </div>
           </div>`;
-      }).join('');
-      if (grid && document.body.contains(grid)) grid.innerHTML = cardsHtml(faculty);
-      if (homeGrid && document.body.contains(homeGrid)) homeGrid.innerHTML = cardsHtml(faculty.slice(0, 6));
+      };
+      const groupedHtml = groups.map((g) => `
+        <div class="fc-group-hd"><span>${escapeHtml(g.label)}</span><b>${g.members.length}</b></div>
+        ${g.members.map((f, i) => card(f, i, g.badge)).join('')}`).join('');
+      // Home preview: first 6 in group order (leaders, heads, incharges first).
+      const flat = groups.flatMap((g) => g.members.map((f) => ({ f, badge: g.badge })));
+      const homeHtml = flat.slice(0, 6).map(({ f, badge }, i) => card(f, i, badge)).join('');
+      if (grid && document.body.contains(grid)) grid.innerHTML = groupedHtml;
+      if (homeGrid && document.body.contains(homeGrid)) homeGrid.innerHTML = homeHtml;
     } catch (e) { console.error('Faculty load failed:', e); }
   })();
 
@@ -3379,7 +3389,7 @@ window.submitGrievance = async () => {
             <h3>Moirangthem Himan Singh</h3>
             <div className="role">Head of the Institute </div>
             <div className="subj">Mathematics · Strategic Leadership</div>
-            <div className="exp">10+ Years · Est. GNSI 2016</div>
+            <div className="exp">Founder · Est. GNSI 2016</div>
           </div>
         </div>
         <div className="faculty-card reveal">
@@ -3625,13 +3635,14 @@ window.submitGrievance = async () => {
       <div className="cards-row" id="publicNoticeCards">
         <div className="notice-card urgent reveal">
           <div className="notice-badge badge-open">Open</div>
-          <h3>New Batches — Admissions Open</h3>
+          <h3>Admissions 2027–28 — 11th Batch</h3>
           <p>
-            Navodaya (JNVST) batch commences 20 December 2026. Sainik School and
-            Foundation batches commence 10 January 2027. Limited seats for both
-            day scholars and hostel boarders — call or WhatsApp to reserve.
+            Registration forms from 10 December 2026; last date 25 December 2026.
+            Entrance test for Navodaya, Sainik and RMS courses (date to be
+            announced). Class 4 Foundation: counselling and a one-to-one personal
+            test, no entrance. Classes begin in the first week of January 2027.
           </p>
-          <div className="notice-date">From 20 Dec 2026 · 10 Jan 2027</div>
+          <div className="notice-date">Forms 10 – 25 Dec 2026</div>
         </div>
         <div className="notice-card reveal">
           <div className="notice-badge badge-weekly">Weekly</div>
