@@ -355,6 +355,41 @@ export function planStackedPage(lum, w, h) {
   return { stacked: items.some(i => i.kind === 'a'), items }
 }
 
+// ───────────────────────── SMART DETECTOR: which layout is this page, and is every picture usable? ─────────────────────────
+// detectFigurePage tries the layouts from the most exact to the loosest and says which one it used:
+//   frame    — every question is one row of five printed boxes (problem figure + four answers)
+//   stacked  — "Question Figure" above, "Answer Figures" below (items in reading order: questions and answer rows, see planStackedPage)
+//   series   — question figure(s) on the left, four answer figures on the right
+// figureIssues then inspects a cut-out question + four options and reports what is wrong, in words a setter understands, so a blank or
+// cut-off picture is never saved as if it were fine.
+export function detectFigurePage(lum, w, h) {
+  const framed = planFramePage(lum, w, h)
+  if (framed.found >= 2) return { layout: 'frame', rows: framed.rows.map(r => ({ question: r.question, options: r.options, exact: true })) }
+  const st = planStackedPage(lum, w, h)
+  if (st.stacked) return { layout: 'stacked', items: st.items }
+  const se = planSeriesPage(lum, w, h)
+  return { layout: 'series', rows: se.rows.map(r => ({ question: r.question, options: r.options, exact: r.exact })) }
+}
+
+const inkIn = (lum, w, b, dark = 150) => { let n = 0; for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) if (lum[y * w + x] < dark) n++; return n }
+// → { blank: [bool ×4], edge: [bool ×4], noQuestion: bool, issues: [text] }
+export function figureIssues(lum, w, h, row) {
+  const ink = row.options.map(o => inkIn(lum, w, o)), sorted = [...ink].sort((a, b) => a - b), median = (sorted[1] + sorted[2]) / 2
+  // blank = almost no ink: next to nothing, or a small fraction of what the other options have
+  const blank = ink.map(n => n < 40 || (median > 400 && n < median * 0.08))
+  // cut off by the page edge: the box runs to the edge and has ink in its last columns, but no border closing it on that side
+  const edge = row.options.map(o => {
+    if (o.x1 < w - 3) return false
+    let n = 0; for (let y = o.y0; y < o.y1; y++) for (let x = w - 4; x < w; x++) if (lum[y * w + x] < 150) n++
+    return n > 0 && n < (o.y1 - o.y0) * 0.5
+  })
+  const issues = []
+  row.options.forEach((_, i) => { const L = 'ABCD'[i]; if (blank[i]) issues.push(`option ${L} looks blank`); else if (edge[i]) issues.push(`option ${L} may be cut off by the page edge`) })
+  const noQuestion = !row.question || inkIn(lum, w, row.question) < 40
+  if (noQuestion) issues.push('the question figure was not found')
+  return { blank, edge, noQuestion, issues }
+}
+
 // ───────────────────────── A FRAMED-GRID PAGE (model-paper "Problem Figure / Answer Figures") ─────────────────────────
 // Some books (Radian, Navodaya model papers) print every question as ONE row of five boxes: the problem figure, then four answer
 // figures (A)–(D), often two columns of such rows on a page. The boxes have long straight borders, so instead of guessing from blank
