@@ -251,9 +251,17 @@ function seriesRows(lum, w, h, dx) {
 function seriesRow(lum, w, h, dx, rx0, rx1, lx1, rows, i) {
   const r = rows[i], figY1 = r.figY1
   const runs = columnRuns(lum, w, rx0, rx1, r.y0, figY1, Math.max(6, Math.round(w * 0.008)))
-  const four = fourFrames(runs, Math.max(10, Math.round(w * 0.04)))
+  let four = fourFrames(runs, Math.max(10, Math.round(w * 0.04)))
+  if (!four) {
+    // The guessed gutter can fall inside the first answer figure (a page with no printed divider): look again for four frames
+    // from just right of the question figure instead of from the guess.
+    const seed0 = columnRuns(lum, w, 2, lx1, r.y0, figY1, Math.max(10, Math.round(w * 0.012))).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0]
+    const from = seed0 ? Math.min(seed0[1] + 3, rx0) : rx0
+    if (from < rx0) four = fourFrames(columnRuns(lum, w, from, rx1, r.y0, figY1, Math.max(6, Math.round(w * 0.008))).filter(([a, b]) => a >= from), Math.max(10, Math.round(w * 0.04)))
+  }
   let cols; const exact = !!four?.exact
-  if (four) { const widest = Math.max(...four.frames.map(([a, b]) => b - a)) + 12; cols = four.frames.map(([a, b]) => { const m = (a + b) / 2; return [Math.max(rx0, Math.round(m - widest / 2)), Math.min(rx1, Math.round(m + widest / 2))] }) }
+  const colsLo = four ? 0 : rx0
+  if (four) { const widest = Math.max(...four.frames.map(([a, b]) => b - a)) + 12; cols = four.frames.map(([a, b]) => { const m = (a + b) / 2; return [Math.max(colsLo, Math.round(m - widest / 2)), Math.min(rx1, Math.round(m + widest / 2))] }) }
   else cols = optionColumns(rx0, rx1, 4)
   const boxes = cols.map(([a, b]) => inkBox(lum, w, a, b, r.y0, figY1, 4)).filter(Boolean)
   let top = boxes.length ? Math.min(...boxes.map(b => b.y0)) : r.y0, bottom = boxes.length ? Math.max(...boxes.map(b => b.y1)) : figY1
@@ -280,6 +288,46 @@ function seriesRow(lum, w, h, dx, rx0, rx1, lx1, rows, i) {
     question = inkBox(lum, w, Math.max(0, a - 4), Math.min(dx - 2, b + 4), Math.max(0, qy0 - 4), Math.min(h, qy1 + 4), 4)
   }
   return { question, exact: exact && !!question, options: cols.map(([a, b]) => ({ x0: a, x1: b, y0: top, y1: bottom })) }
+}
+
+// ───────────────────────── A STACKED PAGE ("Question Figure" above, "Answer Figures" below) ─────────────────────────
+// Some books print each question in a column: a "Question Figure" heading, one boxed figure, an "Answer Figures" heading, then a row of
+// four boxed figures with (A)–(D) captions under them, question after question down the page. The headings and captions are thin bands;
+// the boxed figures are the tall ones. A tall band with one figure is a question; one with four is its answers (a question can end a
+// page and its answers start the next, so the caller carries a waiting question over). A page with a question figure AND four answers
+// on the same row has five figures in a band: that is not a stacked page (→ { stacked: false }).
+// → { stacked, items: [{ kind: 'q', box } | { kind: 'a', options: [box ×4], exact }] } in reading order.
+export function planStackedPage(lum, w, h) {
+  const { rowInk } = inkCounts(lum, w, h), bands = []
+  for (let y = 0, s = -1; y <= h; y++) {
+    const ink = y < h && rowInk[y] > 1
+    if (ink && s < 0) s = y
+    else if (!ink && s >= 0) { bands.push({ y0: s, y1: y }); s = -1 }
+  }
+  // A boxed figure is far taller than a heading or a caption, whatever the scan's size: compare with the tallest band on the page.
+  const maxBand = Math.max(0, ...bands.map(b => b.y1 - b.y0)), tall = bands.filter(b => b.y1 - b.y0 >= Math.max(h * 0.02, maxBand * 0.45))
+  const minW = Math.max(10, Math.round(w * 0.04)), minGap = Math.max(6, Math.round(w * 0.008))
+  const items = []
+  for (const b of tall) {
+    const bh = b.y1 - b.y0
+    const runs = columnRuns(lum, w, 0, w, b.y0, b.y1, minGap).filter(([a, c]) => c - a >= minW)
+    if (!runs.length) continue
+    if (runs.length >= 5) return { stacked: false, items: [] }
+    const span = [runs[0][0], runs[runs.length - 1][1]]
+    const four = fourFrames(runs, minW)
+    if (four || (runs.length <= 3 && span[1] - span[0] > bh * 2.2)) {
+      let cols
+      if (four) { const widest = Math.max(...four.frames.map(([a, c]) => c - a)) + 12; cols = four.frames.map(([a, c]) => { const m = (a + c) / 2; return [Math.max(0, Math.round(m - widest / 2)), Math.min(w, Math.round(m + widest / 2))] }) }
+      else cols = optionColumns(span[0], span[1], 4)
+      const boxes = cols.map(([a, c]) => inkBox(lum, w, a, c, b.y0, b.y1, 4)).filter(Boolean)
+      let top = boxes.length ? Math.min(...boxes.map(v => v.y0)) : b.y0, bottom = boxes.length ? Math.max(...boxes.map(v => v.y1)) : b.y1
+      ;({ top, bottom } = tightFrames(lum, w, cols, top, bottom))
+      items.push({ kind: 'a', exact: !!four?.exact, options: cols.map(([a, c]) => ({ x0: a, x1: c, y0: top, y1: bottom })) })
+    } else if (runs.length === 1 || span[1] - span[0] <= bh * 2.2) {
+      const q = inkBox(lum, w, span[0], span[1], b.y0, b.y1, 4); if (q) items.push({ kind: 'q', box: q })
+    }
+  }
+  return { stacked: items.some(i => i.kind === 'a'), items }
 }
 
 // ───────────────────────── A FRAMED-GRID PAGE (model-paper "Problem Figure / Answer Figures") ─────────────────────────

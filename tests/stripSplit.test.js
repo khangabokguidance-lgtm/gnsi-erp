@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { inkCounts, findDivider, findCaptionCut, optionColumns, inkBox, planSplit, findOptionRuns, planSeriesPage, frameSpan, tightFrames } from '../src/lib/stripSplit.js'
+import { inkCounts, findDivider, findCaptionCut, optionColumns, inkBox, planSplit, findOptionRuns, planSeriesPage, frameSpan, tightFrames, planStackedPage } from '../src/lib/stripSplit.js'
 
 // Draw a synthetic strip: question box on the left, a divider, four option boxes, caption text rows underneath.
 function strip({ w = 1000, h = 250, div = 200, captions = true } = {}) {
@@ -206,4 +206,33 @@ test('framed page: a worked example set far above the numbered rows is left out'
   assert.equal(r.found, 4)
   assert.ok(r.rows[0].question.y0 > 400)
   assert.equal(planFramePage(...(p => [p.lum, p.w, p.h])(framedPage({ cols: [100], rows: [100, 330, 560] }))).found, 3)   // evenly spaced rows: nothing dropped
+})
+
+// A column page: heading, one boxed question figure, heading, four boxed answers (the last touching the page edge), captions — twice.
+function stacked({ w = 800, h = 900 } = {}) {
+  const lum = new Uint8Array(w * h).fill(255)
+  const rect = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) lum[y * w + x] = 0 }
+  const box = (x0, y0, x1, y1) => { rect(x0, y0, x1, y0 + 3); rect(x0, y1 - 3, x1, y1); rect(x0, y0, x0 + 3, y1); rect(x1 - 3, y0, x1, y1); rect(x0 + 20, y0 + 20, x0 + 60, y0 + 24) }
+  for (const top of [0, 440]) {
+    rect(40, top + 10, 300, top + 24)                         // "Question Figure" heading
+    box(60, top + 40, 190, top + 170)                         // question figure
+    rect(40, top + 190, 300, top + 204)                       // "Answer Figures" heading
+    for (let i = 0; i < 4; i++) box(60 + i * 160, top + 220, Math.min(w, 190 + i * 160) , top + 350)
+    rect(100, top + 365, 130, top + 380)                      // captions
+  }
+  return { lum, w, h }
+}
+test('a column page gives question, answers, question, answers — every answer picture has ink', () => {
+  const { lum, w, h } = stacked()
+  const r = planStackedPage(lum, w, h)
+  assert.equal(r.stacked, true)
+  assert.deepEqual(r.items.map(i => i.kind), ['q', 'a', 'q', 'a'])
+  for (const it of r.items.filter(i => i.kind === 'a')) {
+    assert.equal(it.options.length, 4)
+    it.options.forEach(o => { let n = 0; for (let y = o.y0; y < o.y1; y++) for (let x = o.x0; x < o.x1; x++) if (lum[y * w + x] < 150) n++; assert.ok(n > 300, 'option picture is not blank') })
+  }
+})
+test('a page with the question beside its answers is not a column page', () => {
+  const { lum, w, h } = strip({ div: 200 })
+  assert.equal(planStackedPage(lum, w, h).stacked, false)
 })

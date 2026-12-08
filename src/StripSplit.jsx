@@ -4,7 +4,7 @@
 // text by the paper, so they line up and the options can be shuffled.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PX } from './premiumUI'
-import { planSplit, planPage, planSeriesPage, planFramePage } from './lib/stripSplit'
+import { planSplit, planPage, planSeriesPage, planFramePage, planStackedPage } from './lib/stripSplit'
 import { WORD_PICTURE, WORD_PICTURE_HELP } from './lib/figImage'
 import { planVennPage } from './lib/vennPage'
 
@@ -75,7 +75,7 @@ export async function splitPageAuto(file) {
 
 // A whole SERIES PAGE (question figures on the left, answer figures A-D on the right, one row per question) → one entry per row:
 // { image, options: [4 pictures], checked }.
-export async function splitSeriesPageAuto(file) {
+export async function splitSeriesPageAuto(file, carry = null) {
   const { img, url } = await loadImage(file)
   try {
     const scale = Math.min(1, MAX_W / img.naturalWidth)
@@ -88,6 +88,18 @@ export async function splitSeriesPageAuto(file) {
     // A page of boxed rows (problem figure + four answer figures, one or two columns) is cut along the printed borders; any other layout
     // goes the older way, by blank gaps.
     const framed = planFramePage(lum, w, h)
+    // A page printed in a column ("Question Figure" above, "Answer Figures" below, question after question) is read figure by figure; a
+    // question that ends a page waits (rows.carry) for the answers at the top of the next one.
+    const stacked = framed.found >= 2 ? { stacked: false } : planStackedPage(lum, w, h)
+    if (stacked.stacked) {
+      const rows = []; let pending = carry
+      for (const it of stacked.items) {
+        if (it.kind === 'q') pending = crop(img, toOriginal(it.box, scale), 640, 0.82)
+        else { rows.push({ image: pending || '', options: it.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)), checked: it.exact && !!pending }); pending = null }
+      }
+      rows.carry = pending
+      return rows
+    }
     const plan = framed.found >= 2 ? framed : planSeriesPage(lum, w, h)
     return plan.rows.map(r => ({ image: r.question ? crop(img, toOriginal(r.question, scale), 640, 0.82) : '', options: r.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)), checked: r.exact }))
   } finally { URL.revokeObjectURL(url) }
