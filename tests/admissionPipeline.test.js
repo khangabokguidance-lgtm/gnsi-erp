@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   DEFAULT_SETTINGS, stagePatch, nextFormNo, nextRollNo, rankByMarks, admissionRowFromEnquiry, enquiryFromLegacy,
-  receptionStatusFor, stageOf, admittedCount, sessionYY, longSession,
+  receptionStatusFor, stageOf, admittedCount, sessionYY, longSession, scoreOmr, cleanAnswers, fillTemplate, mergeSettings, waLink,
 } from '../src/lib/admissionPipeline.js'
 
 const S = DEFAULT_SETTINGS
@@ -83,4 +83,32 @@ test('tracker sessions ("2027-28") map to ERP sessions ("2027-2028")', () => {
   assert.equal(longSession('2027-2028'), '2027-2028')
   assert.equal(enquiryFromLegacy({ id: 'y', student: 'A', session: '2028-29' }, '2027-2028').session, '2028-2029')
   assert.equal(enquiryFromLegacy({ id: 'z', student: 'B' }, '2027-2028').session, '2027-2028')
+})
+
+test('old stage names map onto the eight steps', () => {
+  assert.equal(stageOf({ pipeline_stage: 'form_issued' }), 'form_taken')
+  assert.equal(stageOf({ pipeline_stage: 'test' }), 'admit_card')
+  assert.equal(stageOf({ pipeline_stage: 'counselling' }), 'admission_form')
+  assert.equal(enquiryFromLegacy({ id: 'q', student: 'C', stage: 'test' }, '2027-2028').pipeline_stage, 'admit_card')
+})
+
+test('OMR check scores answers against the key with negative marks', () => {
+  assert.deepEqual(cleanAnswers('ab-d'), ['A', 'B', '', 'D'])
+  assert.deepEqual(cleanAnswers('1A 2B 3- 4D'), ['A', 'B', '', 'D'])
+  assert.deepEqual(scoreOmr('ABCD', 'ABDD', { marks: 2, negative: 0.5 }), { correct: 3, wrong: 1, blank: 0, score: 5.5 })
+  assert.deepEqual(scoreOmr('A-', 'AB'), { correct: 1, wrong: 0, blank: 1, score: 1 })
+  assert.equal(scoreOmr('AAAA', 'A-A-').correct, 2)   // questions without a key are not counted
+})
+
+test('WhatsApp messages fill in the student, dates and links, and drop empty link lines', () => {
+  const settings = mergeSettings({ testDate: '2027-01-03', links: { prospectus: '' } }, { social_facebook: 'https://facebook.com/x' })
+  assert.equal(settings.links.facebook, 'https://facebook.com/x')
+  const row = { student_name: 'Tomba', parent_name: 'Ibomcha', course_interest: 'Navodaya', pipeline: { roll_no: 'N27-001' } }
+  const a = fillTemplate(settings.templates.admit_card, row, { settings, session: '2027-2028' })
+  assert.match(a, /Roll No\.: N27-001/)
+  assert.match(a, /Entrance test: 3 Jan 2027/)
+  const b = fillTemplate(settings.templates.inquiry, row, { settings, session: '2027-2028' })
+  assert.doesNotMatch(b, /Prospectus:/)
+  assert.match(b, /Apply online: https:\/\/www\.guidancekhangabok\.in\/apply/)
+  assert.equal(waLink('98765 43210', 'hi'), 'https://wa.me/919876543210?text=hi')
 })

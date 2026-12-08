@@ -5138,6 +5138,7 @@ export default function Admissions({ onNavigate } = {}) {
             canWrite={checkPermission(userRole, 'create')}
             defaultSession={filterSession !== 'All' ? filterSession : (activeSession?.session_name || '')}
             onAdmitted={() => loadAll()}
+            onNavigate={onNavigate}
             onOpenGcc={gcc => { const hit = apps.find(x => String(parseInt(x.gcc)) === String(parseInt(gcc))); if (hit) { setModuleView('applications'); setViewChosen?.(true); setDetailApp(hit) } else showToast(`No admission record for GCC ${gcc}`, T.amber[600]) }}
           />
         ) : moduleView === 'newApplication' ? (
