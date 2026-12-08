@@ -1,22 +1,31 @@
 // uploadTypes.js — "What do you want to upload?": the question types a teacher can pick, and the blank cards each one opens.
 export const PASSAGE_CARDS = 5
 
+// `group` sorts the cards under a heading in the chooser; `icon` is the line icon's name in UploadTypeChooser.
+export const UPLOAD_GROUPS = [
+  { key: 'core',   label: 'Common' },
+  { key: 'visual', label: 'Figures and data' },
+  { key: 'format', label: 'Reasoning formats' },
+  { key: 'words',  label: 'Language' },
+  { key: 'bulk',   label: 'Bring many at once' },
+]
+
 export const UPLOAD_TYPES = [
-  { key: 'normal',    icon: '📝', label: 'Normal questions',   hint: 'Question, four options, answer' },
-  { key: 'passage',   icon: '📖', label: 'Passage',            hint: `One reading passage with ${PASSAGE_CARDS} questions` },
-  { key: 'figure',    icon: '🖼️', label: 'Figure / diagram',   hint: 'A picture with a typed question' },
-  { key: 'nonverbal', icon: '🔷', label: 'Non-verbal figure',  hint: 'Figure series, mirror image, picture options' },
-  { key: 'venn',      icon: '🔵', label: 'Venn diagram',       hint: 'Draw or upload a Venn diagram' },
-  { key: 'statement', icon: '🧩', label: 'Statements',         hint: '“Consider the following statements”' },
-  { key: 'match',     icon: '🔗', label: 'Match the following', hint: 'Two lists and code options' },
-  { key: 'assertion', icon: '⚖️', label: 'Assertion–Reason',   hint: 'Assertion (A) and Reason (R)' },
-  { key: 'truefalse', icon: '✅', label: 'True / False',       hint: 'Judge one statement' },
-  { key: 'blank',     icon: '✏️', label: 'Fill in the blank',  hint: 'Choose the missing word' },
-  { key: 'synonym',   icon: '🟰', label: 'Same meaning',       hint: 'Synonym of a word' },
-  { key: 'antonym',   icon: '↔️', label: 'Opposite word',      hint: 'Antonym of a word' },
-  { key: 'oddone',    icon: '🎯', label: 'Odd one out',        hint: 'Which one is different' },
-  { key: 'chart',     icon: '📊', label: 'Graph / chart',      hint: 'A figure card: tap 📊 Chart to draw it' },
-  { key: 'paste',     icon: '📋', label: 'Paste or file',      hint: 'Many ready-typed questions at once' },
+  { key: 'normal',    group: 'core',   icon: 'normal',    label: 'Normal questions',    hint: 'Question, four options, answer' },
+  { key: 'passage',   group: 'core',   icon: 'passage',   label: 'Passage',             hint: `One reading passage with ${PASSAGE_CARDS} questions` },
+  { key: 'blank',     group: 'core',   icon: 'blank',     label: 'Fill in the blank',   hint: 'Choose the missing word' },
+  { key: 'truefalse', group: 'core',   icon: 'truefalse', label: 'True / False',        hint: 'Judge one statement' },
+  { key: 'figure',    group: 'visual', icon: 'figure',    label: 'Figure / diagram',    hint: 'A picture with a typed question' },
+  { key: 'nonverbal', group: 'visual', icon: 'nonverbal', label: 'Non-verbal figure',   hint: 'Figure series, mirror image, picture options' },
+  { key: 'venn',      group: 'visual', icon: 'venn',      label: 'Venn diagram',        hint: 'Draw or upload a Venn diagram' },
+  { key: 'chart',     group: 'visual', icon: 'chart',     label: 'Graph / chart',       hint: 'Bar, line or pie chart drawn on the card' },
+  { key: 'statement', group: 'format', icon: 'statement', label: 'Statements',          hint: '“Consider the following statements”' },
+  { key: 'match',     group: 'format', icon: 'match',     label: 'Match the following', hint: 'Two lists and code options' },
+  { key: 'assertion', group: 'format', icon: 'assertion', label: 'Assertion–Reason',    hint: 'Assertion (A) and Reason (R)' },
+  { key: 'oddone',    group: 'format', icon: 'oddone',    label: 'Odd one out',         hint: 'Which one is different' },
+  { key: 'synonym',   group: 'words',  icon: 'synonym',   label: 'Same meaning',        hint: 'Synonym of a word' },
+  { key: 'antonym',   group: 'words',  icon: 'antonym',   label: 'Opposite word',       hint: 'Antonym of a word' },
+  { key: 'paste',     group: 'bulk',   icon: 'paste',     label: 'Paste or file',       hint: 'Typed questions from Word, .txt or .csv' },
 ]
 
 // Starting text for the types that have a fixed layout. The teacher fills the gaps and marks the answer.

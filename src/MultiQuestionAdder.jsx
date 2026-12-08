@@ -283,9 +283,7 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
     loaded.current = false
     const d = draftKey ? readDraft(draftKey) : null
     setCards(d || [blankCard()]); setRestored(!!d)
-    // Not cleared when `start` goes back to null (onStarted just above), or the scroll would never happen.
-    clearTimeout(showNew.current)
-    showNew.current = setTimeout(() => { loaded.current = true }, 0)
+    const t = setTimeout(() => { loaded.current = true }, 0)
     return () => clearTimeout(t)
   }, [draftKey]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
