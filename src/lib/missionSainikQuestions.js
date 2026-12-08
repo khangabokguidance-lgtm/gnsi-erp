@@ -9,6 +9,7 @@
 //   Level: Easy | Medium | Hard      (optional)
 import { STMT_LINE } from './statementQuestions.js'
 import { normalizeOptionLabels } from './optionLabels.js'
+import { MATCH_CUE, isMatchRow } from './questionPaste.js'
 // A letter-led option line that holds several options side by side: "(A) one (B) two (C) three (D) four" → [['A','one'],['B','two'],…], else null.
 export function splitInlineOptions(ln) {
   const re = /(?:^|\s)\(?([A-Da-d])\s*[.)]\s+/g, hits = []; let m
@@ -88,6 +89,15 @@ export function parseQuestions(text, { needAnswer = true } = {}) {
     let ln2 = ln
     const tail = /^(.*\S)\s+((?:ans(?:wer)?|correct\s*answer)\s*[:\-–—.=]+\s*(?:option\s*)?\(?[A-Da-d]\)?)\s*$/i.exec(ln)   // "(D) 4  Ans: B" on one line
     if (tail && /^\(?[A-Da-d]\s*[.):]/.test(ln)) { ln2 = tail[1]; cur.answer = answerOf(tail[2]) || cur.answer }
+    // "Match List-I with List-II": the lettered rows (A. … I. …) are part of the stem; the real options come after them
+    if (field === 'question' && !cur.option_a && MATCH_CUE.test(cur.question) && isMatchRow(ln)) {
+      let n = 0
+      for (const l of all.slice(li)) {
+        if (/^Q(?:uestion)?\s*\d+\s*[.):-]/i.test(l)) break
+        const il = splitInlineOptions(l); n += il ? il.length : /^\(?[A-Da-d]\s*[.):]/.test(l) ? 1 : 0
+      }
+      if (n >= 7) { cur.question = (cur.question + '\n' + ln).trim(); continue }
+    }
     const inl = splitInlineOptions(ln2)
     if (inl) { for (const [L, t] of inl) cur['option_' + L.toLowerCase()] = t; field = 'option_' + inl[inl.length - 1][0].toLowerCase(); continue }
     if ((m = ln2.match(/^\(?([A-D])\s*[.):]\s*(.*)$/i))) { field = 'option_' + m[1].toLowerCase(); cur[field] = m[2].trim(); continue }
@@ -99,7 +109,7 @@ export function parseQuestions(text, { needAnswer = true } = {}) {
     if ((m = ln.match(/^topic\s*[:-]\s*(.*)$/i))) { cur.topic = m[1].trim(); field = 'topic'; continue }
     if ((m = ln.match(/^(?:level|difficulty)\s*[:-]\s*(.*)$/i))) { const w = m[1].trim().toLowerCase(); cur.difficulty = /^(easy|simple|basic)/.test(w) ? 'Easy' : /^(medium|moderate|average|normal)/.test(w) ? 'Medium' : /^(hard|difficult|tough)/.test(w) ? 'Hard' : null; field = null; continue }
     if (field === 'question' && !cur.option_a && STMT_LINE.test(ln)) stmtNo = stmtNo ?? 0   // "Statement I: …" / "Assertion (A): …" / "Reason (R): …" lines
-    if (field) cur[field] = (cur[field] + (field === 'question' && stmtNo != null ? '\n' : ' ') + ln).trim()
+    if (field) cur[field] = (cur[field] + (field === 'question' && (stmtNo != null || (!cur.option_a && MATCH_CUE.test(cur.question))) ? '\n' : ' ') + ln).trim()
   }
   push()
   return { questions: out, errors }

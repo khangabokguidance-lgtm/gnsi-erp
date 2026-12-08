@@ -58,3 +58,28 @@ test('a question’s own “Answer: (C) 16 | Solution: …” line is not the st
   assert.deepEqual(q.map(x => [x.answer, x.explanation]), [['C', '8 + 8 = 16.'], ['B', '2 + 2 = 4.']])
   assert.match(applyAnswerKey('1. Q?\nA) a\nB) b\nC) c\nD) d\n2. Q2?\nA) a\nB) b\nC) c\nD) d\nAnswer key: 1-B 2-C'), /Ans: B/)   // a real key still works
 })
+
+test('Match the following: lettered list rows stay in the question, not in the options', async () => {
+  const { parseQuestions } = await import('../src/lib/missionSainikQuestions.js')
+  const text = `81. Match List-I with List-II:
+List-I List-II
+A. First Indian in space 1. Vikram Sarabhai
+B. First Nobel in Physics 2. Kalpana Chawla
+C. Father of Indian space programme 3. Rakesh Sharma
+D. First Indian woman in space 4. C.V. Raman
+(a) A-3, B-4, C-1, D-2
+(b) A-4, B-3, C-1, D-2
+(c) A-3, B-1, C-4, D-2
+(d) A-2, B-4, C-1, D-3
+Ans: A`
+  const { questions, errors } = parseQuestions(text)
+  assert.deepEqual(errors, [])
+  assert.match(questions[0].question, /A\. First Indian in space 1\. Vikram Sarabhai\nB\. First Nobel/)
+  assert.equal(questions[0].option_a, 'A-3, B-4, C-1, D-2')
+  const f = splitPastedQuestion(text.replace('81. ', ''))
+  assert.match(f.question, /\nD\. First Indian woman in space/)
+  assert.equal(f.d, 'A-2, B-4, C-1, D-3')
+  // an ordinary question that merely says "match" keeps its real A–D options
+  const o = parseQuestions(`1. Which pair is a correct match?\nA. Sun - Star\nB. Moon - Planet\nC. Earth - Star\nD. Mars - Star\nAns: A`)
+  assert.equal(o.questions[0].option_a, 'Sun - Star')
+})

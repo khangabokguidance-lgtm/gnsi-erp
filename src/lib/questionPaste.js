@@ -2,6 +2,10 @@ import { normalizeOptionLabels } from './optionLabels.js'
 import { STMT_LINE } from './statementQuestions.js'
 // Helpers that make pasting questions forgiving: split one pasted question into card fields, and apply a trailing answer key.
 
+// "Match List-I with List-II" — its rows are lettered A. B. C. D. just like options. They belong to the stem when a second A–D set (the real options) follows.
+export const MATCH_CUE = /\bmatch\b|list[\s-]*(?:i|1)\b/i
+export const isMatchRow = l => /^[A-D]\s*[.):]\s*\S/.test(l)
+
 // One pasted question (question text, then options A–D, optional "Ans: B") → card fields, or null if it has no options.
 export function splitPastedQuestion(text) {
   const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean)
@@ -13,7 +17,9 @@ export function splitPastedQuestion(text) {
     let m
     if ((m = ln.match(/^(?:ans(?:wer)?|correct(?: answer)?)\s*[:\-.]?\s*\(?([A-Da-d])\b/i))) { out.ans = m[1].toUpperCase(); cur = null; continue }
     if ((m = ln.match(/^exp(?:lanation)?\s*[:\-]\s*(.*)$/i))) { out.exp = m[1].trim(); cur = 'exp'; continue }
+    if (cur === 'question' && seen === 0 && out.question && MATCH_CUE.test(out.question) && isMatchRow(ln) && lines.slice(lines.indexOf(ln)).filter(l => optRe.test(l)).length >= 7) { out.question += '\n' + ln; stm = true; continue }   // a Match-the-following row, not an option
     if ((m = ln.match(optRe)) && (seen > 0 || m[1].toLowerCase() === 'a')) { cur = m[1].toLowerCase(); out[cur] = m[2].trim(); seen++; continue }
+    if (cur === 'question' && out.question && MATCH_CUE.test(out.question)) stm = true   // every line of a Match stem on its own line
     if (cur === 'question' && out.question && (STMT_LINE.test(ln) || /^\(?(?:[1-9]|[ivx]{1,4})\s*[.)]\s*\S/i.test(ln))) stm = true   // statements stay one per line
     if (cur) out[cur] = (out[cur] + (cur === 'question' && stm ? '\n' : ' ') + ln).trim()
   }
