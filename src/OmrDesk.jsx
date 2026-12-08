@@ -25,6 +25,7 @@ import { buildReports, reportCardsHtml, classSummaryHtml, meritListHtml, section
 import { similarPairs, similarityMatrix, similarityHtml } from './lib/omrSimilarity'
 import { analyseItems, analysisMatrix, analysisHtml, messagesOf, FLAG_TEXT } from './lib/omrAnalysis'
 import { roomOfStudent } from './lib/missionSainikSeating'
+import { splitKeys, packKeys } from './lib/omrClassKeys'
 import { parseKey, parseBatch, scoreSheet, resultsMatrix } from './lib/omrCheck'
 import { downloadCsv } from './lib/missionSainikExport'
 import { readSel, writeSel } from './lib/omrSync'
@@ -73,7 +74,6 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   useEffect(() => { setFixLog([]) }, [kind, testNo])
   useEffect(() => { setSavedTo(null) }, [kind, testNo])
   const [prefill, setPrefill] = useState(true), [bookletSets, setBookletSets] = useState(false), [barcode, setBarcode] = useState(true), [spares, setSpares] = useState(1)
-  const [classKeys, setClassKeys] = useState({})   // Foundation: each class (Udaan / Pragati) can sit its own questions, so its own key — { 'udaan': 'AB…' }
   const [keyText, setKeyText] = useState(''), [respText, setRespText] = useState(''), [mRight, setMRight] = useState(P.defaultRight), [mWrong, setMWrong] = useState(0), [kSet, setKSet] = useState('A'), [kShufQ, setKShufQ] = useState(false), [kShufO, setKShufO] = useState(false), [kBusy, setKBusy] = useState(false), [saving, setSaving] = useState(false), [openRow, setOpenRow] = useState(null)
   const total = sections.reduce((n, s) => n + s.q, 0)
 
@@ -96,8 +96,12 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   const hasPlan = !!plan && Object.keys(plan.assign || {}).length > 0
   const placeOf = useMemo(() => (hasPlan ? id => roomOfStudent(plan, id) : null), [hasPlan, plan])
   const find = useMemo(() => studentIndex(roster || []), [roster])
-  const key = useMemo(() => parseKey(keyText, total), [keyText, total])
-  const classKeyArrs = useMemo(() => Object.fromEntries(Object.entries(classKeys).map(([c, t]) => [c, parseKey(t, total)])), [classKeys, total])
+  const keyParts = useMemo(() => splitKeys(keyText), [keyText])           // the common key + each class's own key, all inside keyText
+  const key = useMemo(() => parseKey(keyParts.common, total), [keyParts, total])
+  const classKeys = keyParts.classes
+  const classKeyArrs = useMemo(() => Object.fromEntries(Object.entries(keyParts.classes).map(([c, t]) => [c, parseKey(t, total)])), [keyParts, total])
+  const [keyTab, setKeyTab] = useState('')                                   // which key the box below edits: '' = common, or a class
+  const setKeyPart = v => setKeyText(packKeys(keyTab ? keyParts.common : v, keyTab ? { ...keyParts.classes, [keyTab]: v } : keyParts.classes))
   const keyCount = Math.max(key.filter(Boolean).length, ...Object.values(classKeyArrs).map(a => a.filter(Boolean).length))
   // the key a sheet is checked against: its student's class key when that class has one, else the common key
   const keyOfWho = who => { const st = find(who); return (st && classKeyArrs[String(st.batch || '').toLowerCase()]) || key }
@@ -351,8 +355,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
         if (k.some(Boolean)) next[String(g).toLowerCase()] = keyToText(k)
         lines.push(`${g}: ${k.filter(Boolean).length}/${total}${short.length ? ' (missing ' + short.map(x => x.label).join(', ') + ')' : ''}`)
       }
-      setClassKeys(next)
-      if (!keyText && Object.values(next)[0]) setKeyText(Object.values(next)[0])
+      setKeyText(packKeys(keyParts.common || Object.values(next)[0] || '', next))
       setMsg?.(Object.keys(next).length ? `✅ Class keys loaded — ${lines.join(' · ')}. Each sheet is now checked against its own class.` : '❌ No questions with answers are saved for any class yet.')
     } catch (e) { setMsg?.('❌ Could not load the class keys: ' + (e.message || e)) }
     setKBusy(false)
@@ -415,7 +418,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     const f = applyKeyFix(key, { q: fixQ, to: fixTo }, total)
     if (!f.ok) return setMsg?.('❌ ' + f.error)
     const im = fixImpact(checkedAll.map(r => ({ resp: r.resp })), key, f.key, sections, marksCfg)
-    setFixLog(l => [...l, { text: fixText(f), prev: keyText, im }]); setKeyText(keyToText(f.key)); setFixQ(''); setFixTo('')
+    setFixLog(l => [...l, { text: fixText(f), prev: keyText, im }]); setKeyText(packKeys(keyToText(f.key), keyParts.classes)); setFixQ(''); setFixTo('')
     setMsg?.(`✅ ${fixText(f)} — ${im.total ? `${im.up} student${im.up === 1 ? '' : 's'} gain, ${im.down} lose` : 'no sheets checked yet'}`)
     audit('omr_key_fix', `${kind}:${test.no}`, { q: f.q, to: f.to })
   }
@@ -536,8 +539,11 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
       {step === 'scan' && checkedAll.length > 0 && <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '10px 14px', borderRadius: 14, background: PX.okBg, border: '1px solid #bfe5cf', marginBottom: 14, fontSize: 13 }}>✅ {checkedAll.length} sheet{checkedAll.length === 1 ? '' : 's'} sent to the checker. <button type="button" className="px-btn gold" onClick={() => setStep(keyCount ? 'results' : 'check')}>{keyCount ? 'Next: 4 · Results & print →' : 'Next: 3 · Key & check →'}</button></div>}
       <PremiumCard style={show('check', 'results')} title={step === 'results' ? 'Results & printouts' : 'Answer key & checker'} subtitle={step === 'results' ? 'Choose who to print with the Print filters, then print report cards, the class summary, merit list and more. Save the marks when they are right.' : 'Type or load the answer key, then check the marked answers (scan sheets in step 2, or type / paste them here)'}>
         <div style={show('check')}>
-        <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Answer key — {total} questions
-          <textarea className="px-input" rows={2} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder="1B 2C 3A 4D …   or just   BCAD…   ·   12*  = bonus (everyone gets it)   ·   15AB = either A or B is right" value={keyText} onChange={e => setKeyText(e.target.value)} />
+        {P.id === 'foundation' && P.groups.length > 1 && <div role="tablist" aria-label="Answer key of" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '2px 0 6px' }}>
+          {[['', 'Common key'], ...P.groups.map(g => [String(g).toLowerCase(), g + ' key'])].map(([k, label]) => <button key={k || 'all'} type="button" role="tab" aria-selected={keyTab === k} className={'px-btn ' + (keyTab === k ? 'gold' : 'ghost')} onClick={() => setKeyTab(k)}>{label}{k && classKeys[k] ? ' ✓' : ''}</button>)}
+        </div>}
+        <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Answer key{keyTab ? ' — ' + keyTab[0].toUpperCase() + keyTab.slice(1) : ''} — {total} questions
+          <textarea className="px-input" rows={2} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder="1B 2C 3A 4D …   or just   BCAD…   ·   12*  = bonus (everyone gets it)   ·   15AB = either A or B is right" value={keyTab ? keyParts.classes[keyTab] || '' : keyParts.common} onChange={e => setKeyPart(e.target.value)} />
         </label>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0 14px', fontSize: 13 }}>
           <span style={{ color: keyCount === total ? '#0f7a4c' : PX.sub, fontWeight: 700 }}>{keyCount} of {total} answers read{Object.keys(classKeys).length ? ` · own keys: ${Object.keys(classKeys).map(c => c[0].toUpperCase() + c.slice(1)).join(', ')}` : ''}</span>
