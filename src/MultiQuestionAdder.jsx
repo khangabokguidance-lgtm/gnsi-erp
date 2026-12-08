@@ -373,7 +373,7 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
     setBulkMsg(`Reading ${list.length} page${list.length === 1 ? '' : 's'}…`)
     const made = []; let guessed = 0
     for (const f of list) {
-      try { const rows = await splitPageAuto(f); rows.forEach(r => { if (!r.checked) guessed++; made.push({ ...blankCard(), type: 'nonverbal', question: stem, topic: chapters.length === 1 ? chapters[0] : '', a: withPicture('', r.options[0]), b: withPicture('', r.options[1]), c: withPicture('', r.options[2]), d: withPicture('', r.options[3]) }) }) }
+      try { const rows = await splitPageAuto(f); rows.forEach(r => { if (!r.checked) guessed++; if (r.issues?.length) problems.push(`#${made.length + 1} (${f.name.replace(/\.[^.]+$/, '')}): ${r.issues.join(', ')}`); made.push({ ...blankCard(), type: 'nonverbal', question: stem, topic: chapters.length === 1 ? chapters[0] : '', a: withPicture('', r.options[0]), b: withPicture('', r.options[1]), c: withPicture('', r.options[2]), d: withPicture('', r.options[3]) }) }) }
       catch (er) { setImgErr(f.name + ': ' + er.message) }
     }
     if (!made.length) return setBulkMsg('No rows of figures were found on that picture. Use ✂ Add figure strips for a picture with ONE question.')
@@ -394,14 +394,14 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
     const stem = window.prompt('Question text for these series questions (you can change each one later):', 'Choose the figure that completes the series.')
     if (stem === null) return
     setBulkMsg(`Reading ${list.length} page${list.length === 1 ? '' : 's'}…`)
-    const made = []; let guessed = 0, carry = null
+    const made = [], problems = []; let guessed = 0, carry = null
     for (const f of list) {
-      try { const rows = await splitSeriesPageAuto(f, carry); carry = rows.carry || null; rows.forEach(r => { if (!r.checked) guessed++; made.push({ ...blankCard(), type: 'nonverbal', question: stem, topic: chapters.length === 1 ? chapters[0] : '', image: r.image, a: withPicture('', r.options[0]), b: withPicture('', r.options[1]), c: withPicture('', r.options[2]), d: withPicture('', r.options[3]) }) }) }
+      try { const rows = await splitSeriesPageAuto(f, carry); carry = rows.carry || null; rows.forEach(r => { if (!r.checked) guessed++; if (r.issues?.length) problems.push(`#${made.length + 1} (${f.name.replace(/\.[^.]+$/, '')}): ${r.issues.join(', ')}`); made.push({ ...blankCard(), type: 'nonverbal', question: stem, topic: chapters.length === 1 ? chapters[0] : '', image: r.image, a: withPicture('', r.options[0]), b: withPicture('', r.options[1]), c: withPicture('', r.options[2]), d: withPicture('', r.options[3]) }) }) }
       catch (er) { setImgErr(f.name + ': ' + er.message) }
     }
     if (!made.length) return setBulkMsg('No rows were found. Use a straight, well-lit picture of ONE page: question figures on the left, answer figures on the right.')
     setCards(cs => [...cs.filter(c => !isEmptyCard(c)), ...made]); setKeyIds(made.map(c => c.id)); setKeyText('')
-    setBulkMsg(`${made.length} series question${made.length === 1 ? '' : 's'} found on ${list.length} page${list.length === 1 ? '' : 's'}. Type the answer key below (or tap each correct letter)${guessed ? ` · ${guessed} row${guessed === 1 ? '' : 's'} could not be cut exactly — check those pictures` : ''}.`)
+    setBulkMsg(`${made.length} series question${made.length === 1 ? '' : 's'} found on ${list.length} page${list.length === 1 ? '' : 's'}. Type the answer key below (or tap each correct letter)${guessed ? ` · ${guessed} row${guessed === 1 ? '' : 's'} could not be cut exactly — check those pictures` : ''}.${problems.length ? ` ⚠ Smart check — ${problems.slice(0, 6).join(' · ')}${problems.length > 6 ? ` · and ${problems.length - 6} more` : ''}. Fix those cards with the 🖼 / 📷 icons.` : ' ✓ Smart check: every question has its figure and all four options.'}`)
   }
   // VENN DIAGRAM pages (a PDF or pictures): each question's text and its box of four diagrams (a)–(d) are found by themselves →
   // one Venn question per box, the question text as a picture and the four diagrams as the options, then the answer key in one go.

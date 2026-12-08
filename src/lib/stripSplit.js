@@ -231,9 +231,33 @@ const seriesScore = rows => rows.reduce((n, r) => n + (r.exact ? 10 : 0) + (r.qu
 
 function seriesRows(lum, w, h, dx) {
   const rx0 = dx + Math.max(4, Math.round(w * 0.006)), rx1 = w - 2, lx1 = Math.max(3, dx - 3)
+  // A long vertical rule (the scan's page border, a column line) is not part of any figure: left out, it would join every row into one.
+  const rule = new Uint8Array(w)
+  for (let x = rx0; x < rx1; x++) {
+    let run = 0, best = 0, gap = 0   // the longest vertical stroke, bridging scan breaks (a box border is only as tall as the box)
+    for (let y = 0; y < h; y++) { if (lum[y * w + x] < 150) { run++; gap = 0; if (run > best) best = run } else if (run && ++gap <= 14) run++; else { run = 0; gap = 0 } }
+    if (best > h * 0.35) rule[x] = 1
+  }
   const rowInk = new Array(h).fill(0)
-  for (let y = 0; y < h; y++) { let n = 0; for (let x = rx0; x < rx1; x++) if (lum[y * w + x] < 150) n++; rowInk[y] = n }
-  const cand = findRows(rowInk).map(r => ({ ...r, figY1: r.y0 + findCaptionCut(rowInk.slice(r.y0, r.y1)) }))
+  for (let y = 0; y < h; y++) { let n = 0; for (let x = rx0; x < rx1; x++) if (!rule[x] && lum[y * w + x] < 150) n++; rowInk[y] = n }
+  // A "Question Figure / Answer Figures" heading can touch the top of the boxes below it, so it rides on the row. Look inside each row
+  // with a looser "blank" (a few specks wide): a thin band at the top, then a gap, then a tall one is a heading above its figures.
+  const loose = Math.max(1, Math.round(w * 0.014))
+  const trimHeading = r0 => {
+    let r = r0
+    for (let pass = 0; pass < 3; pass++) { const n = trimOnce(r); if (n === r) break; r = n }
+    return r
+  }
+  const trimOnce = r => {
+    const subs = []; let s0 = -1
+    for (let y = r.y0; y <= r.y1; y++) { const on = y < r.y1 && rowInk[y] > loose; if (on && s0 < 0) s0 = y; else if (!on && s0 >= 0) { subs.push({ y0: s0, y1: y }); s0 = -1 } }
+    const tallH = r.y1 - r.y0
+    // text has no long straight stroke; the top border of a box does (so a box's own top edge is never taken for a heading)
+    const longRun = ({ y0, y1 }) => { let best = 0; for (let y = y0; y < y1; y++) { let run = 0; for (let x = rx0; x < rx1; x++) { if (!rule[x] && lum[y * w + x] < 150) { run++; if (run > best) best = run } else run = 0 } } return best }
+    if (subs.length > 1 && subs[0].y1 - subs[0].y0 < tallH * 0.3 && subs[1].y1 - subs[1].y0 >= tallH * 0.4 && longRun(subs[0]) < w * 0.05) return { ...r, y0: subs[1].y0, trimmed: true }
+    return r
+  }
+  const cand = findRows(rowInk).map(trimHeading).map(r => ({ ...r, figY1: r.y0 + findCaptionCut(rowInk.slice(r.y0, r.y1)) }))
   const med = median(cand.map(r => r.figY1 - r.y0).filter(v => v >= h * 0.025)) || median(cand.map(r => r.figY1 - r.y0))
   let rows = cand.filter(r => r.figY1 - r.y0 >= med * 0.6)                // banners, headings and the footer bar are shorter than a figure row
   for (let pass = 0; pass < 4; pass++) {
@@ -263,7 +287,8 @@ function seriesRow(lum, w, h, dx, rx0, rx1, lx1, rows, i) {
   const colsLo = four ? 0 : rx0
   if (four) { const widest = Math.max(...four.frames.map(([a, b]) => b - a)) + 12; cols = four.frames.map(([a, b]) => { const m = (a + b) / 2; return [Math.max(colsLo, Math.round(m - widest / 2)), Math.min(rx1, Math.round(m + widest / 2))] }) }
   else cols = optionColumns(rx0, rx1, 4)
-  const boxes = cols.map(([a, b]) => inkBox(lum, w, a, b, r.y0, figY1, 4)).filter(Boolean)
+  const pad = r.trimmed ? 1 : 4   // a heading was cut off just above the boxes: do not pad back into its letters
+  const boxes = cols.map(([a, b]) => inkBox(lum, w, a, b, r.y0, figY1, pad)).filter(Boolean)
   let top = boxes.length ? Math.min(...boxes.map(b => b.y0)) : r.y0, bottom = boxes.length ? Math.max(...boxes.map(b => b.y1)) : figY1
   ;({ top, bottom } = tightFrames(lum, w, cols, top, bottom))
   // The question figure: the widest ink run on the left beside the answer row (the printed number is narrower).
@@ -276,7 +301,7 @@ function seriesRow(lum, w, h, dx, rx0, rx1, lx1, rows, i) {
     const a = wid[0], b = wid[1], ink = y => { for (let x = a; x < b; x++) if (lum[y * w + x] < 150) return true; return false }
     const lim0 = i > 0 ? rows[i - 1].figY1 : 0, lim1 = i < rows.length - 1 ? rows[i + 1].y0 : h, gapOk = Math.max(3, Math.round(h * 0.003))
     let qy0 = r.y0, qy1 = figY1
-    for (let y = qy0 - 1, gap = 0; y > lim0; y--) { if (ink(y)) { qy0 = y; gap = 0 } else if (++gap > gapOk) break }
+    if (!r.trimmed) for (let y = qy0 - 1, gap = 0; y > lim0; y--) { if (ink(y)) { qy0 = y; gap = 0 } else if (++gap > gapOk) break }   // (a row whose heading was cut off already starts at the figure)
     for (let y = qy1, gap = 0; y < lim1; y++) { if (ink(y)) { qy1 = y + 1; gap = 0 } else if (++gap > gapOk) break }
     // A heading ("Question Figure") or a stray mark just above or below can ride along: cut off thin bands at the ends
     // that are separated by a blank line and lie outside the answer row.
@@ -285,7 +310,7 @@ function seriesRow(lum, w, h, dx, rx0, rx1, lx1, rows, i) {
     while (segs.length > 1 && thin(segs[0]) && segs[0][1] <= r.y0) segs.shift()
     while (segs.length > 1 && thin(segs[segs.length - 1]) && segs[segs.length - 1][0] >= figY1) segs.pop()
     if (segs.length) { qy0 = segs[0][0]; qy1 = segs[segs.length - 1][1] }
-    question = inkBox(lum, w, Math.max(0, a - 4), Math.min(dx - 2, b + 4), Math.max(0, qy0 - 4), Math.min(h, qy1 + 4), 4)
+    question = inkBox(lum, w, Math.max(0, a - 4), Math.min(dx - 2, b + 4), Math.max(0, qy0 - pad), Math.min(h, qy1 + 4), pad)
   }
   return { question, exact: exact && !!question, options: cols.map(([a, b]) => ({ x0: a, x1: b, y0: top, y1: bottom })) }
 }
@@ -328,6 +353,41 @@ export function planStackedPage(lum, w, h) {
     }
   }
   return { stacked: items.some(i => i.kind === 'a'), items }
+}
+
+// ───────────────────────── SMART DETECTOR: which layout is this page, and is every picture usable? ─────────────────────────
+// detectFigurePage tries the layouts from the most exact to the loosest and says which one it used:
+//   frame    — every question is one row of five printed boxes (problem figure + four answers)
+//   stacked  — "Question Figure" above, "Answer Figures" below (items in reading order: questions and answer rows, see planStackedPage)
+//   series   — question figure(s) on the left, four answer figures on the right
+// figureIssues then inspects a cut-out question + four options and reports what is wrong, in words a setter understands, so a blank or
+// cut-off picture is never saved as if it were fine.
+export function detectFigurePage(lum, w, h) {
+  const framed = planFramePage(lum, w, h)
+  if (framed.found >= 2) return { layout: 'frame', rows: framed.rows.map(r => ({ question: r.question, options: r.options, exact: true })) }
+  const st = planStackedPage(lum, w, h)
+  if (st.stacked) return { layout: 'stacked', items: st.items }
+  const se = planSeriesPage(lum, w, h)
+  return { layout: 'series', rows: se.rows.map(r => ({ question: r.question, options: r.options, exact: r.exact })) }
+}
+
+const inkIn = (lum, w, b, dark = 150) => { let n = 0; for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) if (lum[y * w + x] < dark) n++; return n }
+// → { blank: [bool ×4], edge: [bool ×4], noQuestion: bool, issues: [text] }
+export function figureIssues(lum, w, h, row) {
+  const ink = row.options.map(o => inkIn(lum, w, o)), sorted = [...ink].sort((a, b) => a - b), median = (sorted[1] + sorted[2]) / 2
+  // blank = almost no ink: next to nothing, or a small fraction of what the other options have
+  const blank = ink.map(n => n < 40 || (median > 400 && n < median * 0.08))
+  // cut off by the page edge: the box runs to the edge and has ink in its last columns, but no border closing it on that side
+  const edge = row.options.map(o => {
+    if (o.x1 < w - 3) return false
+    let n = 0; for (let y = o.y0; y < o.y1; y++) for (let x = w - 4; x < w; x++) if (lum[y * w + x] < 150) n++
+    return n > 0 && n < (o.y1 - o.y0) * 0.5
+  })
+  const issues = []
+  row.options.forEach((_, i) => { const L = 'ABCD'[i]; if (blank[i]) issues.push(`option ${L} looks blank`); else if (edge[i]) issues.push(`option ${L} may be cut off by the page edge`) })
+  const noQuestion = !row.question || inkIn(lum, w, row.question) < 40
+  if (noQuestion) issues.push('the question figure was not found')
+  return { blank, edge, noQuestion, issues }
 }
 
 // ───────────────────────── A FRAMED-GRID PAGE (model-paper "Problem Figure / Answer Figures") ─────────────────────────

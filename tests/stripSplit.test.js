@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { inkCounts, findDivider, findCaptionCut, optionColumns, inkBox, planSplit, findOptionRuns, planSeriesPage, frameSpan, tightFrames, planStackedPage } from '../src/lib/stripSplit.js'
+import { inkCounts, findDivider, findCaptionCut, optionColumns, inkBox, planSplit, findOptionRuns, planSeriesPage, frameSpan, tightFrames, planStackedPage, detectFigurePage, figureIssues } from '../src/lib/stripSplit.js'
 
 // Draw a synthetic strip: question box on the left, a divider, four option boxes, caption text rows underneath.
 function strip({ w = 1000, h = 250, div = 200, captions = true } = {}) {
@@ -235,4 +235,39 @@ test('a column page gives question, answers, question, answers — every answer 
 test('a page with the question beside its answers is not a column page', () => {
   const { lum, w, h } = strip({ div: 200 })
   assert.equal(planStackedPage(lum, w, h).stacked, false)
+})
+
+// Rows with a heading touching the boxes and a page-border rule down the right edge (a scanned model-paper page).
+test('series rows survive a page-border rule and a heading touching the boxes', () => {
+  const w = 800, h = 700, lum = new Uint8Array(w * h).fill(255)
+  const rect = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) lum[y * w + x] = 0 }
+  const box = (x0, y0, x1, y1) => { rect(x0, y0, x1, y0 + 3); rect(x0, y1 - 3, x1, y1); rect(x0, y0, x0 + 3, y1); rect(x1 - 3, y0, x1, y1); rect(x0 + 15, y0 + 20, x0 + 50, y0 + 24) }
+  rect(790, 0, 792, h)                                            // the page border
+  for (const top of [20, 250, 480]) {
+    for (let k = 0; k < 8; k++) rect(120 + k * 14, top, 128 + k * 14, top + 16)       // "Answer Figures" heading letters
+    box(60, top + 30, 190, top + 160)                              // question figure
+    for (let i = 0; i < 4; i++) box(300 + i * 120, top + 17, 300 + i * 120 + 100, top + 147)   // answers, top edge right under the heading
+    rect(340, top + 175, 360, top + 189)                           // captions
+  }
+  const r = planSeriesPage(lum, w, h)
+  assert.equal(r.rows.length, 3)
+  for (const row of r.rows) row.options.forEach(o => { let n = 0; for (let y = o.y0; y < o.y1; y++) for (let x = o.x0; x < o.x1; x++) if (lum[y * w + x] < 150) n++; assert.ok(n > 300) })
+})
+
+test('smart detector names the layout and flags a blank option', () => {
+  const { lum, w, h } = stacked()
+  const d = detectFigurePage(lum, w, h)
+  assert.equal(d.layout, 'stacked')
+  const a = d.items.find(i => i.kind === 'a'), q = d.items.find(i => i.kind === 'q')
+  const ok = figureIssues(lum, w, h, { question: q.box, options: a.options })
+  assert.deepEqual(ok.issues, [])
+  // wipe option D: it must be reported as blank
+  const o = a.options[3]; for (let y = o.y0; y < o.y1; y++) for (let x = o.x0; x < o.x1; x++) lum[y * w + x] = 255
+  const bad = figureIssues(lum, w, h, { question: q.box, options: a.options })
+  assert.deepEqual(bad.blank, [false, false, false, true])
+  assert.ok(bad.issues.some(t => /option D looks blank/.test(t)))
+})
+test('a strip page is detected as the series layout', () => {
+  const { lum, w, h } = strip({ div: 200 })
+  assert.equal(detectFigurePage(lum, w, h).layout === 'stacked', false)
 })

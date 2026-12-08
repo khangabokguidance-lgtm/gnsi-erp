@@ -4,7 +4,7 @@
 // text by the paper, so they line up and the options can be shuffled.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PX } from './premiumUI'
-import { planSplit, planPage, planSeriesPage, planFramePage, planStackedPage } from './lib/stripSplit'
+import { planSplit, planPage, planSeriesPage, planFramePage, planStackedPage, detectFigurePage, figureIssues } from './lib/stripSplit'
 import { WORD_PICTURE, WORD_PICTURE_HELP } from './lib/figImage'
 import { planVennPage } from './lib/vennPage'
 
@@ -85,23 +85,26 @@ export async function splitSeriesPageAuto(file, carry = null) {
     g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h)
     const px = g.getImageData(0, 0, w, h).data, lum = new Uint8Array(w * h)
     for (let i = 0; i < w * h; i++) lum[i] = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000
-    // A page of boxed rows (problem figure + four answer figures, one or two columns) is cut along the printed borders; any other layout
-    // goes the older way, by blank gaps.
-    const framed = planFramePage(lum, w, h)
-    // A page printed in a column ("Question Figure" above, "Answer Figures" below, question after question) is read figure by figure; a
-    // question that ends a page waits (rows.carry) for the answers at the top of the next one.
-    const stacked = framed.found >= 2 ? { stacked: false } : planStackedPage(lum, w, h)
-    if (stacked.stacked) {
-      const rows = []; let pending = carry
-      for (const it of stacked.items) {
-        if (it.kind === 'q') pending = crop(img, toOriginal(it.box, scale), 640, 0.82)
-        else { rows.push({ image: pending || '', options: it.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)), checked: it.exact && !!pending }); pending = null }
-      }
-      rows.carry = pending
-      return rows
+    // The smart detector picks the layout (boxed rows, column page, or left/right series) and every cut-out is checked: a blank or cut-off
+    // option is left empty (so the card says it is missing) and named in `issues`; the question that ends a page waits (rows.carry).
+    const det = detectFigurePage(lum, w, h)
+    const rows = []; let pending = carry
+    const make = (question, options, exact) => {
+      const iss = figureIssues(lum, w, h, { question: { x0: 0, y0: 0, x1: w, y1: h }, options })   // (the question is judged below: it may be a picture carried from the page before)
+      const hasQ = !!question || !!pending
+      const bad = iss.blank.some(Boolean) || iss.edge.some(Boolean) || !hasQ
+      const issues = [...iss.issues]; if (!hasQ) issues.push('the question figure was not found')
+      rows.push({ image: question ? crop(img, toOriginal(question, scale), 640, 0.82) : pending || '', options: options.map((b, k) => (iss.blank[k] ? '' : crop(img, toOriginal(b, scale), 260, 0.74))), checked: exact && !bad, issues, layout: det.layout })
+      pending = null
     }
-    const plan = framed.found >= 2 ? framed : planSeriesPage(lum, w, h)
-    return plan.rows.map(r => ({ image: r.question ? crop(img, toOriginal(r.question, scale), 640, 0.82) : '', options: r.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)), checked: r.exact }))
+    if (det.layout === 'stacked') {
+      for (const it of det.items) {
+        if (it.kind === 'q') pending = crop(img, toOriginal(it.box, scale), 640, 0.82)
+        else make(null, it.options, it.exact)
+      }
+    } else det.rows.forEach(r => make(r.question, r.options, r.exact))
+    rows.carry = pending
+    return rows
   } finally { URL.revokeObjectURL(url) }
 }
 
