@@ -97,7 +97,7 @@ function readCanvas(canvas, layout, total, dark) {
   return out
 }
 
-export default function MissionSainikOmrScan({ opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport, groups = [], groupWord = 'Section', onFilter, onOkSave, folder = null, onRows, jobKey = 'omr', canAddStudents = false, onAddStudents, saveGuests = null, onlyClasses = null, onSetClass = null, classChoices = null }) {
+export default function MissionSainikOmrScan({ classKeyOf = null, opts, total, sections, keyArr, marks, testNo, onUse, isMobile, roster, onPrintStudents, setMsg, filter, maxBy = {}, onMeta, onReport, groups = [], groupWord = 'Section', onFilter, onOkSave, folder = null, onRows, jobKey = 'omr', canAddStudents = false, onAddStudents, saveGuests = null, onlyClasses = null, onSetClass = null, classChoices = null }) {
   const input = useRef(null)
   // the scan lives in a background job (lib/omrScanJobs): leaving this screen does not stop it or lose what is read
   const job = useScanJob(jobKey)
@@ -184,7 +184,7 @@ export default function MissionSainikOmrScan({ opts, total, sections, keyArr, ma
   const setOne = (id, q, v) => setRows(rs => rs.map(r => (r.id === id ? { ...r, answers: r.answers.map((a, i) => (i === q - 1 ? (a === v ? '' : v) : a)), confirmed: false } : r)))
   const cols = useMemo(() => omrColumns(sections), [sections])
   const student = r => (r.roll && /^\d{4}$/.test(r.roll) ? find(r.roll) : null)
-  const scored = r => (r.ok && keyArr.some(Boolean) ? scoreSheet(r.answers, keyArr, sections, marks) : null)
+  const scored = r => { const k = (classKeyOf && r.roll && /^\d{4}$/.test(r.roll) ? classKeyOf(r.roll) : null) || keyArr; return r.ok && k.some(Boolean) ? scoreSheet(r.answers, k, sections, marks) : null }
   const counts = r => ({ multi: r.answers.filter(a => a === '*').length, blank: r.answers.filter(a => !a).length })
   const good = rows.filter(r => r.ok)
   const dups = useMemo(() => duplicateRolls(good.map(r => r.roll)), [rows]) // eslint-disable-line react-hooks/exhaustive-deps
