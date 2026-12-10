@@ -176,7 +176,11 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     // checked = sheets scored against the key: every read sheet once a key is there (the scan scores them), else the checker's list
     // the key: an admin's goes to the admin-only key table (the folder is readable by all staff); a teacher's only on/after the test day
     let keyInFolder = s.keyOk && !isAdmin
-    if (isAdmin) { const k = await savePrivateKey(P.id, s.kind, s.no, s.keyText, who); if (k.missing) keyInFolder = true }   // table not made yet: as before
+    if (isAdmin) {
+      const k = await savePrivateKey(P.id, s.kind, s.no, s.keyText, who)
+      if (k.missing) keyInFolder = true   // table not made yet: as before
+      else if (!k.ok) { setFSaving('❌ answer key not saved'); setMsg?.('❌ The answer key could not be saved: ' + (k.error || 'unknown error') + '. Nothing was lost on screen; it will retry on the next change.'); dirty.current = true; return }   // never report "saved" (or blank the folder's key) when it failed
+    }
     const patch = { test_label: s.label, ...(keyInFolder ? { key_text: s.keyText } : isAdmin ? { key_text: '' } : {}), resp_text: s.respText, m_right: Number(s.mRight) || 0, m_wrong: Number(s.mWrong) || 0, checked_count: Math.max(s.checked, s.keyed ? mine.length : 0) }
     if (mine.length) {
       const sheets = []
@@ -367,6 +371,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     setSaving(true)
     try {
       const plan = await P.prepareSave({ kind, test, roster: roster || [], checked, who })
+      if (plan.noSubjects) { setMsg?.('❌ Students matched, but none of the OMR sections match this test\'s subject papers, so nothing can be saved. Open Mission Foundation → this test → Papers and check the subject names.'); setSaving(false); return }
       if (!plan.matchedCount) { setMsg?.(`❌ None of the ${checked.length} sheets matched a student${plan.unmatched.length ? ' (' + plan.unmatched.slice(0, 3).join(', ') + '…)' : ''}.`); setSaving(false); return }
       if (!window.confirm(`Save to ${kind === 'daily' ? 'Class test marks' : P.noun === 'marks' ? 'Mock marks' : P.noun} · ${test.id}?\n\n${plan.summary}${plan.unmatched.length ? `\n\n${plan.unmatched.length} sheet(s) could not be matched and are skipped.` : ''}`)) { setSaving(false); return }
       await plan.commit()
@@ -415,12 +420,18 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   }
   // a wrong key found after checking: change one answer (or make it either / bonus) and every sheet is re-scored at once
   const applyFix = () => {
-    const f = applyKeyFix(key, { q: fixQ, to: fixTo }, total)
+    // fix the key of the tab being edited: a class key only changes that class's sheets, the common key the rest
+    const base = keyTab ? classKeyArrs[keyTab] || [] : key
+    const f = applyKeyFix(base, { q: fixQ, to: fixTo }, total)
     if (!f.ok) return setMsg?.('❌ ' + f.error)
-    const im = fixImpact(checkedAll.map(r => ({ resp: r.resp })), key, f.key, sections, marksCfg)
-    setFixLog(l => [...l, { text: fixText(f), prev: keyText, im }]); setKeyText(packKeys(keyToText(f.key), keyParts.classes)); setFixQ(''); setFixTo('')
-    setMsg?.(`✅ ${fixText(f)} — ${im.total ? `${im.up} student${im.up === 1 ? '' : 's'} gain, ${im.down} lose` : 'no sheets checked yet'}`)
-    audit('omr_key_fix', `${kind}:${test.no}`, { q: f.q, to: f.to })
+    const mine = checkedAll.filter(r => keyOfWho(r.who) === base)
+    const im = fixImpact(mine.map(r => ({ resp: r.resp })), base, f.key, sections, marksCfg)
+    const label = keyTab ? keyTab[0].toUpperCase() + keyTab.slice(1) + ' ' : ''
+    setFixLog(l => [...l, { text: label + fixText(f), prev: keyText, im }])
+    setKeyText(keyTab ? packKeys(keyParts.common, { ...keyParts.classes, [keyTab]: keyToText(f.key) }) : packKeys(keyToText(f.key), keyParts.classes))
+    setFixQ(''); setFixTo('')
+    setMsg?.(`✅ ${label}${fixText(f)} — ${im.total ? `${im.up} student${im.up === 1 ? '' : 's'} gain, ${im.down} lose` : 'no sheets checked yet'}`)
+    audit('omr_key_fix', `${kind}:${test.no}`, { q: f.q, to: f.to, cls: keyTab || null })
   }
   const undoFix = () => { const last = fixLog[fixLog.length - 1]; if (!last) return; setKeyText(last.prev); setFixLog(l => l.slice(0, -1)) }
   const print = (students = []) => {
@@ -550,7 +561,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
           <button type="button" className="px-btn ghost" disabled={!keyCount} onClick={printKey}>🖨 Print master key sheet</button>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '-6px 0 14px', fontSize: 12.5, fontWeight: 700, color: PX.sub }}>
-          Key correction: question <input className="px-input" type="number" min="1" max={total} style={{ width: 80 }} value={fixQ} onChange={e => setFixQ(e.target.value)} aria-label="Question number" />
+          Key correction{keyTab ? ' (' + keyTab[0].toUpperCase() + keyTab.slice(1) + ' key)' : ''}: question <input className="px-input" type="number" min="1" max={total} style={{ width: 80 }} value={fixQ} onChange={e => setFixQ(e.target.value)} aria-label="Question number" />
           new answer <input className="px-input" style={{ width: 80 }} placeholder="C, AB, *" value={fixTo} onChange={e => setFixTo(e.target.value.toUpperCase().slice(0, 4))} aria-label="New answer" />
           <button type="button" className="px-btn ghost" disabled={!keyCount || !fixQ || !fixTo} onClick={applyFix}>Correct &amp; re-score</button>
           {fixLog.length > 0 && <button type="button" className="px-hbtn" onClick={undoFix}>↶ Undo last</button>}
