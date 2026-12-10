@@ -1831,6 +1831,17 @@ function SettingsSection() {
     {key:"batch_start_date",    label:"Batch Start Date",            type:"text",    ph:"1 July 2026",        group:"Admissions"},
     {key:"admissions_open", label:"Admissions Open? (yes / no)", type:"text", ph:"yes", group:"Admissions"},
     {key:"admission_banner_text", label:"Admissions Banner Text", type:"text", ph:"Admissions open for the 2026-27 batch", group:"Admissions"},
+    // Admission advertisement — top bar + pop-up on every public page (src/AdmissionAd.jsx)
+    {key:"ad_on", label:"Show Admission Ad? (yes / no)", type:"text", ph:"yes", group:"Admission Advertisement"},
+    {key:"ad_popup", label:"Open the pop-up by itself on the homepage? (yes / no)", type:"text", ph:"yes", group:"Admission Advertisement"},
+    {key:"ad_title", label:"Headline", type:"text", ph:"Admissions Open 2027-28", group:"Admission Advertisement"},
+    {key:"ad_text", label:"Details line", type:"textarea", ph:"11th Batch · Navodaya · Sainik School · RMS · Foundation (Class 4) · Forms 10 – 25 Dec 2026 · Classes from 1st week of Jan 2027", group:"Admission Advertisement"},
+    {key:"ad_image_url", label:"Poster image (blank = built-in 2027-28 poster)", type:"image", ph:"https://…/gnsi-public/ads/poster.jpg", group:"Admission Advertisement"},
+    {key:"ad_video_url", label:"Video: YouTube link or .mp4 link (blank = built-in video, none = no video)", type:"text", ph:"https://youtu.be/…", group:"Admission Advertisement"},
+    {key:"ad_phones", label:"Call numbers (comma separated)", type:"text", ph:"+91-7630944831, +91-9856269094", group:"Admission Advertisement"},
+    {key:"ad_whatsapp", label:"WhatsApp number (blank = first call number)", type:"text", ph:"+91-7630944831", group:"Admission Advertisement"},
+    {key:"ad_apply_link", label:"Apply button link", type:"text", ph:"/apply", group:"Admission Advertisement"},
+    {key:"ad_until", label:"Hide automatically after (YYYY-MM-DD, blank = keep showing)", type:"text", ph:"2027-01-10", group:"Admission Advertisement"},
     {key:"cbt_flash_on", label:"CBT Flash Message ON? (yes / no)", type:"text", ph:"yes", group:"CBT Flash Message"},
     {key:"cbt_flash_text", label:"CBT Flash Message Text", type:"text", ph:"Online CBT exam is open — take your test now.", group:"CBT Flash Message"},
     {key:"cbt_flash_link", label:"CBT Flash Button Link (blank = /exam)", type:"text", ph:"/exam", group:"CBT Flash Message"},
@@ -1964,6 +1975,11 @@ ${FAQ_SQL}`;
           <div key={g} style={s.card}>
             <div style={s.cardHd}><span style={s.cardTit}>{g}</span></div>
             <div style={s.cardBdy}>
+              {g==="Admission Advertisement"&&(
+                <p style={{color:"#64748b",fontSize:".8rem",lineHeight:1.6,margin:"0 0 .9rem"}}>
+                  A gold &amp; navy bar on top of every public page (homepage, online apply, entrance registration, admit card, store) and a pop-up with the poster, the video and Call / WhatsApp / Apply buttons. Leave a box empty to keep the built-in 2027-28 content. Type <b>no</b> in the first box to switch the whole ad off.
+                </p>
+              )}
               {g==="Results & Achievements"&&(
                 <>
                   <p style={{color:"#64748b",fontSize:".8rem",lineHeight:1.6,margin:"0 0 .9rem"}}>
@@ -1989,7 +2005,12 @@ ${FAQ_SQL}`;
                 {gKeys.map(({key,label,type,ph})=>(
                   <div key={key}>
                     <label style={s.lbl}>{label}</label>
-                    {type==="textarea"
+                    {type==="image"
+                      ?<div style={{marginBottom:"1rem"}}>
+                        <ImageUploadField label="" folder="ads" value={cfg[key]||""} onChange={url=>set_(key,url)} previewSize={110}/>
+                        <input style={s.inp} placeholder={ph} value={cfg[key]||""} onChange={e=>set_(key,e.target.value)}/>
+                      </div>
+                    :type==="textarea"
                       ?<textarea style={s.ta} placeholder={ph} value={cfg[key]||""} onChange={e=>set_(key,e.target.value)} rows={3}/>
                       :<input style={s.inp} placeholder={ph} value={cfg[key]||""} onChange={e=>set_(key,e.target.value)}/>
                     }

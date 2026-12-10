@@ -58,6 +58,7 @@ const AdmissionPortalPublic = React.lazy(() => import('./AdmissionPortalPublic')
 import { LOGO_BASE64 }    from './logo'
 import { crossModuleSync } from './CrossModuleSync'
 const LandingPage = React.lazy(() => import('./LandingPage'))
+const AdmissionAd = React.lazy(() => import('./AdmissionAd'))
 const WebsiteTab = React.lazy(() => import('./WebsiteTab'))
 const StudentSelfService = React.lazy(() => import('./LeaveTab').then(m => ({ default: m.StudentSelfService })))
 const GatePassVerifyPage = React.lazy(() => import('./LeaveTab').then(m => ({ default: m.GatePassVerifyPage })))
@@ -1080,14 +1081,15 @@ function AppInner() {
   if (active === 'verify')        return <GatePassVerifyPage />
   if (active === 'cast-receiver') return <CastReceiver />
   // Entrance-exam registration and admit card: public, no login (candidates and parents use these).
-  if (active === 'exam-registration' || active === 'admit-card') return <ExamRegistrationPublic page={active} />
-  if (active === 'apply' || active === 'apply-status') return <AdmissionPortalPublic page={active} />
+  // The admission advertisement bar (AdmissionAd.jsx) sits on top of these public pages too.
+  if (active === 'exam-registration' || active === 'admit-card') return <><React.Suspense fallback={null}><AdmissionAd /></React.Suspense><ExamRegistrationPublic page={active} /></>
+  if (active === 'apply' || active === 'apply-status') return <><React.Suspense fallback={null}><AdmissionAd /></React.Suspense><AdmissionPortalPublic page={active} /></>
   // Online CBT exam: candidates open the link from anywhere, no login (…/exam?t=<test id>).
   if (active === 'exam') return <CbtPublic />
   // Public storefront — only reachable here when there's no session yet
   // (see the cold-load check above); once logged in, 'store' always means
   // the staff POS module below, never this page.
-  if (active === 'store' && !currentUser) return <StorePublic />
+  if (active === 'store' && !currentUser) return <><React.Suspense fallback={null}><AdmissionAd /></React.Suspense><StorePublic /></>
 
   if (!currentUser) {
     if (showLogin) return <Login onLogin={(user) => { setShowLogin(false); handleLogin(user) }} onLoginFailed={recordLoginAttempt} checkLock={checkLoginLock} />
