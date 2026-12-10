@@ -176,7 +176,11 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     // checked = sheets scored against the key: every read sheet once a key is there (the scan scores them), else the checker's list
     // the key: an admin's goes to the admin-only key table (the folder is readable by all staff); a teacher's only on/after the test day
     let keyInFolder = s.keyOk && !isAdmin
-    if (isAdmin) { const k = await savePrivateKey(P.id, s.kind, s.no, s.keyText, who); if (k.missing) keyInFolder = true }   // table not made yet: as before
+    if (isAdmin) {
+      const k = await savePrivateKey(P.id, s.kind, s.no, s.keyText, who)
+      if (k.missing) keyInFolder = true   // table not made yet: as before
+      else if (!k.ok) { setFSaving('❌ answer key not saved'); setMsg?.('❌ The answer key could not be saved: ' + (k.error || 'unknown error') + '. Nothing was lost on screen; it will retry on the next change.'); dirty.current = true; return }   // never report "saved" (or blank the folder's key) when it failed
+    }
     const patch = { test_label: s.label, ...(keyInFolder ? { key_text: s.keyText } : isAdmin ? { key_text: '' } : {}), resp_text: s.respText, m_right: Number(s.mRight) || 0, m_wrong: Number(s.mWrong) || 0, checked_count: Math.max(s.checked, s.keyed ? mine.length : 0) }
     if (mine.length) {
       const sheets = []
