@@ -371,6 +371,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     setSaving(true)
     try {
       const plan = await P.prepareSave({ kind, test, roster: roster || [], checked, who })
+      if (plan.noSubjects) { setMsg?.('❌ Students matched, but none of the OMR sections match this test\'s subject papers, so nothing can be saved. Open Mission Foundation → this test → Papers and check the subject names.'); setSaving(false); return }
       if (!plan.matchedCount) { setMsg?.(`❌ None of the ${checked.length} sheets matched a student${plan.unmatched.length ? ' (' + plan.unmatched.slice(0, 3).join(', ') + '…)' : ''}.`); setSaving(false); return }
       if (!window.confirm(`Save to ${kind === 'daily' ? 'Class test marks' : P.noun === 'marks' ? 'Mock marks' : P.noun} · ${test.id}?\n\n${plan.summary}${plan.unmatched.length ? `\n\n${plan.unmatched.length} sheet(s) could not be matched and are skipped.` : ''}`)) { setSaving(false); return }
       await plan.commit()
