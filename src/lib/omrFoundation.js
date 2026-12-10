@@ -14,8 +14,10 @@ export function foundationKit({ tests = [], papersByTest = {}, allMarks = [], al
     papersOf,
     tests: () => sorted.map(t => ({ no: t.test_no, id: t.title || `Test ${String(t.test_no).padStart(2, '0')}`, date: t.test_date || '', tid: t.id, locked: !!t.locked })),
     sections: test => papersOf(test).map(p => ({ label: p.subject, q: Number(p.questions) || 25 })),
-    marks(right, wrong, test) {
-      const by = {}; for (const p of papersOf(test)) by[p.subject] = { right: Number(p.marks_each) || right, wrong }
+    // cls: a class that sits its own paper (Pragati may give different marks per question than Udaan) is marked with its own marks
+    marks(right, wrong, test, cls) {
+      const own = cls && allPapersByTest?.[test?.tid]?.some(p => p.class_name === cls) ? papersForClass(allPapersByTest[test.tid], cls) : null
+      const by = {}; for (const p of own || papersOf(test)) by[p.subject] = { right: Number(p.marks_each) || right, wrong }
       return { right, wrong, by }
     },
     // Set A is the paper as typed; B and C shuffle the questions inside each subject and their options (the same seed as the paper builder)
