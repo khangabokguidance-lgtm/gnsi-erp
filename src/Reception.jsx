@@ -2842,6 +2842,7 @@ export default function ReceptionPage({ currentUser }) {
                         <StudentChip student={enquiryStudent} onClear={() => { setEnquiryStudent(null); setEnquiryForm(f => ({ ...f, student_name: '', parent_name: '' })); setEnquiryResetKey(k => k + 1) }} />
                       </FormField>
                     </div>
+                    <FormField label="Student / Child Name"><FormInput field="student_name" value={enquiryForm.student_name} onChange={set_enq} /></FormField>
                     <FormField label="Parent Name"><FormInput field="parent_name" value={enquiryForm.parent_name} onChange={set_enq} /></FormField>
                     <FormField label="Phone"><FormInput field="phone" value={enquiryForm.phone} onChange={set_enq} /></FormField>
                     <FormField label="Class Interest"><FormSelect field="class_interest" value={enquiryForm.class_interest} onChange={set_enq} options={CLASS_OPTIONS} placeholder="Select class…" /></FormField>
