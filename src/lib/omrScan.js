@@ -102,14 +102,18 @@ function residual(T, pairs) { let s = 0; for (const { mm, px } of pairs) { const
 function pairMarks(marks, flip, spacingPx) {
   const pairs = []
   const side = (list, xmm, rev) => {
-    const n = list.length
+    const n = list.length; if (!n) return
+    // a mark lost in the middle (smudge, fold, shadow) must not shift every mark after it: number each mark by its distance from the run's anchor end
+    const anchor = rev ? list[n - 1].y : list[0].y
+    const steps = list.map(p => Math.round(Math.abs(p.y - anchor) / spacingPx))
+    const span = Math.max(...steps) + 1
     let first = 0
-    if (n !== MARK.count) {                                             // some marks missing / cropped: place the run by its first mark's distance from the top (or bottom)
+    if (n !== MARK.count || span !== n) {                                // some marks missing / cropped: place the run by its first mark's distance from the top (or bottom)
       const s = spacingPx / MARK.pitch
-      if (!rev) first = Math.max(0, Math.min(MARK.count - n, Math.round((list[0].y / s - (MARK.y0 + MARK.h / 2)) / MARK.pitch)))
-      else first = Math.max(0, Math.min(MARK.count - n, Math.round(((marks.h - list[n - 1].y) / s - (MARK.y0 + MARK.h / 2)) / MARK.pitch)))
+      if (!rev) first = Math.max(0, Math.min(MARK.count - span, Math.round((list[0].y / s - (MARK.y0 + MARK.h / 2)) / MARK.pitch)))
+      else first = Math.max(0, Math.min(MARK.count - span, Math.round(((marks.h - list[n - 1].y) / s - (MARK.y0 + MARK.h / 2)) / MARK.pitch)))
     }
-    list.forEach((p, j) => { const idx = rev ? first + (n - 1 - j) : first + j; pairs.push({ mm: [xmm, markY(idx)], px: [p.x, p.y] }) })
+    list.forEach((p, j) => { const idx = first + steps[j]; if (idx < MARK.count) pairs.push({ mm: [xmm, markY(idx)], px: [p.x, p.y] }) })
   }
   if (!flip) { side(marks.left, MARK.xl, false); side(marks.right, MARK.xr, false) }
   else { side(marks.left, MARK.xr, true); side(marks.right, MARK.xl, true) }       // upside down: the image's left column is the sheet's right column
@@ -117,8 +121,14 @@ function pairMarks(marks, flip, spacingPx) {
 }
 
 // → { T, flipped, scale, error, marks: n } or { error: '…' }
-export function alignSheet(gray, w, h, layout, dark = 120) {
-  const m = findMarks(gray, w, h, dark); m.h = h
+export function alignSheet(gray, w, h, layout, dark) {
+  // a dim or washed-out scan needs a different cut-off to see the black marks: try the usual one first, then others, keeping the one that finds most
+  let m = null
+  for (const d of dark ? [dark] : [120, 90, 150, 70, 180]) {
+    const c = findMarks(gray, w, h, d); c.h = h
+    if (!m || Math.min(c.left.length, c.right.length) > Math.min(m.left.length, m.right.length)) { m = c; dark = d }
+    if (c.left.length >= 40 && c.right.length >= 40) break
+  }
   if (m.left.length < 12 || m.right.length < 12) return { error: `Could not find the black edge marks (${m.left.length} left, ${m.right.length} right). Scan the whole page, straight, at 150–300 dpi.` }
   const gaps = []; for (const l of [m.left, m.right]) for (let i = 1; i < l.length; i++) gaps.push(l[i].y - l[i - 1].y)
   const spacing = median(gaps)
