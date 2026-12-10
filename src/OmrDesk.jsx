@@ -415,12 +415,18 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   }
   // a wrong key found after checking: change one answer (or make it either / bonus) and every sheet is re-scored at once
   const applyFix = () => {
-    const f = applyKeyFix(key, { q: fixQ, to: fixTo }, total)
+    // fix the key of the tab being edited: a class key only changes that class's sheets, the common key the rest
+    const base = keyTab ? classKeyArrs[keyTab] || [] : key
+    const f = applyKeyFix(base, { q: fixQ, to: fixTo }, total)
     if (!f.ok) return setMsg?.('❌ ' + f.error)
-    const im = fixImpact(checkedAll.map(r => ({ resp: r.resp })), key, f.key, sections, marksCfg)
-    setFixLog(l => [...l, { text: fixText(f), prev: keyText, im }]); setKeyText(packKeys(keyToText(f.key), keyParts.classes)); setFixQ(''); setFixTo('')
-    setMsg?.(`✅ ${fixText(f)} — ${im.total ? `${im.up} student${im.up === 1 ? '' : 's'} gain, ${im.down} lose` : 'no sheets checked yet'}`)
-    audit('omr_key_fix', `${kind}:${test.no}`, { q: f.q, to: f.to })
+    const mine = checkedAll.filter(r => keyOfWho(r.who) === base)
+    const im = fixImpact(mine.map(r => ({ resp: r.resp })), base, f.key, sections, marksCfg)
+    const label = keyTab ? keyTab[0].toUpperCase() + keyTab.slice(1) + ' ' : ''
+    setFixLog(l => [...l, { text: label + fixText(f), prev: keyText, im }])
+    setKeyText(keyTab ? packKeys(keyParts.common, { ...keyParts.classes, [keyTab]: keyToText(f.key) }) : packKeys(keyToText(f.key), keyParts.classes))
+    setFixQ(''); setFixTo('')
+    setMsg?.(`✅ ${label}${fixText(f)} — ${im.total ? `${im.up} student${im.up === 1 ? '' : 's'} gain, ${im.down} lose` : 'no sheets checked yet'}`)
+    audit('omr_key_fix', `${kind}:${test.no}`, { q: f.q, to: f.to, cls: keyTab || null })
   }
   const undoFix = () => { const last = fixLog[fixLog.length - 1]; if (!last) return; setKeyText(last.prev); setFixLog(l => l.slice(0, -1)) }
   const print = (students = []) => {
@@ -550,7 +556,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
           <button type="button" className="px-btn ghost" disabled={!keyCount} onClick={printKey}>🖨 Print master key sheet</button>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '-6px 0 14px', fontSize: 12.5, fontWeight: 700, color: PX.sub }}>
-          Key correction: question <input className="px-input" type="number" min="1" max={total} style={{ width: 80 }} value={fixQ} onChange={e => setFixQ(e.target.value)} aria-label="Question number" />
+          Key correction{keyTab ? ' (' + keyTab[0].toUpperCase() + keyTab.slice(1) + ' key)' : ''}: question <input className="px-input" type="number" min="1" max={total} style={{ width: 80 }} value={fixQ} onChange={e => setFixQ(e.target.value)} aria-label="Question number" />
           new answer <input className="px-input" style={{ width: 80 }} placeholder="C, AB, *" value={fixTo} onChange={e => setFixTo(e.target.value.toUpperCase().slice(0, 4))} aria-label="New answer" />
           <button type="button" className="px-btn ghost" disabled={!keyCount || !fixQ || !fixTo} onClick={applyFix}>Correct &amp; re-score</button>
           {fixLog.length > 0 && <button type="button" className="px-hbtn" onClick={undoFix}>↶ Undo last</button>}
