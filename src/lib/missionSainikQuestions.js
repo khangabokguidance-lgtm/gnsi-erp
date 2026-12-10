@@ -93,7 +93,7 @@ export function parseQuestions(text, { needAnswer = true } = {}) {
     if (field === 'question' && !cur.option_a && MATCH_CUE.test(cur.question) && isMatchRow(ln)) {
       let n = 0
       for (const l of all.slice(li)) {
-        if (/^Q(?:uestion)?\s*\d+\s*[.):-]/i.test(l)) break
+        if (/^Q(?:uestion)?\s*\d+\s*[.):-]/i.test(l) || answerOf(l)) break   // count only this question's own lines, not the next questions' options
         const il = splitInlineOptions(l); n += il ? il.length : /^\(?[A-Da-d]\s*[.):]/.test(l) ? 1 : 0
       }
       // the first row needs 3+ rows and 4 options after it (7 lettered lines); once rows have started, later rows only need the 4 options to still follow
