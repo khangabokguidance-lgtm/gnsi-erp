@@ -104,7 +104,8 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   const setKeyPart = v => setKeyText(packKeys(keyTab ? keyParts.common : v, keyTab ? { ...keyParts.classes, [keyTab]: v } : keyParts.classes))
   const keyCount = Math.max(key.filter(Boolean).length, ...Object.values(classKeyArrs).map(a => a.filter(Boolean).length))
   // the key a sheet is checked against: its student's class key when that class has one, else the common key
-  const keyOfWho = who => { const st = find(who); return (st && classKeyArrs[String(st.batch || '').toLowerCase()]) || key }
+  const classKeyFor = batch => { const b = String(batch || '').trim().toLowerCase(); if (!b) return null; if (classKeyArrs[b]) return classKeyArrs[b]; const hit = Object.keys(classKeyArrs).filter(c => b.startsWith(c) || c.startsWith(b)); return hit.length === 1 ? classKeyArrs[hit[0]] : null }  // "Pragati A" still finds the Pragati key
+  const keyOfWho = who => { const st = find(who); return (st && classKeyFor(st.batch)) || key }
   // marks per question: Pre Mock is one value for every section; Mega Mock and Daily tests carry their own marks per question in each section
   const marksCfg = useMemo(() => P.marks(kind, Number(mRight) || 0, Number(mWrong) || 0, test), [P, kind, test, mRight, mWrong])
   const checkedAll = useMemo(() => parseBatch(respText, total).map(r => ({ who: r.who, resp: r.resp, result: scoreSheet(r.resp, keyOfWho(r.who), sections, marksCfg) })), [respText, key, classKeyArrs, find, total, sections, marksCfg])
@@ -359,7 +360,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
         if (k.some(Boolean)) next[String(g).toLowerCase()] = keyToText(k)
         lines.push(`${g}: ${k.filter(Boolean).length}/${total}${short.length ? ' (missing ' + short.map(x => x.label).join(', ') + ')' : ''}`)
       }
-      setKeyText(packKeys(keyParts.common || Object.values(next)[0] || '', next))
+      setKeyText(packKeys(keyParts.common, next))  // never copy one class's key into the common key — a class without its own key would silently be marked against it
       setMsg?.(Object.keys(next).length ? `✅ Class keys loaded — ${lines.join(' · ')}. Each sheet is now checked against its own class.` : '❌ No questions with answers are saved for any class yet.')
     } catch (e) { setMsg?.('❌ Could not load the class keys: ' + (e.message || e)) }
     setKBusy(false)
