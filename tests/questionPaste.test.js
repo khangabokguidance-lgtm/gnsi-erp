@@ -83,3 +83,29 @@ Ans: A`
   const o = parseQuestions(`1. Which pair is a correct match?\nA. Sun - Star\nB. Moon - Planet\nC. Earth - Star\nD. Mars - Star\nAns: A`)
   assert.equal(o.questions[0].option_a, 'Sun - Star')
 })
+
+test('Match the following: numbered rows then lettered rows — every row stays in the question (none lost to the options)', async () => {
+  const { parseQuestions } = await import('../src/lib/missionSainikQuestions.js')
+  const text = `86. Match the following dams with their respective records:
+Column A – Dams Column B – Records
+1. Bhakra Nagar
+2. Hirakud
+3. Tehri
+4. Nagarjuna Sagar
+A. Highest gravity dam
+B. Longest dam
+C. Highest dam
+D. Largest masonry
+(a) 1-B, 2-A, 3-C, 4-D
+(b) 1-A, 2-B, 3-D, 4-C
+(c) 1-B, 2-C, 3-A, 4-D
+(d) 1-D, 2-A, 3-C, 4-B
+Ans: A`
+  const { questions, errors } = parseQuestions(text)
+  assert.deepEqual(errors, [])
+  assert.match(questions[0].question, /\nC\. Highest dam\nD\. Largest masonry$/)
+  assert.equal(questions[0].option_a, '1-B, 2-A, 3-C, 4-D')
+  const f = splitPastedQuestion(text.replace('86. ', ''))
+  assert.match(f.question, /\nD\. Largest masonry$/)
+  assert.equal(f.a, '1-B, 2-A, 3-C, 4-D')
+})
