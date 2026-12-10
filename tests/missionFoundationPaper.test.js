@@ -64,9 +64,17 @@ test('audit: missing options, missing answers and repeats are listed with their 
   const bad = [
     { ...q('1', 'Mathematics I', 1), option_c: '' },
     { ...q('2', 'Mathematics I', 2), answer: '' },
-    { ...q('3', 'Reasoning', 1), question: 'Mathematics I q1' },
+    { ...q('2', 'Mathematics I', 2), id: '3', subject: 'Reasoning', position: 1 },   // the very same question and options again
   ]
   const a = auditPaper(paperModel(papers, bad))
-  assert.deepEqual(a.issues.map(i => [i.no, i.problem]), [[1, 'needs all four options'], [2, 'has no answer'], [3, 'repeats Q1']])
+  assert.deepEqual(a.issues.map(i => [i.no, i.problem]), [[1, 'needs all four options'], [2, 'has no answer'], [3, 'repeats Q2']])
   assert.match(a.text, /1 without all four options/); assert.match(a.text, /1 without an answer/); assert.match(a.text, /1 repeated/)
+})
+
+test('audit: the same stem with different options is not a repeat', async () => {
+  const { auditPaper, paperModel } = await import('../src/lib/missionFoundationPaper.js')
+  const mk = (id, opts) => ({ id, subject: 'Mathematics I', position: id, question: 'Find the value of x.', option_a: opts[0], option_b: opts[1], option_c: opts[2], option_d: opts[3], answer: 'A' })
+  const m = paperModel([{ subject: 'Mathematics I', questions: 3, marks_each: 2 }], [mk(1, ['1', '2', '3', '4']), mk(2, ['5', '6', '7', '8']), mk(3, ['1', '2', '3', '4'])])
+  const a = auditPaper(m)
+  assert.equal(a.sections[0].dups, 1)           // only the true repeat (Q3 = Q1)
 })

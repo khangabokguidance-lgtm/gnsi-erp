@@ -156,7 +156,7 @@ export function auditPaper(model) {
       const no = sec.start + i
       if ((q.opts || []).filter(o => String(o.text ?? '').trim()).length < 4) { noOptions++; issues.push({ no, subject: sec.subject, problem: 'needs all four options' }) }
       if (!/^[A-D]$/.test(String(q.answer || ''))) { noAnswer++; issues.push({ no, subject: sec.subject, problem: 'has no answer' }) }
-      const k = norm(q.question)
+      const k = norm(q.question) && norm(q.question) + '|' + (q.opts || []).map(o => norm(o.text)).join('|') + (q.image_data ? '|fig' + String(q.image_data).length : '')   // same stem with different options ("Find x") is not a repeat
       if (k) { if (seen.has(k)) { dups++; issues.push({ no, subject: sec.subject, problem: `repeats Q${seen.get(k)}` }) } else seen.set(k, no) }
     })
     const have = sec.items.length
