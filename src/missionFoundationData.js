@@ -20,6 +20,12 @@ export const SUBJECTS = [
 ]
 export const subjectByLabel = label => SUBJECTS.find(s => s.label === label)
 export const maxMarks = p => (Number(p?.questions) || 0) * (Number(p?.marks_each) || 0)
+// Full marks of a subject for one student: the student's own class paper when the class sits one (`all` = every paper row of the test,
+// class papers included), else the shared paper. Without `all` it is the shared paper's marks, as before.
+export const maxFor = (shared, all, batch, subject) => {
+  const own = all && batch ? all.find(p => p.class_name === batch && p.subject === subject) : null
+  return maxMarks(own || (shared || []).find(p => p.subject === subject))
+}
 
 // Foundation teachers on the final time table (Udaan / Pragati columns). Editable in the Teachers tab.
 // Where a subject has two names they take turns setting the weekly paper.
@@ -97,14 +103,14 @@ export function buildSchedule({ start = DEFAULT_PLAN.start, count = DEFAULT_PLAN
 
 // Rank a test's results. rows: [{ student_id, student_name, batch, subject, marks, absent }]; papers give the max marks.
 // Returns one row per student with total, max, percentage and rank (ties share a rank; fully absent students last, unranked).
-export function rankResults(rows, papers) {
+export function rankResults(rows, papers, all = null) {
   const max = Object.fromEntries(papers.map(p => [p.subject, maxMarks(p)]))
   const by = new Map()
   for (const r of rows) {
     if (!(r.subject in max)) continue
     const s = by.get(r.student_id) || { student_id: r.student_id, student_name: r.student_name, gcc_no: r.gcc_no, batch: r.batch, total: 0, max: 0, sat: 0, subjects: {} }
     s.subjects[r.subject] = r.absent ? 'AB' : r.marks
-    if (!r.absent && r.marks !== null && r.marks !== '' && r.marks !== undefined) { s.total += Number(r.marks) || 0; s.max += max[r.subject]; s.sat++ }
+    if (!r.absent && r.marks !== null && r.marks !== '' && r.marks !== undefined) { s.total += Number(r.marks) || 0; s.max += maxFor(papers, all, r.batch, r.subject); s.sat++ }
     by.set(r.student_id, s)
   }
   const list = [...by.values()].map(s => ({ ...s, pct: s.max ? Math.round((s.total / s.max) * 1000) / 10 : null }))
@@ -205,12 +211,12 @@ export function batchAverages(ranked) {
 
 // The whole series: each student's % in every test, their average across the tests they sat, and a series rank.
 // marks: all mark rows (with test_id); tests: in date order; papersByTest: { test_id: papers }.
-export function seriesRanking(marks, tests, papersByTest) {
+export function seriesRanking(marks, tests, papersByTest, allByTest = null) {
   const byTest = {}
   marks.forEach(m => { (byTest[m.test_id] ||= []).push(m) })
   const people = new Map()
   tests.forEach(t => {
-    rankResults(byTest[t.id] || [], papersByTest[t.id] || []).forEach(r => {
+    rankResults(byTest[t.id] || [], papersByTest[t.id] || [], allByTest?.[t.id]).forEach(r => {
       const p = people.get(r.student_id) || { student_id: r.student_id, student_name: r.student_name, gcc_no: r.gcc_no, batch: r.batch, perTest: {} }
       p.perTest[t.id] = r.pct
       people.set(r.student_id, p)
@@ -277,12 +283,11 @@ export function testCycle(info) {
 }
 
 // Average % per student per subject. rows: mark rows (with test_id); papersByTest gives each paper's full marks.
-function subjectPercents(rows, papersByTest) {
+function subjectPercents(rows, papersByTest, allByTest = null) {
   const acc = new Map()
   rows.forEach(r => {
     if (!sat(r)) return
-    const p = (papersByTest[r.test_id] || []).find(x => x.subject === r.subject)
-    const max = maxMarks(p)
+    const max = maxFor(papersByTest[r.test_id], allByTest?.[r.test_id], r.batch, r.subject)
     if (!max) return
     const key = r.student_id + '|' + r.subject
     const a = acc.get(key) || { student_id: r.student_id, student_name: r.student_name, gcc_no: r.gcc_no, batch: r.batch, subject: r.subject, sum: 0, n: 0 }
@@ -295,14 +300,14 @@ function subjectPercents(rows, papersByTest) {
 // Prize list for one test (scopeTests = [that test]) or the whole series (all tests).
 // Awards: top `topN` of each batch; topper of each subject (both batches together);
 // for the series also the most improved student of each batch and full attendance (sat every test that has marks).
-export function prizeList({ marks, tests, papersByTest, series = false, topN = 3 }) {
+export function prizeList({ marks, tests, papersByTest, allPapersByTest = null, series = false, topN = 3 }) {
   const ids = new Set(tests.map(t => t.id))
   const rows = marks.filter(m => ids.has(m.test_id))
-  const ranked = series ? seriesRanking(rows, tests, papersByTest) : rankResults(rows, papersByTest[tests[0]?.id] || [])
+  const ranked = series ? seriesRanking(rows, tests, papersByTest, allPapersByTest) : rankResults(rows, papersByTest[tests[0]?.id] || [], allPapersByTest?.[tests[0]?.id])
   const out = []
   topPerBatch(ranked, topN).forEach(w => out.push({ award_key: `rank-${w.batchRank}-${w.batch}`, group: 'Toppers', award: `${ordinal(w.batchRank)} Position · ${w.batch}`,
     student_id: w.student_id, student_name: w.student_name, gcc_no: w.gcc_no, batch: w.batch, pct: w.pct, detail: `${w.pct}% overall` }))
-  const subj = subjectPercents(rows, papersByTest)
+  const subj = subjectPercents(rows, papersByTest, allPapersByTest)
   SUBJECTS.forEach(s => {
     const l = subj.filter(x => x.subject === s.label)
     if (!l.length) return

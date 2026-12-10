@@ -213,3 +213,14 @@ test('copyForClass copies the shared papers for a class, skipping subjects it al
   const out = copyForClass(shared, 'Udaan', [{ subject: 'EVS', class_name: 'Udaan' }])
   assert.equal(out.length, 1); assert.deepEqual([out[0].subject, out[0].class_name, out[0].setter, out[0].status], ['Mathematics I', 'Udaan', 'A', 'Pending'])
 })
+
+test('a class with its own paper is ranked out of its own full marks', async () => {
+  const { rankResults } = await import('../src/missionFoundationData.js')
+  const shared = [{ subject: 'EVS', questions: 25, marks_each: 2 }]
+  const all = [...shared, { subject: 'EVS', questions: 25, marks_each: 4, class_name: 'Pragati' }]
+  const rows = [{ student_id: 1, student_name: 'A', batch: 'Pragati', subject: 'EVS', marks: 50 }, { student_id: 2, student_name: 'B', batch: 'Udaan', subject: 'EVS', marks: 25 }]
+  const r = Object.fromEntries(rankResults(rows, shared, all).map(x => [x.student_id, x]))
+  assert.equal(r[1].max, 100); assert.equal(r[1].pct, 50)
+  assert.equal(r[2].max, 50); assert.equal(r[2].pct, 50)
+  assert.equal(rankResults(rows, shared)[0].max, 50)          // without the class papers it behaves as before
+})

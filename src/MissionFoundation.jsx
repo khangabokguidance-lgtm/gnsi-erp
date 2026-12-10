@@ -381,7 +381,7 @@ function MissionFoundationInner({ currentUser }) {
               </>}
               {tab === 'teaching' && <TeachingTab {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, teaching, setTeaching, savePaper, me, flash, panel, isAdmin }} />}
               {tab === 'conduct' && <ConductTab {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, students, marksCount, saveTest, lockTest, me, isAdmin, flash, setTab }} />}
-              {tab === 'prizes' && <PrizesTab {...{ tests, papersByTest, allMarks, prizes, setPrizes, me, flash, today }} />}
+              {tab === 'prizes' && <PrizesTab {...{ tests, papersByTest, allPapersByTest, allMarks, prizes, setPrizes, me, flash, today }} />}
               {tab === 'schedule' && <ScheduleTab {...{ photoOf, allPapersByTest, classNames, classRows, batchOptions: [...new Set([...(students || []), ...unplaced].map(x => x.batchName).filter(Boolean))], reloadStudents, tests, papersByTest, panel, today, isAdmin, me, openTest, setOpenTest, savePaper, saveTest, peopleFor, load, flash }} />}
               {tab === 'students' && <StudentsTab {...{ students, unplaced, allMarks, tests, isAdmin, flash, reloadStudents }} />}
               {tab === 'maker' && <QuestionMakerTab key={activeTest || 'none'} {...askProps} {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, allPapersByTest, classNames, photoOf, me, isAdmin, paperCleared, flash, savePaper, isMobile }} />}
@@ -399,7 +399,7 @@ function MissionFoundationInner({ currentUser }) {
               {tab === 'guide' && <MissionFoundationGuide onGo={setTab} isMobile={isMobile} isAdmin={isAdmin} />}
               {tab === 'omr' && <MissionFoundationOmr {...{ tests, papersByTest, allPapersByTest, allMarks, isMobile, today, isAdmin }} students={omrStudents} institute={getInstitute()} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} audit={audit} who={me || ''} onSaved={loadMarks} />}
               {tab === 'results' && <ResultsTab {...{ allPapersByTest, tests, papersByTest, flash, today }} />}
-              {tab === 'analyser' && <AnalyserTab {...{ tests, papersByTest, allMarks, today }} />}
+              {tab === 'analyser' && <AnalyserTab {...{ tests, papersByTest, allPapersByTest, allMarks, today }} />}
               {tab === 'material' && <MaterialTab {...{ tests, me, isAdmin, flash }} />}
               {tab === 'chat' && <ChatTab {...{ me, isAdmin, flash }} />}
               {tab === 'instbank' && isAdmin && <MissionSainikInstBank foundation isAdmin={isAdmin} photoOf={photoOf} staffDir={staffDir} institute={getInstitute()} setMsg={flash} />}
@@ -1099,7 +1099,7 @@ function ResultsTab({ allPapersByTest, tests, papersByTest, flash, today }) {
     return () => { live = false }
   }, [testId, flash])
 
-  const ranked = useMemo(() => rankResults((rows || []).filter(r => batch === 'All' || r.batch === batch), papers), [rows, batch, papers])
+  const ranked = useMemo(() => rankResults((rows || []).filter(r => batch === 'All' || r.batch === batch), papers, allPapersByTest?.[testId]), [rows, batch, papers, allPapersByTest, testId])
   const exportCsv = () => downloadCsv(`${(test?.title || 'test').replace(/\W+/g, '_')}_${batch}_results.csv`, [
     ['Rank', 'Student', 'GCC', 'Batch', ...papers.map(p => `${p.subject} /${maxMarks(p)}`), 'Total', 'Out of', '%'],
     ...ranked.map(r => [r.rank ?? 'AB', r.student_name, r.gcc_no || '', r.batch, ...papers.map(p => r.subjects[p.subject] ?? ''), r.total, r.max, r.pct ?? '']),
