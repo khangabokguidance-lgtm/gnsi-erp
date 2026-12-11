@@ -119,3 +119,24 @@ test('export rows carry the entrance details', () => {
   assert.equal(r['Roll No'], 3)
   assert.equal(r['Date Taken'], '2026-12-10')
 })
+
+test('online entrance applicants show as forms, once, with the right course', async () => {
+  const { onlineForms, examCourse } = await import('../src/lib/formCollection.js')
+  const exam = { id: 'e1', course: 'sainik', application_fee: 0 }
+  const cands = [
+    { id: 1, exam_id: 'e1', source: 'online', student_name: 'On Line', application_no: 'SA270001', verified: false, created_at: '2026-12-12T10:00:00Z', status: 'Registered' },
+    { id: 2, exam_id: 'e1', source: 'form', student_name: 'Paper' },
+    { id: 3, exam_id: 'e1', source: 'online', student_name: 'Linked' },
+    { id: 4, exam_id: 'e2', source: 'online', student_name: 'Other exam' },
+  ]
+  const rows = onlineForms(cands, exam, [{ candidate_id: '3' }])
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].form_no, 'SA270001')
+  assert.equal(rows[0].course, 'Sainik')
+  assert.equal(rows[0].status, 'Submitted')
+  assert.equal(rows[0].taken_on, '2026-12-12')
+  assert.equal(rows[0].online, true)
+  assert.equal(examCourse({ exam_type: 'Navodaya (JNV)' }), 'Navodaya')
+  assert.equal(examCourse({ exam_type: 'Combined' }), 'Combined')
+  assert.deepEqual(onlineForms(cands, null, []), [])
+})
