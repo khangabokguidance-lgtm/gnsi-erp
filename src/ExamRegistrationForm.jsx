@@ -10,7 +10,7 @@ const NAVY = '#17375E', BLUE = '#1D4F91', ORANGE = '#E8731A', LINE = '#CBD5E3', 
 const GENDERS = ['Boy', 'Girl', 'Other']
 const CATEGORIES = ['General', 'OBC', 'SC', 'ST', 'EWS']
 const STEPS = [
-  { id: 'cand', title: 'Candidate', keys: ['student_name', 'dob', 'gender', 'category', 'nationality', 'aadhaar'] },
+  { id: 'cand', title: 'Candidate', keys: ['student_name', 'dob', 'gender', 'category', 'nationality', 'aadhaar', 'pwd_note'] },
   { id: 'fam', title: 'Parents & contact', keys: ['father_name', 'mother_name', 'phone', 'alt_phone', 'email'] },
   { id: 'addr', title: 'Address', keys: ['address', 'state', 'district', 'pincode'] },
   { id: 'edu', title: 'School & exam', keys: ['course', 'class_studying', 'school', 'medium'] },
@@ -95,11 +95,11 @@ export default function ExamRegistrationForm({ exam, onSubmit, submitLabel = 'Su
           <Field label="Date of birth" req error={err('dob', 0)}><input type="date" style={inp(err('dob', 0))} value={f.dob || ''} max={new Date().toLocaleDateString('en-CA')} onChange={e => set('dob', e.target.value)} /></Field>
           <Field label="Gender" req error={err('gender', 0)}><select style={inp(err('gender', 0))} value={f.gender} onChange={e => set('gender', e.target.value)}><option value="">Select</option>{GENDERS.map(g => <option key={g}>{g}</option>)}</select></Field>
           <Field label="Category" req error={err('category', 0)}><select style={inp(err('category', 0))} value={f.category} onChange={e => set('category', e.target.value)}>{CATEGORIES.map(c => <option key={c}>{c}</option>)}</select></Field>
-          <Field label="Nationality"><input style={inp()} value={f.nationality || ''} onChange={e => set('nationality', e.target.value)} /></Field>
-          <Field label="Aadhaar number" error={err('aadhaar', 0)} hint="Optional — only the last 4 digits are kept"><input inputMode="numeric" style={inp(err('aadhaar', 0))} value={f.aadhaar || ''} onChange={e => set('aadhaar', e.target.value)} maxLength={14} /></Field>
+          <Field label="Nationality" req error={err('nationality', 0)}><input style={inp(err('nationality', 0))} value={f.nationality || ''} onChange={e => set('nationality', e.target.value)} /></Field>
+          <Field label="Aadhaar number" req error={err('aadhaar', 0)} hint="12 digits — only the last 4 are kept"><input inputMode="numeric" style={inp(err('aadhaar', 0))} value={f.aadhaar || ''} onChange={e => set('aadhaar', e.target.value)} maxLength={14} /></Field>
           <label style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, color: SUB }}>
             <input type="checkbox" checked={!!f.pwd} onChange={e => set('pwd', e.target.checked)} /> Candidate is a Person with Disability (PwD)
-            {f.pwd && <input style={{ ...inp(), flex: 1 }} placeholder="Nature of disability" value={f.pwd_note || ''} onChange={e => set('pwd_note', e.target.value)} />}
+            {f.pwd && <input style={{ ...inp(err('pwd_note', 0)), flex: 1 }} placeholder="Nature of disability *" value={f.pwd_note || ''} onChange={e => set('pwd_note', e.target.value)} />}
           </label>
         </div>
       )}
@@ -108,8 +108,8 @@ export default function ExamRegistrationForm({ exam, onSubmit, submitLabel = 'Su
           <Field label="Father's / guardian's name" req error={err('father_name', 1)}><input style={inp(err('father_name', 1))} value={f.father_name || ''} onChange={e => set('father_name', e.target.value)} /></Field>
           <Field label="Mother's name" req error={err('mother_name', 1)}><input style={inp(err('mother_name', 1))} value={f.mother_name || ''} onChange={e => set('mother_name', e.target.value)} /></Field>
           <Field label="Mobile number" req error={err('phone', 1)} hint="Application number and updates are sent here"><input inputMode="tel" style={inp(err('phone', 1))} value={f.phone || ''} onChange={e => set('phone', e.target.value)} maxLength={14} autoComplete="tel" /></Field>
-          <Field label="Alternate mobile" error={err('alt_phone', 1)}><input inputMode="tel" style={inp(err('alt_phone', 1))} value={f.alt_phone || ''} onChange={e => set('alt_phone', e.target.value)} maxLength={14} /></Field>
-          <Field label="Email address" error={err('email', 1)} span><input type="email" style={inp(err('email', 1))} value={f.email || ''} onChange={e => set('email', e.target.value)} autoComplete="email" /></Field>
+          <Field label="Alternate mobile" req error={err('alt_phone', 1)}><input inputMode="tel" style={inp(err('alt_phone', 1))} value={f.alt_phone || ''} onChange={e => set('alt_phone', e.target.value)} maxLength={14} /></Field>
+          <Field label="Email address" req error={err('email', 1)} span><input type="email" style={inp(err('email', 1))} value={f.email || ''} onChange={e => set('email', e.target.value)} autoComplete="email" /></Field>
         </div>
       )}
       {s.id === 'addr' && (
@@ -134,7 +134,7 @@ export default function ExamRegistrationForm({ exam, onSubmit, submitLabel = 'Su
             </Field>
           )}
           <Field label="Class applied for" req error={err('class_studying', 3)}><select style={inp(err('class_studying', 3))} value={f.class_studying || ''} onChange={e => set('class_studying', e.target.value)}><option value="">Select</option>{CLASS_OPTIONS.map(c => <option key={c}>{c}</option>)}</select></Field>
-          <Field label="Medium of examination"><select style={inp()} value={f.medium} onChange={e => set('medium', e.target.value)}>{MEDIUMS.map(m => <option key={m}>{m}</option>)}</select></Field>
+          <Field label="Medium of examination" req error={err('medium', 3)}><select style={inp(err('medium', 3))} value={f.medium} onChange={e => set('medium', e.target.value)}>{MEDIUMS.map(m => <option key={m}>{m}</option>)}</select></Field>
           <Field label="Present school" req error={err('school', 3)} span><input style={inp(err('school', 3))} value={f.school || ''} onChange={e => set('school', e.target.value)} /></Field>
           <div style={{ gridColumn: '1 / -1', background: '#F3F6FA', border: `1px solid ${LINE}`, padding: '10px 14px', fontSize: 13, color: SUB, borderRadius: 4 }}>
             <b style={{ color: NAVY }}>{exam.exam_name}</b><br />

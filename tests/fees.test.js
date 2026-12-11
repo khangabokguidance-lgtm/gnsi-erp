@@ -363,7 +363,8 @@ test('entrance registration: window, validation, payload, admit-card state', () 
   assert.equal(feeFor(exam), 500); assert.equal(feeFor({}), 0)
 
   const good = { student_name: 'Asha Devi', dob: '2014-05-10', gender: 'Girl', category: 'General', father_name: 'R Singh', mother_name: 'M Devi', phone: '98620 12345',
-    email: 'a@b.in', address: 'Khangabok Makhong', state: 'Manipur', district: 'Thoubal', pincode: '795146', class_studying: 'Class 5→6', school: 'Govt School', declared: true }
+    email: 'a@b.in', address: 'Khangabok Makhong', state: 'Manipur', district: 'Thoubal', pincode: '795146', class_studying: 'Class 5→6', school: 'Govt School', declared: true,
+    aadhaar: '1234 5678 9012', alt_phone: '9436012345', nationality: 'Indian', medium: 'English' }
   assert.deepEqual(validateRegistration(good, exam, { today: '2026-11-20', assets: { photo: true, signature: true } }), {})
   const bad = validateRegistration({ ...good, phone: '12345', pincode: '12', dob: '2026-11-20', declared: false }, exam, { today: '2026-11-20' })
   assert.deepEqual(Object.keys(bad).sort(), ['declared', 'dob', 'phone', 'photo', 'pincode', 'signature'])

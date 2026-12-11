@@ -45,15 +45,20 @@ export function validateRegistration(f = {}, exam, { today = todayStr(), needAss
   if (!clean(f.mother_name)) e.mother_name = "Enter mother's name"
   const ph = digits(f.phone).slice(-10)
   if (!/^[6-9]\d{9}$/.test(ph)) e.phone = 'Enter a valid 10-digit mobile number'
-  if (clean(f.alt_phone) && !/^[6-9]\d{9}$/.test(digits(f.alt_phone).slice(-10))) e.alt_phone = 'Enter a valid 10-digit mobile number'
-  if (clean(f.email) && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean(f.email))) e.email = 'Enter a valid email address'
+  // Every field is compulsory (Himan, 11 Dec 2026).
+  if (!/^[6-9]\d{9}$/.test(digits(f.alt_phone).slice(-10))) e.alt_phone = 'Enter a second 10-digit mobile number'
+  else if (digits(f.alt_phone).slice(-10) === ph) e.alt_phone = 'Give a different number from the main mobile'
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean(f.email))) e.email = 'Enter a valid email address'
+  if (!clean(f.nationality)) e.nationality = 'Enter nationality'
+  if (!clean(f.medium)) e.medium = 'Select the medium of study'
+  if (f.pwd && !clean(f.pwd_note)) e.pwd_note = 'Describe the disability'
   if (clean(f.address).length < 8) e.address = 'Enter the full postal address'
   if (!clean(f.state)) e.state = 'Select state'
   if (!clean(f.district)) e.district = 'Enter district'
   if (!/^\d{6}$/.test(clean(f.pincode))) e.pincode = 'Enter a 6-digit PIN code'
   if (!clean(f.class_studying)) e.class_studying = 'Select the class applied for'
   if (!clean(f.school)) e.school = 'Enter the present school'
-  if (clean(f.aadhaar) && !/^\d{12}$/.test(digits(f.aadhaar))) e.aadhaar = 'Aadhaar must be 12 digits (or leave blank)'
+  if (!/^\d{12}$/.test(digits(f.aadhaar))) e.aadhaar = 'Enter the 12-digit Aadhaar number'
   if (payment && feeFor(exam) > 0 && !/^[A-Z0-9]{8,30}$/.test(clean(f.utr).toUpperCase().replace(/[^A-Z0-9]/g, ''))) e.utr = 'Pay the fee by GPay / UPI first, then type the transaction ID (UTR) — usually 12 digits'
   if (!f.declared) e.declared = 'Tick the declaration to continue'
   if (needAssets) {

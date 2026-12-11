@@ -93,6 +93,27 @@ export function detailsForEdit(details) {
 }
 // One-line address from the form's address boxes.
 export const formAddress = d => [d?.addr_locality, d?.addr_village, d?.addr_po ? 'PO ' + d.addr_po : '', d?.addr_district, d?.addr_pin].map(clean).filter(Boolean).join(', ')
+// Fields of the paper form still empty (all are compulsory once the form comes back). Guardian, other mobile and the
+// second school record are only for students who have them; IDP proof only for IDP students.
+export function missingFields(r) {
+  const d = r?.details || {}, m = []
+  const need = (v, label) => { if (!clean(v)) m.push(label) }
+  need(d.dob, 'date of birth'); need(d.gender, 'gender'); need(r?.current_class, 'class now studying'); need(r?.school, 'present school')
+  need(d.category, 'category'); need(d.idp, 'IDP student'); need(d.aadhaar_last4, 'Aadhaar No.')
+  if (!d.photo) m.push('photo pasted')
+  need(d.father_name, "father's name"); need(d.father_job, "father's occupation"); need(d.mother_name, "mother's name"); need(d.mother_job, "mother's occupation")
+  need(r?.phone, 'mobile No.'); need(d.whatsapp, 'WhatsApp No.')
+  need(d.addr_locality, 'house / locality'); need(d.addr_village, 'village / town'); need(d.addr_po, 'post office'); need(d.addr_district, 'district'); need(d.addr_pin, 'PIN code')
+  const rec = (d.records || [])[0] || {}
+  if (!clean(rec.class) || !clean(rec.school) || !clean(rec.year) || !clean(rec.marks)) m.push('academic record (class, school, year, marks)')
+  if (!(d.heard || []).length) m.push('how did you hear')
+  if (!d.declaration) m.push('declaration signed')
+  const docs = d.docs || []
+  const needDocs = FORM_DOCS.filter(x => !/IDP/.test(x) || d.idp === 'Yes')
+  if (needDocs.some(x => !docs.includes(x))) m.push('photocopies attached')
+  if (r?.status === 'Verified') need(d.verified_by, 'verified by')
+  return m
+}
 // How much of the paper form has been typed in (for the "details" badge on each row).
 export function detailsDone(r) {
   const d = r?.details || {}
@@ -169,7 +190,14 @@ export function validateForm(input, existing = []) {
       if (!row.receipt_no) errors.push(row.pay_mode === 'UPI' ? 'Payment: type the UPI transaction ID (UTR).' : 'Payment: type the receipt number.')
     }
   }
-  if (row.phone && row.phone.replace(/\D/g, '').length < 10) errors.push('Phone number looks too short.')
+  if (!row.phone) errors.push('Mobile number is needed.')
+  else if (row.phone.replace(/\D/g, '').length < 10) errors.push('Phone number looks too short.')
+  // Every field is compulsory once the filled form comes back (Himan, 11 Dec 2026). "Incomplete" is the status
+  // for a form that came back with gaps, so it can still be saved.
+  if (['Submitted', 'Verified'].includes(row.status)) {
+    const miss = missingFields(row)
+    if (miss.length) errors.push(`Fill every field (or set status to Incomplete). Missing: ${miss.join(', ')}.`)
+  }
   if (!FORM_STATUSES.includes(row.status)) errors.push('Unknown status.')
   const dup = (existing || []).find(r => r.id !== input.id && clean(r.session) === row.session && clean(r.form_no).toUpperCase() === row.form_no)
   if (dup) errors.push(`Form number ${row.form_no} is already used (${dup.student_name}).`)

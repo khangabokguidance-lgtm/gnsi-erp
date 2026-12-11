@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validateForm as rawValidateForm, paymentDone, filterForms, formCounts, nextFormNo, normCourse, stageOf, stepCounts, candidateFromForm, inSaleWindow, exportRows, isSubmitted } from '../src/lib/formCollection.js'
+import { validateForm as rawValidateForm, paymentDone, missingFields, filterForms, formCounts, nextFormNo, normCourse, stageOf, stepCounts, candidateFromForm, inSaleWindow, exportRows, isSubmitted } from '../src/lib/formCollection.js'
 // Payment is compulsory; the older tests below are about other rules, so they carry a paid receipt.
-const PAID = { pay_mode: 'Cash', fee_paid: 100, receipt_no: 'R-1' }
+const PAID = { pay_mode: 'Cash', fee_paid: 100, receipt_no: 'R-1', phone: '9862012345' }
 const validateForm = (input, existing) => rawValidateForm({ ...PAID, ...input }, existing)
 
 const f = (o = {}) => ({ id: o.id ?? Math.random(), session: '2027-28', form_no: 'F-0001', student_name: 'A Singh', course: 'Sainik', taken_on: '2026-12-10', status: 'Taken', ...o })
@@ -221,7 +221,7 @@ test('Common Entrance Test admission: each course fills its own seats; applicati
 })
 
 test('paper form: payment details are compulsory before saving', () => {
-  const base = { form_no: 'F-9', student_name: 'Pay Test', course: 'Sainik', taken_on: '2026-12-11' }
+  const base = { form_no: 'F-9', student_name: 'Pay Test', course: 'Sainik', taken_on: '2026-12-11', phone: '9862012345' }
   const none = rawValidateForm(base)
   assert.equal(none.ok, false)
   assert.ok(none.errors.some(e => /Payment/.test(e)))
@@ -243,4 +243,22 @@ test('online form: GPay transaction ID is compulsory when the exam has a fee', a
   assert.equal(validateRegistration({ utr: '4123 4567 8901' }, exam, { payment: true }).utr, undefined)
   assert.equal(validateRegistration({}, { application_fee: 0 }, { payment: true }).utr, undefined)
   assert.equal(validateRegistration({}, exam).utr, undefined)                                    // staff counter form
+})
+
+test('paper form: every field is compulsory once the filled form comes back', () => {
+  const base = { form_no: 'F-10', student_name: 'All Fields', course: 'Navodaya', taken_on: '2026-12-10' }
+  assert.equal(validateForm({ ...base, status: 'Taken' }).ok, true)                  // only taken: details come later
+  assert.equal(validateForm({ ...base, status: 'Incomplete' }).ok, true)             // came back with gaps
+  const sub = validateForm({ ...base, status: 'Submitted' })
+  assert.equal(sub.ok, false); assert.match(sub.errors.join(' '), /Missing: date of birth/)
+  const full = {
+    ...base, status: 'Submitted', current_class: 'Class 5', school: 'Sample School',
+    details: { dob: '2016-01-02', gender: 'Boy', category: 'General', idp: 'No', aadhaar: '123412341234', photo: true, father_name: 'F', father_job: 'Farmer',
+      mother_name: 'M', mother_job: 'Home', whatsapp: '9862012345', addr_locality: 'L', addr_village: 'V', addr_po: 'P', addr_district: 'Thoubal', addr_pin: '795138',
+      records: [{ class: 'Class 4', school: 'S', year: '2026', marks: 'A' }], heard: ['Friend / relative'], declaration: true, docs: ['Aadhaar card of the student', '4 passport-size colour photos'] },
+  }
+  const ok = validateForm(full)
+  assert.deepEqual(ok.errors, [])
+  assert.deepEqual(missingFields({ ...ok.row, status: 'Verified' }), ['verified by'])
+  assert.ok(missingFields({ ...ok.row, details: { ...ok.row.details, idp: 'Yes' } }).includes('photocopies attached'))
 })
