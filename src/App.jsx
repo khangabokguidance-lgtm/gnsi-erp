@@ -8,7 +8,7 @@ const Students = React.lazy(() => import('./Students'))
 const Admissions = React.lazy(() => import('./Admissions'))
 const Sessions = React.lazy(() => import('./Sessions'))
 const AdmissionSessions = React.lazy(() => import('./AdmissionSessions'))
-const AdmissionFormCollection = React.lazy(() => import('./AdmissionFormCollection'))
+const FormCollectionModule = React.lazy(() => import('./FormCollectionModule'))
 const BulkAdmission = React.lazy(() => import('./BulkAdmission'))
 const Fees = React.lazy(() => import('./Fees'))
 import WhatsNewBanner     from './WhatsNewBanner'
@@ -187,7 +187,7 @@ function addContainers(set) {
   MODULE_HUBS.forEach(h => { if (visibleHubTabs(h, k => set.has(k), false).length) set.add(h.id) })
   return set
 }
-const LEARNING_LABELS = { studymaterial: 'Study Materials', teachingaids: 'Teaching Aids', studylockers: 'Study Lockers', questionbank: 'Question Bank', questionbankviewer: 'Question Bank Viewer', entrance: 'Entrance Exam', modelsets: 'Model Sets', setmaker: 'Model Set Maker', classmaterial: 'Class Material' }
+const LEARNING_LABELS = { studymaterial: 'Study Materials', teachingaids: 'Teaching Aids', studylockers: 'Study Lockers', questionbank: 'Question Bank', questionbankviewer: 'Question Bank Viewer', modelsets: 'Model Sets', setmaker: 'Model Set Maker', classmaterial: 'Class Material' }
 const readRecents = () => { try { return JSON.parse(localStorage.getItem('gnsi_nav_recents') || '[]') } catch { return [] } }
 const navMatches = (item, q) => !q || item.label.toLowerCase().includes(q) || !!item.keywords?.includes(q)
 
@@ -744,9 +744,11 @@ function AppInner() {
   const [hubHome, setHubHome] = useState(() => lastOpen.hubHome ?? true)
   // HR: Staff, Time Table, Leave and Notice are its sections; links to those old modules open them there.
   const [hrSection, setHrSection] = useState(() => lastOpen.hrSection ?? null)
+  // Form Collection module: 'forms' or 'entrance' (the Entrance Exam tab)
+  const [fcTab, setFcTab] = useState(() => (lastOpen.fcTab === 'entrance' ? 'entrance' : 'forms'))
   // Module hubs (moduleHubs.js): the open tab of each; links to a tab's old module id open it there
   const [hubSections, setHubSections] = useState(() => lastOpen.hubSections || {})
-  useEffect(() => { try { sessionStorage.setItem('gnsi_open', JSON.stringify({ active, hubTab, hubHome, hrSection, hubSections })) } catch { /* storage unavailable */ } }, [active, hubTab, hubHome, hrSection, hubSections])
+  useEffect(() => { try { sessionStorage.setItem('gnsi_open', JSON.stringify({ active, hubTab, hubHome, hrSection, hubSections, fcTab })) } catch { /* storage unavailable */ } }, [active, hubTab, hubHome, hrSection, hubSections, fcTab])
   // Soft refresh: remount the open module so it loads its data again (refresh buttons and pull-to-refresh).
   const [reloadKey, setReloadKey] = useState(0)
   // The open screen loads again when the secure database session arrives or changes user (a first login, or a session that was
@@ -766,10 +768,13 @@ function AppInner() {
   useEffect(() => { const on = () => setReloadKey(k => k + 1); window.addEventListener('gnsi:refresh', on); return () => window.removeEventListener('gnsi:refresh', on) }, [])
   const setActive = useCallback(id => {
     if (isHubTab(id)) { setHubTab(id); setHubHome(false); setActiveRaw(HUB_ID) }
+    // Entrance Exam lives inside the Form Collection module (its second tab); old links to 'entrance' open it there.
+    else if (id === 'entrance') { setFcTab('entrance'); setActiveRaw('formcollection') }
     else if (HR_SECTIONS[id]) { setHrSection(HR_SECTIONS[id]); setActiveRaw('hr') }
     else if (HUB_OF[id]) { setHubSections(s => ({ ...s, [HUB_OF[id]]: id })); setActiveRaw(HUB_OF[id]) }
     else {
       if (id === HUB_ID) setHubHome(true)
+      if (id === 'formcollection') setFcTab('forms')
       if (id === 'hr') setHrSection(null)
       if (HUB_BY_ID[id]) setHubSections(s => ({ ...s, [id]: null }))
       setActiveRaw(id)
@@ -1120,6 +1125,8 @@ function AppInner() {
     if (key === HUB_ID) return canSeeHub(k => hubTabAllowed(k, permMap[k]))
     // Learning Hub tabs: staff get view tabs on read access; tabs that create / run things need edit-type rights too
     if (isHubTab(key)) return hubTabAllowed(key, permMap[key])
+    // Entrance Exam (a tab of Form Collection): needs add / edit / delete rights, as it did in the Learning Hub
+    if (key === 'entrance') return hubTabAllowed('entrance', permMap.entrance)
     if (key === 'hr') return ['hr', ...Object.keys(HR_SECTIONS)].some(k => permMap[k]?.read === true)
     if (HUB_BY_ID[key]) return visibleHubTabs(HUB_BY_ID[key], k => permMap[k]?.read === true, false).length > 0
     return permMap[key]?.read === true
@@ -1133,7 +1140,7 @@ function AppInner() {
     // onNavigate: Students is edit-only now — its "New Admission" button sends staff to Admissions.
     students:          <Students          currentUser={currentUser} perms={perms('students')} onNavigate={setActive} />,
     admissions:        <Admissions        currentUser={currentUser} perms={perms('admissions')} onNavigate={setActive} />,
-    formcollection:    <AdmissionFormCollection currentUser={currentUser} onNavigate={setActive} />,
+    formcollection:    <FormCollectionModule currentUser={currentUser} onNavigate={setActive} tab={fcTab} onTab={setFcTab} canEntrance={canAccess('entrance')} entrancePerms={perms('entrance')} />,
     // FIX: sessions/admissionsessions — admin only explicitly
     sessions:          isAdmin ? <Sessions          currentUser={currentUser} perms={perms('sessions')}          /> : <AccessDenied />,
     admissionsessions: isAdmin ? <AdmissionSessions currentUser={currentUser} perms={perms('admissionsessions')} /> : <AccessDenied />,

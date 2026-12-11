@@ -19,7 +19,6 @@ const TeachingAids = lazy(() => import('./TeachingAids'));
 const StudyLockers = lazy(() => import('./StudyLockers'));
 const QuestionBank = lazy(() => import('./QuestionBank'));
 const QuestionBankViewer = lazy(() => import('./QuestionBankViewer'));
-const Entrance = lazy(() => import('./Entrance'));
 const ModelSets = lazy(() => import('./ModelSets'));
 const SetMaker = lazy(() => import('./SetMaker'));
 const ClassMaterial = lazy(() => import('./ClassMaterial'));
@@ -39,7 +38,7 @@ const MODULES = {
 const FLOW = [
   { stage: 'Learn', ids: ['studymaterial', 'classmaterial', 'teachingaids', 'studylockers'] },
   { stage: 'Practice', ids: ['questionbank', 'questionbankviewer'] },
-  { stage: 'Test', ids: ['entrance', 'modelsets', 'setmaker'] },
+  { stage: 'Test', ids: ['modelsets', 'setmaker'] },
 ];
 
 
@@ -292,7 +291,6 @@ export default function LearningHub({ currentUser, tab, onNavigate, perms, canAc
         </>
       ) : <QuestionBank {...common} perms={perms('questionbank')} />;
       case 'questionbankviewer': return <QuestionBankViewer {...common} />;
-      case 'entrance': return <Entrance {...common} perms={perms('entrance')} />;
       case 'modelsets': return <ModelSets {...common} perms={perms('modelsets')} />;
       case 'setmaker': return <SetMaker {...common} perms={perms('setmaker')} />;
       case 'classmaterial': return <ClassMaterial {...common} perms={perms('classmaterial')} />;
