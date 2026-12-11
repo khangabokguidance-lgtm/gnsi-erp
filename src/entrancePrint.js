@@ -109,56 +109,75 @@ export function hallTicketHtml(c, exam, { photo, qr } = {}) {
 // slip = true → "Registration confirmation": same page without roll number, room and seat, which are only printed
 // once staff issue the hall ticket. Logo + "11 Years of Legacy" seal come from /cert/logo.webp and
 // /brand/gnsi-11-years-seal.webp on the site itself.
-const BRAND_PHONES = '76309 44831 · 98562 69094'
 const BRAND_WEB = 'www.guidancekhangabok.in'
 const asset = path => (typeof location !== 'undefined' ? location.origin : '') + path
 const ADMIT_CSS = `
-  .ac{position:relative;border:1.6mm solid #0E3266;padding:1.2mm;background:#fff;font-family:Montserrat,'Segoe UI',Arial,sans-serif;color:#1A2340}
-  .ac-in{position:relative;border:.5mm solid #C9950C;background:#fff;overflow:hidden}
-  .ac-in:before{content:'';position:absolute;inset:0;background:
-    repeating-radial-gradient(circle at 50% 46%, rgba(201,149,12,.06) 0 1px, transparent 1px 7px),
-    linear-gradient(180deg,#FBF7EC 0,#fff 26%,#fff 80%,#FBF7EC 100%);z-index:0}
-  .ac-wm{position:absolute;left:50%;top:50%;width:92mm;transform:translate(-50%,-44%);opacity:.055;z-index:0}
-  .ac-in > *:not(.ac-wm){position:relative;z-index:1}
-  .ac-hd{display:grid;grid-template-columns:27mm 1fr 27mm;align-items:center;gap:3mm;padding:3.5mm 5mm 3mm}
-  .ac-hd img{width:100%;display:block}
+  .ac{position:relative;font-family:Montserrat,'Segoe UI',Arial,sans-serif;color:#1A2340;border-radius:3mm;overflow:hidden;box-shadow:0 0 0 .35mm #C9950C;background:#fff}
+  .ac *{box-sizing:border-box}
+  .ac-hero{position:relative;background:radial-gradient(120% 140% at 85% 0%,#1B4C93 0%,#0E3266 45%,#081F45 100%);color:#fff;padding:6mm 7mm 5mm}
+  .ac-hero:before{content:'';position:absolute;inset:2.2mm;border:.3mm solid rgba(242,193,78,.75);border-radius:2mm;pointer-events:none}
+  .ac-hd{position:relative;display:grid;grid-template-columns:24mm 1fr 27mm;align-items:center;gap:4mm}
+  .ac-hd .lg{width:24mm;display:block}
+  .ac-hd .sl{width:27mm;display:block;filter:drop-shadow(0 1mm 1.5mm rgba(0,0,0,.35))}
   .ac-nm{text-align:center}
-  .ac-nm .n{font:700 19.5px/1.1 'Playfair Display',Georgia,serif;color:#0E3266;letter-spacing:.01em;text-transform:uppercase}
-  .ac-nm .y{font:italic 600 12.5px 'Playfair Display',Georgia,serif;color:#C9950C;margin-top:2px}
-  .ac-nm .a{font-size:9.6px;color:#4A5B73;margin-top:2px;letter-spacing:.02em}
-  .ac-band{display:flex;align-items:center;justify-content:center;gap:4mm;background:linear-gradient(90deg,#081F45,#0E3266 50%,#081F45);color:#fff;padding:2.4mm 4mm;border-top:.6mm solid #F2C14E;border-bottom:.6mm solid #F2C14E}
-  .ac-band .t{font:400 25px/1 'Bebas Neue',Oswald,'Arial Narrow',sans-serif;letter-spacing:.2em;color:#F2C14E}
-  .ac-band .e{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
-  .ac-band .dot{width:5px;height:5px;border-radius:50%;background:#F2C14E}
-  .ac-body{display:grid;grid-template-columns:1fr 38mm;gap:4mm;padding:4mm 5mm 2mm}
-  .ac-t{width:100%;border-collapse:collapse;font-size:11.2px}
-  .ac-t td{border:.3mm solid #D9CFB4;padding:1.6mm 2.4mm;vertical-align:top}
-  .ac-t td.k{width:31%;background:#F6EFDC;color:#0E3266;font-weight:700;font-size:9.6px;letter-spacing:.06em;text-transform:uppercase}
-  .ac-t td.v{font-weight:600;background:rgba(255,255,255,.85)}
-  .ac-t td.big{font:700 15px 'IBM Plex Mono',Consolas,monospace;color:#0E3266;letter-spacing:.06em}
-  .ac-side{display:flex;flex-direction:column;align-items:center;gap:2.2mm}
-  .ac-ph{width:35mm;height:43mm;border:.5mm solid #0E3266;outline:.4mm solid #C9950C;outline-offset:.8mm;background:#FBF7EC;display:flex;align-items:center;justify-content:center;overflow:hidden;text-align:center;font-size:8.5px;color:#7B8AA0}
+  .ac-nm .g{font:900 31px/1 Montserrat,sans-serif;letter-spacing:.06em;color:#fff}
+  .ac-nm .s{display:flex;align-items:center;justify-content:center;gap:2.5mm;margin-top:1.6mm;font:800 11px Montserrat,sans-serif;letter-spacing:.24em;color:#F2C14E}
+  .ac-nm .s:before,.ac-nm .s:after{content:'';width:9mm;height:.3mm;background:#F2C14E}
+  .ac-nm .p{margin-top:1.6mm;font-size:8.2px;letter-spacing:.32em;color:rgba(255,255,255,.75);text-transform:uppercase}
+  .ac-nm .y{margin-top:1.4mm;font:italic 600 12px 'Playfair Display',Georgia,serif;color:#F2C14E}
+  .ac-rib{position:relative;margin-top:4.2mm;display:flex;align-items:center;justify-content:center;gap:4mm}
+  .ac-rib .t{font:700 13.5px Montserrat,sans-serif;letter-spacing:.5em;color:#fff;padding-left:.5em}
+  .ac-rib .e{font:italic 700 21px 'Playfair Display',Georgia,serif;color:#F2C14E}
+  .ac-rib .d{width:1.6mm;height:1.6mm;transform:rotate(45deg);background:#F2C14E}
+  .ac-main{position:relative;background:linear-gradient(180deg,#FBF7EC 0,#fff 30%,#fff 70%,#FBF7EC 100%);padding:4.5mm 7mm 3mm}
+  .ac-wm{position:absolute;right:-8mm;bottom:22mm;width:78mm;opacity:.04;pointer-events:none}
+  .ac-k{font:800 8.6px Montserrat,sans-serif;letter-spacing:.24em;color:#C9950C;text-transform:uppercase}
+  .ac-h{font:italic 700 17px 'Playfair Display',Georgia,serif;color:#0E3266;margin:.6mm 0 2.4mm}
+  .ac-top{display:grid;grid-template-columns:1fr 39mm;gap:5mm;position:relative}
+  .ac-roll{display:grid;grid-template-columns:1fr 1fr;border-radius:2.4mm;overflow:hidden;box-shadow:0 0 0 .3mm #0E3266;margin-bottom:3mm}
+  .ac-roll div{padding:2.2mm 3.5mm}
+  .ac-roll div:first-child{background:#0E3266;color:#fff}
+  .ac-roll div:last-child{background:#fff}
+  .ac-roll small{display:block;font:800 7.8px Montserrat,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:#F2C14E;margin-bottom:.6mm}
+  .ac-roll div:last-child small{color:#C9950C}
+  .ac-roll b{font:700 17px 'Bebas Neue',Oswald,'Arial Narrow',sans-serif;letter-spacing:.12em}
+  .ac-roll div:first-child b{font-size:21px}
+  .ac-roll div:last-child b{color:#0E3266}
+  .ac-t{width:100%;border-collapse:separate;border-spacing:0;font-size:11.2px;border:.3mm solid #E6DCC0;border-radius:2.4mm;overflow:hidden;background:#fff}
+  .ac-t td{padding:1.75mm 3mm;border-bottom:.3mm solid #EFE7D2;vertical-align:top}
+  .ac-t tr:last-child td{border-bottom:0}
+  .ac-t td.k{width:34%;color:#5B6480;font-size:8.6px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;background:#FBF7EC}
+  .ac-t td.v{font-weight:700;color:#1A2340}
+  .ac-t td.nm{font:700 13px Montserrat,sans-serif;color:#0E3266;letter-spacing:.03em}
+  .ac-side{display:flex;flex-direction:column;align-items:center;gap:2.4mm}
+  .ac-ph{width:37mm;height:45mm;border-radius:2mm;padding:1.1mm;background:linear-gradient(135deg,#F2C14E,#C9950C 55%,#F2C14E)}
+  .ac-ph > div{width:100%;height:100%;border-radius:1.4mm;background:#FBF7EC;display:flex;align-items:center;justify-content:center;overflow:hidden;text-align:center;font-size:8.5px;color:#8A93A8}
   .ac-ph img{width:100%;height:100%;object-fit:cover}
-  .ac-sg{width:35mm;height:12mm;border:.3mm solid #0E3266;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:8px;color:#7B8AA0}
+  .ac-sg{width:37mm;height:12.5mm;border:.3mm dashed #C9950C;border-radius:1.6mm;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:8px;color:#8A93A8}
   .ac-sg img{max-width:100%;max-height:100%;object-fit:contain}
-  .ac-qr{display:flex;align-items:center;gap:1.6mm;font-size:7.5px;color:#4A5B73;line-height:1.25}
-  .ac-qr img{width:17mm;height:17mm;border:.3mm solid #D9CFB4;padding:.6mm;background:#fff}
-  .ac-sec{margin:2.5mm 5mm 0;font:700 9.6px Montserrat,sans-serif;letter-spacing:.16em;color:#0E3266;display:flex;align-items:center;gap:2mm;text-transform:uppercase}
-  .ac-sec:after{content:'';flex:1;height:.3mm;background:linear-gradient(90deg,#C9950C,transparent)}
-  .ac-sch{margin:1.6mm 5mm 0;width:calc(100% - 10mm);border-collapse:collapse;font-size:11px;text-align:center}
-  .ac-sch th{background:#0E3266;color:#F2C14E;font-size:8.8px;letter-spacing:.1em;text-transform:uppercase;padding:1.8mm 1.5mm;border:.3mm solid #0E3266}
-  .ac-sch td{border:.3mm solid #D9CFB4;padding:2.2mm 1.5mm;font-weight:700;background:rgba(255,255,255,.9)}
-  .ac-fee{margin:2mm 5mm 0;font-size:10.2px;padding:1.6mm 2.4mm;border-left:1mm solid #C9950C;background:#FBF7EC}
-  .ac-ins{margin:1.6mm 5mm 0;display:grid;grid-template-columns:1fr 1fr;gap:0 5mm;font-size:9.6px;line-height:1.42;border:.3mm solid #D9CFB4;padding:2.4mm 3mm;background:rgba(255,255,255,.9)}
-  .ac-ins ol{margin:0 0 0 4mm;padding:0}.ac-ins li{margin-bottom:1mm}
-  .ac-sig{display:grid;grid-template-columns:repeat(3,1fr);gap:6mm;padding:9mm 7mm 2.5mm;font-size:9.6px;text-align:center;color:#4A5B73}
-  .ac-sig div{border-top:.3mm solid #1A2340;padding-top:1.4mm;font-weight:600}
-  .ac-ft{display:flex;justify-content:space-between;align-items:center;gap:3mm;background:#0E3266;color:#fff;padding:2.2mm 5mm;font-size:9.6px;border-top:.6mm solid #F2C14E}
-  .ac-ft i{font-family:'Playfair Display',Georgia,serif;color:#F2C14E;font-size:11.5px}
-  .ac-slip{margin:3mm 5mm 0;padding:2mm 3mm;background:#FFF5E0;border:.3mm solid #EADBB2;font-size:10.4px}
-  @media print{.ac,.ac-in:before,.ac-band,.ac-sch th,.ac-ft,.ac-t td.k,.ac-fee{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+  .ac-qr{display:flex;align-items:center;gap:2mm;font-size:7.6px;color:#5B6480;line-height:1.3}
+  .ac-qr img{width:16mm;height:16mm;border-radius:1.2mm;border:.3mm solid #E6DCC0;padding:.8mm;background:#fff}
+  .ac-sch{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:2mm;margin-top:1mm}
+  .ac-sch div{background:linear-gradient(180deg,#123B78,#0E3266);border-radius:2.2mm;padding:2.4mm 2mm 2.6mm;text-align:center;color:#fff;border-top:.8mm solid #F2C14E}
+  .ac-sch small{display:block;font:800 7.4px Montserrat,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#F2C14E;margin-bottom:1mm}
+  .ac-sch b{font-size:10.6px;line-height:1.25;font-weight:700}
+  .ac-sch b.tba{display:inline-block;color:#0E3266;background:#F2C14E;border-radius:1mm;padding:.6mm 1.6mm;font-size:9.2px;line-height:1.2}
+  .ac-fee{margin-top:2.6mm;display:flex;gap:3mm;align-items:center;font-size:10px;background:#fff;border:.3mm solid #E6DCC0;border-left:1.2mm solid #C9950C;border-radius:1.6mm;padding:1.8mm 3mm}
+  .ac-fee .st{margin-left:auto;font:800 8.4px Montserrat,sans-serif;letter-spacing:.14em;text-transform:uppercase;padding:.8mm 2.4mm;border-radius:5mm;background:#E8F5EE;color:#0F7A4C}
+  .ac-fee .st.no{background:#FDECEA;color:#B42318}
+  .ac-ins{margin-top:1mm;display:grid;grid-template-columns:1fr 1fr;gap:0 6mm;font-size:9.4px;line-height:1.45;background:#fff;border:.3mm solid #E6DCC0;border-radius:2.4mm;padding:2.8mm 3.4mm}
+  .ac-ins ol{margin:0;padding:0;list-style:none;counter-reset:i var(--s)}
+  .ac-ins li{counter-increment:i;position:relative;padding-left:6mm;margin-bottom:1.3mm}
+  .ac-ins li:before{content:counter(i);position:absolute;left:0;top:.1mm;width:4.2mm;height:4.2mm;border-radius:50%;background:#0E3266;color:#F2C14E;font:800 8px/4.2mm Montserrat,sans-serif;text-align:center}
+  .ac-sig{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;padding:10mm 2mm 1mm;font-size:9px;text-align:center;color:#5B6480;letter-spacing:.04em}
+  .ac-sig div{border-top:.3mm solid #0E3266;padding-top:1.4mm;font-weight:700}
+  .ac-q{text-align:center;font:italic 600 12px 'Playfair Display',Georgia,serif;color:#0E3266;margin:2.2mm 0 0}
+  .ac-ft{background:linear-gradient(90deg,#C9950C,#F2C14E 30%,#F7D57E 50%,#F2C14E 70%,#C9950C);color:#081F45;padding:2.8mm 6mm;display:flex;justify-content:center;align-items:center;gap:4mm;font:800 11px Montserrat,sans-serif;letter-spacing:.04em}
+  .ac-ft i{width:1.4mm;height:1.4mm;transform:rotate(45deg);background:#081F45;display:inline-block}
+  .ac-slip{margin:0 0 3mm;padding:2mm 3mm;background:#FFF5E0;border:.3mm solid #EADBB2;border-radius:1.6mm;font-size:10.2px}
+  @media print{.ac,.ac *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 `
-export const ADMIT_FONTS = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@600;700&family=Montserrat:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,700;1,600&display=swap">'
+export const ADMIT_FONTS = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@400;600;700;800;900&family=Playfair+Display:ital,wght@0,700;1,600;1,700&display=swap">'
 export function admitCardHtml(c, exam, { photo, signature, qr, slip = false } = {}) {
   const rd = c.reg_details || {}
   const row = (k, v, cls = '') => `<tr><td class="k">${k}</td><td class="v ${cls}">${esc(v || '—')}</td></tr>`
@@ -173,55 +192,67 @@ export function admitCardHtml(c, exam, { photo, signature, qr, slip = false } = 
   const instructions = String(exam.instructions || '').split(/\n+/).filter(Boolean)
   const list = instructions.length ? instructions : defaults
   const half = Math.ceil(list.length / 2)
-  const ol = (items, start) => `<ol start="${start}">${items.map(i => `<li>${esc(i)}</li>`).join('')}</ol>`
+  const ol = (items, start) => `<ol style="--s:${start - 1}">${items.map(i => `<li>${esc(i)}</li>`).join('')}</ol>`
   const fee = Number(exam.application_fee) || 0
-  const course = rd.course ? `${rd.course}` : ''
-  const logo = asset('/cert/logo.webp'), seal = asset('/brand/gnsi-11-years-seal.webp')
-  return `${ADMIT_FONTS}<style>${ADMIT_CSS}</style><div class="page" style="padding:2mm 0"><div class="ac"><div class="ac-in">
-      <img class="ac-wm" src="${logo}" alt="">
-      <div class="ac-hd">
-        <img src="${logo}" alt="GNSI logo">
-        <div class="ac-nm">
-          <div class="n">${esc(inst().name)}</div>
-          <div class="y">Celebrating 11 Years of Success · Since 2016</div>
-          <div class="a">${esc(inst().address)}</div>
-          <div class="a">${BRAND_PHONES} · ${BRAND_WEB}</div>
+  const paid = ['Paid', 'Waived'].includes(c.fee_status)
+  const tba = v => v ? `<b>${esc(v)}</b>` : '<b class="tba">To be announced</b>'
+  const sched = [
+    ['Exam date', exam.exam_date ? fmtDate(exam.exam_date) : ''], ['Reporting', exam.reporting_time], ['Exam time', exam.exam_time],
+    ['Duration', exam.duration_mins ? exam.duration_mins + ' min' : ''], ['Centre', exam.venue || inst().address || 'GNSI'],
+    ...(slip ? [] : [['Room / Seat', [c.room, c.seat_no].filter(Boolean).join(' / ')]]),
+  ]
+  const mark = asset('/gnsi-mark.webp'), seal = asset('/brand/gnsi-11-years-seal.webp'), logo = asset('/cert/logo.webp')
+  return `${ADMIT_FONTS}<style>${ADMIT_CSS}</style><div class="page" style="padding:1mm 0"><div class="ac">
+      <div class="ac-hero">
+        <div class="ac-hd">
+          <img class="lg" src="${mark}" alt="GNSI">
+          <div class="ac-nm">
+            <div class="g">GUIDANCE</div>
+            <div class="s">NAVODAYA &amp; SAINIK INSTITUTE</div>
+            <div class="p">Khangabok · Thoubal · Manipur · Est. 2016</div>
+            <div class="y">Celebrating 11 Years of Success</div>
+          </div>
+          <img class="sl" src="${seal}" alt="11 Years of Legacy">
         </div>
-        <img src="${seal}" alt="11 Years of Legacy">
+        <div class="ac-rib"><span class="d"></span><span class="t">${slip ? 'REGISTRATION SLIP' : 'ADMIT CARD'}</span><span class="d"></span><span class="e">${esc(exam.exam_name)}</span></div>
       </div>
-      <div class="ac-band"><span class="t">${slip ? 'Registration Slip' : 'Admit Card'}</span><span class="dot"></span><span class="e">${esc(exam.exam_name)}</span></div>
-      ${slip ? `<div class="ac-slip"><b>This is not the admit card yet.</b> Roll number, room and seat are printed on the admit card, which you can download from the same page once it is issued. Keep this slip safe.</div>` : ''}
-      <div class="ac-body">
-        <table class="ac-t">
-          ${slip ? '' : row('Roll No.', hallTicketNo(exam.id, c.roll_number), 'big')}
-          ${row('Application No.', c.application_no, slip ? 'big' : '')}
-          ${row("Candidate's Name", String(c.student_name || '').toUpperCase())}
-          ${row("Father's Name", c.father_name)}
-          ${row("Mother's Name", c.mother_name)}
-          ${row('Date of Birth', c.dob ? fmtDate(c.dob) : '')}
-          ${row('Gender / Category', [c.gender, c.category].filter(Boolean).join(' / '))}
-          ${course ? row('Course', course) : ''}
-          ${row('Class applied for', c.class_studying || exam.class_target)}
-          ${row('Medium', rd.medium)}
-        </table>
-        <div class="ac-side">
-          <div class="ac-ph">${photo ? `<img src="${esc(photo)}" alt="">` : 'Paste a recent<br>passport-size<br>photograph'}</div>
-          <div class="ac-sg">${signature ? `<img src="${esc(signature)}" alt="">` : "Candidate's signature"}</div>
-          ${qr ? `<div class="ac-qr"><img src="${esc(qr)}" alt=""><span>Scan to<br>verify this<br>${slip ? 'slip' : 'admit card'}</span></div>` : ''}
+      <div class="ac-main">
+        <img class="ac-wm" src="${logo}" alt="">
+        ${slip ? `<div class="ac-slip"><b>This is not the admit card yet.</b> Roll number, room and seat are printed on the admit card, which you can download from the same page once it is issued. Keep this slip safe.</div>` : ''}
+        <div class="ac-top">
+          <div>
+            <div class="ac-roll">
+              <div><small>${slip ? 'Application No.' : 'Roll No.'}</small><b>${esc(slip ? c.application_no : hallTicketNo(exam.id, c.roll_number))}</b></div>
+              <div><small>${slip ? 'Status' : 'Application No.'}</small><b>${esc(slip ? 'Registered' : c.application_no)}</b></div>
+            </div>
+            <table class="ac-t">
+              ${row("Candidate's name", String(c.student_name || '').toUpperCase(), 'nm')}
+              ${row("Father's name", c.father_name)}
+              ${row("Mother's name", c.mother_name)}
+              ${row('Date of birth', c.dob ? fmtDate(c.dob) : '')}
+              ${row('Gender / Category', [c.gender, c.category].filter(Boolean).join(' / '))}
+              ${rd.course ? row('Course', rd.course) : ''}
+              ${row('Class applied for', c.class_studying || exam.class_target)}
+              ${row('Medium', rd.medium)}
+            </table>
+          </div>
+          <div class="ac-side">
+            <div class="ac-ph"><div>${photo ? `<img src="${esc(photo)}" alt="">` : 'Paste a recent<br>passport-size<br>photograph'}</div></div>
+            <div class="ac-sg">${signature ? `<img src="${esc(signature)}" alt="">` : "Candidate's signature"}</div>
+            ${qr ? `<div class="ac-qr"><img src="${esc(qr)}" alt=""><span>Scan to verify<br>this ${slip ? 'slip' : 'admit card'}<br>at the gate</span></div>` : ''}
+          </div>
         </div>
+        <div class="ac-k" style="margin-top:3.4mm">Examination schedule</div>
+        <div class="ac-sch" style="--n:${sched.length}">${sched.map(([k, v]) => `<div><small>${k}</small>${tba(v)}</div>`).join('')}</div>
+        <div class="ac-fee"><b>Application fee</b><span>${fee > 0 ? `₹${fee.toLocaleString('en-IN')}${c.fee_ref ? ` · ref ${esc(c.fee_ref)}` : ''}${c.fee_paid_on ? ` · ${esc(fmtDate(c.fee_paid_on))}` : ''}` : 'No fee'}</span><span class="st${paid || !fee ? '' : ' no'}">${fee ? esc(c.fee_status || 'Unpaid') : 'Nil'}</span></div>
+        <div class="ac-k" style="margin-top:3mm">Read carefully</div>
+        <div class="ac-h">Important instructions</div>
+        <div class="ac-ins"><div>${ol(list.slice(0, half), 1)}</div><div>${ol(list.slice(half), half + 1)}</div></div>
+        <div class="ac-sig"><div>Signature of the candidate</div><div>Signature of the invigilator</div><div>Controller of Examinations</div></div>
+        <div class="ac-q">Your child's dream. Our guidance.</div>
       </div>
-      <div class="ac-sec">Examination schedule</div>
-      <table class="ac-sch">
-        <tr><th>Exam date</th><th>Reporting time</th><th>Exam time</th><th>Duration</th><th>Examination centre</th>${slip ? '' : '<th>Room / Seat</th>'}</tr>
-        <tr><td>${esc(exam.exam_date ? fmtDate(exam.exam_date) : 'To be announced')}</td><td>${esc(exam.reporting_time || 'To be announced')}</td><td>${esc(exam.exam_time || 'To be announced')}</td>
-        <td>${exam.duration_mins ? esc(exam.duration_mins) + ' min' : 'To be announced'}</td><td>${esc(exam.venue || inst().address || 'GNSI')}</td>${slip ? '' : `<td>${esc(c.room || '—')}${c.seat_no ? ` / ${esc(c.seat_no)}` : ''}</td>`}</tr>
-      </table>
-      <div class="ac-fee"><b>Application fee:</b> ${fee > 0 ? `₹${fee.toLocaleString('en-IN')} · ${esc(c.fee_status || 'Unpaid')}${c.fee_ref ? ` (ref ${esc(c.fee_ref)}${c.fee_paid_on ? `, ${esc(fmtDate(c.fee_paid_on))}` : ''})` : ''}` : 'No fee'}</div>
-      <div class="ac-sec">Important instructions</div>
-      <div class="ac-ins"><div>${ol(list.slice(0, half), 1)}</div><div>${ol(list.slice(half), half + 1)}</div></div>
-      <div class="ac-sig"><div>Signature of the candidate</div><div>Signature of the invigilator</div><div>Controller of Examinations</div></div>
-      <div class="ac-ft"><i>Your child's dream. Our guidance.</i><span>Computer-generated ${slip ? 'registration slip' : 'admit card'} · ${BRAND_WEB}</span></div>
-    </div></div></div>`
+      <div class="ac-ft"><span>+91 76309 44831</span><i></i><span>+91 98562 69094</span><i></i><span>${BRAND_WEB}</span></div>
+    </div></div>`
 }
 
 // ── Attendance sheet (one page per room) ──────────────────────────────────────
