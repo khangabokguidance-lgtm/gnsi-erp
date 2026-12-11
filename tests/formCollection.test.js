@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validateForm, filterForms, formCounts, nextFormNo, normCourse, stageOf, stepCounts, candidateFromForm, inSaleWindow, exportRows, isSubmitted } from '../src/lib/formCollection.js'
+import { validateForm as rawValidateForm, paymentDone, filterForms, formCounts, nextFormNo, normCourse, stageOf, stepCounts, candidateFromForm, inSaleWindow, exportRows, isSubmitted } from '../src/lib/formCollection.js'
+// Payment is compulsory; the older tests below are about other rules, so they carry a paid receipt.
+const PAID = { pay_mode: 'Cash', fee_paid: 100, receipt_no: 'R-1' }
+const validateForm = (input, existing) => rawValidateForm({ ...PAID, ...input }, existing)
 
 const f = (o = {}) => ({ id: o.id ?? Math.random(), session: '2027-28', form_no: 'F-0001', student_name: 'A Singh', course: 'Sainik', taken_on: '2026-12-10', status: 'Taken', ...o })
 
@@ -12,7 +15,7 @@ test('a new form starts as Taken with no submit date', () => {
   assert.equal(v.row.form_no, 'F-0007')
   assert.equal(v.row.student_name, 'Ravi Kumar')
   assert.equal(v.row.course, 'Sainik')
-  assert.equal(v.row.fee_paid, null)
+  assert.equal(v.row.fee_paid, 100)
 })
 
 test('submitted form gets a submit date; submit date cannot be before taken date', () => {
@@ -215,4 +218,29 @@ test('Common Entrance Test admission: each course fills its own seats; applicati
   assert.equal(applicationFromCandidate({ student_name: 'A', reg_details: { course: 'Navodaya' } }, cet, { gcc: 1 }).course, 'Navodaya')
   assert.equal(applicationFromCandidate({ student_name: 'A', reg_details: { course: 'Combined' } }, cet, { gcc: 1 }).course, 'Combined Course')
   assert.equal(applicationFromCandidate({ student_name: 'A', reg_details: { course: 'RMS' } }, cet, { gcc: 1 }).course, null)
+})
+
+test('paper form: payment details are compulsory before saving', () => {
+  const base = { form_no: 'F-9', student_name: 'Pay Test', course: 'Sainik', taken_on: '2026-12-11' }
+  const none = rawValidateForm(base)
+  assert.equal(none.ok, false)
+  assert.ok(none.errors.some(e => /Payment/.test(e)))
+  assert.equal(rawValidateForm({ ...base, pay_mode: 'Cash', fee_paid: 100 }).ok, false)        // receipt missing
+  assert.match(rawValidateForm({ ...base, pay_mode: 'UPI', fee_paid: 100 }).errors.join(' '), /UTR/)
+  assert.equal(rawValidateForm({ ...base, pay_mode: 'UPI', fee_paid: 100, receipt_no: '412345678901' }).ok, true)
+  const free = rawValidateForm({ ...base, pay_mode: 'Free / waived' })
+  assert.equal(free.ok, true); assert.equal(free.row.fee_paid, 0)
+  assert.equal(rawValidateForm({ ...base, status: 'Cancelled' }).ok, true)                     // cancelled forms need no payment
+  assert.equal(paymentDone({ pay_mode: 'Cash', fee_paid: 100, receipt_no: 'R1' }), true)
+  assert.equal(paymentDone({ fee_paid: 100 }), false)
+  assert.equal(paymentDone({ online: true }), true)
+})
+
+test('online form: GPay transaction ID is compulsory when the exam has a fee', async () => {
+  const { validateRegistration } = await import('../src/lib/entranceReg.js')
+  const exam = { application_fee: 100 }
+  assert.ok(validateRegistration({}, exam, { payment: true }).utr)
+  assert.equal(validateRegistration({ utr: '4123 4567 8901' }, exam, { payment: true }).utr, undefined)
+  assert.equal(validateRegistration({}, { application_fee: 0 }, { payment: true }).utr, undefined)
+  assert.equal(validateRegistration({}, exam).utr, undefined)                                    // staff counter form
 })

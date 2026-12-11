@@ -22,7 +22,8 @@ export function registrationWindow(exam, today = todayStr()) {
 export const feeFor = exam => Math.max(0, Number(exam?.application_fee) || 0)
 
 // → { field: message }; empty object = valid. `assets` = { photo, signature } (true/false or data) when they are required.
-export function validateRegistration(f = {}, exam, { today = todayStr(), needAssets = true, assets = {} } = {}) {
+// payment: the online form must carry the GPay / UPI transaction ID (UTR) when the exam has a fee (Himan, 11 Dec 2026).
+export function validateRegistration(f = {}, exam, { today = todayStr(), needAssets = true, assets = {}, payment = false } = {}) {
   const e = {}
   if (!clean(f.student_name)) e.student_name = "Enter the candidate's name"
   else if (clean(f.student_name).length < 3) e.student_name = 'Name looks too short'
@@ -53,6 +54,7 @@ export function validateRegistration(f = {}, exam, { today = todayStr(), needAss
   if (!clean(f.class_studying)) e.class_studying = 'Select the class applied for'
   if (!clean(f.school)) e.school = 'Enter the present school'
   if (clean(f.aadhaar) && !/^\d{12}$/.test(digits(f.aadhaar))) e.aadhaar = 'Aadhaar must be 12 digits (or leave blank)'
+  if (payment && feeFor(exam) > 0 && !/^[A-Z0-9]{8,30}$/.test(clean(f.utr).toUpperCase().replace(/[^A-Z0-9]/g, ''))) e.utr = 'Pay the fee by GPay / UPI first, then type the transaction ID (UTR) — usually 12 digits'
   if (!f.declared) e.declared = 'Tick the declaration to continue'
   if (needAssets) {
     if (!assets.photo) e.photo = 'Upload a recent passport-size photograph'

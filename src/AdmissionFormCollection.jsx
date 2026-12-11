@@ -22,6 +22,7 @@ import {
   validateForm, filterForms, formCounts, exportRows, EXPORT_COLUMNS, nextFormNo, inSaleWindow,
   stageOf, stepCounts, candidateFromForm, today, onlineForms,
   FORM_GENDERS, FORM_CATEGORIES, HEARD_OPTIONS, FORM_DOCS, detailsForEdit, detailsDone,
+  paymentDone, FREE_MODE,
 } from './lib/formCollection'
 
 const NAVY = '#0E3266', NAVY2 = '#081F45', GOLD_LT = '#F2C14E', LINE = '#D9DEE8'
@@ -149,11 +150,11 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     if (error) flash(false, error.message); else { flash(true, okText); reload() }
   }
   // Filled form comes back: open it so the office types every detail from the paper (already typed → just mark it).
-  const markSubmitted = r => detailsDone(r).filled >= detailsDone(r).of
+  const markSubmitted = r => detailsDone(r).filled >= detailsDone(r).of && paymentDone(r)
     ? patch(r, { status: 'Submitted', received_on: today() }, `${r.form_no}: filled form received today.`)
     : openForm({ ...r, status: 'Submitted', received_on: today() })
   const openForm = (r, readOnly = false) => setEditing({ ...EMPTY, ...r, fee_paid: r.fee_paid ?? '', received_on: r.received_on || '', readOnly })
-  const markVerified = r => patch(r, { status: 'Verified', received_on: r.received_on || today() }, `${r.form_no}: checked and complete.`)
+  const markVerified = r => !paymentDone(r) ? openForm(r) : patch(r, { status: 'Verified', received_on: r.received_on || today() }, `${r.form_no}: checked and complete.`)
   // Online applicant paid by GPay and sent the transaction ID: staff check it in the GPay history, then confirm.
   const confirmGpay = async r => {
     const c = candById[String(r.candidate_id)]
@@ -402,7 +403,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
                     <div className="fc-card-facts">
                       <span>Taken <b>{fmtDate(r.taken_on)}</b></span>
                       <span>Back {r.received_on ? <b>{fmtDate(r.received_on)}</b> : <b className="fc-wait">not yet</b>}</span>
-                      <span>Fee <b>{r.fee_paid != null ? inr(r.fee_paid) : '—'}</b></span>
+                      <span>Fee {paymentDone(r) ? <b>{r.pay_mode === FREE_MODE ? 'Free' : r.fee_paid != null ? inr(r.fee_paid) : '—'}</b> : <b className="fc-nopay">payment missing</b>}</span>
                       {c && <span>Roll <b>{c.roll_number}</b></span>}
                     </div>
                     {r.remarks ? <div className="fc-sub">📝 {r.remarks}</div> : null}
@@ -426,7 +427,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
                         <td>{r.course}</td>
                         <td className="nw">{fmtDate(r.taken_on)}</td>
                         <td className="nw">{r.received_on ? fmtDate(r.received_on) : <span className="fc-wait">not yet</span>}</td>
-                        <td className="nw">{r.fee_paid != null ? inr(r.fee_paid) : <span className="fc-faint">—</span>}{r.pay_mode ? <div className="fc-sub">{r.pay_mode}{r.receipt_no ? ` · ${r.receipt_no}` : ''}</div> : null}</td>
+                        <td className="nw">{!paymentDone(r) ? <span className="fc-nopay">Payment missing</span> : r.pay_mode === FREE_MODE ? 'Free' : r.fee_paid != null ? inr(r.fee_paid) : <span className="fc-faint">—</span>}{r.pay_mode ? <div className="fc-sub">{r.pay_mode}{r.receipt_no ? ` · ${r.receipt_no}` : ''}</div> : null}</td>
                         <td>{pill(st)}<div className="fc-sub" style={{ color: FORM_STATUS_COLOR[r.status] }}>● {r.status}</div></td>
                         <td className="nw">{rollText(c, res)}</td>
                         <td className="nw">{rowActions(r, c)}</td>
@@ -516,6 +517,7 @@ const FC_CSS = `
 .fc .fc-name.sm{font-size:13.5px;margin:0}
 .fc .fc-sub{font-size:11.5px;color:${PX.sub};margin-top:2px}
 .fc .fc-faint{color:${PX.faint}}
+.fc .fc-nopay{color:${PX.bad};font-weight:800;font-size:12px}
 .fc .fc-wait{color:${PX.warn};font-weight:700}
 .fc .fc-det{margin-top:5px;display:inline-block;padding:3px 9px;border-radius:8px;border:1px dashed ${PX.gold};background:${PX.goldBg};color:#7a5a12;font:700 11px/1.3 ${PX.sans};cursor:pointer}
 .fc .fc-det.full{border:1px solid #bfe3cf;background:${PX.okBg};color:${PX.ok}}
@@ -625,6 +627,12 @@ function FormEditor({ row, busy, onSave, onClose }) {
             <L t="Date form taken *"><input type="date" style={inp} value={v.taken_on} onChange={set('taken_on')} required /></L>
             <L t="Date submitted back" hint="Leave empty while the form is only taken"><input type="date" style={inp} value={v.received_on} onChange={set('received_on')} /></L>
           </Sec>
+          <Sec n="₹" title="Payment collected *" sub="Compulsory: the form cannot be saved without it">
+            <L t="Paid by *" wide><Choice options={PAY_MODES} value={v.pay_mode || ''} onChange={val => setV(x => ({ ...x, pay_mode: val, ...(val === FREE_MODE ? { fee_paid: 0 } : {}) }))} /></L>
+            {!(v.pay_mode === FREE_MODE) && <L t="Amount paid (₹) *"><input type="number" min="1" style={inp} value={v.fee_paid} onChange={set('fee_paid')} required={!ro} /></L>}
+            {!(v.pay_mode === FREE_MODE) && <L t={v.pay_mode === 'UPI' ? 'UPI transaction ID (UTR) *' : 'Receipt No. *'}><input style={inp} value={v.receipt_no || ''} onChange={set('receipt_no')} required={!ro} /></L>}
+            {v.pay_mode === FREE_MODE && <L t="Reason / receipt (optional)"><input style={inp} value={v.receipt_no || ''} onChange={set('receipt_no')} placeholder="e.g. staff ward" /></L>}
+          </Sec>
           <Sec n="2" title="Student details">
             <L t="Full name of student *" wide><input style={{ ...inp, textTransform: 'uppercase' }} value={v.student_name} onChange={set('student_name')} required /></L>
             <L t="Date of birth"><input type="date" style={inp} value={d.dob || ''} max={today()} onChange={inD('dob')} /></L>
@@ -673,9 +681,6 @@ function FormEditor({ row, busy, onSave, onClose }) {
             <L t="Photocopies attached" wide><Choice multi options={FORM_DOCS} value={d.docs} onChange={val => setD('docs', val)} /></L>
           </Sec>
           <Sec n="8" title="For office use only">
-            <L t="Form fee paid (₹)" hint="Leave empty if none"><input type="number" min="0" style={inp} value={v.fee_paid} onChange={set('fee_paid')} /></L>
-            <L t="Paid by"><select style={inp} value={v.pay_mode || ''} onChange={set('pay_mode')}><option value="">—</option>{PAY_MODES.map(m => <option key={m}>{m}</option>)}</select></L>
-            <L t="Receipt No."><input style={inp} value={v.receipt_no || ''} onChange={set('receipt_no')} /></L>
             <L t="Verified by"><input style={inp} value={d.verified_by || ''} onChange={inD('verified_by')} /></L>
             <L t="Remarks" wide hint="Roll No. and marks / rank fill in by themselves from the Entrance Exam tab."><textarea style={{ ...inp, minHeight: 58 }} value={v.remarks || ''} onChange={set('remarks')} placeholder="e.g. Aadhaar copy missing" /></L>
           </Sec>

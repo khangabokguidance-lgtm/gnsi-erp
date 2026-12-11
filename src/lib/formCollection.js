@@ -30,6 +30,13 @@ export const FORM_STATUS_COLOR = {
 // Has the filled form come back to the office?
 export const isSubmitted = r => ['Submitted', 'Incomplete', 'Verified'].includes(r?.status)
 export const PAY_MODES = ['Cash', 'UPI', 'Bank', 'Free / waived']
+export const FREE_MODE = 'Free / waived'
+// Has this paper form got its payment details? (amount + mode + receipt/UTR, or marked free / waived)
+export function paymentDone(r) {
+  if (!r || r.online) return true
+  if (r.pay_mode === FREE_MODE) return true
+  return !!r.pay_mode && Number(r.fee_paid) > 0 && !!clean(r.receipt_no)
+}
 
 const clean = v => String(v ?? '').trim().replace(/\s+/g, ' ')
 export const today = () => new Date().toLocaleDateString('en-CA')
@@ -152,7 +159,16 @@ export function validateForm(input, existing = []) {
   if (isSubmitted(row) && !row.received_on) row.received_on = today()
   if (row.received_on && !/^\d{4}-\d{2}-\d{2}$/.test(row.received_on)) errors.push('Date submitted is not a valid date.')
   if (row.received_on && row.received_on < row.taken_on) errors.push('Date submitted cannot be before the date the form was taken.')
-  if (row.fee_paid != null && (!Number.isFinite(row.fee_paid) || row.fee_paid < 0)) errors.push('Fee paid must be a number (0 or more), or left empty.')
+  if (row.fee_paid != null && (!Number.isFinite(row.fee_paid) || row.fee_paid < 0)) errors.push('Fee paid must be a number (0 or more).')
+  // Payment is compulsory (Himan, 11 Dec 2026): no form is saved without how much was paid, how, and the receipt / UTR no.
+  if (row.status !== 'Cancelled') {
+    if (row.pay_mode === FREE_MODE) { row.fee_paid = 0 }
+    else {
+      if (!row.pay_mode) errors.push('Payment: choose how the fee was paid (Cash, UPI, Bank, or Free / waived).')
+      if (!(row.fee_paid > 0)) errors.push('Payment: type the amount paid (₹).')
+      if (!row.receipt_no) errors.push(row.pay_mode === 'UPI' ? 'Payment: type the UPI transaction ID (UTR).' : 'Payment: type the receipt number.')
+    }
+  }
   if (row.phone && row.phone.replace(/\D/g, '').length < 10) errors.push('Phone number looks too short.')
   if (!FORM_STATUSES.includes(row.status)) errors.push('Unknown status.')
   const dup = (existing || []).find(r => r.id !== input.id && clean(r.session) === row.session && clean(r.form_no).toUpperCase() === row.form_no)
