@@ -1833,7 +1833,6 @@ function SettingsSection() {
     {key:"admission_banner_text", label:"Admissions Banner Text", type:"text", ph:"Admissions open for the 2026-27 batch", group:"Admissions"},
     // Admission advertisement — top bar + pop-up on every public page (src/AdmissionAd.jsx)
     {key:"ad_on", label:"Show Admission Ad? (yes / no)", type:"text", ph:"yes", group:"Admission Advertisement"},
-    {key:"ad_popup", label:"Open the pop-up by itself on the homepage? (yes / no)", type:"text", ph:"yes", group:"Admission Advertisement"},
     {key:"ad_title", label:"Headline", type:"text", ph:"Admissions Open 2027-28", group:"Admission Advertisement"},
     {key:"ad_text", label:"Details line", type:"textarea", ph:"11th Batch · Navodaya · Sainik School · RMS · Foundation (Class 4) · Forms 10 – 25 Dec 2026 · Classes from 1st week of Jan 2027", group:"Admission Advertisement"},
     {key:"ad_image_url", label:"Poster image (blank = built-in 2027-28 poster)", type:"image", ph:"https://…/gnsi-public/ads/poster.jpg", group:"Admission Advertisement"},
@@ -1864,7 +1863,7 @@ function SettingsSection() {
     {key:"creative_effects", label:"Creative Effects (on / off)", type:"text", ph:"on", group:"Homepage Stats"},
     {key:"site_theme", label:"Site Theme (gov / classic)", type:"text", ph:"gov", group:"Homepage Stats"},
     {key:"sections_style", label:"All Sections Grid Style (light / dark)", type:"text", ph:"light", group:"Homepage Stats"},
-    {key:"brochure_url",        label:"Brochure PDF URL",            type:"text",    ph:"https://…/GNSI-Brochure-2026.pdf", group:"Admissions"},
+    {key:"brochure_url",        label:"Brochure PDF URL",            type:"text",    ph:"Leave empty to use the 2027-28 prospectus on this site", group:"Admissions"},
     // Fee
     {key:"upi_id",              label:"UPI ID for Fee Payment",      type:"text",    ph:"gnsikhangabok@upi",  group:"Fee Payment"},
     {key:"upi_qr_url",          label:"UPI QR Code Image URL",       type:"text",    ph:"https://…/gnsi-public/upi-qr.png", group:"Fee Payment"},
@@ -1977,7 +1976,7 @@ ${FAQ_SQL}`;
             <div style={s.cardBdy}>
               {g==="Admission Advertisement"&&(
                 <p style={{color:"#64748b",fontSize:".8rem",lineHeight:1.6,margin:"0 0 .9rem"}}>
-                  A gold &amp; navy bar on top of every public page (homepage, online apply, entrance registration, admit card, store) and a pop-up with the poster, the video and Call / WhatsApp / Apply buttons. Leave a box empty to keep the built-in 2027-28 content. Type <b>no</b> in the first box to switch the whole ad off.
+                  A gold &amp; navy bar on top of every public page (homepage, online apply, entrance registration, admit card, store). Its buttons open a pop-up with the poster, the video and Call / WhatsApp / Apply buttons. Leave a box empty to keep the built-in 2027-28 content. Type <b>no</b> in the first box to switch the whole ad off.
                 </p>
               )}
               {g==="Results & Achievements"&&(
