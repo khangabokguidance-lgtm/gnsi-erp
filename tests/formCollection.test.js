@@ -1,0 +1,121 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { validateForm, filterForms, formCounts, nextFormNo, normCourse, stageOf, stepCounts, candidateFromForm, inSaleWindow, exportRows, isSubmitted } from '../src/lib/formCollection.js'
+
+const f = (o = {}) => ({ id: o.id ?? Math.random(), session: '2027-28', form_no: 'F-0001', student_name: 'A Singh', course: 'Sainik', taken_on: '2026-12-10', status: 'Taken', ...o })
+
+test('a new form starts as Taken with no submit date', () => {
+  const v = validateForm({ form_no: 'f-0007', student_name: ' Ravi  Kumar ', course: 'sainik school', taken_on: '2026-12-11' })
+  assert.equal(v.ok, true)
+  assert.equal(v.row.status, 'Taken')
+  assert.equal(v.row.received_on, null)
+  assert.equal(v.row.form_no, 'F-0007')
+  assert.equal(v.row.student_name, 'Ravi Kumar')
+  assert.equal(v.row.course, 'Sainik')
+  assert.equal(v.row.fee_paid, null)
+})
+
+test('submitted form gets a submit date; submit date cannot be before taken date', () => {
+  const v = validateForm({ form_no: 'F-1', student_name: 'Abc', course: 'RMS', taken_on: '2026-12-10', status: 'Submitted' })
+  assert.ok(v.row.received_on)
+  const bad = validateForm({ form_no: 'F-1', student_name: 'Abc', course: 'RMS', taken_on: '2026-12-10', received_on: '2026-12-09', status: 'Submitted' })
+  assert.equal(bad.ok, false)
+})
+
+test('duplicate form numbers in a session are refused, other sessions are fine', () => {
+  const existing = [f({ id: 1, form_no: 'F-0001' })]
+  assert.equal(validateForm({ form_no: 'f-0001', student_name: 'Bcd', course: 'Navodaya' }, existing).ok, false)
+  assert.equal(validateForm({ form_no: 'F-0001', student_name: 'Bcd', course: 'Navodaya', session: '2028-29' }, existing).ok, true)
+  assert.equal(validateForm({ id: 1, form_no: 'F-0001', student_name: 'Bcd', course: 'Navodaya' }, existing).ok, true) // editing itself
+})
+
+test('same student + course twice gives a warning, not an error', () => {
+  const v = validateForm({ form_no: 'F-2', student_name: 'a singh', course: 'Sainik' }, [f({ id: 1 })])
+  assert.equal(v.ok, true)
+  assert.equal(v.warnings.length, 1)
+})
+
+test('bad fee, missing course and unknown status are refused', () => {
+  assert.equal(validateForm({ form_no: 'F-3', student_name: 'Xyz', course: 'Sainik', fee_paid: -5 }).ok, false)
+  assert.equal(validateForm({ form_no: 'F-3', student_name: 'Xyz', course: 'Painting' }).ok, false)
+  assert.equal(validateForm({ form_no: 'F-3', student_name: 'Xyz', course: 'Sainik', status: 'Lost' }).ok, false)
+})
+
+test('course names are normalised', () => {
+  assert.equal(normCourse('JNV'), 'Navodaya')
+  assert.equal(normCourse('Rashtriya Military School'), 'RMS')
+  assert.equal(normCourse('foundation course'), 'Foundation')
+  assert.equal(normCourse('combined'), 'Combined')
+})
+
+test('next form number is one past the highest', () => {
+  assert.equal(nextFormNo([]), 'F-0001')
+  assert.equal(nextFormNo([f({ form_no: 'F-0009' }), f({ form_no: 'F-0003' })]), 'F-0010')
+})
+
+test('sale window is 10-25 Dec 2026', () => {
+  assert.equal(inSaleWindow('2026-12-10'), true)
+  assert.equal(inSaleWindow('2026-12-25'), true)
+  assert.equal(inSaleWindow('2026-12-26'), false)
+})
+
+test('filters: course, status, paid, search by phone digits', () => {
+  const rows = [f({ id: 1, course: 'Sainik', fee_paid: 100, phone: '9876543210' }), f({ id: 2, form_no: 'F-0002', student_name: 'B Devi', course: 'RMS', status: 'Submitted' })]
+  assert.equal(filterForms(rows, { course: 'RMS' }).length, 1)
+  assert.equal(filterForms(rows, { status: 'Submitted' })[0].id, 2)
+  assert.equal(filterForms(rows, { paid: 'Paid' })[0].id, 1)
+  assert.equal(filterForms(rows, { q: '43210' })[0].id, 1)
+  assert.equal(filterForms(rows, { q: 'devi' })[0].id, 2)
+})
+
+test('counts: taken vs submitted per course, cancelled left out', () => {
+  const rows = [f({ id: 1 }), f({ id: 2, status: 'Submitted', received_on: '2026-12-11', fee_paid: 200 }), f({ id: 3, status: 'Verified', course: 'RMS', received_on: '2026-12-12' }), f({ id: 4, status: 'Cancelled' })]
+  const c = formCounts(rows)
+  assert.equal(c.taken, 3)
+  assert.equal(c.submitted, 2)
+  assert.equal(c.pending, 1)
+  assert.equal(c.cancelled, 1)
+  assert.equal(c.fee, 200)
+  const sainik = c.byCourse.find(x => x.id === 'Sainik')
+  assert.deepEqual([sainik.taken, sainik.submitted, sainik.seats], [2, 1, 80])
+})
+
+test('stage follows the form, then the entrance candidate and result', () => {
+  assert.equal(stageOf(f()), 'taken')
+  assert.equal(stageOf(f({ status: 'Submitted' })), 'submitted')
+  assert.equal(stageOf(f({ status: 'Verified' })), 'verified')
+  const v = f({ status: 'Verified' })
+  assert.equal(stageOf(v, { status: 'Registered' }), 'roll')
+  assert.equal(stageOf(v, { status: 'Hall Ticket Issued' }), 'admit')
+  assert.equal(stageOf(v, { status: 'Appeared' }), 'appeared')
+  assert.equal(stageOf(v, { status: 'Appeared' }, { total_marks: 120, result_status: 'Pending' }), 'marks')
+  assert.equal(stageOf(v, { status: 'Appeared' }, { total_marks: 120, result_status: 'Pass' }), 'result')
+  assert.equal(stageOf(v, { status: 'Appeared' }, { total_marks: 120, result_status: 'Admitted' }), 'admitted')
+  assert.equal(stageOf(f({ status: 'Cancelled' })), 'cancelled')
+  assert.equal(isSubmitted(f({ status: 'Incomplete' })), true)
+})
+
+test('step counts are cumulative', () => {
+  const s = stepCounts(['taken', 'submitted', 'admit'])
+  assert.equal(s[0].n, 3)
+  assert.equal(s[1].n, 2)
+  assert.equal(s[4].n, 1)
+  assert.equal(s[5].n, 0)
+})
+
+test('a checked form becomes an entrance candidate with only what the form holds', () => {
+  const c = candidateFromForm(f({ status: 'Verified', phone: '+91 98765 43210', receipt_no: 'R12' }), { exam: { id: 'e1' }, roll: 5, applicationNo: 'SA270005', feeSettled: true })
+  assert.equal(c.exam_id, 'e1')
+  assert.equal(c.roll_number, 5)
+  assert.equal(c.phone, '9876543210')
+  assert.equal(c.verified, true)
+  assert.equal(c.fee_status, 'Paid')
+  assert.equal(c.reg_details.form_no, 'F-0001')
+  assert.equal(c.dob, undefined)
+})
+
+test('export rows carry the entrance details', () => {
+  const [r] = exportRows([f()], () => ({ stage: 'Roll no. given', roll: 3 }))
+  assert.equal(r['Roll No'], 3)
+  assert.equal(r['Date Taken'], '2026-12-10')
+})
