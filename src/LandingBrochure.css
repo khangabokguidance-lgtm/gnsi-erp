@@ -106,3 +106,19 @@
 @media (prefers-reduced-motion: reduce) {
   .brx-cover, .brx-btn { transition: none; transform: none; }
 }
+
+/* Paid prospectus: price + /prospectus page */
+.brx-price { display: inline-block; margin: 0 0 1rem; padding: .25rem .9rem; border-radius: 999px; background: #F2C14E; color: #081F45; font: 800 1rem Montserrat, sans-serif; }
+.prx { min-height: 100vh; background: #081F45; font-family: Montserrat, system-ui, sans-serif; }
+.prx-home { display: inline-block; margin: 1rem 1.2rem 0; color: #F2C14E; font-weight: 700; text-decoration: none; font-size: .9rem; }
+.prx-band { padding-top: 1.5rem; }
+.prx-cover { cursor: default; }
+.prx-h { font-family: Montserrat, sans-serif; font-size: clamp(1.8rem, 4vw, 2.6rem); color: #FBF7EC; margin: .3rem 0 .4rem; }
+.prx-h em { font-family: 'Playfair Display', serif; color: #F2C14E; }
+.prx-price { font: 400 3rem/1 'Bebas Neue', Oswald, sans-serif; color: #F2C14E; margin: 0 0 .8rem; letter-spacing: .03em; }
+.prx-steps { color: #FBF7EC; padding-left: 1.3rem; margin: 0 0 1rem; line-height: 1.6; text-align: left; }
+.prx-steps li { margin-bottom: .55rem; }
+.prx-steps small { color: rgba(251, 247, 236, .75); }
+.prx-steps a { color: #F2C14E; font-weight: 700; }
+.prx-num { font-size: 1.2rem; letter-spacing: .04em; color: #F2C14E; }
+.prx-copy { margin-left: .4rem; padding: .2rem .6rem; border: 1px solid #F2C14E; border-radius: 6px; background: transparent; color: #F2C14E; font: 600 .78rem Montserrat, sans-serif; cursor: pointer; }

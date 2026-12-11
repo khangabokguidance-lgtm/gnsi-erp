@@ -55,6 +55,7 @@ const ConstructionMaintenance = React.lazy(() => import('./ConstructionMaintenan
 const Store = React.lazy(() => import('./Store'))
 const StorePublic = React.lazy(() => import('./StorePublic'))
 const ExamRegistrationPublic = React.lazy(() => import('./ExamRegistrationPublic'))
+const ProspectusPublic = React.lazy(() => import('./ProspectusPublic'))
 const AdmissionPortalPublic = React.lazy(() => import('./AdmissionPortalPublic'))
 import { LOGO_BASE64 }    from './logo'
 import { crossModuleSync } from './CrossModuleSync'
@@ -710,7 +711,7 @@ function AppInner() {
     // Presentation API for cast-receiver. Everything else still defaults
     // to 'dashboard' and is reached via in-app setActive(...) calls only.
     const path = window.location.pathname.replace(/^\/+|\/+$/g, '')
-    const publicPages = ['student-leave', 'verify', 'cast-receiver', 'store', 'exam-registration', 'admit-card', 'apply', 'apply-status', 'exam']
+    const publicPages = ['student-leave', 'verify', 'cast-receiver', 'store', 'exam-registration', 'admit-card', 'apply', 'apply-status', 'exam', 'prospectus']
     // 'store' is deliberately both the public storefront route (cold load,
     // no session) and the staff-side nav item id (POS module, logged in).
     // Only take the public branch on a genuine cold load with no session —
@@ -1085,6 +1086,8 @@ function AppInner() {
   // Entrance-exam registration and admit card: public, no login (candidates and parents use these).
   if (active === 'exam-registration' || active === 'admit-card') return <ExamRegistrationPublic page={active} />
   if (active === 'apply' || active === 'apply-status') return <AdmissionPortalPublic page={active} />
+  // Prospectus 2027-28: sold for ₹200 (GPay steps), no free PDF.
+  if (active === 'prospectus') return <ProspectusPublic />
   // Online CBT exam: candidates open the link from anywhere, no login (…/exam?t=<test id>).
   if (active === 'exam') return <CbtPublic />
   // Public storefront — only reachable here when there's no session yet

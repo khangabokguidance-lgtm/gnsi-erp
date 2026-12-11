@@ -79,7 +79,7 @@ const STAFF_GROUP_PHOTO_URL = "https://hiqaqdfhopuakaydfkgb.supabase.co/storage/
 const ABOUT_PHOTO_URL = "https://hiqaqdfhopuakaydfkgb.supabase.co/storage/v1/object/public/gnsi-public/banners/gnsi-about-speech-900.jpg";
 const ABOUT_PHOTO_2_URL = "https://hiqaqdfhopuakaydfkgb.supabase.co/storage/v1/object/public/gnsi-public/banners/gnsi-about-guests-1200.jpg";
 const ANDROID_APP_URL = "https://hiqaqdfhopuakaydfkgb.supabase.co/storage/v1/object/public/app/gnsi-parents-app.apk";
-// 2027-28 prospectus, served from public/brochure/ on this site.
+// 2027-28 prospectus: sold for ₹200, so links open the /prospectus page (no free PDF).
 const BROCHURE_URL = BROCHURE_PDF;
 
 // ═══ SITE SETTINGS (Website Manager → Settings) ═══
@@ -131,9 +131,9 @@ function buildSite(cfg) {
     youtube: url('social_youtube', SITE_FALLBACK.youtube),
     instagram: url('social_instagram', SITE_FALLBACK.instagram),
     whatsappChannel: url('social_whatsapp_channel', ''),
-    // The old 2026 brochure link (if still saved in Settings) is ignored so
-    // visitors always get the 2027-28 prospectus.
-    brochure: /GNSI-Brochure-2026\.pdf/i.test(text('brochure_url')) ? BROCHURE_URL : url('brochure_url', BROCHURE_URL),
+    // The prospectus is sold for ₹200, so every brochure link opens the paid page
+    // (/prospectus). A PDF link saved in Settings → brochure_url is ignored, so it can't be downloaded free.
+    brochure: BROCHURE_URL,
     apk,
     // Top-bar app icon: Play Store listing once it exists, the APK until then.
     appLink: url('play_store_url', apk),
@@ -2338,9 +2338,9 @@ window.submitGrievance = async () => {
               <img className="adm-ic" src={icWhatsApp} alt="" width={32} height={32} />
               WhatsApp
             </a>
-            <a role="listitem" href={site.brochure} target="_blank" rel="noopener noreferrer" download="" className="adm-link">
+            <a role="listitem" href={site.brochure} className="adm-link">
               <img className="adm-ic" src={icBrochure} alt="" width={32} height={32} />
-              Brochure
+              Prospectus ₹200
             </a>
             <button type="button" role="listitem" onClick={() => goToTab('scholarship')} className="adm-link">
               <img className="adm-ic" src={icDemo} alt="" width={32} height={32} />
@@ -6148,9 +6148,9 @@ window.submitGrievance = async () => {
           Apply / Enquire
           <span className="cta-arrow">→</span>
         </a>
-        <a href={site.brochure} download="" target="_blank" rel="noopener" className="cta-btn cta-btn-ghost">
+        <a href={site.brochure} className="cta-btn cta-btn-ghost">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg>
-          Download Brochure
+          Prospectus · ₹200
         </a>
       </div>
 
