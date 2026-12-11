@@ -18,8 +18,10 @@ import { receiptCheckParams } from './lib/receiptCheckParams';
 // read it. Place LandingPage.css next to this file.
 import './LandingPage.css';
 import { cbtFlashFrom } from './lib/cbtFlash';
-import { QuickServices, AdmissionsBanner, CbtFlashBar, CbtOpenNote, HostelTab, AlumniTab, CareersTab, SiteSearch, ReceiptVerifyForm } from './LandingExtras';
+import { QuickServices, AdmissionsBanner, CbtFlashBar, HostelTab, AlumniTab, CareersTab, SiteSearch, ReceiptVerifyForm } from './LandingExtras';
 import { BrochureBand, BROCHURE_PDF } from './LandingBrochure';
+// The CBT "Live now" pop-up (CbtOpenNote) is no longer shown here; the admission ad takes its place.
+import AdmissionAdPopup from './AdmissionAdPopup';
 import { CreativeFX, LegacySection, JourneySection, BackToTop } from './LandingCreative';
 import MegaMenu, { MenuButton } from './LandingMenu';
 import MajesticFooter from './LandingFooter';
@@ -1202,10 +1204,14 @@ export default function LandingPage({ onLogin }) {
       alreadyShown = sessionStorage.getItem('gnsi_poster_shown') === '1';
     } catch (err) { /* sessionStorage unavailable — fall back to showing once per tab load */ }
     if (alreadyShown) return;
-    const timer = setTimeout(() => {
+    let timer;
+    const show = () => {
+      // Don't stack on top of the admission ad: wait until it is closed.
+      if (document.querySelector('.ad27-ov')) { timer = setTimeout(show, 4000); return; }
       setPosterState('popup');
       try { sessionStorage.setItem('gnsi_poster_shown', '1'); } catch (err) { /* ignore */ }
-    }, 10000);
+    };
+    timer = setTimeout(show, 10000);
     return () => clearTimeout(timer);
   }, []);
 
@@ -2231,7 +2237,7 @@ window.submitGrievance = async () => {
   </nav>
   <StaffFlashCard onLogin={onLogin} />
   <CbtFlashBar flash={site.cbtFlash} />
-  <CbtOpenNote flash={site.cbtFlash} suppress={isPortalOpen || isFeeOpen || receiptCheckOpen} />
+  <AdmissionAdPopup brochure={site.brochure} suppress={isPortalOpen || isFeeOpen || receiptCheckOpen} />
   <AdmissionsBanner site={site} />
   {/* TICKER */}
   <div className="ticker-wrap">
