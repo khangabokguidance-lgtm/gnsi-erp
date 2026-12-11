@@ -1,6 +1,6 @@
 // entranceReg.js — rules for online / counter registration of an entrance-exam candidate (pure, import-free so the
 // api/entrance functions and the browser form apply exactly the same checks).
-export const CLASS_OPTIONS = ['Class 5→6', 'Class 6→7', 'Class 8→9', 'Class 9→10', 'Class 11→12']
+export const CLASS_OPTIONS = ['Class 4', 'Class 5→6', 'Class 6→7', 'Class 8→9', 'Class 9→10', 'Class 11→12']
 export const STATES = ['Manipur', 'Assam', 'Nagaland', 'Mizoram', 'Meghalaya', 'Tripura', 'Arunachal Pradesh', 'Sikkim', 'Other']
 export const MEDIUMS = ['English', 'Hindi', 'Manipuri (Meiteilon)']
 export const MAX_PHOTO_KB = 200, MAX_SIGN_KB = 100
@@ -37,6 +37,7 @@ export function validateRegistration(f = {}, exam, { today = todayStr(), needAss
       if (age < 7 || age > 20) e.dob = `Age ${age} is outside the range for this exam — check the date`
     }
   }
+  if (exam?.exam_type === 'Common Entrance Test' && !['Navodaya', 'Sainik', 'RMS', 'Combined'].includes(clean(f.course))) e.course = 'Choose the course (Navodaya, Sainik, RMS or Combined)'
   if (!clean(f.gender)) e.gender = 'Select gender'
   if (!clean(f.category)) e.category = 'Select category'
   if (!clean(f.father_name)) e.father_name = "Enter father's / guardian's name"
@@ -71,7 +72,7 @@ export function candidatePayload(f = {}) {
     reg_details: {
       nationality: clean(f.nationality) || 'Indian', alt_phone: digits(f.alt_phone).slice(-10) || null, aadhaar_last4: digits(f.aadhaar).slice(-4) || null,
       state: t('state'), district: t('district'), pincode: t('pincode'), medium: t('medium'), pwd: !!f.pwd, pwd_note: t('pwd_note'),
-      guardian_occupation: t('guardian_occupation'), annual_income: t('annual_income'),
+      guardian_occupation: t('guardian_occupation'), annual_income: t('annual_income'), course: t('course'),
     },
     declared_at: f.declared ? new Date().toISOString() : null,
   }

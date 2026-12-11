@@ -12,7 +12,7 @@ const STEPS = [
   { id: 'cand', title: 'Candidate', keys: ['student_name', 'dob', 'gender', 'category', 'nationality', 'aadhaar'] },
   { id: 'fam', title: 'Parents & contact', keys: ['father_name', 'mother_name', 'phone', 'alt_phone', 'email'] },
   { id: 'addr', title: 'Address', keys: ['address', 'state', 'district', 'pincode'] },
-  { id: 'edu', title: 'School & exam', keys: ['class_studying', 'school', 'medium'] },
+  { id: 'edu', title: 'School & exam', keys: ['course', 'class_studying', 'school', 'medium'] },
   { id: 'img', title: 'Photo & signature', keys: ['photo', 'signature'] },
   { id: 'rev', title: 'Review & declare', keys: ['declared'] },
 ]
@@ -120,6 +120,17 @@ export default function ExamRegistrationForm({ exam, onSubmit, submitLabel = 'Su
       )}
       {s.id === 'edu' && (
         <div style={grid}>
+          {exam.exam_type === 'Common Entrance Test' && (
+            <Field label="Course (one Common Entrance Test for all)" req error={err('course', 3)} span>
+              <select style={inp(err('course', 3))} value={f.course || ''} onChange={e => set('course', e.target.value)}>
+                <option value="">Select</option>
+                <option value="Navodaya">Navodaya course (JNVST) · 80 seats</option>
+                <option value="Sainik">Sainik School course (AISSEE) · 80 seats</option>
+                <option value="RMS">RMS course (RMS CET) · 20 seats</option>
+                <option value="Combined">Combined course (Sainik + Navodaya)</option>
+              </select>
+            </Field>
+          )}
           <Field label="Class applied for" req error={err('class_studying', 3)}><select style={inp(err('class_studying', 3))} value={f.class_studying || ''} onChange={e => set('class_studying', e.target.value)}><option value="">Select</option>{CLASS_OPTIONS.map(c => <option key={c}>{c}</option>)}</select></Field>
           <Field label="Medium of examination"><select style={inp()} value={f.medium} onChange={e => set('medium', e.target.value)}>{MEDIUMS.map(m => <option key={m}>{m}</option>)}</select></Field>
           <Field label="Present school" req error={err('school', 3)} span><input style={inp(err('school', 3))} value={f.school || ''} onChange={e => set('school', e.target.value)} /></Field>

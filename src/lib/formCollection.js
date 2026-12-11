@@ -329,7 +329,9 @@ const EXAM_COURSE = { sainik: 'Sainik', navodaya: 'Navodaya', rms: 'RMS', founda
 export function examCourse(exam) {
   const key = String(exam?.course || '').toLowerCase()
   if (EXAM_COURSE[key]) return EXAM_COURSE[key]
-  return normCourse(exam?.exam_type) || 'Combined'
+  // The Common Entrance Test covers several courses: the applicant's own choice (reg_details.course) decides.
+  const n = normCourse(exam?.exam_type)
+  return FORM_COURSE_IDS.includes(n) ? n : ''
 }
 export function onlineForms(cands, exam, forms, session = FORM_SESSION) {
   if (!exam) return []

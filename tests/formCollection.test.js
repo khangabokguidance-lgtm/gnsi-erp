@@ -181,3 +181,20 @@ test('full paper-form details: cleaned, Aadhaar cut to last 4, carried to the en
   assert.equal(c.reg_details.aadhaar_last4, '9012')
   assert.equal(detailsDone({ student_name: 'A', course: 'Sainik' }).filled, 2)
 })
+
+test('Common Entrance Test: one test, applicant picks the course; Foundation is OOPT', async () => {
+  const { applicationNo, isCET, CET_SEATS, EXAM_TYPE_COURSE } = await import('../src/lib/entranceNumbers.js')
+  const { validateRegistration, candidatePayload } = await import('../src/lib/entranceReg.js')
+  const { onlineForms, examCourse } = await import('../src/lib/formCollection.js')
+  const cet = { id: 'x1', exam_type: 'Common Entrance Test', exam_date: '2027-01-10', course: EXAM_TYPE_COURSE['Common Entrance Test'] || null }
+  assert.equal(isCET(cet), true)
+  assert.equal(CET_SEATS.Navodaya + CET_SEATS.Sainik + CET_SEATS.RMS, 180)
+  assert.equal(applicationNo(cet, 7), 'CE270007')
+  assert.ok(validateRegistration({}, cet).course)
+  assert.equal(validateRegistration({ course: 'RMS' }, cet).course, undefined)
+  assert.equal(validateRegistration({}, { exam_type: 'Sainik School' }).course, undefined)
+  assert.equal(candidatePayload({ course: 'Sainik' }).reg_details.course, 'Sainik')
+  assert.equal(examCourse(cet), '')
+  const [row] = onlineForms([{ id: 9, exam_id: 'x1', source: 'online', reg_details: { course: 'RMS' } }], cet, [])
+  assert.equal(row.course, 'RMS')
+})

@@ -26,7 +26,7 @@ import {
 
 const NAVY = '#0E3266', NAVY2 = '#081F45', GOLD_LT = '#F2C14E', LINE = '#D9DEE8'
 const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN')
-const EXAM_KEY = 'gnsi_form_collection_exam'
+const EXAM_KEY = 'gnsi_form_collection_exam', OOPT_KEY = 'gnsi_form_collection_oopt'
 const PENDING = <span style={{ background: '#FDE68A', color: '#713F12', padding: '1px 7px', borderRadius: 4, fontWeight: 700 }}>to be confirmed</span>
 const btn = (kind = 'ghost') => ({
   padding: '7px 12px', borderRadius: 7, border: kind === 'ghost' ? `1px solid ${LINE}` : 0, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 700, fontSize: 12.5,
@@ -62,6 +62,9 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const flash = (ok, text) => { setMsg({ ok, text }); setTimeout(() => setMsg(m => (m?.text === text ? null : m)), 5000) }
   const user = currentUser?.name || currentUser?.username || currentUser?.role || 'staff'
   const setExamId = id => { setExamIdState(id); try { localStorage.setItem(EXAM_KEY, id) } catch { /* private mode */ } }
+  // Foundation forms go to the One-to-One Personal Test (OOPT); every other course to the Common Entrance Test.
+  const [ooptId, setOoptIdState] = useState(() => { try { return localStorage.getItem(OOPT_KEY) || '' } catch { return '' } })
+  const setOoptId = id => { setOoptIdState(id); try { localStorage.setItem(OOPT_KEY, id) } catch { /* private mode */ } }
 
   useEffect(() => {
     let live = true
@@ -84,7 +87,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
         setForms([])
       } else { setMissingTable(false); setForms(fr.data || []) }
       setExams(ex.data || [])
-      const ids = [...new Set([examId, ...(fr.data || []).map(r => r.exam_id)].filter(Boolean).map(String))]
+      const ids = [...new Set([examId, ooptId, ...(fr.data || []).map(r => r.exam_id)].filter(Boolean).map(String))]
       if (!ids.length) { setCands([]); setResults([]); return }
       const [cd, rs] = await Promise.all([
         fetchAllPages(() => supabase.from('entrance_candidates').select('*').in('exam_id', ids).order('id', { ascending: true })),
@@ -94,9 +97,11 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
       setCands(cd.data || []); setResults(rs.data || [])
     })()
     return () => { live = false }
-  }, [session, examId, tick])
+  }, [session, examId, ooptId, tick])
 
   const exam = useMemo(() => exams.find(e => String(e.id) === String(examId)) || null, [exams, examId])
+  const oopt = useMemo(() => exams.find(e => String(e.id) === String(ooptId)) || null, [exams, ooptId])
+  const testFor = r => (r.course === 'Foundation' ? oopt : exam)
   const candById = useMemo(() => Object.fromEntries(cands.map(c => [String(c.id), c])), [cands])
   const resMap = useMemo(() => resultByCandidate(results), [results])
   const linkOf = useCallback(r => {
@@ -107,7 +112,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
 
   const paperRows = useMemo(() => forms || [], [forms])
   // Paper forms + online entrance applications for the chosen test (read-only rows).
-  const rows = useMemo(() => [...paperRows, ...onlineForms(cands, exam, paperRows, session)], [paperRows, cands, exam, session])
+  const rows = useMemo(() => [...paperRows, ...onlineForms(cands, exam, paperRows, session), ...(oopt && oopt !== exam ? onlineForms(cands, oopt, paperRows, session) : [])], [paperRows, cands, exam, oopt, session])
   const onlineCount = rows.length - paperRows.length
   const list = useMemo(() => filterForms(rows, f, stage).sort((a, b) => (b.taken_on || '').localeCompare(a.taken_on || '') || String(b.form_no).localeCompare(String(a.form_no))), [rows, f, stage])
   const counts = useMemo(() => formCounts(rows), [rows])
@@ -166,15 +171,18 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
 
   // Step 4: a checked form becomes a candidate of the linked entrance exam (roll number + application number).
   const giveRoll = async targets => {
-    if (!exam) return flash(false, 'First choose the entrance test these forms are for (box at the top).')
-    const todo = targets.filter(r => r.status === 'Verified' && !r.candidate_id)
-    if (!todo.length) return flash(false, 'No checked forms are waiting for a roll number.')
-    if (todo.length > 1 && !window.confirm(`Give roll numbers in “${exam.exam_name}” to ${todo.length} checked form(s)?`)) return
+    const waiting = targets.filter(r => r.status === 'Verified' && !r.candidate_id)
+    if (!waiting.length) return flash(false, 'No checked forms are waiting for a roll number.')
+    const todo = waiting.filter(r => testFor(r))
+    const noTest = waiting.length - todo.length
+    if (!todo.length) return flash(false, waiting.some(r => r.course === 'Foundation') ? 'First choose the Foundation One-to-One Personal Test (box at the top).' : 'First choose the Common Entrance Test (box at the top).')
+    if (todo.length > 1 && !window.confirm(`Give roll numbers to ${todo.length} checked form(s)?\n\nNavodaya, Sainik, RMS, Combined → ${exam?.exam_name || '—'}\nFoundation → ${oopt?.exam_name || '—'}`)) return
     setBusy('roll')
     const pool = [...cands]
     let done = 0
     try {
       for (const r of [...todo].sort((a, b) => String(a.form_no).localeCompare(String(b.form_no), undefined, { numeric: true }))) {
+        const exam = testFor(r)
         const examFee = Math.max(0, Number(exam.application_fee) || 0)
         const payload = candidateFromForm(r, {
           exam, roll: nextRoll(pool, exam.id), applicationNo: applicationNo(exam, nextApplicationSeq(pool, exam.id)),
@@ -190,7 +198,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
         if (error) throw new Error(error.message)
         done++
       }
-      flash(true, `${done} roll number${done === 1 ? '' : 's'} given in ${exam.exam_name}.`)
+      flash(true, `${done} roll number${done === 1 ? '' : 's'} given.${noTest ? ` ${noTest} form(s) waiting: choose their test at the top.` : ''}`)
     } catch (e) { flash(false, `${done} done, then stopped: ${e.message}`) } finally { setBusy(''); reload() }
   }
 
@@ -292,25 +300,32 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
         {!canWrite && <div className="fc-note warn">👁 View only. Only Jemsh, Ranbir, Praveen and admins can enter or change forms here.</div>}
         {msg && <div className={'fc-note ' + (msg.ok ? 'ok' : 'bad')} role="status">{msg.ok ? '✓ ' : '⚠ '}{msg.text}</div>}
 
-        {/* Linked entrance test */}
-        <div className="fc-link">
-          <div className="fc-link-ico">🏆</div>
-          <div className="fc-link-main">
-            <div className="px-eyebrow">Entrance test for these forms</div>
-            <select className="px-input fc-link-sel" value={examId} onChange={e => setExamId(e.target.value)}>
-              <option value="">— choose the entrance test —</option>
-              {exams.map(e => <option key={e.id} value={e.id}>{e.exam_name}</option>)}
-            </select>
+        {/* Linked tests: Common Entrance Test (Navodaya, Sainik, RMS, Combined) + Foundation OOPT */}
+        {[
+          { key: 'cet', icon: '🏆', title: 'Common Entrance Test', who: 'Navodaya 80 · Sainik 80 · RMS 20 = 180 seats (Combined sits it too)', id: examId, set: setExamId, ex: exam, fee: true },
+          { key: 'oopt', icon: '🤝', title: 'Foundation · One-to-One Personal Test', who: 'Foundation 60 seats · no written test', id: ooptId, set: setOoptId, ex: oopt },
+        ].map(t => (
+          <div className="fc-link" key={t.key}>
+            <div className="fc-link-ico">{t.icon}</div>
+            <div className="fc-link-main">
+              <div className="px-eyebrow">{t.title}</div>
+              <div className="fc-sub" style={{ marginTop: 2 }}>{t.who}</div>
+              <select className="px-input fc-link-sel" value={t.id} onChange={e => t.set(e.target.value)} aria-label={t.title}>
+                <option value="">— choose the test in the Entrance Exam tab —</option>
+                {exams.map(e => <option key={e.id} value={e.id}>{e.exam_name}</option>)}
+              </select>
+            </div>
+            <div className="fc-link-facts">
+              {t.ex ? <>
+                <div><small>Date</small><b>{t.ex.exam_date ? fmtDate(t.ex.exam_date) : PENDING}{t.ex.exam_time ? ` · ${t.ex.exam_time}` : ''}</b></div>
+                <div><small>Venue</small><b>{t.ex.venue || PENDING}</b></div>
+                {t.fee && <div><small>Form fee</small><b>{Number(t.ex.application_fee) > 0 ? inr(t.ex.application_fee) : PENDING}</b><em>online: GPay {UPI_PAY.number}</em></div>}
+              </> : <div className="fc-link-help">{exams.length ? 'Choose the test to give roll numbers and admit cards.' : <>No test yet. Create it in the Entrance Exam tab with “New exam” (date and venue can stay {PENDING}).</>}</div>}
+            </div>
+            {onNavigate && t.key === 'cet' && <button type="button" className="px-btn ghost" onClick={() => onNavigate('entrance')}>Open Entrance Exam →</button>}
           </div>
-          <div className="fc-link-facts">
-            {exam ? <>
-              <div><small>Test date</small><b>{exam.exam_date ? fmtDate(exam.exam_date) : PENDING}{exam.exam_time ? ` · ${exam.exam_time}` : ''}</b></div>
-              <div><small>Venue</small><b>{exam.venue || PENDING}</b></div>
-              <div><small>Form fee</small><b>{Number(exam.application_fee) > 0 ? inr(exam.application_fee) : PENDING}</b><em>online: GPay {UPI_PAY.number}</em></div>
-            </> : <div className="fc-link-help">{exams.length ? 'Choose the test to give roll numbers and admit cards.' : <>No entrance test yet. Create one in the Entrance Exam tab (date and venue can stay {PENDING}).</>}</div>}
-          </div>
-          {onNavigate && <button type="button" className="px-btn ghost" onClick={() => onNavigate('entrance')}>Open Entrance Exam →</button>}
-        </div>
+        ))}
+        <div style={{ height: 8 }} />
 
         {/* The journey: every step with how many forms reached it */}
         <div className="px-section"><span className="px-eyebrow">Step by step</span><span className="px-h2">From form to admission</span></div>
@@ -446,7 +461,7 @@ const FC_CSS = `
 .fc .fc-note.warn{background:${PX.warnBg};color:${PX.warn};border-color:#f3dcae}
 .fc .fc-note.ok{background:${PX.okBg};color:${PX.ok};border-color:#bfe3cf}
 .fc .fc-note.bad{background:${PX.badBg};color:${PX.bad};border-color:#f5c2bd}
-.fc .fc-link{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:#fff;border:1px solid ${PX.goldLine};border-radius:18px;padding:14px 18px;margin-bottom:22px;box-shadow:0 12px 30px -24px rgba(19,42,79,.45);background-image:linear-gradient(90deg,${PX.goldBg},#fff 40%)}
+.fc .fc-link{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:#fff;border:1px solid ${PX.goldLine};border-radius:18px;padding:14px 18px;margin-bottom:12px;box-shadow:0 12px 30px -24px rgba(19,42,79,.45);background-image:linear-gradient(90deg,${PX.goldBg},#fff 40%)}
 .fc .fc-link-ico{width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;background:#fff;border:1px solid ${PX.goldLine};flex-shrink:0}
 .fc .fc-link-main{flex:1 1 260px;min-width:0}
 .fc .fc-link-sel{margin-top:6px;font-weight:700}

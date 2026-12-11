@@ -13,13 +13,13 @@ import { supabase } from './supabase'
 
 // ── Taxonomy links ────────────────────────────────────────────────────────────
 // exam_type values are kept exactly as before (GNSIDashboard groups by them).
-export const EXAM_TYPES = ['Sainik School', 'Navodaya (JNV)', 'RMS (Military School)', 'Foundation', 'Combined']
-export { EXAM_TYPE_COURSE, COURSE_CODE, hallTicketNo, nextRoll, applicationNo, nextApplicationSeq } from './lib/entranceNumbers.js'
+export const EXAM_TYPES = ['Common Entrance Test', 'Foundation', 'Sainik School', 'Navodaya (JNV)', 'RMS (Military School)', 'Combined']
+export { EXAM_TYPE_COURSE, COURSE_CODE, CET_TYPE, CET_SEATS, CET_COURSES, isCET, hallTicketNo, nextRoll, applicationNo, nextApplicationSeq } from './lib/entranceNumbers.js'
 
 export const EXAM_STATUS = ['Scheduled', 'Ongoing', 'Completed', 'Cancelled']
 export const CANDIDATE_STATUS = ['Registered', 'Hall Ticket Issued', 'Appeared', 'Absent', 'Disqualified']
 export const RESULT_STATUS = ['Pending', 'Pass', 'Fail', 'Waitlist', 'Admitted', 'Rejected']
-export const CLASSES = ['Class 5→6', 'Class 6→7', 'Class 8→9', 'Class 9→10', 'Class 11→12']
+export const CLASSES = ['Class 4', 'Class 5→6', 'Class 6→7', 'Class 8→9', 'Class 9→10', 'Class 11→12']
 export const CATEGORIES = ['General', 'OBC', 'SC', 'ST', 'EWS']
 export const RESERVED = ['OBC', 'SC', 'ST', 'EWS']
 export const GENDERS = ['Boy', 'Girl', 'Other']
@@ -33,7 +33,12 @@ export const GOVT_QUOTAS = { SC: 15, ST: 7.5, OBC: 27, EWS: 10 }
 // question. Presets follow the published patterns; everything stays editable
 // because notifications change year to year.
 const sec = (name, subject, questions, marks_each) => ({ name, subject, questions, marks_each })
+// Question counts of the GNSI Common Entrance Test are not announced yet: the sections are there, staff type the numbers.
 export const PATTERN_PRESETS = [
+  { id: 'cet', name: 'GNSI Common Entrance Test 2027-28', label: 'GNSI Common Entrance Test · Navodaya, Sainik & RMS (180 seats)', exam_type: 'Common Entrance Test', class_target: 'Class 5→6', duration_mins: '', total_seats: 180,
+    sections: [sec('Mathematics', 'Mathematics', 0, 1), sec('Mental Ability & Reasoning', 'Mental Ability', 0, 1), sec('English', 'English', 0, 1), sec('General Knowledge', 'General Knowledge', 0, 1), sec('Science & EVS', 'Science', 0, 1)] },
+  { id: 'oopt', name: 'Foundation One-to-One Personal Test 2027-28', label: 'Foundation · One-to-One Personal Test (OOPT, 60 seats)', exam_type: 'Foundation', class_target: 'Class 4', duration_mins: '', total_seats: 60,
+    sections: [sec('One-to-One Personal Test', 'OOPT', 0, 1)] },
   { id: 'aissee6', label: 'AISSEE · Class 6 (Sainik)', exam_type: 'Sainik School', class_target: 'Class 5→6', duration_mins: 150,
     sections: [sec('Language', 'Language', 25, 2), sec('Mathematics', 'Mathematics', 50, 3), sec('Intelligence', 'Intelligence', 25, 2), sec('General Knowledge', 'General Knowledge', 25, 2)] },
   { id: 'jnvst6', label: 'JNVST · Class 6 (Navodaya)', exam_type: 'Navodaya (JNV)', class_target: 'Class 5→6', duration_mins: 120,
@@ -57,6 +62,7 @@ const LEGACY_SUBJECTS = {
   'Navodaya (JNV)': ['Mental Ability', 'Arithmetic', 'Language'],
   'Foundation': ['Mathematics', 'English', 'Science', 'Social Studies'],
   'Combined': ['Mathematics', 'English', 'General Knowledge', 'Intelligence', 'Reasoning'],
+  'Common Entrance Test': ['Mathematics', 'Mental Ability & Reasoning', 'English', 'General Knowledge', 'Science & EVS'],
 }
 export function examSections(exam) {
   const p = parseJson(exam?.pattern)
