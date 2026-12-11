@@ -10,7 +10,7 @@ export const MODULE_HUBS = [
   {
     id: 'studentshub', label: 'Students & Admissions', eyebrow: 'GNSI · Students',
     blurb: 'Profiles, admissions and the full picture of every student',
-    keywords: 'students admissions admission bulk import student 360 profile forms form collection',
+    keywords: 'students admissions admission bulk import student 360 profile',
     groups: [
       { label: 'Students', color: '#185FA5', tabs: [
         { id: 'students',   label: 'Students',     hint: 'Profiles, documents and edits' },
@@ -18,7 +18,6 @@ export const MODULE_HUBS = [
       ] },
       { label: 'Admissions', color: '#0f7a4c', tabs: [
         { id: 'admissions',    label: 'Admissions',     hint: 'Enquiry to enrolment' },
-        { id: 'formcollection', label: 'Form Collection', hint: 'Forms 2027-28: taken to admission (all staff can view)' },
         { id: 'bulkadmission', label: 'Bulk Admission', hint: 'Import many students at once' },
       ] },
     ],

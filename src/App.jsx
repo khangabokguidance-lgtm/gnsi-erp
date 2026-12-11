@@ -107,6 +107,8 @@ const ALL_GROUPS = [
       { id: 'dashboard',      label: 'Dashboard',      icon: '⊞' },
       // Hubs (moduleHubs.js): one entry for modules with overlapping features; each tab keeps its permission key
       { id: 'studentshub',    label: 'Students & Admissions', icon: '🎓' },
+      // Own menu entry: every staff member can open it (view only); data entry is limited inside the module.
+      { id: 'formcollection', label: 'Form Collection 2027-28', icon: '📝', keywords: 'forms admission form taken submitted entrance roll admit card' },
     ],
   },
   {
