@@ -1839,7 +1839,7 @@ function SettingsSection() {
     {key:"ad_video_url", label:"Video: YouTube link or .mp4 link (blank = built-in video, none = no video)", type:"text", ph:"https://youtu.be/…", group:"Admission Advertisement"},
     {key:"ad_phones", label:"Call numbers (comma separated)", type:"text", ph:"+91-7630944831, +91-9856269094", group:"Admission Advertisement"},
     {key:"ad_whatsapp", label:"WhatsApp number (blank = first call number)", type:"text", ph:"+91-7630944831", group:"Admission Advertisement"},
-    {key:"ad_apply_link", label:"Apply button link", type:"text", ph:"/apply", group:"Admission Advertisement"},
+    {key:"ad_apply_link", label:"Apply button link", type:"text", ph:"/exam-registration", group:"Admission Advertisement"},
     {key:"ad_until", label:"Hide automatically after (YYYY-MM-DD, blank = keep showing)", type:"text", ph:"2027-01-10", group:"Admission Advertisement"},
     {key:"cbt_flash_on", label:"CBT Flash Message ON? (yes / no)", type:"text", ph:"yes", group:"CBT Flash Message"},
     {key:"cbt_flash_text", label:"CBT Flash Message Text", type:"text", ph:"Online CBT exam is open — take your test now.", group:"CBT Flash Message"},
@@ -1863,7 +1863,7 @@ function SettingsSection() {
     {key:"creative_effects", label:"Creative Effects (on / off)", type:"text", ph:"on", group:"Homepage Stats"},
     {key:"site_theme", label:"Site Theme (gov / classic)", type:"text", ph:"gov", group:"Homepage Stats"},
     {key:"sections_style", label:"All Sections Grid Style (light / dark)", type:"text", ph:"light", group:"Homepage Stats"},
-    {key:"brochure_url",        label:"Brochure PDF URL",            type:"text",    ph:"Leave empty to use the 2027-28 prospectus on this site", group:"Admissions"},
+    {key:"brochure_url",        label:"Brochure PDF URL",            type:"text",    ph:"Not used: the prospectus is sold for ₹200 on /prospectus", group:"Admissions"},
     // Fee
     {key:"upi_id",              label:"UPI ID for Fee Payment",      type:"text",    ph:"gnsikhangabok@upi",  group:"Fee Payment"},
     {key:"upi_qr_url",          label:"UPI QR Code Image URL",       type:"text",    ph:"https://…/gnsi-public/upi-qr.png", group:"Fee Payment"},

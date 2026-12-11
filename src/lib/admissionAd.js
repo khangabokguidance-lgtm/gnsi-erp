@@ -10,7 +10,7 @@ export const AD_DEFAULTS = {
   video: '/ads/admission-2027.mp4',
   videoPoster: '/ads/admission-2027-video-poster.webp',
   phones: '+91-7630944831, +91-9856269094',
-  apply: '/apply',
+  apply: '/exam-registration',   // the online entrance form (same as the homepage pop-up's Apply online)
 };
 
 const yes = (v, fb = true) => {

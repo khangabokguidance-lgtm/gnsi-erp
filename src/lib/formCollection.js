@@ -222,3 +222,40 @@ export function candidateFromForm(form, { exam, roll, applicationNo, feeSettled 
     reg_details: { form_no: form.form_no, form_session: form.session, course: form.course },
   }
 }
+
+// ── Online forms ─────────────────────────────────────────────────────────────────────────────────────────
+// "Apply online" on the website opens the online entrance form (/exam-registration). Those applicants land in
+// entrance_candidates (source 'online') with a roll number already, so they are shown here as forms too —
+// read-only rows, numbered by their application number — so the counts cover paper and online forms alike.
+const EXAM_COURSE = { sainik: 'Sainik', navodaya: 'Navodaya', rms: 'RMS', foundation: 'Foundation' }
+export function examCourse(exam) {
+  const key = String(exam?.course || '').toLowerCase()
+  if (EXAM_COURSE[key]) return EXAM_COURSE[key]
+  return normCourse(exam?.exam_type) || 'Combined'
+}
+export function onlineForms(cands, exam, forms, session = FORM_SESSION) {
+  if (!exam) return []
+  const linked = new Set((forms || []).map(f => String(f.candidate_id || '')).filter(Boolean))
+  return (cands || [])
+    .filter(c => String(c.exam_id) === String(exam.id) && c.source === 'online' && !linked.has(String(c.id)))
+    .map(c => {
+      const day = String(c.created_at || '').slice(0, 10) || null
+      const fee = Math.max(0, Number(exam.application_fee) || 0)
+      const regCourse = normCourse(c.reg_details?.course)
+      return {
+        id: 'online-' + c.id, online: true, session,
+        form_no: c.application_no || `ONLINE-${c.id}`,
+        student_name: c.student_name || '',
+        course: FORM_COURSE_IDS.includes(regCourse) ? regCourse : examCourse(exam),
+        current_class: c.class_studying || '', school: c.school || '', phone: c.phone || '',
+        taken_on: day, received_on: day,
+        fee_paid: c.fee_status === 'Paid' && fee > 0 ? fee : null,
+        pay_mode: c.fee_status === 'Paid' ? 'Online' : null, receipt_no: c.fee_ref || null,
+        status: c.status === 'Disqualified' ? 'Cancelled' : c.verified ? 'Verified' : 'Submitted',
+        remarks: 'Applied online' + (fee > 0 && c.fee_status !== 'Paid' && c.fee_status !== 'Waived'
+          ? (/^GPAY [A-Z0-9]+$/.test(String(c.fee_ref || '')) ? ` · GPay UTR ${String(c.fee_ref).slice(5)} — to confirm` : ' · fee not paid yet') : ''),
+        upi_pending: fee > 0 && !['Paid', 'Waived'].includes(c.fee_status) && /^GPAY [A-Z0-9]+$/.test(String(c.fee_ref || '')),
+        exam_id: String(exam.id), candidate_id: String(c.id), received_by: 'Website',
+      }
+    })
+}

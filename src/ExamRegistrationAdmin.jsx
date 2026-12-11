@@ -93,7 +93,7 @@ export default function ExamRegistrationAdmin({ canWrite }) {
   }
 
   const markPaid = async c => {
-    const ref = window.prompt(`Payment received for ${c.student_name} (${inr(feeFor(exam))}).\nEnter the receipt / UPI / cash reference:`, 'CASH')
+    const ref = window.prompt(`Payment received for ${c.student_name} (${inr(feeFor(exam))}).\nEnter the receipt / UPI / cash reference:`, /^GPAY /.test(c.fee_ref || '') ? c.fee_ref : 'CASH')
     if (ref === null) return
     const { error } = await safeWrite('entrance_candidates', 'update', { fee_status: 'Paid', fee_ref: ref.trim() || 'CASH', fee_paid_on: new Date().toLocaleDateString('en-CA'), verified: true }, { id: c.id })
     if (error) flash(false, error.message); else { flash(true, `${c.application_no} marked paid.`); reload() }

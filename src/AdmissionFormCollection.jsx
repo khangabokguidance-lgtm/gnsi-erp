@@ -14,10 +14,11 @@ import { safeWrite, fmtDate, resultByCandidate, eligibility, applicationNo, next
 import { printAdmitCard } from './entranceAdmit'
 import { openPrint } from './entrancePrint'
 import { downloadCSV } from './exportUtils'
+import { UPI_PAY } from './lib/upiPay'
 import {
   FORM_SESSION, FORM_BATCH_LABEL, FORM_SALE, FORM_COURSES, FORM_STATUSES, FORM_STATUS_COLOR, PAY_MODES, STEPS,
   validateForm, filterForms, formCounts, exportRows, EXPORT_COLUMNS, nextFormNo, inSaleWindow,
-  stageOf, stepCounts, candidateFromForm, today,
+  stageOf, stepCounts, candidateFromForm, today, onlineForms,
 } from './lib/formCollection'
 
 const NAVY = '#0E3266', NAVY2 = '#081F45', GOLD = '#C9950C', GOLD_LT = '#F2C14E', CREAM = '#FBF7EC', LINE = '#D9DEE8', SUB = '#4A5B73'
@@ -100,7 +101,10 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   }, [candById, resMap])
   const stage = useCallback(r => { const { c, res } = linkOf(r); return stageOf(r, c, res) }, [linkOf])
 
-  const rows = useMemo(() => forms || [], [forms])
+  const paperRows = useMemo(() => forms || [], [forms])
+  // Paper forms + online entrance applications for the chosen test (read-only rows).
+  const rows = useMemo(() => [...paperRows, ...onlineForms(cands, exam, paperRows, session)], [paperRows, cands, exam, session])
+  const onlineCount = rows.length - paperRows.length
   const list = useMemo(() => filterForms(rows, f, stage).sort((a, b) => (b.taken_on || '').localeCompare(a.taken_on || '') || String(b.form_no).localeCompare(String(a.form_no))), [rows, f, stage])
   const counts = useMemo(() => formCounts(rows), [rows])
   const steps = useMemo(() => stepCounts(rows.map(stage).filter(s => s !== 'cancelled')), [rows, stage])
@@ -127,6 +131,15 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   }
   const markSubmitted = r => patch(r, { status: 'Submitted', received_on: today() }, `${r.form_no}: filled form received today.`)
   const markVerified = r => patch(r, { status: 'Verified', received_on: r.received_on || today() }, `${r.form_no}: checked and complete.`)
+  // Online applicant paid by GPay and sent the transaction ID: staff check it in the GPay history, then confirm.
+  const confirmGpay = async r => {
+    const c = candById[String(r.candidate_id)]
+    if (!c || !exam) return
+    const utr = String(c.fee_ref || '').slice(5)
+    if (!window.confirm(`Confirm GPay payment for ${r.student_name} (${r.form_no})?\n\nTransaction ID: ${utr}\nAmount: ${inr(exam.application_fee)}\n\nCheck this ID in the GPay history of ${UPI_PAY.number} first.`)) return
+    const { error } = await safeWrite('entrance_candidates', 'update', { fee_status: 'Paid', fee_paid_on: today(), verified: true }, { id: c.id })
+    if (error) flash(false, error.message); else { flash(true, `${r.form_no}: GPay payment confirmed.`); reload() }
+  }
   const remove = async r => {
     if (!window.confirm(`Delete form ${r.form_no} (${r.student_name})? This cannot be undone. Use “Cancelled” to keep a record instead.`)) return
     const { error } = await supabase.from('admission_forms').delete().eq('id', r.id)
@@ -203,7 +216,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const sel = { padding: '7px 9px', border: `1px solid ${LINE}`, borderRadius: 7, fontSize: 12.5, fontFamily: 'inherit', background: '#fff', color: NAVY2 }
   const th = { textAlign: 'left', padding: '9px 8px', fontSize: 10.5, letterSpacing: '.06em', textTransform: 'uppercase', color: '#fff', background: NAVY, whiteSpace: 'nowrap' }
   const td = { padding: '8px', fontSize: 12.5, borderBottom: '1px solid #EEF1F6', verticalAlign: 'middle' }
-  const waitingRoll = rows.filter(r => r.status === 'Verified' && !r.candidate_id).length
+  const waitingRoll = paperRows.filter(r => r.status === 'Verified' && !r.candidate_id).length
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -222,7 +235,8 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
           </div>
           <div style={{ fontSize: 12.5, lineHeight: 1.7, marginTop: 6, color: '#DCE3F0' }}>
             Form sale {fmtDate(FORM_SALE.from)} – {fmtDate(FORM_SALE.to)} · <b style={{ color: saleOpen ? '#86EFAC' : GOLD_LT }}>{saleOpen ? 'on now' : today() < FORM_SALE.from ? 'not started' : 'closed'}</b><br />
-            Form fee: {PENDING} <span style={{ opacity: .8 }}>(type the amount actually paid on each form)</span>
+            Form fee: {exam && Number(exam.application_fee) > 0 ? <b>{inr(exam.application_fee)}</b> : PENDING} <span style={{ opacity: .8 }}>(online: GPay to {UPI_PAY.number}; paper: type the amount paid on each form)</span><br />
+            Online forms (website “Apply online”): <b>{exam ? onlineCount : '—'}</b>{exam ? ' · shown below with the paper forms' : ' · choose the entrance test to see them'}
           </div>
         </div>
         <div style={{ minWidth: 260, flex: '0 1 420px' }}>
@@ -287,8 +301,8 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
         <label style={{ fontSize: 12, color: SUB }}>Taken from <input type="date" value={f.from} onChange={e => setF({ ...f, from: e.target.value })} style={sel} /></label>
         <label style={{ fontSize: 12, color: SUB }}>to <input type="date" value={f.to} onChange={e => setF({ ...f, to: e.target.value })} style={sel} /></label>
         <div style={{ flex: 1 }} />
-        {canWrite && <button type="button" style={btn('navy')} onClick={() => setEditing({ ...EMPTY, form_no: nextFormNo(rows), taken_on: today() })}>＋ Form taken</button>}
-        {canWrite && waitingRoll > 0 && <button type="button" disabled={!!busy} style={btn('green')} onClick={() => giveRoll(rows)}>{busy === 'roll' ? 'Giving…' : `Give roll numbers (${waitingRoll})`}</button>}
+        {canWrite && <button type="button" style={btn('navy')} onClick={() => setEditing({ ...EMPTY, form_no: nextFormNo(paperRows), taken_on: today() })}>＋ Form taken</button>}
+        {canWrite && waitingRoll > 0 && <button type="button" disabled={!!busy} style={btn('green')} onClick={() => giveRoll(paperRows)}>{busy === 'roll' ? 'Giving…' : `Give roll numbers (${waitingRoll})`}</button>}
         {canExport && <button type="button" style={btn()} onClick={doExport} disabled={!list.length}>Export CSV</button>}
         <button type="button" style={btn()} onClick={printRegister} disabled={!list.length}>Print register</button>
       </div>
@@ -303,7 +317,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
               const { c, res } = linkOf(r), st = stage(r)
               return (
                 <tr key={r.id} style={{ opacity: r.status === 'Cancelled' ? .55 : 1 }}>
-                  <td style={{ ...td, fontWeight: 800, color: NAVY, whiteSpace: 'nowrap' }}>{r.form_no}</td>
+                  <td style={{ ...td, fontWeight: 800, color: NAVY, whiteSpace: 'nowrap' }}>{r.form_no}{r.online && <div style={{ fontSize: 10, fontWeight: 800, color: '#0E7490', letterSpacing: '.06em' }}>ONLINE</div>}</td>
                   <td style={td}><b>{r.student_name}</b><div style={{ fontSize: 11, color: SUB }}>{[r.current_class, r.school].filter(Boolean).join(' · ')}</div></td>
                   <td style={td}>{r.course}</td>
                   <td style={{ ...td, whiteSpace: 'nowrap' }}>{fmtDate(r.taken_on)}</td>
@@ -314,12 +328,13 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
                   <td style={{ ...td, fontSize: 11.5, whiteSpace: 'nowrap' }}>{c ? <>Roll {c.roll_number} · {c.application_no}<br />{res?.total_marks != null ? `${res.total_marks} marks${res.overall_rank ? ` · rank ${res.overall_rank}` : ''} · ${res.result_status || 'Pending'}` : c.status === 'Absent' ? 'Absent' : hallTicketNo(c.exam_id, c.roll_number)}</> : '—'}</td>
                   <td style={{ ...td, whiteSpace: 'nowrap' }}>
                     <div style={{ display: 'flex', gap: 5, justifyContent: 'flex-end' }}>
-                      {canWrite && r.status === 'Taken' && <button type="button" style={btn('navy')} onClick={() => markSubmitted(r)}>Submitted</button>}
-                      {canWrite && ['Submitted', 'Incomplete'].includes(r.status) && <button type="button" style={btn('green')} onClick={() => markVerified(r)}>Checked ✓</button>}
-                      {canWrite && r.status === 'Verified' && !r.candidate_id && <button type="button" disabled={!!busy} style={btn('green')} onClick={() => giveRoll([r])}>Roll no.</button>}
+                      {canWrite && !r.online && r.status === 'Taken' && <button type="button" style={btn('navy')} onClick={() => markSubmitted(r)}>Submitted</button>}
+                      {canWrite && !r.online && ['Submitted', 'Incomplete'].includes(r.status) && <button type="button" style={btn('green')} onClick={() => markVerified(r)}>Checked ✓</button>}
+                      {canWrite && !r.online && r.status === 'Verified' && !r.candidate_id && <button type="button" disabled={!!busy} style={btn('green')} onClick={() => giveRoll([r])}>Roll no.</button>}
+                      {canWrite && r.online && r.upi_pending && <button type="button" style={btn('green')} onClick={() => confirmGpay(r)}>Confirm GPay</button>}
                       {c && (canWrite || c.status !== 'Registered') && <button type="button" style={btn('gold')} onClick={() => admitCard(r)}>Admit card</button>}
-                      {canWrite && <button type="button" style={btn()} onClick={() => setEditing({ ...EMPTY, ...r, fee_paid: r.fee_paid ?? '', received_on: r.received_on || '' })}>Edit</button>}
-                      {canDelete && !r.candidate_id && <button type="button" style={{ ...btn(), color: '#B42318' }} onClick={() => remove(r)} title="Delete">✕</button>}
+                      {canWrite && !r.online && <button type="button" style={btn()} onClick={() => setEditing({ ...EMPTY, ...r, fee_paid: r.fee_paid ?? '', received_on: r.received_on || '' })}>Edit</button>}
+                      {canDelete && !r.online && !r.candidate_id && <button type="button" style={{ ...btn(), color: '#B42318' }} onClick={() => remove(r)} title="Delete">✕</button>}
                     </div>
                   </td>
                 </tr>

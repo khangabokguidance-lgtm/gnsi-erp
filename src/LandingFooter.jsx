@@ -79,7 +79,7 @@ export default function MajesticFooter({ site, emblem, goToTab, actions }) {
           <a href="#enquiry" onClick={go('enquiry')}>Enquire Now</a>
           <a href="#scholarship" onClick={go('scholarship')}>Scholarship Test</a>
           <a href="/exam-registration">Exam Registration</a>
-          <a href={site.brochure} target="_blank" rel="noopener noreferrer" download="">Download Brochure</a>
+          <a href={site.brochure}>Prospectus ₹200</a>
           <a href="#alumni" onClick={go('alumni')}>Alumni &amp; TC</a>
           <a href="#careers" onClick={go('careers')}>Careers</a>
         </nav>
