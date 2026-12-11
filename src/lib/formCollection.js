@@ -252,7 +252,9 @@ export function onlineForms(cands, exam, forms, session = FORM_SESSION) {
         fee_paid: c.fee_status === 'Paid' && fee > 0 ? fee : null,
         pay_mode: c.fee_status === 'Paid' ? 'Online' : null, receipt_no: c.fee_ref || null,
         status: c.status === 'Disqualified' ? 'Cancelled' : c.verified ? 'Verified' : 'Submitted',
-        remarks: 'Applied online' + (fee > 0 && c.fee_status !== 'Paid' && c.fee_status !== 'Waived' ? ' · fee not paid yet' : ''),
+        remarks: 'Applied online' + (fee > 0 && c.fee_status !== 'Paid' && c.fee_status !== 'Waived'
+          ? (/^GPAY [A-Z0-9]+$/.test(String(c.fee_ref || '')) ? ` · GPay UTR ${String(c.fee_ref).slice(5)} — to confirm` : ' · fee not paid yet') : ''),
+        upi_pending: fee > 0 && !['Paid', 'Waived'].includes(c.fee_status) && /^GPAY [A-Z0-9]+$/.test(String(c.fee_ref || '')),
         exam_id: String(exam.id), candidate_id: String(c.id), received_by: 'Website',
       }
     })
