@@ -1,6 +1,6 @@
 // entranceReg.js — rules for online / counter registration of an entrance-exam candidate (pure, import-free so the
 // api/entrance functions and the browser form apply exactly the same checks).
-export const CLASS_OPTIONS = ['Class 5→6', 'Class 6→7', 'Class 8→9', 'Class 9→10', 'Class 11→12']
+export const CLASS_OPTIONS = ['Class 4', 'Class 5→6', 'Class 6→7', 'Class 8→9', 'Class 9→10', 'Class 11→12']
 export const STATES = ['Manipur', 'Assam', 'Nagaland', 'Mizoram', 'Meghalaya', 'Tripura', 'Arunachal Pradesh', 'Sikkim', 'Other']
 export const MEDIUMS = ['English', 'Hindi', 'Manipuri (Meiteilon)']
 export const MAX_PHOTO_KB = 200, MAX_SIGN_KB = 100
@@ -22,7 +22,8 @@ export function registrationWindow(exam, today = todayStr()) {
 export const feeFor = exam => Math.max(0, Number(exam?.application_fee) || 0)
 
 // → { field: message }; empty object = valid. `assets` = { photo, signature } (true/false or data) when they are required.
-export function validateRegistration(f = {}, exam, { today = todayStr(), needAssets = true, assets = {} } = {}) {
+// payment: the online form must carry the GPay / UPI transaction ID (UTR) when the exam has a fee (Himan, 11 Dec 2026).
+export function validateRegistration(f = {}, exam, { today = todayStr(), needAssets = true, assets = {}, payment = false } = {}) {
   const e = {}
   if (!clean(f.student_name)) e.student_name = "Enter the candidate's name"
   else if (clean(f.student_name).length < 3) e.student_name = 'Name looks too short'
@@ -37,21 +38,28 @@ export function validateRegistration(f = {}, exam, { today = todayStr(), needAss
       if (age < 7 || age > 20) e.dob = `Age ${age} is outside the range for this exam — check the date`
     }
   }
+  if (exam?.exam_type === 'Common Entrance Test' && !['Navodaya', 'Sainik', 'RMS', 'Combined'].includes(clean(f.course))) e.course = 'Choose the course (Navodaya, Sainik, RMS or Combined)'
   if (!clean(f.gender)) e.gender = 'Select gender'
   if (!clean(f.category)) e.category = 'Select category'
   if (!clean(f.father_name)) e.father_name = "Enter father's / guardian's name"
   if (!clean(f.mother_name)) e.mother_name = "Enter mother's name"
   const ph = digits(f.phone).slice(-10)
   if (!/^[6-9]\d{9}$/.test(ph)) e.phone = 'Enter a valid 10-digit mobile number'
-  if (clean(f.alt_phone) && !/^[6-9]\d{9}$/.test(digits(f.alt_phone).slice(-10))) e.alt_phone = 'Enter a valid 10-digit mobile number'
-  if (clean(f.email) && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean(f.email))) e.email = 'Enter a valid email address'
+  // Every field is compulsory (Himan, 11 Dec 2026).
+  if (!/^[6-9]\d{9}$/.test(digits(f.alt_phone).slice(-10))) e.alt_phone = 'Enter a second 10-digit mobile number'
+  else if (digits(f.alt_phone).slice(-10) === ph) e.alt_phone = 'Give a different number from the main mobile'
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean(f.email))) e.email = 'Enter a valid email address'
+  if (!clean(f.nationality)) e.nationality = 'Enter nationality'
+  if (!clean(f.medium)) e.medium = 'Select the medium of study'
+  if (f.pwd && !clean(f.pwd_note)) e.pwd_note = 'Describe the disability'
   if (clean(f.address).length < 8) e.address = 'Enter the full postal address'
   if (!clean(f.state)) e.state = 'Select state'
   if (!clean(f.district)) e.district = 'Enter district'
   if (!/^\d{6}$/.test(clean(f.pincode))) e.pincode = 'Enter a 6-digit PIN code'
   if (!clean(f.class_studying)) e.class_studying = 'Select the class applied for'
   if (!clean(f.school)) e.school = 'Enter the present school'
-  if (clean(f.aadhaar) && !/^\d{12}$/.test(digits(f.aadhaar))) e.aadhaar = 'Aadhaar must be 12 digits (or leave blank)'
+  if (!/^\d{12}$/.test(digits(f.aadhaar))) e.aadhaar = 'Enter the 12-digit Aadhaar number'
+  if (payment && feeFor(exam) > 0 && !/^[A-Z0-9]{8,30}$/.test(clean(f.utr).toUpperCase().replace(/[^A-Z0-9]/g, ''))) e.utr = 'Pay the fee by GPay / UPI first, then type the transaction ID (UTR) — usually 12 digits'
   if (!f.declared) e.declared = 'Tick the declaration to continue'
   if (needAssets) {
     if (!assets.photo) e.photo = 'Upload a recent passport-size photograph'
@@ -71,7 +79,7 @@ export function candidatePayload(f = {}) {
     reg_details: {
       nationality: clean(f.nationality) || 'Indian', alt_phone: digits(f.alt_phone).slice(-10) || null, aadhaar_last4: digits(f.aadhaar).slice(-4) || null,
       state: t('state'), district: t('district'), pincode: t('pincode'), medium: t('medium'), pwd: !!f.pwd, pwd_note: t('pwd_note'),
-      guardian_occupation: t('guardian_occupation'), annual_income: t('annual_income'),
+      guardian_occupation: t('guardian_occupation'), annual_income: t('annual_income'), course: t('course'),
     },
     declared_at: f.declared ? new Date().toISOString() : null,
   }

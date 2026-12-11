@@ -21,12 +21,13 @@ import {
   FORM_SESSION, FORM_BATCH_LABEL, FORM_SALE, FORM_COURSES, FORM_STATUSES, FORM_STATUS_COLOR, PAY_MODES, STEPS,
   validateForm, filterForms, formCounts, exportRows, EXPORT_COLUMNS, nextFormNo, inSaleWindow,
   stageOf, stepCounts, candidateFromForm, today, onlineForms,
-  FORM_GENDERS, FORM_CATEGORIES, HEARD_OPTIONS, FORM_DOCS, detailsForEdit, detailsDone,
+  FORM_GENDERS, FORM_CATEGORIES, HEARD_OPTIONS, FORM_DOCS, detailsForEdit, detailsDone, missingFields,
+  paymentDone, FREE_MODE,
 } from './lib/formCollection'
 
 const NAVY = '#0E3266', NAVY2 = '#081F45', GOLD_LT = '#F2C14E', LINE = '#D9DEE8'
 const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN')
-const EXAM_KEY = 'gnsi_form_collection_exam'
+const EXAM_KEY = 'gnsi_form_collection_exam', OOPT_KEY = 'gnsi_form_collection_oopt'
 const PENDING = <span style={{ background: '#FDE68A', color: '#713F12', padding: '1px 7px', borderRadius: 4, fontWeight: 700 }}>to be confirmed</span>
 const btn = (kind = 'ghost') => ({
   padding: '7px 12px', borderRadius: 7, border: kind === 'ghost' ? `1px solid ${LINE}` : 0, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 700, fontSize: 12.5,
@@ -62,6 +63,9 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const flash = (ok, text) => { setMsg({ ok, text }); setTimeout(() => setMsg(m => (m?.text === text ? null : m)), 5000) }
   const user = currentUser?.name || currentUser?.username || currentUser?.role || 'staff'
   const setExamId = id => { setExamIdState(id); try { localStorage.setItem(EXAM_KEY, id) } catch { /* private mode */ } }
+  // Foundation forms go to the One-to-One Personal Test (OOPT); every other course to the Common Entrance Test.
+  const [ooptId, setOoptIdState] = useState(() => { try { return localStorage.getItem(OOPT_KEY) || '' } catch { return '' } })
+  const setOoptId = id => { setOoptIdState(id); try { localStorage.setItem(OOPT_KEY, id) } catch { /* private mode */ } }
 
   useEffect(() => {
     let live = true
@@ -84,7 +88,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
         setForms([])
       } else { setMissingTable(false); setForms(fr.data || []) }
       setExams(ex.data || [])
-      const ids = [...new Set([examId, ...(fr.data || []).map(r => r.exam_id)].filter(Boolean).map(String))]
+      const ids = [...new Set([examId, ooptId, ...(fr.data || []).map(r => r.exam_id)].filter(Boolean).map(String))]
       if (!ids.length) { setCands([]); setResults([]); return }
       const [cd, rs] = await Promise.all([
         fetchAllPages(() => supabase.from('entrance_candidates').select('*').in('exam_id', ids).order('id', { ascending: true })),
@@ -94,9 +98,11 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
       setCands(cd.data || []); setResults(rs.data || [])
     })()
     return () => { live = false }
-  }, [session, examId, tick])
+  }, [session, examId, ooptId, tick])
 
   const exam = useMemo(() => exams.find(e => String(e.id) === String(examId)) || null, [exams, examId])
+  const oopt = useMemo(() => exams.find(e => String(e.id) === String(ooptId)) || null, [exams, ooptId])
+  const testFor = r => (r.course === 'Foundation' ? oopt : exam)
   const candById = useMemo(() => Object.fromEntries(cands.map(c => [String(c.id), c])), [cands])
   const resMap = useMemo(() => resultByCandidate(results), [results])
   const linkOf = useCallback(r => {
@@ -107,7 +113,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
 
   const paperRows = useMemo(() => forms || [], [forms])
   // Paper forms + online entrance applications for the chosen test (read-only rows).
-  const rows = useMemo(() => [...paperRows, ...onlineForms(cands, exam, paperRows, session)], [paperRows, cands, exam, session])
+  const rows = useMemo(() => [...paperRows, ...onlineForms(cands, exam, paperRows, session), ...(oopt && oopt !== exam ? onlineForms(cands, oopt, paperRows, session) : [])], [paperRows, cands, exam, oopt, session])
   const onlineCount = rows.length - paperRows.length
   const list = useMemo(() => filterForms(rows, f, stage).sort((a, b) => (b.taken_on || '').localeCompare(a.taken_on || '') || String(b.form_no).localeCompare(String(a.form_no))), [rows, f, stage])
   const counts = useMemo(() => formCounts(rows), [rows])
@@ -144,17 +150,18 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     if (error) flash(false, error.message); else { flash(true, okText); reload() }
   }
   // Filled form comes back: open it so the office types every detail from the paper (already typed → just mark it).
-  const markSubmitted = r => detailsDone(r).filled >= detailsDone(r).of
+  const markSubmitted = r => !missingFields({ ...r, status: 'Submitted' }).length && paymentDone(r)
     ? patch(r, { status: 'Submitted', received_on: today() }, `${r.form_no}: filled form received today.`)
     : openForm({ ...r, status: 'Submitted', received_on: today() })
   const openForm = (r, readOnly = false) => setEditing({ ...EMPTY, ...r, fee_paid: r.fee_paid ?? '', received_on: r.received_on || '', readOnly })
-  const markVerified = r => patch(r, { status: 'Verified', received_on: r.received_on || today() }, `${r.form_no}: checked and complete.`)
+  const markVerified = r => (!paymentDone(r) || missingFields({ ...r, status: 'Verified' }).length) ? openForm({ ...r, status: 'Verified', received_on: r.received_on || today() }) : patch(r, { status: 'Verified', received_on: r.received_on || today() }, `${r.form_no}: checked and complete.`)
   // Online applicant paid by GPay and sent the transaction ID: staff check it in the GPay history, then confirm.
   const confirmGpay = async r => {
     const c = candById[String(r.candidate_id)]
-    if (!c || !exam) return
+    const ex = exams.find(e => String(e.id) === String(r.exam_id))
+    if (!c || !ex) return
     const utr = String(c.fee_ref || '').slice(5)
-    if (!window.confirm(`Confirm GPay payment for ${r.student_name} (${r.form_no})?\n\nTransaction ID: ${utr}\nAmount: ${inr(exam.application_fee)}\n\nCheck this ID in the GPay history of ${UPI_PAY.number} first.`)) return
+    if (!window.confirm(`Confirm GPay payment for ${r.student_name} (${r.form_no})?\n\nTransaction ID: ${utr}\nAmount: ${inr(ex.application_fee)}\n\nCheck this ID in the GPay history of ${UPI_PAY.number} first.`)) return
     const { error } = await safeWrite('entrance_candidates', 'update', { fee_status: 'Paid', fee_paid_on: today(), verified: true }, { id: c.id })
     if (error) flash(false, error.message); else { flash(true, `${r.form_no}: GPay payment confirmed.`); reload() }
   }
@@ -166,15 +173,18 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
 
   // Step 4: a checked form becomes a candidate of the linked entrance exam (roll number + application number).
   const giveRoll = async targets => {
-    if (!exam) return flash(false, 'First choose the entrance test these forms are for (box at the top).')
-    const todo = targets.filter(r => r.status === 'Verified' && !r.candidate_id)
-    if (!todo.length) return flash(false, 'No checked forms are waiting for a roll number.')
-    if (todo.length > 1 && !window.confirm(`Give roll numbers in “${exam.exam_name}” to ${todo.length} checked form(s)?`)) return
+    const waiting = targets.filter(r => r.status === 'Verified' && !r.candidate_id)
+    if (!waiting.length) return flash(false, 'No checked forms are waiting for a roll number.')
+    const todo = waiting.filter(r => testFor(r))
+    const noTest = waiting.length - todo.length
+    if (!todo.length) return flash(false, waiting.some(r => r.course === 'Foundation') ? 'First choose the Foundation One-to-One Personal Test (box at the top).' : 'First choose the Common Entrance Test (box at the top).')
+    if (todo.length > 1 && !window.confirm(`Give roll numbers to ${todo.length} checked form(s)?\n\nNavodaya, Sainik, RMS, Combined → ${exam?.exam_name || '—'}\nFoundation → ${oopt?.exam_name || '—'}`)) return
     setBusy('roll')
     const pool = [...cands]
     let done = 0
     try {
       for (const r of [...todo].sort((a, b) => String(a.form_no).localeCompare(String(b.form_no), undefined, { numeric: true }))) {
+        const exam = testFor(r)
         const examFee = Math.max(0, Number(exam.application_fee) || 0)
         const payload = candidateFromForm(r, {
           exam, roll: nextRoll(pool, exam.id), applicationNo: applicationNo(exam, nextApplicationSeq(pool, exam.id)),
@@ -190,7 +200,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
         if (error) throw new Error(error.message)
         done++
       }
-      flash(true, `${done} roll number${done === 1 ? '' : 's'} given in ${exam.exam_name}.`)
+      flash(true, `${done} roll number${done === 1 ? '' : 's'} given.${noTest ? ` ${noTest} form(s) waiting: choose their test at the top.` : ''}`)
     } catch (e) { flash(false, `${done} done, then stopped: ${e.message}`) } finally { setBusy(''); reload() }
   }
 
@@ -259,8 +269,9 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   // "Details 7/10": how much of the paper form is typed in; tap to open the full form.
   const detBadge = r => {
     if (r.online) return null
-    const { filled, of } = detailsDone(r), full = filled >= of
-    return <button type="button" className={'fc-det' + (full ? ' full' : '')} onClick={() => openForm(r, !canWrite)} title="Open the full form">{full ? '✓ Full details' : `Details ${filled}/${of}`}</button>
+    if (r.status === 'Taken' || r.status === 'Cancelled') { const { filled, of } = detailsDone(r); return filled > 2 ? <button type="button" className="fc-det" onClick={() => openForm(r, !canWrite)} title="Open the full form">{`Details ${filled}/${of}`}</button> : null }
+    const miss = missingFields(r), full = !miss.length
+    return <button type="button" className={'fc-det' + (full ? ' full' : '')} onClick={() => openForm(r, !canWrite)} title={full ? 'Open the full form' : 'Missing: ' + miss.join(', ')}>{full ? '✓ All fields filled' : `${miss.length} field${miss.length > 1 ? 's' : ''} missing`}</button>
   }
   const pill = st => <span className="fc-pill" style={{ background: STAGE_COLOR[st] + '16', color: STAGE_COLOR[st], borderColor: STAGE_COLOR[st] + '40' }}>{STAGE_LABEL[st]}</span>
 
@@ -292,25 +303,32 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
         {!canWrite && <div className="fc-note warn">👁 View only. Only Jemsh, Ranbir, Praveen and admins can enter or change forms here.</div>}
         {msg && <div className={'fc-note ' + (msg.ok ? 'ok' : 'bad')} role="status">{msg.ok ? '✓ ' : '⚠ '}{msg.text}</div>}
 
-        {/* Linked entrance test */}
-        <div className="fc-link">
-          <div className="fc-link-ico">🏆</div>
-          <div className="fc-link-main">
-            <div className="px-eyebrow">Entrance test for these forms</div>
-            <select className="px-input fc-link-sel" value={examId} onChange={e => setExamId(e.target.value)}>
-              <option value="">— choose the entrance test —</option>
-              {exams.map(e => <option key={e.id} value={e.id}>{e.exam_name}</option>)}
-            </select>
+        {/* Linked tests: Common Entrance Test (Navodaya, Sainik, RMS, Combined) + Foundation OOPT */}
+        {[
+          { key: 'cet', icon: '🏆', title: 'Common Entrance Test', who: 'Navodaya 80 · Sainik 80 · RMS 20 = 180 seats (Combined sits it too)', id: examId, set: setExamId, ex: exam, fee: true },
+          { key: 'oopt', icon: '🤝', title: 'Foundation · One-to-One Personal Test', who: 'Foundation 60 seats · no written test', id: ooptId, set: setOoptId, ex: oopt },
+        ].map(t => (
+          <div className="fc-link" key={t.key}>
+            <div className="fc-link-ico">{t.icon}</div>
+            <div className="fc-link-main">
+              <div className="px-eyebrow">{t.title}</div>
+              <div className="fc-sub" style={{ marginTop: 2 }}>{t.who}</div>
+              <select className="px-input fc-link-sel" value={t.id} onChange={e => t.set(e.target.value)} aria-label={t.title}>
+                <option value="">— choose the test in the Entrance Exam tab —</option>
+                {exams.map(e => <option key={e.id} value={e.id}>{e.exam_name}</option>)}
+              </select>
+            </div>
+            <div className="fc-link-facts">
+              {t.ex ? <>
+                <div><small>Date</small><b>{t.ex.exam_date ? fmtDate(t.ex.exam_date) : PENDING}{t.ex.exam_time ? ` · ${t.ex.exam_time}` : ''}</b></div>
+                <div><small>Venue</small><b>{t.ex.venue || PENDING}</b></div>
+                {t.fee && <div><small>Form fee</small><b>{Number(t.ex.application_fee) > 0 ? inr(t.ex.application_fee) : PENDING}</b><em>online: GPay {UPI_PAY.number}</em></div>}
+              </> : <div className="fc-link-help">{exams.length ? 'Choose the test to give roll numbers and admit cards.' : <>No test yet. Create it in the Entrance Exam tab with “New exam” (date and venue can stay {PENDING}).</>}</div>}
+            </div>
+            {onNavigate && t.key === 'cet' && <button type="button" className="px-btn ghost" onClick={() => onNavigate('entrance')}>Open Entrance Exam →</button>}
           </div>
-          <div className="fc-link-facts">
-            {exam ? <>
-              <div><small>Test date</small><b>{exam.exam_date ? fmtDate(exam.exam_date) : PENDING}{exam.exam_time ? ` · ${exam.exam_time}` : ''}</b></div>
-              <div><small>Venue</small><b>{exam.venue || PENDING}</b></div>
-              <div><small>Form fee</small><b>{Number(exam.application_fee) > 0 ? inr(exam.application_fee) : PENDING}</b><em>online: GPay {UPI_PAY.number}</em></div>
-            </> : <div className="fc-link-help">{exams.length ? 'Choose the test to give roll numbers and admit cards.' : <>No entrance test yet. Create one in the Entrance Exam tab (date and venue can stay {PENDING}).</>}</div>}
-          </div>
-          {onNavigate && <button type="button" className="px-btn ghost" onClick={() => onNavigate('entrance')}>Open Entrance Exam →</button>}
-        </div>
+        ))}
+        <div style={{ height: 8 }} />
 
         {/* The journey: every step with how many forms reached it */}
         <div className="px-section"><span className="px-eyebrow">Step by step</span><span className="px-h2">From form to admission</span></div>
@@ -386,7 +404,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
                     <div className="fc-card-facts">
                       <span>Taken <b>{fmtDate(r.taken_on)}</b></span>
                       <span>Back {r.received_on ? <b>{fmtDate(r.received_on)}</b> : <b className="fc-wait">not yet</b>}</span>
-                      <span>Fee <b>{r.fee_paid != null ? inr(r.fee_paid) : '—'}</b></span>
+                      <span>Fee {paymentDone(r) ? <b>{r.pay_mode === FREE_MODE ? 'Free' : r.fee_paid != null ? inr(r.fee_paid) : '—'}</b> : <b className="fc-nopay">payment missing</b>}</span>
                       {c && <span>Roll <b>{c.roll_number}</b></span>}
                     </div>
                     {r.remarks ? <div className="fc-sub">📝 {r.remarks}</div> : null}
@@ -410,7 +428,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
                         <td>{r.course}</td>
                         <td className="nw">{fmtDate(r.taken_on)}</td>
                         <td className="nw">{r.received_on ? fmtDate(r.received_on) : <span className="fc-wait">not yet</span>}</td>
-                        <td className="nw">{r.fee_paid != null ? inr(r.fee_paid) : <span className="fc-faint">—</span>}{r.pay_mode ? <div className="fc-sub">{r.pay_mode}{r.receipt_no ? ` · ${r.receipt_no}` : ''}</div> : null}</td>
+                        <td className="nw">{!paymentDone(r) ? <span className="fc-nopay">Payment missing</span> : r.pay_mode === FREE_MODE ? 'Free' : r.fee_paid != null ? inr(r.fee_paid) : <span className="fc-faint">—</span>}{r.pay_mode ? <div className="fc-sub">{r.pay_mode}{r.receipt_no ? ` · ${r.receipt_no}` : ''}</div> : null}</td>
                         <td>{pill(st)}<div className="fc-sub" style={{ color: FORM_STATUS_COLOR[r.status] }}>● {r.status}</div></td>
                         <td className="nw">{rollText(c, res)}</td>
                         <td className="nw">{rowActions(r, c)}</td>
@@ -446,7 +464,7 @@ const FC_CSS = `
 .fc .fc-note.warn{background:${PX.warnBg};color:${PX.warn};border-color:#f3dcae}
 .fc .fc-note.ok{background:${PX.okBg};color:${PX.ok};border-color:#bfe3cf}
 .fc .fc-note.bad{background:${PX.badBg};color:${PX.bad};border-color:#f5c2bd}
-.fc .fc-link{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:#fff;border:1px solid ${PX.goldLine};border-radius:18px;padding:14px 18px;margin-bottom:22px;box-shadow:0 12px 30px -24px rgba(19,42,79,.45);background-image:linear-gradient(90deg,${PX.goldBg},#fff 40%)}
+.fc .fc-link{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:#fff;border:1px solid ${PX.goldLine};border-radius:18px;padding:14px 18px;margin-bottom:12px;box-shadow:0 12px 30px -24px rgba(19,42,79,.45);background-image:linear-gradient(90deg,${PX.goldBg},#fff 40%)}
 .fc .fc-link-ico{width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;background:#fff;border:1px solid ${PX.goldLine};flex-shrink:0}
 .fc .fc-link-main{flex:1 1 260px;min-width:0}
 .fc .fc-link-sel{margin-top:6px;font-weight:700}
@@ -500,6 +518,7 @@ const FC_CSS = `
 .fc .fc-name.sm{font-size:13.5px;margin:0}
 .fc .fc-sub{font-size:11.5px;color:${PX.sub};margin-top:2px}
 .fc .fc-faint{color:${PX.faint}}
+.fc .fc-nopay{color:${PX.bad};font-weight:800;font-size:12px}
 .fc .fc-wait{color:${PX.warn};font-weight:700}
 .fc .fc-det{margin-top:5px;display:inline-block;padding:3px 9px;border-radius:8px;border:1px dashed ${PX.gold};background:${PX.goldBg};color:#7a5a12;font:700 11px/1.3 ${PX.sans};cursor:pointer}
 .fc .fc-det.full{border:1px solid #bfe3cf;background:${PX.okBg};color:${PX.ok}}
@@ -604,63 +623,66 @@ function FormEditor({ row, busy, onSave, onClose }) {
         <fieldset disabled={ro} style={{ border: 0, margin: 0, padding: '0 0 10px', minWidth: 0 }}>
           <Sec n="1" title="Form & course" sub="Course ticked on page 1 of the form">
             <L t="Form number *"><input style={inp} value={v.form_no} onChange={set('form_no')} required /></L>
-            <L t="Status"><select style={inp} value={v.status} onChange={set('status')}>{FORM_STATUSES.map(x => <option key={x}>{x}</option>)}</select></L>
+            <L t="Status" hint="Submitted / Verified need every * field. Paper has gaps? Choose Incomplete."><select style={inp} value={v.status} onChange={set('status')}>{FORM_STATUSES.map(x => <option key={x}>{x}</option>)}</select></L>
             <L t="Entrance test for (course) *" wide><Choice options={FORM_COURSES.map(c => c.id)} value={v.course} onChange={val => setV(x => ({ ...x, course: val }))} /></L>
             <L t="Date form taken *"><input type="date" style={inp} value={v.taken_on} onChange={set('taken_on')} required /></L>
             <L t="Date submitted back" hint="Leave empty while the form is only taken"><input type="date" style={inp} value={v.received_on} onChange={set('received_on')} /></L>
           </Sec>
+          <Sec n="₹" title="Payment collected *" sub="Compulsory: the form cannot be saved without it">
+            <L t="Paid by *" wide><Choice options={PAY_MODES} value={v.pay_mode || ''} onChange={val => setV(x => ({ ...x, pay_mode: val, ...(val === FREE_MODE ? { fee_paid: 0 } : {}) }))} /></L>
+            {!(v.pay_mode === FREE_MODE) && <L t="Amount paid (₹) *"><input type="number" min="1" style={inp} value={v.fee_paid} onChange={set('fee_paid')} required={!ro} /></L>}
+            {!(v.pay_mode === FREE_MODE) && <L t={v.pay_mode === 'UPI' ? 'UPI transaction ID (UTR) *' : 'Receipt No. *'}><input style={inp} value={v.receipt_no || ''} onChange={set('receipt_no')} required={!ro} /></L>}
+            {v.pay_mode === FREE_MODE && <L t="Reason / receipt (optional)"><input style={inp} value={v.receipt_no || ''} onChange={set('receipt_no')} placeholder="e.g. staff ward" /></L>}
+          </Sec>
           <Sec n="2" title="Student details">
             <L t="Full name of student *" wide><input style={{ ...inp, textTransform: 'uppercase' }} value={v.student_name} onChange={set('student_name')} required /></L>
-            <L t="Date of birth"><input type="date" style={inp} value={d.dob || ''} max={today()} onChange={inD('dob')} /></L>
-            <L t="Gender"><Choice options={FORM_GENDERS} value={d.gender || ''} onChange={val => setD('gender', val)} /></L>
-            <L t="Class now studying"><input style={inp} value={v.current_class} onChange={set('current_class')} placeholder="e.g. Class 5" /></L>
-            <L t="Present school"><input style={inp} value={v.school} onChange={set('school')} /></L>
-            <L t="Category"><Choice options={FORM_CATEGORIES} value={d.category || ''} onChange={val => setD('category', val)} /></L>
-            <L t="IDP student?"><Choice options={['Yes', 'No']} value={d.idp || ''} onChange={val => setD('idp', val)} /></L>
-            <L t="Aadhaar No. of student" hint="Type all 12 digits. Only the last 4 are kept."><input style={inp} inputMode="numeric" maxLength={16} value={d.aadhaar || ''} onChange={inD('aadhaar')} /></L>
-            <L t="Photo pasted on the form?"><Choice options={['Yes']} value={d.photo ? 'Yes' : ''} onChange={val => setD('photo', val === 'Yes')} /></L>
+            <L t="Date of birth *"><input type="date" style={inp} value={d.dob || ''} max={today()} onChange={inD('dob')} /></L>
+            <L t="Gender *"><Choice options={FORM_GENDERS} value={d.gender || ''} onChange={val => setD('gender', val)} /></L>
+            <L t="Class now studying *"><input style={inp} value={v.current_class} onChange={set('current_class')} placeholder="e.g. Class 5" /></L>
+            <L t="Present school *"><input style={inp} value={v.school} onChange={set('school')} /></L>
+            <L t="Category *"><Choice options={FORM_CATEGORIES} value={d.category || ''} onChange={val => setD('category', val)} /></L>
+            <L t="IDP student? *"><Choice options={['Yes', 'No']} value={d.idp || ''} onChange={val => setD('idp', val)} /></L>
+            <L t="Aadhaar No. of student *" hint="Type all 12 digits. Only the last 4 are kept."><input style={inp} inputMode="numeric" maxLength={16} value={d.aadhaar || ''} onChange={inD('aadhaar')} /></L>
+            <L t="Photo pasted on the form? *"><Choice options={['Yes']} value={d.photo ? 'Yes' : ''} onChange={val => setD('photo', val === 'Yes')} /></L>
           </Sec>
           <Sec n="3" title="Parents / guardian" sub="Staff only, never shown on the website">
-            <L t="Father's name"><input style={inp} value={d.father_name || ''} onChange={inD('father_name')} /></L>
-            <L t="Father's occupation"><input style={inp} value={d.father_job || ''} onChange={inD('father_job')} /></L>
-            <L t="Mother's name"><input style={inp} value={d.mother_name || ''} onChange={inD('mother_name')} /></L>
-            <L t="Mother's occupation"><input style={inp} value={d.mother_job || ''} onChange={inD('mother_job')} /></L>
+            <L t="Father's name *"><input style={inp} value={d.father_name || ''} onChange={inD('father_name')} /></L>
+            <L t="Father's occupation *"><input style={inp} value={d.father_job || ''} onChange={inD('father_job')} /></L>
+            <L t="Mother's name *"><input style={inp} value={d.mother_name || ''} onChange={inD('mother_name')} /></L>
+            <L t="Mother's occupation *"><input style={inp} value={d.mother_job || ''} onChange={inD('mother_job')} /></L>
             <L t="Guardian (if not a parent)"><input style={inp} value={d.guardian_name || ''} onChange={inD('guardian_name')} /></L>
             <L t="Relation"><input style={inp} value={d.guardian_relation || ''} onChange={inD('guardian_relation')} /></L>
-            <L t="Mobile No."><input style={inp} value={v.phone} onChange={set('phone')} inputMode="tel" /></L>
-            <L t="WhatsApp No."><input style={inp} value={d.whatsapp || ''} onChange={inD('whatsapp')} inputMode="tel" /></L>
+            <L t="Mobile No. *"><input style={inp} value={v.phone} onChange={set('phone')} inputMode="tel" /></L>
+            <L t="WhatsApp No. *"><input style={inp} value={d.whatsapp || ''} onChange={inD('whatsapp')} inputMode="tel" /></L>
             <L t="Other mobile No."><input style={inp} value={d.mobile2 || ''} onChange={inD('mobile2')} inputMode="tel" /></L>
           </Sec>
           <Sec n="4" title="Address">
-            <L t="House / locality / leikai"><input style={inp} value={d.addr_locality || ''} onChange={inD('addr_locality')} /></L>
-            <L t="Village / town"><input style={inp} value={d.addr_village || ''} onChange={inD('addr_village')} /></L>
-            <L t="Post office"><input style={inp} value={d.addr_po || ''} onChange={inD('addr_po')} /></L>
-            <L t="District"><input style={inp} value={d.addr_district || ''} onChange={inD('addr_district')} list="fc-districts" /></L>
-            <L t="PIN code"><input style={inp} value={d.addr_pin || ''} onChange={inD('addr_pin')} inputMode="numeric" maxLength={6} /></L>
+            <L t="House / locality / leikai *"><input style={inp} value={d.addr_locality || ''} onChange={inD('addr_locality')} /></L>
+            <L t="Village / town *"><input style={inp} value={d.addr_village || ''} onChange={inD('addr_village')} /></L>
+            <L t="Post office *"><input style={inp} value={d.addr_po || ''} onChange={inD('addr_po')} /></L>
+            <L t="District *"><input style={inp} value={d.addr_district || ''} onChange={inD('addr_district')} list="fc-districts" /></L>
+            <L t="PIN code *"><input style={inp} value={d.addr_pin || ''} onChange={inD('addr_pin')} inputMode="numeric" maxLength={6} /></L>
             <datalist id="fc-districts">{['Thoubal', 'Kakching', 'Imphal East', 'Imphal West', 'Bishnupur', 'Churachandpur', 'Ukhrul', 'Senapati', 'Chandel', 'Tengnoupal', 'Kangpokpi', 'Jiribam', 'Kamjong', 'Noney', 'Pherzawl', 'Tamenglong'].map(x => <option key={x} value={x} />)}</datalist>
           </Sec>
           <Sec n="5" title="Academic record">
             {d.records.map((r, i) => (
               <div key={i} style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10, padding: 12, borderRadius: 14, background: PX.tint, border: `1px solid ${PX.line}` }}>
-                <L t={`Class (${i + 1})`}><input style={{ ...inp, background: '#fff' }} value={r.class} onChange={setRec(i, 'class')} placeholder={i ? 'e.g. Class 3' : 'e.g. Class 4'} /></L>
-                <L t="Name of school"><input style={{ ...inp, background: '#fff' }} value={r.school} onChange={setRec(i, 'school')} /></L>
-                <L t="Year"><input style={{ ...inp, background: '#fff' }} value={r.year} onChange={setRec(i, 'year')} inputMode="numeric" /></L>
-                <L t="Marks / grade"><input style={{ ...inp, background: '#fff' }} value={r.marks} onChange={setRec(i, 'marks')} /></L>
+                <L t={`Class (${i + 1})${i ? '' : ' *'}`}><input style={{ ...inp, background: '#fff' }} value={r.class} onChange={setRec(i, 'class')} placeholder={i ? 'e.g. Class 3' : 'e.g. Class 4'} /></L>
+                <L t={i ? 'Name of school' : 'Name of school *'}><input style={{ ...inp, background: '#fff' }} value={r.school} onChange={setRec(i, 'school')} /></L>
+                <L t={i ? 'Year' : 'Year *'}><input style={{ ...inp, background: '#fff' }} value={r.year} onChange={setRec(i, 'year')} inputMode="numeric" /></L>
+                <L t={i ? 'Marks / grade' : 'Marks / grade *'}><input style={{ ...inp, background: '#fff' }} value={r.marks} onChange={setRec(i, 'marks')} /></L>
               </div>
             ))}
           </Sec>
           <Sec n="6" title="How did you hear about GNSI?">
-            <L t="Tick all that apply" wide><Choice multi options={HEARD_OPTIONS} value={d.heard} onChange={val => setD('heard', val)} /></L>
+            <L t="Tick all that apply *" wide><Choice multi options={HEARD_OPTIONS} value={d.heard} onChange={val => setD('heard', val)} /></L>
           </Sec>
           <Sec n="7" title="Declaration & documents">
-            <L t="Declaration signed by student and parent?"><Choice options={['Yes']} value={d.declaration ? 'Yes' : ''} onChange={val => setD('declaration', val === 'Yes')} /></L>
-            <L t="Photocopies attached" wide><Choice multi options={FORM_DOCS} value={d.docs} onChange={val => setD('docs', val)} /></L>
+            <L t="Declaration signed by student and parent? *"><Choice options={['Yes']} value={d.declaration ? 'Yes' : ''} onChange={val => setD('declaration', val === 'Yes')} /></L>
+            <L t="Photocopies attached *" wide><Choice multi options={FORM_DOCS} value={d.docs} onChange={val => setD('docs', val)} /></L>
           </Sec>
           <Sec n="8" title="For office use only">
-            <L t="Form fee paid (₹)" hint="Leave empty if none"><input type="number" min="0" style={inp} value={v.fee_paid} onChange={set('fee_paid')} /></L>
-            <L t="Paid by"><select style={inp} value={v.pay_mode || ''} onChange={set('pay_mode')}><option value="">—</option>{PAY_MODES.map(m => <option key={m}>{m}</option>)}</select></L>
-            <L t="Receipt No."><input style={inp} value={v.receipt_no || ''} onChange={set('receipt_no')} /></L>
-            <L t="Verified by"><input style={inp} value={d.verified_by || ''} onChange={inD('verified_by')} /></L>
+            <L t="Verified by *"><input style={inp} value={d.verified_by || ''} onChange={inD('verified_by')} /></L>
             <L t="Remarks" wide hint="Roll No. and marks / rank fill in by themselves from the Entrance Exam tab."><textarea style={{ ...inp, minHeight: 58 }} value={v.remarks || ''} onChange={set('remarks')} placeholder="e.g. Aadhaar copy missing" /></L>
           </Sec>
         </fieldset>

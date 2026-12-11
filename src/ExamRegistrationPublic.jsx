@@ -167,7 +167,7 @@ function RegisterPage() {
     setBusy(true)
     try {
       const r = await api('register', { examId: exam.id, form, photo, signature })
-      setDone({ applicationNo: r.applicationNo, dob: form.dob, fee: r.fee, paid: r.fee === 0 })
+      setDone({ applicationNo: r.applicationNo, dob: form.dob, fee: r.fee, paid: r.fee === 0, claimed: r.fee > 0 ? String(form.utr || '').toUpperCase().replace(/[^A-Z0-9]/g, '') : '' })
       return { ok: true }
     } catch (e) {
       if (e.data?.duplicate) setDone({ applicationNo: e.data.applicationNo, dob: form.dob, fee: exam.application_fee, paid: false, duplicate: true })
@@ -183,7 +183,7 @@ function RegisterPage() {
           <div style={{ fontSize: 13, color: SUB, margin: '10px 0 4px' }}>Your application number</div>
           <div style={{ fontSize: 34, fontWeight: 800, color: NAVY, letterSpacing: '.06em', fontFamily: 'Georgia,serif' }}>{done.applicationNo}</div>
           <div style={{ fontSize: 13, color: SUB, margin: '6px 0 16px' }}>Note it down — with the candidate's date of birth it is your login for payment, status and the admit card.</div>
-          {!done.paid && done.fee > 0 && <PayPanel applicationNo={done.applicationNo} dob={done.dob} fee={done.fee} />}
+          {!done.paid && done.fee > 0 && <PayPanel applicationNo={done.applicationNo} dob={done.dob} fee={done.fee} claimed={done.claimed} />}
           {done.paid && <div style={{ color: '#15803D', fontWeight: 700, marginBottom: 12 }}>{done.fee > 0 ? 'Application fee paid.' : 'No application fee for this exam.'}</div>}
           <div style={{ marginTop: 16, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <Btn kind="ghost" onClick={() => { window.location.href = `/admit-card` }}>Check status / download slip</Btn>
@@ -214,7 +214,7 @@ function RegisterPage() {
           <div style={{ fontSize: 13, color: SUB, margin: '4px 0 18px' }}>
             Application form{exam.app_close ? ` · last date ${fmt(exam.app_close)}` : ''}{Number(exam.application_fee) > 0 ? ` · fee ${inr(exam.application_fee)}` : ' · no fee'} · fields marked <span style={{ color: '#B42318' }}>*</span> are mandatory
           </div>
-          <ExamRegistrationForm exam={exam} onSubmit={submit} busy={busy} submitLabel={Number(exam.application_fee) > 0 ? 'Submit & pay by GPay' : 'Submit application'} />
+          <ExamRegistrationForm exam={exam} onSubmit={submit} busy={busy} askPayment submitLabel={Number(exam.application_fee) > 0 ? 'Submit with payment' : 'Submit application'} />
         </Card>
       )}
     </Shell>

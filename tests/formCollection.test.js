@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validateForm, filterForms, formCounts, nextFormNo, normCourse, stageOf, stepCounts, candidateFromForm, inSaleWindow, exportRows, isSubmitted } from '../src/lib/formCollection.js'
+import { validateForm as rawValidateForm, paymentDone, missingFields, filterForms, formCounts, nextFormNo, normCourse, stageOf, stepCounts, candidateFromForm, inSaleWindow, exportRows, isSubmitted } from '../src/lib/formCollection.js'
+// Payment is compulsory; the older tests below are about other rules, so they carry a paid receipt.
+const PAID = { pay_mode: 'Cash', fee_paid: 100, receipt_no: 'R-1', phone: '9862012345' }
+const validateForm = (input, existing) => rawValidateForm({ ...PAID, ...input }, existing)
 
 const f = (o = {}) => ({ id: o.id ?? Math.random(), session: '2027-28', form_no: 'F-0001', student_name: 'A Singh', course: 'Sainik', taken_on: '2026-12-10', status: 'Taken', ...o })
 
@@ -12,7 +15,7 @@ test('a new form starts as Taken with no submit date', () => {
   assert.equal(v.row.form_no, 'F-0007')
   assert.equal(v.row.student_name, 'Ravi Kumar')
   assert.equal(v.row.course, 'Sainik')
-  assert.equal(v.row.fee_paid, null)
+  assert.equal(v.row.fee_paid, 100)
 })
 
 test('submitted form gets a submit date; submit date cannot be before taken date', () => {
@@ -180,4 +183,82 @@ test('full paper-form details: cleaned, Aadhaar cut to last 4, carried to the en
   assert.equal(c.father_name, 'Tomba Singh')
   assert.equal(c.reg_details.aadhaar_last4, '9012')
   assert.equal(detailsDone({ student_name: 'A', course: 'Sainik' }).filled, 2)
+})
+
+test('Common Entrance Test: one test, applicant picks the course; Foundation is OOPT', async () => {
+  const { applicationNo, isCET, CET_SEATS, EXAM_TYPE_COURSE } = await import('../src/lib/entranceNumbers.js')
+  const { validateRegistration, candidatePayload } = await import('../src/lib/entranceReg.js')
+  const { onlineForms, examCourse } = await import('../src/lib/formCollection.js')
+  const cet = { id: 'x1', exam_type: 'Common Entrance Test', exam_date: '2027-01-10', course: EXAM_TYPE_COURSE['Common Entrance Test'] || null }
+  assert.equal(isCET(cet), true)
+  assert.equal(CET_SEATS.Navodaya + CET_SEATS.Sainik + CET_SEATS.RMS, 180)
+  assert.equal(applicationNo(cet, 7), 'CE270007')
+  assert.ok(validateRegistration({}, cet).course)
+  assert.equal(validateRegistration({ course: 'RMS' }, cet).course, undefined)
+  assert.equal(validateRegistration({}, { exam_type: 'Sainik School' }).course, undefined)
+  assert.equal(candidatePayload({ course: 'Sainik' }).reg_details.course, 'Sainik')
+  assert.equal(examCourse(cet), '')
+  const [row] = onlineForms([{ id: 9, exam_id: 'x1', source: 'online', reg_details: { course: 'RMS' } }], cet, [])
+  assert.equal(row.course, 'RMS')
+})
+
+test('Common Entrance Test admission: each course fills its own seats; application gets the right course', async () => {
+  const { allocateByCourse, candCourse } = await import('../src/lib/entranceSeats.js')
+  const { applicationFromCandidate } = await import('../src/lib/candidateToApplication.js')
+  const mk = (id, course) => ({ id, qualified: true, decision: '', category: 'General', reg_details: { course } })
+  const ranked = [mk(1, 'RMS'), mk(2, 'RMS'), mk(3, 'Sainik'), mk(4, 'Combined'), mk(5, '')]
+  const out = allocateByCourse(ranked, { seatsByCourse: { RMS: 1, Sainik: 1 } })
+  assert.equal(out[1].status, 'Admitted')
+  assert.equal(out[2].status, 'Waitlist')
+  assert.equal(out[3].status, 'Admitted')
+  assert.equal(out[4], undefined)
+  assert.equal(out[5], undefined)
+  assert.equal(candCourse({ reg_details: '{"course":"Navodaya"}' }), 'Navodaya')
+  const cet = { exam_type: 'Common Entrance Test', course: null, exam_name: 'CET' }
+  assert.equal(applicationFromCandidate({ student_name: 'A', reg_details: { course: 'Navodaya' } }, cet, { gcc: 1 }).course, 'Navodaya')
+  assert.equal(applicationFromCandidate({ student_name: 'A', reg_details: { course: 'Combined' } }, cet, { gcc: 1 }).course, 'Combined Course')
+  assert.equal(applicationFromCandidate({ student_name: 'A', reg_details: { course: 'RMS' } }, cet, { gcc: 1 }).course, null)
+})
+
+test('paper form: payment details are compulsory before saving', () => {
+  const base = { form_no: 'F-9', student_name: 'Pay Test', course: 'Sainik', taken_on: '2026-12-11', phone: '9862012345' }
+  const none = rawValidateForm(base)
+  assert.equal(none.ok, false)
+  assert.ok(none.errors.some(e => /Payment/.test(e)))
+  assert.equal(rawValidateForm({ ...base, pay_mode: 'Cash', fee_paid: 100 }).ok, false)        // receipt missing
+  assert.match(rawValidateForm({ ...base, pay_mode: 'UPI', fee_paid: 100 }).errors.join(' '), /UTR/)
+  assert.equal(rawValidateForm({ ...base, pay_mode: 'UPI', fee_paid: 100, receipt_no: '412345678901' }).ok, true)
+  const free = rawValidateForm({ ...base, pay_mode: 'Free / waived' })
+  assert.equal(free.ok, true); assert.equal(free.row.fee_paid, 0)
+  assert.equal(rawValidateForm({ ...base, status: 'Cancelled' }).ok, true)                     // cancelled forms need no payment
+  assert.equal(paymentDone({ pay_mode: 'Cash', fee_paid: 100, receipt_no: 'R1' }), true)
+  assert.equal(paymentDone({ fee_paid: 100 }), false)
+  assert.equal(paymentDone({ online: true }), true)
+})
+
+test('online form: GPay transaction ID is compulsory when the exam has a fee', async () => {
+  const { validateRegistration } = await import('../src/lib/entranceReg.js')
+  const exam = { application_fee: 100 }
+  assert.ok(validateRegistration({}, exam, { payment: true }).utr)
+  assert.equal(validateRegistration({ utr: '4123 4567 8901' }, exam, { payment: true }).utr, undefined)
+  assert.equal(validateRegistration({}, { application_fee: 0 }, { payment: true }).utr, undefined)
+  assert.equal(validateRegistration({}, exam).utr, undefined)                                    // staff counter form
+})
+
+test('paper form: every field is compulsory once the filled form comes back', () => {
+  const base = { form_no: 'F-10', student_name: 'All Fields', course: 'Navodaya', taken_on: '2026-12-10' }
+  assert.equal(validateForm({ ...base, status: 'Taken' }).ok, true)                  // only taken: details come later
+  assert.equal(validateForm({ ...base, status: 'Incomplete' }).ok, true)             // came back with gaps
+  const sub = validateForm({ ...base, status: 'Submitted' })
+  assert.equal(sub.ok, false); assert.match(sub.errors.join(' '), /Missing: date of birth/)
+  const full = {
+    ...base, status: 'Submitted', current_class: 'Class 5', school: 'Sample School',
+    details: { dob: '2016-01-02', gender: 'Boy', category: 'General', idp: 'No', aadhaar: '123412341234', photo: true, father_name: 'F', father_job: 'Farmer',
+      mother_name: 'M', mother_job: 'Home', whatsapp: '9862012345', addr_locality: 'L', addr_village: 'V', addr_po: 'P', addr_district: 'Thoubal', addr_pin: '795138',
+      records: [{ class: 'Class 4', school: 'S', year: '2026', marks: 'A' }], heard: ['Friend / relative'], declaration: true, docs: ['Aadhaar card of the student', '4 passport-size colour photos'] },
+  }
+  const ok = validateForm(full)
+  assert.deepEqual(ok.errors, [])
+  assert.deepEqual(missingFields({ ...ok.row, status: 'Verified' }), ['verified by'])
+  assert.ok(missingFields({ ...ok.row, details: { ...ok.row.details, idp: 'Yes' } }).includes('photocopies attached'))
 })
