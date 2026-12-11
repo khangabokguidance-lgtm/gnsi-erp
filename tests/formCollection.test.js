@@ -198,3 +198,21 @@ test('Common Entrance Test: one test, applicant picks the course; Foundation is 
   const [row] = onlineForms([{ id: 9, exam_id: 'x1', source: 'online', reg_details: { course: 'RMS' } }], cet, [])
   assert.equal(row.course, 'RMS')
 })
+
+test('Common Entrance Test admission: each course fills its own seats; application gets the right course', async () => {
+  const { allocateByCourse, candCourse } = await import('../src/lib/entranceSeats.js')
+  const { applicationFromCandidate } = await import('../src/lib/candidateToApplication.js')
+  const mk = (id, course) => ({ id, qualified: true, decision: '', category: 'General', reg_details: { course } })
+  const ranked = [mk(1, 'RMS'), mk(2, 'RMS'), mk(3, 'Sainik'), mk(4, 'Combined'), mk(5, '')]
+  const out = allocateByCourse(ranked, { seatsByCourse: { RMS: 1, Sainik: 1 } })
+  assert.equal(out[1].status, 'Admitted')
+  assert.equal(out[2].status, 'Waitlist')
+  assert.equal(out[3].status, 'Admitted')
+  assert.equal(out[4], undefined)
+  assert.equal(out[5], undefined)
+  assert.equal(candCourse({ reg_details: '{"course":"Navodaya"}' }), 'Navodaya')
+  const cet = { exam_type: 'Common Entrance Test', course: null, exam_name: 'CET' }
+  assert.equal(applicationFromCandidate({ student_name: 'A', reg_details: { course: 'Navodaya' } }, cet, { gcc: 1 }).course, 'Navodaya')
+  assert.equal(applicationFromCandidate({ student_name: 'A', reg_details: { course: 'Combined' } }, cet, { gcc: 1 }).course, 'Combined Course')
+  assert.equal(applicationFromCandidate({ student_name: 'A', reg_details: { course: 'RMS' } }, cet, { gcc: 1 }).course, null)
+})

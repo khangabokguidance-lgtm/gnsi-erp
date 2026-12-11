@@ -157,9 +157,10 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   // Online applicant paid by GPay and sent the transaction ID: staff check it in the GPay history, then confirm.
   const confirmGpay = async r => {
     const c = candById[String(r.candidate_id)]
-    if (!c || !exam) return
+    const ex = exams.find(e => String(e.id) === String(r.exam_id))
+    if (!c || !ex) return
     const utr = String(c.fee_ref || '').slice(5)
-    if (!window.confirm(`Confirm GPay payment for ${r.student_name} (${r.form_no})?\n\nTransaction ID: ${utr}\nAmount: ${inr(exam.application_fee)}\n\nCheck this ID in the GPay history of ${UPI_PAY.number} first.`)) return
+    if (!window.confirm(`Confirm GPay payment for ${r.student_name} (${r.form_no})?\n\nTransaction ID: ${utr}\nAmount: ${inr(ex.application_fee)}\n\nCheck this ID in the GPay history of ${UPI_PAY.number} first.`)) return
     const { error } = await safeWrite('entrance_candidates', 'update', { fee_status: 'Paid', fee_paid_on: today(), verified: true }, { id: c.id })
     if (error) flash(false, error.message); else { flash(true, `${r.form_no}: GPay payment confirmed.`); reload() }
   }
