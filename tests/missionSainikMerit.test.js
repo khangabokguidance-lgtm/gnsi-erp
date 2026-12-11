@@ -7,7 +7,7 @@ const m = (test_no, batch, maths, reasoning, grammar, gk) => ({ test_no, batch, 
 
 test('ranks by percentage; ties share a rank', () => {
   const { rows } = meritList([m(1, 'A', 60, 20, 20, 20), m(1, 'B', 30, 10, 10, 10), m(1, 'C', 30, 10, 10, 10), m(1, 'D', 0, 0, 0, 0)], COLS, 1)
-  assert.deepEqual(rows.map(r => [r.name, r.rank]), [['A', 1], ['B', 2], ['C', 2], ['D', 4]])
+  assert.deepEqual(rows.map(r => [r.name, r.rank]), [['A', 1], ['B', 2], ['C', 2], ['D', 3]])
   assert.equal(rows[0].pct, 100); assert.equal(rows[1].total, 60); assert.equal(rows[1].max, 120)
 })
 

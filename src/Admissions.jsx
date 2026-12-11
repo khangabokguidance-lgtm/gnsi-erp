@@ -39,6 +39,7 @@ import StudentLocker from './StudentLocker'
 import AdmissionPortalAdmin from './AdmissionPortalAdmin'
 import AdmissionPipeline from './AdmissionPipeline'
 import ExamRegistrationAdmin from './ExamRegistrationAdmin'
+import AdmissionFormCollection from './AdmissionFormCollection'
 import { printAdmissionConfirmation } from './admissionConfirmation'
 import { useLiveCourseBatches } from './useLiveCourseBatches'
 import { rebrandReport } from './reportKit'
@@ -5097,6 +5098,7 @@ export default function Admissions({ onNavigate } = {}) {
               : moduleView==='ledger' ? 'Application ↔ Student ↔ Fee ledger'
               : moduleView==='newApplication' ? 'Admission portal — online applications, counter form, public link'
               : moduleView==='exam' ? 'Entrance exam registration and admit cards'
+              : moduleView==='forms' ? 'Form taken → submitted → roll no. → admit card → test → result → admission'
               : moduleView==='sessions' ? 'Admission sessions — create, activate, lock'
               : 'Application management & enrollment'}
             icon={<NavIcon id="admissions" size={24} />}
@@ -5108,13 +5110,13 @@ export default function Admissions({ onNavigate } = {}) {
             ]} />
           {isMobile ? createPortal(
             <nav className="adm-bottom" role="tablist" aria-label="Admissions sections">
-              <style>{`.adm-bottom{position:fixed;left:0;right:0;bottom:0;z-index:120;display:grid;grid-template-columns:repeat(6,1fr);background:#132a4f;box-shadow:0 -8px 24px rgba(11,30,61,.4);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+              <style>{`.adm-bottom{position:fixed;left:0;right:0;bottom:0;z-index:120;display:grid;grid-template-columns:repeat(7,1fr);background:#132a4f;box-shadow:0 -8px 24px rgba(11,30,61,.4);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
 .adm-nb{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:3px 0;font:600 10.5px 'Plus Jakarta Sans',system-ui,sans-serif;color:#b9c3d6;cursor:pointer}
 .adm-nb .adm-bi{display:flex;align-items:center;justify-content:center;width:42px;height:27px;border-radius:10px}
 .adm-nb.on{color:#fff;font-weight:800}
 .adm-nb.on .adm-bi{background:linear-gradient(180deg,#d4ae58,#b8923a);color:#1a1406;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 4px 10px -4px rgba(184,146,58,.8)}
 .adm-nb:focus-visible{outline:2px solid #e9d9b0;outline-offset:-2px;border-radius:10px}`}</style>
-              {[['pipeline','Pipeline','dashboard'],['newApplication','Portal','admissions'],['applications','Applications','students'],['ledger','Ledger','studentfeeledger'],['exam','Exam reg.','exams'],['sessions','Sessions','timetable']].map(([key,label,icon]) => (
+              {[['pipeline','Pipeline','dashboard'],['newApplication','Portal','admissions'],['forms','Forms','formcollection'],['applications','Applications','students'],['ledger','Ledger','studentfeeledger'],['exam','Exam reg.','exams'],['sessions','Sessions','timetable']].map(([key,label,icon]) => (
                 <button key={key} type="button" role="tab" aria-selected={moduleView===key} className={'adm-nb'+(moduleView===key?' on':'')} onClick={()=>{setModuleView(key);window.scrollTo({top:0})}}>
                   <span className="adm-bi"><NavIcon id={icon} size={20} /></span><span>{label}</span>
                 </button>
@@ -5124,7 +5126,7 @@ export default function Admissions({ onNavigate } = {}) {
           ) : null}
           {!isMobile && (
             <nav className="px-tabs" role="tablist" aria-label="Admissions sections">
-              {[['pipeline','Pipeline','dashboard'],['newApplication','Admission Portal','admissions'],['applications','Applications','students'],['ledger','Student Ledger','studentfeeledger'],['exam','Exam Registration','exams'],['sessions','Sessions','timetable']].map(([key,label,icon]) => (
+              {[['pipeline','Pipeline','dashboard'],['newApplication','Admission Portal','admissions'],['forms','Form Collection','formcollection'],['applications','Applications','students'],['ledger','Student Ledger','studentfeeledger'],['exam','Exam Registration','exams'],['sessions','Sessions','timetable']].map(([key,label,icon]) => (
                 <button key={key} type="button" role="tab" aria-selected={moduleView===key} className={'px-tab' + (moduleView===key ? ' on' : '')} onClick={()=>setModuleView(key)}>
                   <NavIcon id={icon} size={15} />{label}
                 </button>
@@ -5161,6 +5163,8 @@ export default function Admissions({ onNavigate } = {}) {
           <StudentLedgerView apps={apps} darkMode={darkMode} />
         ) : moduleView === 'exam' ? (
           <ExamRegistrationAdmin canWrite={checkPermission(userRole, 'create')} />
+        ) : moduleView === 'forms' ? (
+          <AdmissionFormCollection currentUser={getSessionInfo()} onNavigate={onNavigate} />
         ) : moduleView === 'sessions' ? (
           <SessionManager darkMode={darkMode} onChanged={loadAll} apps={apps} />
         ) : (

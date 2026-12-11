@@ -25,6 +25,7 @@ import { buildReports, reportCardsHtml, classSummaryHtml, meritListHtml, section
 import { similarPairs, similarityMatrix, similarityHtml } from './lib/omrSimilarity'
 import { analyseItems, analysisMatrix, analysisHtml, messagesOf, FLAG_TEXT } from './lib/omrAnalysis'
 import { roomOfStudent } from './lib/missionSainikSeating'
+import { splitKeys, packKeys } from './lib/omrClassKeys'
 import { parseKey, parseBatch, scoreSheet, resultsMatrix } from './lib/omrCheck'
 import { downloadCsv } from './lib/missionSainikExport'
 import { readSel, writeSel } from './lib/omrSync'
@@ -94,14 +95,22 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   const plan = useMemo(() => P.planOf(kind, test), [P, kind, test])
   const hasPlan = !!plan && Object.keys(plan.assign || {}).length > 0
   const placeOf = useMemo(() => (hasPlan ? id => roomOfStudent(plan, id) : null), [hasPlan, plan])
-  const key = useMemo(() => parseKey(keyText, total), [keyText, total])
-  const keyCount = key.filter(Boolean).length
+  const find = useMemo(() => studentIndex(roster || []), [roster])
+  const keyParts = useMemo(() => splitKeys(keyText), [keyText])           // the common key + each class's own key, all inside keyText
+  const key = useMemo(() => parseKey(keyParts.common, total), [keyParts, total])
+  const classKeys = keyParts.classes
+  const classKeyArrs = useMemo(() => Object.fromEntries(Object.entries(keyParts.classes).map(([c, t]) => [c, parseKey(t, total)])), [keyParts, total])
+  const [keyTab, setKeyTab] = useState('')                                   // which key the box below edits: '' = common, or a class
+  const setKeyPart = v => setKeyText(packKeys(keyTab ? keyParts.common : v, keyTab ? { ...keyParts.classes, [keyTab]: v } : keyParts.classes))
+  const keyCount = Math.max(key.filter(Boolean).length, ...Object.values(classKeyArrs).map(a => a.filter(Boolean).length))
+  // the key a sheet is checked against: its student's class key when that class has one, else the common key
+  const classKeyFor = batch => { const b = String(batch || '').trim().toLowerCase(); if (!b) return null; if (classKeyArrs[b]) return classKeyArrs[b]; const hit = Object.keys(classKeyArrs).filter(c => b.startsWith(c) || c.startsWith(b)); return hit.length === 1 ? classKeyArrs[hit[0]] : null }  // "Pragati A" still finds the Pragati key
+  const keyOfWho = who => { const st = find(who); return (st && classKeyFor(st.batch)) || key }
   // marks per question: Pre Mock is one value for every section; Mega Mock and Daily tests carry their own marks per question in each section
   const marksCfg = useMemo(() => P.marks(kind, Number(mRight) || 0, Number(mWrong) || 0, test), [P, kind, test, mRight, mWrong])
-  const checkedAll = useMemo(() => parseBatch(respText, total).map(r => ({ who: r.who, resp: r.resp, result: scoreSheet(r.resp, key, sections, marksCfg) })), [respText, key, total, sections, marksCfg])
+  const checkedAll = useMemo(() => parseBatch(respText, total).map(r => ({ who: r.who, resp: r.resp, result: scoreSheet(r.resp, keyOfWho(r.who), sections, marksCfg) })), [respText, key, classKeyArrs, find, total, sections, marksCfg])
   // the advanced filter: details on the sheet (from the scan), the student record, and the score. What is shown is what is printed, saved and downloaded.
   const maxBy = useMemo(() => Object.fromEntries(sectionMax(sections, marksCfg)), [sections, marksCfg])
-  const find = useMemo(() => studentIndex(roster || []), [roster])
   const factsOfChecked = row => { const st = find(row.who), roll = st ? rollFromGcc(st.gcc).roll : /^\d+$/.test(String(row.who)) ? rollFromGcc(row.who).roll : ''; return checkedFacts(row, st, scanMeta.get(roll), { maxBy }) }
   const filterOn = isActive(flt, { testNo: test.no })
   const checked = useMemo(() => (filterOn ? filterItems(checkedAll, factsOfChecked, flt, { testNo: test.no }) : checkedAll), [checkedAll, flt, filterOn, scanMeta, find, maxBy, test.no]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -168,7 +177,11 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     // checked = sheets scored against the key: every read sheet once a key is there (the scan scores them), else the checker's list
     // the key: an admin's goes to the admin-only key table (the folder is readable by all staff); a teacher's only on/after the test day
     let keyInFolder = s.keyOk && !isAdmin
-    if (isAdmin) { const k = await savePrivateKey(P.id, s.kind, s.no, s.keyText, who); if (k.missing) keyInFolder = true }   // table not made yet: as before
+    if (isAdmin) {
+      const k = await savePrivateKey(P.id, s.kind, s.no, s.keyText, who)
+      if (k.missing) keyInFolder = true   // table not made yet: as before
+      else if (!k.ok) { setFSaving('❌ answer key not saved'); setMsg?.('❌ The answer key could not be saved: ' + (k.error || 'unknown error') + '. Nothing was lost on screen; it will retry on the next change.'); dirty.current = true; return }   // never report "saved" (or blank the folder's key) when it failed
+    }
     const patch = { test_label: s.label, ...(keyInFolder ? { key_text: s.keyText } : isAdmin ? { key_text: '' } : {}), resp_text: s.respText, m_right: Number(s.mRight) || 0, m_wrong: Number(s.mWrong) || 0, checked_count: Math.max(s.checked, s.keyed ? mine.length : 0) }
     if (mine.length) {
       const sheets = []
@@ -336,6 +349,22 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     } catch (e) { setMsg?.('❌ Could not load the questions: ' + (e.message || e)) }
     setKBusy(false)
   }
+  // Foundation: load every class's own key (Udaan, Pragati …) so each class's sheets are checked against its own questions
+  const loadClassKeys = async () => {
+    if (!canKey) return setMsg?.('🔒 The answer key is locked until the test date.')
+    setKBusy(true)
+    try {
+      const next = {}, lines = []
+      for (const g of P.groups) {
+        const { key: k, short } = await P.loadKey({ kind, test, sections, set: kSet, shuffleQ: kShufQ, shuffleOpts: kShufO, cls: g })
+        if (k.some(Boolean)) next[String(g).toLowerCase()] = keyToText(k)
+        lines.push(`${g}: ${k.filter(Boolean).length}/${total}${short.length ? ' (missing ' + short.map(x => x.label).join(', ') + ')' : ''}`)
+      }
+      setKeyText(packKeys(keyParts.common, next))  // never copy one class's key into the common key — a class without its own key would silently be marked against it
+      setMsg?.(Object.keys(next).length ? `✅ Class keys loaded — ${lines.join(' · ')}. Each sheet is now checked against its own class.` : '❌ No questions with answers are saved for any class yet.')
+    } catch (e) { setMsg?.('❌ Could not load the class keys: ' + (e.message || e)) }
+    setKBusy(false)
+  }
   // checked scores → Mock marks (only the scanned students change; everyone else's saved marks stay)
   const canSaveMarks = isAdmin && P.canSave(kind)
   const saveMarks = async () => {
@@ -343,6 +372,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
     setSaving(true)
     try {
       const plan = await P.prepareSave({ kind, test, roster: roster || [], checked, who })
+      if (plan.noSubjects) { setMsg?.('❌ Students matched, but none of the OMR sections match this test\'s subject papers, so nothing can be saved. Open Mission Foundation → this test → Papers and check the subject names.'); setSaving(false); return }
       if (!plan.matchedCount) { setMsg?.(`❌ None of the ${checked.length} sheets matched a student${plan.unmatched.length ? ' (' + plan.unmatched.slice(0, 3).join(', ') + '…)' : ''}.`); setSaving(false); return }
       if (!window.confirm(`Save to ${kind === 'daily' ? 'Class test marks' : P.noun === 'marks' ? 'Mock marks' : P.noun} · ${test.id}?\n\n${plan.summary}${plan.unmatched.length ? `\n\n${plan.unmatched.length} sheet(s) could not be matched and are skipped.` : ''}`)) { setSaving(false); return }
       await plan.commit()
@@ -391,12 +421,18 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   }
   // a wrong key found after checking: change one answer (or make it either / bonus) and every sheet is re-scored at once
   const applyFix = () => {
-    const f = applyKeyFix(key, { q: fixQ, to: fixTo }, total)
+    // fix the key of the tab being edited: a class key only changes that class's sheets, the common key the rest
+    const base = keyTab ? classKeyArrs[keyTab] || [] : key
+    const f = applyKeyFix(base, { q: fixQ, to: fixTo }, total)
     if (!f.ok) return setMsg?.('❌ ' + f.error)
-    const im = fixImpact(checkedAll.map(r => ({ resp: r.resp })), key, f.key, sections, marksCfg)
-    setFixLog(l => [...l, { text: fixText(f), prev: keyText, im }]); setKeyText(keyToText(f.key)); setFixQ(''); setFixTo('')
-    setMsg?.(`✅ ${fixText(f)} — ${im.total ? `${im.up} student${im.up === 1 ? '' : 's'} gain, ${im.down} lose` : 'no sheets checked yet'}`)
-    audit('omr_key_fix', `${kind}:${test.no}`, { q: f.q, to: f.to })
+    const mine = checkedAll.filter(r => keyOfWho(r.who) === base)
+    const im = fixImpact(mine.map(r => ({ resp: r.resp })), base, f.key, sections, marksCfg)
+    const label = keyTab ? keyTab[0].toUpperCase() + keyTab.slice(1) + ' ' : ''
+    setFixLog(l => [...l, { text: label + fixText(f), prev: keyText, im }])
+    setKeyText(keyTab ? packKeys(keyParts.common, { ...keyParts.classes, [keyTab]: keyToText(f.key) }) : packKeys(keyToText(f.key), keyParts.classes))
+    setFixQ(''); setFixTo('')
+    setMsg?.(`✅ ${label}${fixText(f)} — ${im.total ? `${im.up} student${im.up === 1 ? '' : 's'} gain, ${im.down} lose` : 'no sheets checked yet'}`)
+    audit('omr_key_fix', `${kind}:${test.no}`, { q: f.q, to: f.to, cls: keyTab || null })
   }
   const undoFix = () => { const last = fixLog[fixLog.length - 1]; if (!last) return; setKeyText(last.prev); setFixLog(l => l.slice(0, -1)) }
   const print = (students = []) => {
@@ -500,7 +536,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
       </PremiumCard>
 
       <PremiumCard style={show('scan')} title="Scan answer sheets" subtitle="Read candidates’ filled sheets from photos, scans or a PDF — roll number, name and every answer">
-        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount} groups={P.groups} groupWord={P.groupWord} onFilter={patch => setFlt(f => ({ ...f, ...patch }))} onOkSave={okAndSave} folder={folder.for === fKey ? folder : null} onRows={onRows} jobKey={`omr:${P.id}`} canAddStudents={isAdmin} saveGuests={P.id === 'sainik' ? saveGuests : null} onlyClasses={P.id === 'sainik' ? RESULT_CLASS_KEYS : null} onSetClass={P.id === 'sainik' && isAdmin ? setResultClass : null} classChoices={classChoices} onAddStudents={list => { setAddedStudents(a => [...a, ...list]); audit('omr_add_students', `${kind}:${test.no}`, { students: list.length }) }}
+        <MissionSainikOmrScan opts={opts} total={total} sections={sections} keyArr={key} classKeyOf={Object.keys(classKeyArrs).length ? keyOfWho : null} marks={marksCfg} testNo={test.no} isMobile={isMobile} roster={roster} setMsg={setMsg} filter={flt} maxBy={maxBy} onMeta={setScanMeta} onReport={setScanCount} groups={P.groups} groupWord={P.groupWord} onFilter={patch => setFlt(f => ({ ...f, ...patch }))} onOkSave={okAndSave} folder={folder.for === fKey ? folder : null} onRows={onRows} jobKey={`omr:${P.id}`} canAddStudents={isAdmin} saveGuests={P.id === 'sainik' ? saveGuests : null} onlyClasses={P.id === 'sainik' ? RESULT_CLASS_KEYS : null} onSetClass={P.id === 'sainik' && isAdmin ? setResultClass : null} classChoices={classChoices} onAddStudents={list => { setAddedStudents(a => [...a, ...list]); audit('omr_add_students', `${kind}:${test.no}`, { students: list.length }) }}
           onPrintStudents={list => print(list.map(s => { const p = placeOf ? placeOf(s.id) : null; return { name: s.name, gcc: s.gcc, section: P.autoGroup(s), ...(p ? { room: p.room, seat: p.seat } : {}) } }))}
           onUse={lines => { setRespText(t => mergeSheetLines(t, lines)); setMsg?.('✅ Sent to the checker below'); setTimeout(() => document.getElementById('omr-checker')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />
         {keyCount === 0 && <div style={{ fontSize: 12, color: PX.sub, marginTop: 8 }}>Tip: type the answer key in the card below first and each sheet is scored as soon as it is read.</div>}
@@ -515,15 +551,18 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
       {step === 'scan' && checkedAll.length > 0 && <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '10px 14px', borderRadius: 14, background: PX.okBg, border: '1px solid #bfe5cf', marginBottom: 14, fontSize: 13 }}>✅ {checkedAll.length} sheet{checkedAll.length === 1 ? '' : 's'} sent to the checker. <button type="button" className="px-btn gold" onClick={() => setStep(keyCount ? 'results' : 'check')}>{keyCount ? 'Next: 4 · Results & print →' : 'Next: 3 · Key & check →'}</button></div>}
       <PremiumCard style={show('check', 'results')} title={step === 'results' ? 'Results & printouts' : 'Answer key & checker'} subtitle={step === 'results' ? 'Choose who to print with the Print filters, then print report cards, the class summary, merit list and more. Save the marks when they are right.' : 'Type or load the answer key, then check the marked answers (scan sheets in step 2, or type / paste them here)'}>
         <div style={show('check')}>
-        <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Answer key — {total} questions
-          <textarea className="px-input" rows={2} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder="1B 2C 3A 4D …   or just   BCAD…   ·   12*  = bonus (everyone gets it)   ·   15AB = either A or B is right" value={keyText} onChange={e => setKeyText(e.target.value)} />
+        {P.id === 'foundation' && P.groups.length > 1 && <div role="tablist" aria-label="Answer key of" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '2px 0 6px' }}>
+          {[['', 'Common key'], ...P.groups.map(g => [String(g).toLowerCase(), g + ' key'])].map(([k, label]) => <button key={k || 'all'} type="button" role="tab" aria-selected={keyTab === k} className={'px-btn ' + (keyTab === k ? 'gold' : 'ghost')} onClick={() => setKeyTab(k)}>{label}{k && classKeys[k] ? ' ✓' : ''}</button>)}
+        </div>}
+        <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: PX.sub }}>Answer key{keyTab ? ' — ' + keyTab[0].toUpperCase() + keyTab.slice(1) : ''} — {total} questions
+          <textarea className="px-input" rows={2} style={{ width: '100%', marginTop: 3, fontFamily: 'ui-monospace,Consolas,monospace' }} placeholder="1B 2C 3A 4D …   or just   BCAD…   ·   12*  = bonus (everyone gets it)   ·   15AB = either A or B is right" value={keyTab ? keyParts.classes[keyTab] || '' : keyParts.common} onChange={e => setKeyPart(e.target.value)} />
         </label>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0 14px', fontSize: 13 }}>
-          <span style={{ color: keyCount === total ? '#0f7a4c' : PX.sub, fontWeight: 700 }}>{keyCount} of {total} answers read</span>
+          <span style={{ color: keyCount === total ? '#0f7a4c' : PX.sub, fontWeight: 700 }}>{keyCount} of {total} answers read{Object.keys(classKeys).length ? ` · own keys: ${Object.keys(classKeys).map(c => c[0].toUpperCase() + c.slice(1)).join(', ')}` : ''}</span>
           <button type="button" className="px-btn ghost" disabled={!keyCount} onClick={printKey}>🖨 Print master key sheet</button>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '-6px 0 14px', fontSize: 12.5, fontWeight: 700, color: PX.sub }}>
-          Key correction: question <input className="px-input" type="number" min="1" max={total} style={{ width: 80 }} value={fixQ} onChange={e => setFixQ(e.target.value)} aria-label="Question number" />
+          Key correction{keyTab ? ' (' + keyTab[0].toUpperCase() + keyTab.slice(1) + ' key)' : ''}: question <input className="px-input" type="number" min="1" max={total} style={{ width: 80 }} value={fixQ} onChange={e => setFixQ(e.target.value)} aria-label="Question number" />
           new answer <input className="px-input" style={{ width: 80 }} placeholder="C, AB, *" value={fixTo} onChange={e => setFixTo(e.target.value.toUpperCase().slice(0, 4))} aria-label="New answer" />
           <button type="button" className="px-btn ghost" disabled={!keyCount || !fixQ || !fixTo} onClick={applyFix}>Correct &amp; re-score</button>
           {fixLog.length > 0 && <button type="button" className="px-hbtn" onClick={undoFix}>↶ Undo last</button>}
@@ -532,6 +571,7 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '-6px 0 14px', fontSize: 12.5, fontWeight: 700, color: PX.sub }}>
           <button type="button" className="px-btn gold" disabled={kBusy || !canKey} onClick={loadKey} title={canKey ? 'Fill the key from the answers saved with the questions' : 'The key is locked until the test date'}>{kBusy ? 'Loading…' : '⬇ Load key from the question bank'}</button>
+          {P.id === 'foundation' && P.groups.length > 1 && <button type="button" className="px-btn ghost" disabled={kBusy || !canKey} onClick={loadClassKeys} title="Udaan and Pragati can sit different questions: load each class's own key">⬇ Load key for each class</button>}
           <label>Booklet set <select className="px-input" style={{ width: 70 }} value={kSet} onChange={e => setKSet(e.target.value)}>{P.setLetters.map(x => <option key={x}>{x}</option>)}</select></label>
           {P.shuffleChoice && <><label style={{ display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={kShufQ} onChange={e => setKShufQ(e.target.checked)} /> questions shuffled</label>
           <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={kShufO} onChange={e => setKShufO(e.target.checked)} /> options shuffled</label></>}

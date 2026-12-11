@@ -10,7 +10,8 @@ const norm = c => { const u = String(c).toUpperCase(); return LETTER.test(u) && 
 // Answer key → array of n entries: 'B' (one right answer) · 'AB' (either A or B is right) · '*' (bonus: a cancelled question, everyone gets the marks)
 // · '' (no answer given for that question). Written as "1B 2C 12* 15AB", or just a run of letters "BCAD…".
 export function parseKey(text, n) {
-  const up = String(text || '').toUpperCase(), pairs = [...up.matchAll(/(\d+)\s*[-:.)=]?\s*([A-E]+|\*)(?![A-Z0-9])/g)]
+  // several correct answers may be written "AB", "A,B", "A/B", "A&B", "A+B", "A or B", "A and B" or "(A,B)": "1 A,B  2 C" → ['AB', 'C']
+  const up = String(text || '').toUpperCase().replace(/\s*\b(?:AND|OR)\b\s*/g, ','), pairs = [...up.matchAll(/(\d+)\s*[-:.)=]?\s*\(?\s*(\*|[A-E]+(?:\s*[,/&+]\s*[A-E]+)*)\s*\)?(?![A-Z0-9])/g)].map(p => [p[0], p[1], p[2].replace(/[^A-E*]/g, '')])
   if (pairs.length) { const m = new Map(pairs.map(p => [Number(p[1]), p[2] === '*' ? '*' : [...new Set(p[2].split(''))].sort().join('')])); return Array.from({ length: n }, (_, i) => m.get(i + 1) || '') }
   const letters = up.replace(/[^A-E]/g, '').split('')
   return Array.from({ length: n }, (_, i) => letters[i] || '')

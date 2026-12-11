@@ -57,7 +57,7 @@ export function buildMarkRows({ series, test, batch, kind, students, entries, wh
       marks, max_marks: maxMarks, total, max_total: sections.reduce((a, x) => a + x.max, 0), rank: null, source_file: (sourceOf && sourceOf(s)) || source, uploaded_by: who || null })
   }
   rows.sort((a, b) => b.total - a.total || a.student_name.localeCompare(b.student_name))
-  rows.forEach((r, i) => { r.rank = i && rows[i - 1].total === r.total ? rows[i - 1].rank : i + 1 })
+  rows.forEach((r, i) => { r.rank = !i ? 1 : rows[i - 1].total === r.total ? rows[i - 1].rank : rows[i - 1].rank + 1 })
   return rows
 }
 
@@ -84,6 +84,6 @@ export function rankResults(rows, { testNo = 0 } = {}) {
   })
   const list = [...by.values()].map(e => ({ ...e, total: Math.round(e.total * 100) / 100, pct: e.max ? Math.round((e.total / e.max) * 1000) / 10 : 0 }))
     .sort((a, b) => b.pct - a.pct || b.total - a.total || a.name.localeCompare(b.name))
-  list.forEach((e, i) => { e.rank = i && list[i - 1].pct === e.pct ? list[i - 1].rank : i + 1 })
+  list.forEach((e, i) => { e.rank = !i ? 1 : list[i - 1].pct === e.pct ? list[i - 1].rank : list[i - 1].rank + 1 })
   return list
 }

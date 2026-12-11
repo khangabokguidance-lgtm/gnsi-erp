@@ -82,3 +82,11 @@ test('a key sheet darkens every accepted answer and leaves bonus questions empty
   const html = omrSheetsHtml({ sections: [{ label: 'M', q: 3 }], key: ['B', 'AB', '*'], keyLabel: 'MASTER KEY', autoPrint: false })
   assert.equal((html.match(/class="b f"/g) || []).length, 3)
 })
+
+test('a question with several correct answers: any of them earns the mark, however the key was typed', () => {
+  for (const t of ['1AB 2C', '1 A,B 2 C', '1-A&B 2-C', '1.A/B 2.C', '1 A or B 2 C', '1 A and B  2 C', '1(A,B) 2(C)', '1:A, B, 2:C']) assert.deepEqual(parseKey(t, 2), ['AB', 'C'], t)
+  const key = parseKey('1 A,B 2 C', 2), sec = [{ label: 'Maths', q: 2 }]
+  assert.deepEqual(scoreSheet(['B', 'C'], key, sec).status, ['right', 'right'])
+  assert.deepEqual(scoreSheet(['A', 'C'], key, sec).status, ['right', 'right'])
+  assert.deepEqual(scoreSheet(['C', 'C'], key, sec).status, ['wrong', 'right'])
+})
