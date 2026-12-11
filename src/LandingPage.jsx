@@ -18,7 +18,10 @@ import { receiptCheckParams } from './lib/receiptCheckParams';
 // read it. Place LandingPage.css next to this file.
 import './LandingPage.css';
 import { cbtFlashFrom } from './lib/cbtFlash';
-import { QuickServices, AdmissionsBanner, CbtFlashBar, CbtOpenNote, HostelTab, AlumniTab, CareersTab, SiteSearch, ReceiptVerifyForm } from './LandingExtras';
+import { QuickServices, AdmissionsBanner, CbtFlashBar, HostelTab, AlumniTab, CareersTab, SiteSearch, ReceiptVerifyForm } from './LandingExtras';
+import { BrochureBand, BROCHURE_PDF } from './LandingBrochure';
+// The CBT "Live now" pop-up (CbtOpenNote) is no longer shown here; the admission ad takes its place.
+import AdmissionAdPopup from './AdmissionAdPopup';
 import { CreativeFX, LegacySection, JourneySection, BackToTop } from './LandingCreative';
 import MegaMenu, { MenuButton } from './LandingMenu';
 import MajesticFooter from './LandingFooter';
@@ -76,7 +79,8 @@ const STAFF_GROUP_PHOTO_URL = "https://hiqaqdfhopuakaydfkgb.supabase.co/storage/
 const ABOUT_PHOTO_URL = "https://hiqaqdfhopuakaydfkgb.supabase.co/storage/v1/object/public/gnsi-public/banners/gnsi-about-speech-900.jpg";
 const ABOUT_PHOTO_2_URL = "https://hiqaqdfhopuakaydfkgb.supabase.co/storage/v1/object/public/gnsi-public/banners/gnsi-about-guests-1200.jpg";
 const ANDROID_APP_URL = "https://hiqaqdfhopuakaydfkgb.supabase.co/storage/v1/object/public/app/gnsi-parents-app.apk";
-const BROCHURE_URL = "https://hiqaqdfhopuakaydfkgb.supabase.co/storage/v1/object/public/gnsi-public/GNSI-Brochure-2026.pdf";
+// 2027-28 prospectus, served from public/brochure/ on this site.
+const BROCHURE_URL = BROCHURE_PDF;
 
 // ═══ SITE SETTINGS (Website Manager → Settings) ═══
 // Contact details, social links, brochure, app links, founder text and
@@ -127,7 +131,9 @@ function buildSite(cfg) {
     youtube: url('social_youtube', SITE_FALLBACK.youtube),
     instagram: url('social_instagram', SITE_FALLBACK.instagram),
     whatsappChannel: url('social_whatsapp_channel', ''),
-    brochure: url('brochure_url', BROCHURE_URL),
+    // The old 2026 brochure link (if still saved in Settings) is ignored so
+    // visitors always get the 2027-28 prospectus.
+    brochure: /GNSI-Brochure-2026\.pdf/i.test(text('brochure_url')) ? BROCHURE_URL : url('brochure_url', BROCHURE_URL),
     apk,
     // Top-bar app icon: Play Store listing once it exists, the APK until then.
     appLink: url('play_store_url', apk),
@@ -1198,10 +1204,14 @@ export default function LandingPage({ onLogin }) {
       alreadyShown = sessionStorage.getItem('gnsi_poster_shown') === '1';
     } catch (err) { /* sessionStorage unavailable — fall back to showing once per tab load */ }
     if (alreadyShown) return;
-    const timer = setTimeout(() => {
+    let timer;
+    const show = () => {
+      // Don't stack on top of the admission ad: wait until it is closed.
+      if (document.querySelector('.ad27-ov')) { timer = setTimeout(show, 4000); return; }
       setPosterState('popup');
       try { sessionStorage.setItem('gnsi_poster_shown', '1'); } catch (err) { /* ignore */ }
-    }, 10000);
+    };
+    timer = setTimeout(show, 10000);
     return () => clearTimeout(timer);
   }, []);
 
@@ -2227,7 +2237,7 @@ window.submitGrievance = async () => {
   </nav>
   <StaffFlashCard onLogin={onLogin} />
   <CbtFlashBar flash={site.cbtFlash} />
-  <CbtOpenNote flash={site.cbtFlash} suppress={isPortalOpen || isFeeOpen || receiptCheckOpen} />
+  <AdmissionAdPopup brochure={site.brochure} suppress={isPortalOpen || isFeeOpen || receiptCheckOpen} />
   <AdmissionsBanner site={site} />
   {/* TICKER */}
   <div className="ticker-wrap">
@@ -2416,6 +2426,7 @@ window.submitGrievance = async () => {
   {site.creative && <CreativeFX />}
   {site.creative && <BackToTop />}
   <QuickServices goToTab={goToTab} openFee={() => setIsFeeOpen(true)} openPortal={() => setIsPortalOpen(true)} openVerify={() => setVerifyOpen(true)} />
+  {activeTab === 'home' && <BrochureBand href={site.brochure} />}
   {site.creative && activeTab === 'home' && <LegacySection site={site} goToTab={goToTab} />}
   {/* STAFF PHOTO — replaces the old stats ribbon. Shown whole at the
       photo's own 3:2 proportion (no cropping). */}
