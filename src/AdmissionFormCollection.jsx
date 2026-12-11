@@ -14,6 +14,7 @@ import { safeWrite, fmtDate, resultByCandidate, eligibility, applicationNo, next
 import { printAdmitCard } from './entranceAdmit'
 import { openPrint } from './entrancePrint'
 import { downloadCSV } from './exportUtils'
+import { UPI_PAY } from './lib/upiPay'
 import {
   FORM_SESSION, FORM_BATCH_LABEL, FORM_SALE, FORM_COURSES, FORM_STATUSES, FORM_STATUS_COLOR, PAY_MODES, STEPS,
   validateForm, filterForms, formCounts, exportRows, EXPORT_COLUMNS, nextFormNo, inSaleWindow,
@@ -130,6 +131,15 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   }
   const markSubmitted = r => patch(r, { status: 'Submitted', received_on: today() }, `${r.form_no}: filled form received today.`)
   const markVerified = r => patch(r, { status: 'Verified', received_on: r.received_on || today() }, `${r.form_no}: checked and complete.`)
+  // Online applicant paid by GPay and sent the transaction ID: staff check it in the GPay history, then confirm.
+  const confirmGpay = async r => {
+    const c = candById[String(r.candidate_id)]
+    if (!c || !exam) return
+    const utr = String(c.fee_ref || '').slice(5)
+    if (!window.confirm(`Confirm GPay payment for ${r.student_name} (${r.form_no})?\n\nTransaction ID: ${utr}\nAmount: ${inr(exam.application_fee)}\n\nCheck this ID in the GPay history of ${UPI_PAY.number} first.`)) return
+    const { error } = await safeWrite('entrance_candidates', 'update', { fee_status: 'Paid', fee_paid_on: today(), verified: true }, { id: c.id })
+    if (error) flash(false, error.message); else { flash(true, `${r.form_no}: GPay payment confirmed.`); reload() }
+  }
   const remove = async r => {
     if (!window.confirm(`Delete form ${r.form_no} (${r.student_name})? This cannot be undone. Use “Cancelled” to keep a record instead.`)) return
     const { error } = await supabase.from('admission_forms').delete().eq('id', r.id)
@@ -225,7 +235,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
           </div>
           <div style={{ fontSize: 12.5, lineHeight: 1.7, marginTop: 6, color: '#DCE3F0' }}>
             Form sale {fmtDate(FORM_SALE.from)} – {fmtDate(FORM_SALE.to)} · <b style={{ color: saleOpen ? '#86EFAC' : GOLD_LT }}>{saleOpen ? 'on now' : today() < FORM_SALE.from ? 'not started' : 'closed'}</b><br />
-            Form fee: {PENDING} <span style={{ opacity: .8 }}>(type the amount actually paid on each form)</span><br />
+            Form fee: {exam && Number(exam.application_fee) > 0 ? <b>{inr(exam.application_fee)}</b> : PENDING} <span style={{ opacity: .8 }}>(online: GPay to {UPI_PAY.number}; paper: type the amount paid on each form)</span><br />
             Online forms (website “Apply online”): <b>{exam ? onlineCount : '—'}</b>{exam ? ' · shown below with the paper forms' : ' · choose the entrance test to see them'}
           </div>
         </div>
@@ -321,6 +331,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
                       {canWrite && !r.online && r.status === 'Taken' && <button type="button" style={btn('navy')} onClick={() => markSubmitted(r)}>Submitted</button>}
                       {canWrite && !r.online && ['Submitted', 'Incomplete'].includes(r.status) && <button type="button" style={btn('green')} onClick={() => markVerified(r)}>Checked ✓</button>}
                       {canWrite && !r.online && r.status === 'Verified' && !r.candidate_id && <button type="button" disabled={!!busy} style={btn('green')} onClick={() => giveRoll([r])}>Roll no.</button>}
+                      {canWrite && r.online && r.upi_pending && <button type="button" style={btn('green')} onClick={() => confirmGpay(r)}>Confirm GPay</button>}
                       {c && (canWrite || c.status !== 'Registered') && <button type="button" style={btn('gold')} onClick={() => admitCard(r)}>Admit card</button>}
                       {canWrite && !r.online && <button type="button" style={btn()} onClick={() => setEditing({ ...EMPTY, ...r, fee_paid: r.fee_paid ?? '', received_on: r.received_on || '' })}>Edit</button>}
                       {canDelete && !r.online && !r.candidate_id && <button type="button" style={{ ...btn(), color: '#B42318' }} onClick={() => remove(r)} title="Delete">✕</button>}
