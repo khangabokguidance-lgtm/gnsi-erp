@@ -15,13 +15,16 @@ import { printAdmitCard } from './entranceAdmit'
 import { openPrint } from './entrancePrint'
 import { downloadCSV } from './exportUtils'
 import { UPI_PAY } from './lib/upiPay'
+import { PX, PremiumStyles, PremiumHero, PremiumCard } from './premiumUI'
+import { useIsMobile } from './entranceHooks'
 import {
   FORM_SESSION, FORM_BATCH_LABEL, FORM_SALE, FORM_COURSES, FORM_STATUSES, FORM_STATUS_COLOR, PAY_MODES, STEPS,
   validateForm, filterForms, formCounts, exportRows, EXPORT_COLUMNS, nextFormNo, inSaleWindow,
   stageOf, stepCounts, candidateFromForm, today, onlineForms,
+  FORM_GENDERS, FORM_CATEGORIES, HEARD_OPTIONS, FORM_DOCS, detailsForEdit, detailsDone,
 } from './lib/formCollection'
 
-const NAVY = '#0E3266', NAVY2 = '#081F45', GOLD = '#C9950C', GOLD_LT = '#F2C14E', CREAM = '#FBF7EC', LINE = '#D9DEE8', SUB = '#4A5B73'
+const NAVY = '#0E3266', NAVY2 = '#081F45', GOLD_LT = '#F2C14E', LINE = '#D9DEE8'
 const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN')
 const EXAM_KEY = 'gnsi_form_collection_exam'
 const PENDING = <span style={{ background: '#FDE68A', color: '#713F12', padding: '1px 7px', borderRadius: 4, fontWeight: 700 }}>to be confirmed</span>
@@ -29,7 +32,6 @@ const btn = (kind = 'ghost') => ({
   padding: '7px 12px', borderRadius: 7, border: kind === 'ghost' ? `1px solid ${LINE}` : 0, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 700, fontSize: 12.5,
   background: kind === 'navy' ? NAVY : kind === 'gold' ? GOLD_LT : kind === 'green' ? '#15803D' : '#fff', color: kind === 'ghost' ? NAVY : kind === 'gold' ? NAVY2 : '#fff',
 })
-const box = { background: '#fff', border: `1px solid ${LINE}`, borderRadius: 10, padding: 16 }
 const STAGE_LABEL = Object.fromEntries([...STEPS.map(s => [s.id, s.label]), ['cancelled', 'Cancelled']])
 const STAGE_COLOR = { taken: '#A16207', submitted: '#1D4F91', verified: '#15803D', roll: '#0E7490', admit: '#6D28D9', appeared: '#9333EA', marks: '#B45309', result: '#0F766E', admitted: '#15803D', cancelled: '#8A94A6' }
 
@@ -54,6 +56,8 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState(null)
   const [tick, setTick] = useState(0)
+  const [more, setMore] = useState(false)   // the extra filters (status, fee, dates)
+  const isMobile = useIsMobile()
   const reload = () => setTick(t => t + 1)
   const flash = (ok, text) => { setMsg({ ok, text }); setTimeout(() => setMsg(m => (m?.text === text ? null : m)), 5000) }
   const user = currentUser?.name || currentUser?.username || currentUser?.role || 'staff'
@@ -119,17 +123,31 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     const q = input.id
       ? supabase.from('admission_forms').update(payload).eq('id', input.id)
       : supabase.from('admission_forms').insert({ ...payload, received_by: user })
-    const { error } = await q
+    let { error } = await q
+    // The details column comes from a later SQL file: until it is run, save the basic form and say so.
+    let noDetails = false
+    if (error && /details/i.test(error.message || '')) {
+      noDetails = true
+      const basic = { ...payload }; delete basic.details
+      const r2 = input.id ? await supabase.from('admission_forms').update(basic).eq('id', input.id) : await supabase.from('admission_forms').insert({ ...basic, received_by: user })
+      error = r2.error
+    }
     setBusy('')
     if (error) return error.message
-    setEditing(null); flash(true, `Form ${v.row.form_no} saved.`); reload()
+    setEditing(null); reload()
+    if (noDetails) flash(false, `Form ${v.row.form_no} saved, but the full details were NOT saved: an admin must run supabase/migrations/20270119_admission_forms_details.sql once.`)
+    else flash(true, `Form ${v.row.form_no} saved.`)
     return ''
   }
   const patch = async (r, p, okText) => {
     const { error } = await supabase.from('admission_forms').update({ ...p, updated_at: new Date().toISOString() }).eq('id', r.id)
     if (error) flash(false, error.message); else { flash(true, okText); reload() }
   }
-  const markSubmitted = r => patch(r, { status: 'Submitted', received_on: today() }, `${r.form_no}: filled form received today.`)
+  // Filled form comes back: open it so the office types every detail from the paper (already typed → just mark it).
+  const markSubmitted = r => detailsDone(r).filled >= detailsDone(r).of
+    ? patch(r, { status: 'Submitted', received_on: today() }, `${r.form_no}: filled form received today.`)
+    : openForm({ ...r, status: 'Submitted', received_on: today() })
+  const openForm = (r, readOnly = false) => setEditing({ ...EMPTY, ...r, fee_paid: r.fee_paid ?? '', received_on: r.received_on || '', readOnly })
   const markVerified = r => patch(r, { status: 'Verified', received_on: r.received_on || today() }, `${r.form_no}: checked and complete.`)
   // Online applicant paid by GPay and sent the transaction ID: staff check it in the GPay history, then confirm.
   const confirmGpay = async r => {
@@ -205,147 +223,209 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   }), `GNSI-forms-${session}-${today()}.csv`, EXPORT_COLUMNS)
 
   // ── render ──────────────────────────────────────────────────────────────────
-  if (!forms) return <div style={box}>Loading forms…</div>
+  if (!forms) return <div className="px-root fc"><PremiumStyles /><style>{FC_CSS}</style><div className="px-wrap"><div className="fc-skel" /><div className="fc-skel short" /></div></div>
   if (missingTable) return (
-    <div style={{ ...box, borderTop: `4px solid ${GOLD}` }}>
-      <b style={{ color: NAVY }}>One-time database step needed.</b>
-      <p style={{ fontSize: 13, color: SUB, lineHeight: 1.6 }}>Form Collection keeps its records in a new table. An admin must open the Supabase SQL editor and run the file <code>supabase/migrations/20270118_admission_form_collection.sql</code> once. Then reload this page.</p>
+    <div className="px-root fc"><PremiumStyles /><style>{FC_CSS}</style>
+      <div className="px-wrap"><PremiumCard title="One-time database step needed">
+        <p style={{ fontSize: 13.5, color: PX.sub, lineHeight: 1.6, margin: 0 }}>Form Collection keeps its records in a new table. An admin must open the Supabase SQL editor and run the file <code>supabase/migrations/20270118_admission_form_collection.sql</code> once. Then reload this page.</p>
+      </PremiumCard></div>
     </div>
   )
   const saleOpen = inSaleWindow(today())
-  const sel = { padding: '7px 9px', border: `1px solid ${LINE}`, borderRadius: 7, fontSize: 12.5, fontFamily: 'inherit', background: '#fff', color: NAVY2 }
-  const th = { textAlign: 'left', padding: '9px 8px', fontSize: 10.5, letterSpacing: '.06em', textTransform: 'uppercase', color: '#fff', background: NAVY, whiteSpace: 'nowrap' }
-  const td = { padding: '8px', fontSize: 12.5, borderBottom: '1px solid #EEF1F6', verticalAlign: 'middle' }
+  const saleState = saleOpen ? 'Form sale on now' : today() < FORM_SALE.from ? 'Form sale not started' : 'Form sale closed'
   const waitingRoll = paperRows.filter(r => r.status === 'Verified' && !r.candidate_id).length
+  const filtersOn = ['course', 'status', 'stage', 'paid'].some(k => f[k] !== 'All') || f.from || f.to || f.q
+  const setStage = id => setF(x => ({ ...x, stage: x.stage === id ? 'All' : id }))
+  const newForm = () => setEditing({ ...EMPTY, form_no: nextFormNo(paperRows), taken_on: today() })
+  const totalSeats = FORM_COURSES.reduce((n, c) => n + (c.seats || 0), 0)
+
+  // The main next action of a row (one big button) + small extra actions.
+  const rowActions = (r, c) => {
+    const main = []
+    if (canWrite && !r.online && r.status === 'Taken') main.push(<button key="s" type="button" className="fc-act navy" onClick={() => markSubmitted(r)}>✓ Submitted</button>)
+    if (canWrite && !r.online && ['Submitted', 'Incomplete'].includes(r.status)) main.push(<button key="v" type="button" className="fc-act green" onClick={() => markVerified(r)}>✓ Checked</button>)
+    if (canWrite && !r.online && r.status === 'Verified' && !r.candidate_id) main.push(<button key="r" type="button" disabled={!!busy} className="fc-act green" onClick={() => giveRoll([r])}>Give roll no.</button>)
+    if (canWrite && r.online && r.upi_pending) main.push(<button key="g" type="button" className="fc-act green" onClick={() => confirmGpay(r)}>Confirm GPay</button>)
+    if (c && (canWrite || c.status !== 'Registered')) main.push(<button key="a" type="button" className="fc-act gold" onClick={() => admitCard(r)}>🎫 Admit card</button>)
+    return (
+      <div className="fc-acts">
+        {main}
+        {canWrite && !r.online && <button type="button" className="fc-ico" title="Edit" aria-label={`Edit ${r.form_no}`} onClick={() => openForm(r)}>✎</button>}
+        {canDelete && !r.online && !r.candidate_id && <button type="button" className="fc-ico bad" title="Delete" aria-label={`Delete ${r.form_no}`} onClick={() => remove(r)}>🗑</button>}
+      </div>
+    )
+  }
+  const rollText = (c, res) => c ? <>Roll <b>{c.roll_number}</b> · {c.application_no}<div className="fc-sub">{res?.total_marks != null ? `${res.total_marks} marks${res.overall_rank ? ` · rank ${res.overall_rank}` : ''} · ${res.result_status || 'Pending'}` : c.status === 'Absent' ? 'Absent' : hallTicketNo(c.exam_id, c.roll_number)}</div></> : <span className="fc-faint">—</span>
+  // "Details 7/10": how much of the paper form is typed in; tap to open the full form.
+  const detBadge = r => {
+    if (r.online) return null
+    const { filled, of } = detailsDone(r), full = filled >= of
+    return <button type="button" className={'fc-det' + (full ? ' full' : '')} onClick={() => openForm(r, !canWrite)} title="Open the full form">{full ? '✓ Full details' : `Details ${filled}/${of}`}</button>
+  }
+  const pill = st => <span className="fc-pill" style={{ background: STAGE_COLOR[st] + '16', color: STAGE_COLOR[st], borderColor: STAGE_COLOR[st] + '40' }}>{STAGE_LABEL[st]}</span>
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {!canWrite && <div style={{ padding: '9px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, color: '#713F12', background: '#FEF3C7' }}>View only. Only Jemsh, Ranbir, Praveen and admins can enter or change forms here.</div>}
-      {msg && <div style={{ padding: '9px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, color: msg.ok ? '#15803D' : '#B42318', background: msg.ok ? '#E8F7EE' : '#FEF3F2' }}>{msg.text}</div>}
-
-      {/* Session + linked entrance test */}
-      <div style={{ ...box, background: `linear-gradient(135deg, ${NAVY2}, ${NAVY})`, color: '#fff', border: 0, display: 'flex', gap: 18, flexWrap: 'wrap', justifyContent: 'space-between' }}>
-        <div style={{ minWidth: 260 }}>
-          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.16em', color: GOLD_LT }}>FORM COLLECTION · {FORM_BATCH_LABEL.toUpperCase()}</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
-            <span style={{ fontSize: 22, fontWeight: 800 }}>Session</span>
-            <select value={session} onChange={e => setSession(e.target.value)} style={{ ...sel, fontSize: 16, fontWeight: 800 }}>
+    <div className="px-root fc">
+      <PremiumStyles /><style>{FC_CSS}</style>
+      <div className="px-wrap">
+        <PremiumHero isMobile={isMobile}
+          eyebrow={`Admissions · ${FORM_BATCH_LABEL}`}
+          title={<>Form Collection <span style={{ color: PX.goldLt }}>{session}</span></>}
+          subtitle={<>{fmtDate(FORM_SALE.from)} – {fmtDate(FORM_SALE.to)} · <span className={'fc-live' + (saleOpen ? ' on' : '')}>{saleState}</span></>}
+          icon={<span style={{ fontSize: 24 }}>📝</span>}
+          actions={<>
+            <select className="fc-hsel" value={session} onChange={e => setSession(e.target.value)} aria-label="Session">
               {[...new Set([FORM_SESSION, '2026-27', '2028-29', session])].sort().map(s => <option key={s}>{s}</option>)}
             </select>
-          </div>
-          <div style={{ fontSize: 12.5, lineHeight: 1.7, marginTop: 6, color: '#DCE3F0' }}>
-            Form sale {fmtDate(FORM_SALE.from)} – {fmtDate(FORM_SALE.to)} · <b style={{ color: saleOpen ? '#86EFAC' : GOLD_LT }}>{saleOpen ? 'on now' : today() < FORM_SALE.from ? 'not started' : 'closed'}</b><br />
-            Form fee: {exam && Number(exam.application_fee) > 0 ? <b>{inr(exam.application_fee)}</b> : PENDING} <span style={{ opacity: .8 }}>(online: GPay to {UPI_PAY.number}; paper: type the amount paid on each form)</span><br />
-            Online forms (website “Apply online”): <b>{exam ? onlineCount : '—'}</b>{exam ? ' · shown below with the paper forms' : ' · choose the entrance test to see them'}
-          </div>
-        </div>
-        <div style={{ minWidth: 260, flex: '0 1 420px' }}>
-          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.16em', color: GOLD_LT }}>ENTRANCE TEST FOR THESE FORMS</div>
-          <select value={examId} onChange={e => setExamId(e.target.value)} style={{ ...sel, width: '100%', marginTop: 6, fontWeight: 700 }}>
-            <option value="">— choose the entrance test —</option>
-            {exams.map(e => <option key={e.id} value={e.id}>{e.exam_name}</option>)}
-          </select>
-          <div style={{ fontSize: 12.5, lineHeight: 1.7, marginTop: 6, color: '#DCE3F0' }}>
-            {exam ? <>Test date: {exam.exam_date ? <b>{fmtDate(exam.exam_date)}</b> : PENDING}{exam.exam_time ? ` · ${exam.exam_time}` : ''} · Venue: {exam.venue ? <b>{exam.venue}</b> : PENDING}<br />Change date, venue, rooms and paper in the Entrance module.</>
-              : exams.length ? 'Choose the test to give roll numbers and admit cards.' : <>No entrance test is set up yet. Create one in the Entrance module (date and venue can stay {PENDING}).</>}
-          </div>
-          {onNavigate && <button type="button" style={{ ...btn('gold'), marginTop: 8 }} onClick={() => onNavigate('entrance')}>Open Entrance module →</button>}
-        </div>
-      </div>
+            {canWrite && <button type="button" className="px-hbtn gold" onClick={newForm}>＋ Form taken</button>}
+          </>}
+          stats={[
+            { label: 'Forms taken', value: counts.taken, sub: `${counts.todayTaken} today`, onClick: () => setF(x => ({ ...x, status: 'All', stage: 'All' })), active: !filtersOn },
+            { label: 'Submitted', value: counts.submitted, sub: `${counts.todaySubmitted} today`, onClick: () => setStage('submitted'), active: f.stage === 'submitted' },
+            { label: 'Not back yet', value: counts.pending, sub: 'taken, not returned', tone: counts.pending ? '#fcd38d' : undefined, onClick: () => setStage('taken'), active: f.stage === 'taken' },
+            { label: 'Checked', value: counts.verified, sub: 'complete forms', onClick: () => setStage('verified'), active: f.stage === 'verified' },
+            { label: 'Online', value: exam ? onlineCount : '—', sub: exam ? 'from the website' : 'choose the test' },
+            { label: 'Fee recorded', value: inr(counts.fee), sub: counts.cancelled ? `${counts.cancelled} cancelled` : 'paper forms' },
+          ]}
+        />
 
-      {/* The journey: every step with how many forms reached it */}
-      <div style={{ ...box, padding: 12 }}>
-        <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.14em', color: GOLD, marginBottom: 8 }}>ALL STEPS · FORM TO ADMISSION</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(98px, 1fr))', gap: 6 }}>
+        {!canWrite && <div className="fc-note warn">👁 View only. Only Jemsh, Ranbir, Praveen and admins can enter or change forms here.</div>}
+        {msg && <div className={'fc-note ' + (msg.ok ? 'ok' : 'bad')} role="status">{msg.ok ? '✓ ' : '⚠ '}{msg.text}</div>}
+
+        {/* Linked entrance test */}
+        <div className="fc-link">
+          <div className="fc-link-ico">🏆</div>
+          <div className="fc-link-main">
+            <div className="px-eyebrow">Entrance test for these forms</div>
+            <select className="px-input fc-link-sel" value={examId} onChange={e => setExamId(e.target.value)}>
+              <option value="">— choose the entrance test —</option>
+              {exams.map(e => <option key={e.id} value={e.id}>{e.exam_name}</option>)}
+            </select>
+          </div>
+          <div className="fc-link-facts">
+            {exam ? <>
+              <div><small>Test date</small><b>{exam.exam_date ? fmtDate(exam.exam_date) : PENDING}{exam.exam_time ? ` · ${exam.exam_time}` : ''}</b></div>
+              <div><small>Venue</small><b>{exam.venue || PENDING}</b></div>
+              <div><small>Form fee</small><b>{Number(exam.application_fee) > 0 ? inr(exam.application_fee) : PENDING}</b><em>online: GPay {UPI_PAY.number}</em></div>
+            </> : <div className="fc-link-help">{exams.length ? 'Choose the test to give roll numbers and admit cards.' : <>No entrance test yet. Create one in the Entrance Exam tab (date and venue can stay {PENDING}).</>}</div>}
+          </div>
+          {onNavigate && <button type="button" className="px-btn ghost" onClick={() => onNavigate('entrance')}>Open Entrance Exam →</button>}
+        </div>
+
+        {/* The journey: every step with how many forms reached it */}
+        <div className="px-section"><span className="px-eyebrow">Step by step</span><span className="px-h2">From form to admission</span></div>
+        <div className="fc-steps" role="list">
           {steps.map((s, i) => (
-            <button key={s.id} type="button" onClick={() => setF(x => ({ ...x, stage: x.stage === s.id ? 'All' : s.id }))} title={i >= 5 ? 'Done in the Entrance module (Exam Day, Evaluation, Results, Admission)' : 'Show forms at this step'}
-              style={{ textAlign: 'left', border: `1px solid ${f.stage === s.id ? NAVY : LINE}`, background: f.stage === s.id ? CREAM : '#fff', borderRadius: 8, padding: '8px 9px', cursor: 'pointer', fontFamily: 'inherit' }}>
-              <div style={{ fontSize: 10, fontWeight: 800, color: STAGE_COLOR[s.id] }}>STEP {i + 1}</div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: NAVY2, lineHeight: 1.2 }}>{s.n}</div>
-              <div style={{ fontSize: 11.5, color: SUB, fontWeight: 600 }}>{s.label}</div>
+            <button key={s.id} type="button" role="listitem" className={'fc-step' + (f.stage === s.id ? ' on' : '') + (s.n ? ' has' : '')} onClick={() => setStage(s.id)}
+              title={i >= 5 ? 'Done in the Entrance Exam tab (Exam Day, Evaluation, Results, Admission)' : 'Show forms at this step'} style={{ '--c': STAGE_COLOR[s.id] }}>
+              <span className="fc-dot">{i + 1}</span>
+              <b>{s.n}</b>
+              <span className="fc-step-l">{s.label}</span>
             </button>
           ))}
         </div>
-      </div>
 
-      {/* Counts per course */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
-        <div style={{ ...box, background: CREAM, borderColor: '#EADFC2' }}>
-          <div style={{ fontSize: 11, fontWeight: 800, color: GOLD, letterSpacing: '.1em' }}>ALL COURSES</div>
-          <div style={{ fontSize: 13, color: NAVY2, marginTop: 4, lineHeight: 1.7 }}>
-            Taken <b style={{ fontSize: 18 }}>{counts.taken}</b> · Submitted <b style={{ fontSize: 18 }}>{counts.submitted}</b><br />
-            Not back yet <b>{counts.pending}</b> · Checked <b>{counts.verified}</b><br />
-            Today: {counts.todayTaken} taken, {counts.todaySubmitted} submitted<br />
-            Fee recorded <b>{inr(counts.fee)}</b>{counts.cancelled ? ` · ${counts.cancelled} cancelled` : ''}
-          </div>
+        {/* Courses */}
+        <div className="px-section"><span className="px-eyebrow">Courses</span><span className="px-h2">Forms against seats</span>{totalSeats ? <span className="fc-faint" style={{ fontSize: 12.5 }}>{totalSeats} seats announced</span> : null}</div>
+        <div className="fc-courses">
+          {counts.byCourse.map(c => {
+            const pct = c.seats ? Math.min(100, (c.submitted / c.seats) * 100) : 0
+            return (
+              <button key={c.id} type="button" className={'fc-course' + (f.course === c.id ? ' on' : '')} onClick={() => setF(x => ({ ...x, course: x.course === c.id ? 'All' : c.id }))}>
+                <div className="fc-course-h"><b>{c.label}</b>{c.seats ? <span>{c.seats} seats</span> : <span className="muted">seats not announced</span>}</div>
+                <div className="fc-course-n"><div><strong>{c.taken}</strong><small>taken</small></div><div><strong>{c.submitted}</strong><small>submitted</small></div></div>
+                {c.seats ? <>
+                  <div className="fc-bar"><i style={{ width: pct + '%' }} /></div>
+                  <div className="fc-sub">{c.submitted >= c.seats ? `${(c.submitted / c.seats).toFixed(1)} forms per seat` : `${c.seats - c.submitted} more forms to fill seats`}</div>
+                </> : <div className="fc-sub">Entrance test</div>}
+              </button>
+            )
+          })}
         </div>
-        {counts.byCourse.map(c => (
-          <button key={c.id} type="button" onClick={() => setF(x => ({ ...x, course: x.course === c.id ? 'All' : c.id }))} style={{ ...box, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', borderColor: f.course === c.id ? NAVY : LINE, borderTop: `4px solid ${f.course === c.id ? GOLD : NAVY}` }}>
-            <div style={{ fontSize: 13, fontWeight: 800, color: NAVY }}>{c.label}</div>
-            <div style={{ fontSize: 12.5, color: SUB, marginTop: 4, lineHeight: 1.7 }}>
-              Taken <b style={{ color: NAVY2 }}>{c.taken}</b> · Submitted <b style={{ color: NAVY2 }}>{c.submitted}</b><br />
-              {c.seats ? <>Seats <b style={{ color: NAVY2 }}>{c.seats}</b> · {c.submitted >= c.seats ? `${(c.submitted / c.seats).toFixed(1)} forms per seat` : `${c.seats - c.submitted} more forms to fill seats`}</> : 'Seats not announced'}
+
+        {/* Toolbar */}
+        <div className="fc-tools">
+          <div className="fc-search"><span>🔍</span><input placeholder="Search name, form no., school, phone…" value={f.q} onChange={e => setF({ ...f, q: e.target.value })} aria-label="Search forms" /></div>
+          <select className="px-input fc-f" value={f.course} onChange={e => setF({ ...f, course: e.target.value })} aria-label="Course"><option value="All">All courses</option>{FORM_COURSES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+          <select className="px-input fc-f" value={f.stage} onChange={e => setF({ ...f, stage: e.target.value })} aria-label="Step"><option value="All">All steps</option>{STEPS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}<option value="cancelled">Cancelled</option></select>
+          <button type="button" className={'px-btn ghost' + (more ? ' on' : '')} onClick={() => setMore(m => !m)}>⚙ More filters</button>
+          {filtersOn && <button type="button" className="fc-clear" onClick={() => setF({ q: '', course: 'All', status: 'All', stage: 'All', paid: 'All', from: '', to: '' })}>✕ Clear</button>}
+          <div style={{ flex: 1 }} />
+          {canWrite && waitingRoll > 0 && <button type="button" disabled={!!busy} className="px-btn fc-green" onClick={() => giveRoll(paperRows)}>{busy === 'roll' ? 'Giving…' : `Give roll numbers (${waitingRoll})`}</button>}
+          {canExport && <button type="button" className="px-btn ghost" onClick={doExport} disabled={!list.length}>⬇ CSV</button>}
+          <button type="button" className="px-btn ghost" onClick={printRegister} disabled={!list.length}>🖨 Print</button>
+          {more && (
+            <div className="fc-more">
+              <label>Status<select className="px-input" value={f.status} onChange={e => setF({ ...f, status: e.target.value })}><option value="All">All statuses</option>{FORM_STATUSES.map(x => <option key={x}>{x}</option>)}</select></label>
+              <label>Fee<select className="px-input" value={f.paid} onChange={e => setF({ ...f, paid: e.target.value })}><option value="All">All</option><option>Paid</option><option>Not paid</option></select></label>
+              <label>Taken from<input type="date" className="px-input" value={f.from} onChange={e => setF({ ...f, from: e.target.value })} /></label>
+              <label>to<input type="date" className="px-input" value={f.to} onChange={e => setF({ ...f, to: e.target.value })} /></label>
             </div>
-            {c.seats ? <div style={{ height: 5, background: '#EEF1F6', borderRadius: 4, marginTop: 6 }}><div style={{ width: `${Math.min(100, (c.submitted / c.seats) * 100)}%`, height: '100%', background: GOLD, borderRadius: 4 }} /></div> : null}
-          </button>
-        ))}
-      </div>
+          )}
+        </div>
 
-      {/* Toolbar */}
-      <div style={{ ...box, padding: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <input placeholder="Search name, form no., school, phone…" value={f.q} onChange={e => setF({ ...f, q: e.target.value })} style={{ ...sel, flex: '1 1 220px' }} />
-        <select value={f.course} onChange={e => setF({ ...f, course: e.target.value })} style={sel}><option value="All">All courses</option>{FORM_COURSES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
-        <select value={f.status} onChange={e => setF({ ...f, status: e.target.value })} style={sel}><option value="All">All statuses</option>{FORM_STATUSES.map(s => <option key={s}>{s}</option>)}</select>
-        <select value={f.stage} onChange={e => setF({ ...f, stage: e.target.value })} style={sel}><option value="All">All steps</option>{STEPS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}<option value="cancelled">Cancelled</option></select>
-        <select value={f.paid} onChange={e => setF({ ...f, paid: e.target.value })} style={sel}><option value="All">Fee: all</option><option>Paid</option><option>Not paid</option></select>
-        <label style={{ fontSize: 12, color: SUB }}>Taken from <input type="date" value={f.from} onChange={e => setF({ ...f, from: e.target.value })} style={sel} /></label>
-        <label style={{ fontSize: 12, color: SUB }}>to <input type="date" value={f.to} onChange={e => setF({ ...f, to: e.target.value })} style={sel} /></label>
-        <div style={{ flex: 1 }} />
-        {canWrite && <button type="button" style={btn('navy')} onClick={() => setEditing({ ...EMPTY, form_no: nextFormNo(paperRows), taken_on: today() })}>＋ Form taken</button>}
-        {canWrite && waitingRoll > 0 && <button type="button" disabled={!!busy} style={btn('green')} onClick={() => giveRoll(paperRows)}>{busy === 'roll' ? 'Giving…' : `Give roll numbers (${waitingRoll})`}</button>}
-        {canExport && <button type="button" style={btn()} onClick={doExport} disabled={!list.length}>Export CSV</button>}
-        <button type="button" style={btn()} onClick={printRegister} disabled={!list.length}>Print register</button>
-      </div>
-
-      {/* Forms */}
-      <div style={{ ...box, padding: 0, overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 980 }}>
-          <thead><tr>{['Form No', 'Student', 'Course', 'Taken', 'Submitted', 'Fee', 'Status', 'Step', 'Roll / Result', ''].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
-          <tbody>
-            {!list.length && <tr><td colSpan={10} style={{ ...td, textAlign: 'center', color: SUB, padding: 28 }}>{rows.length ? 'No form matches these filters.' : 'No forms yet. Press “＋ Form taken” when a parent takes a form.'}</td></tr>}
-            {list.map(r => {
-              const { c, res } = linkOf(r), st = stage(r)
-              return (
-                <tr key={r.id} style={{ opacity: r.status === 'Cancelled' ? .55 : 1 }}>
-                  <td style={{ ...td, fontWeight: 800, color: NAVY, whiteSpace: 'nowrap' }}>{r.form_no}{r.online && <div style={{ fontSize: 10, fontWeight: 800, color: '#0E7490', letterSpacing: '.06em' }}>ONLINE</div>}</td>
-                  <td style={td}><b>{r.student_name}</b><div style={{ fontSize: 11, color: SUB }}>{[r.current_class, r.school].filter(Boolean).join(' · ')}</div></td>
-                  <td style={td}>{r.course}</td>
-                  <td style={{ ...td, whiteSpace: 'nowrap' }}>{fmtDate(r.taken_on)}</td>
-                  <td style={{ ...td, whiteSpace: 'nowrap' }}>{r.received_on ? fmtDate(r.received_on) : <span style={{ color: '#A16207' }}>not back</span>}</td>
-                  <td style={{ ...td, whiteSpace: 'nowrap' }}>{r.fee_paid != null ? inr(r.fee_paid) : '—'}{r.pay_mode ? <div style={{ fontSize: 10.5, color: SUB }}>{r.pay_mode}{r.receipt_no ? ` · ${r.receipt_no}` : ''}</div> : null}</td>
-                  <td style={td}><span style={{ color: FORM_STATUS_COLOR[r.status], fontWeight: 700 }}>● {r.status}</span>{r.remarks ? <div style={{ fontSize: 10.5, color: SUB, maxWidth: 160 }}>{r.remarks}</div> : null}</td>
-                  <td style={td}><span style={{ background: STAGE_COLOR[st] + '18', color: STAGE_COLOR[st], padding: '2px 8px', borderRadius: 99, fontWeight: 700, fontSize: 11.5, whiteSpace: 'nowrap' }}>{STAGE_LABEL[st]}</span></td>
-                  <td style={{ ...td, fontSize: 11.5, whiteSpace: 'nowrap' }}>{c ? <>Roll {c.roll_number} · {c.application_no}<br />{res?.total_marks != null ? `${res.total_marks} marks${res.overall_rank ? ` · rank ${res.overall_rank}` : ''} · ${res.result_status || 'Pending'}` : c.status === 'Absent' ? 'Absent' : hallTicketNo(c.exam_id, c.roll_number)}</> : '—'}</td>
-                  <td style={{ ...td, whiteSpace: 'nowrap' }}>
-                    <div style={{ display: 'flex', gap: 5, justifyContent: 'flex-end' }}>
-                      {canWrite && !r.online && r.status === 'Taken' && <button type="button" style={btn('navy')} onClick={() => markSubmitted(r)}>Submitted</button>}
-                      {canWrite && !r.online && ['Submitted', 'Incomplete'].includes(r.status) && <button type="button" style={btn('green')} onClick={() => markVerified(r)}>Checked ✓</button>}
-                      {canWrite && !r.online && r.status === 'Verified' && !r.candidate_id && <button type="button" disabled={!!busy} style={btn('green')} onClick={() => giveRoll([r])}>Roll no.</button>}
-                      {canWrite && r.online && r.upi_pending && <button type="button" style={btn('green')} onClick={() => confirmGpay(r)}>Confirm GPay</button>}
-                      {c && (canWrite || c.status !== 'Registered') && <button type="button" style={btn('gold')} onClick={() => admitCard(r)}>Admit card</button>}
-                      {canWrite && !r.online && <button type="button" style={btn()} onClick={() => setEditing({ ...EMPTY, ...r, fee_paid: r.fee_paid ?? '', received_on: r.received_on || '' })}>Edit</button>}
-                      {canDelete && !r.online && !r.candidate_id && <button type="button" style={{ ...btn(), color: '#B42318' }} onClick={() => remove(r)} title="Delete">✕</button>}
+        {/* Forms */}
+        <div className="px-card">
+          <div className="px-card-h"><div className="bar" /><div><div className="px-card-t">Forms</div><div className="px-card-s">{list.length} of {rows.length} shown · newest first</div></div></div>
+          {!list.length ? (
+            <div className="fc-empty">
+              <div style={{ fontSize: 34 }}>🗂️</div>
+              <b>{rows.length ? 'No form matches these filters.' : 'No forms yet.'}</b>
+              <span>{rows.length ? 'Clear the filters to see every form.' : canWrite ? 'Press “＋ Form taken” when a parent takes a form.' : 'Forms appear here when the office records them.'}</span>
+            </div>
+          ) : isMobile ? (
+            <div className="fc-cards">
+              {list.map(r => {
+                const { c, res } = linkOf(r), st = stage(r)
+                return (
+                  <div key={r.id} className="fc-card" style={{ opacity: r.status === 'Cancelled' ? .55 : 1 }}>
+                    <div className="fc-card-top"><span className="fc-no">{r.form_no}{r.online && <em>ONLINE</em>}</span>{pill(st)}</div>
+                    <div className="fc-name">{r.student_name}</div>
+                    <div className="fc-sub">{[r.course, r.current_class, r.school].filter(Boolean).join(' · ')}</div>
+                    <div>{detBadge(r)}</div>
+                    <div className="fc-card-facts">
+                      <span>Taken <b>{fmtDate(r.taken_on)}</b></span>
+                      <span>Back {r.received_on ? <b>{fmtDate(r.received_on)}</b> : <b className="fc-wait">not yet</b>}</span>
+                      <span>Fee <b>{r.fee_paid != null ? inr(r.fee_paid) : '—'}</b></span>
+                      {c && <span>Roll <b>{c.roll_number}</b></span>}
                     </div>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-      <div style={{ fontSize: 11.5, color: SUB }}>
-        Steps 6 to 9 (test day attendance, marks, merit list and seat offers) are done in the Entrance module for the chosen test; this page shows the result against every form.
-        Forms and phone numbers here are for staff only and are never shown on the public website.
+                    {r.remarks ? <div className="fc-sub">📝 {r.remarks}</div> : null}
+                    {rowActions(r, c)}
+                    {res?.total_marks != null && <div className="fc-sub">{res.total_marks} marks{res.overall_rank ? ` · rank ${res.overall_rank}` : ''} · {res.result_status || 'Pending'}</div>}
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="px-table fc-table">
+                <thead><tr>{['Form', 'Student', 'Course', 'Taken', 'Back', 'Fee', 'Step', 'Roll / result', ''].map(h => <th key={h}>{h}</th>)}</tr></thead>
+                <tbody>
+                  {list.map(r => {
+                    const { c, res } = linkOf(r), st = stage(r)
+                    return (
+                      <tr key={r.id} style={{ opacity: r.status === 'Cancelled' ? .55 : 1 }}>
+                        <td><span className="fc-no">{r.form_no}</span>{r.online && <div className="fc-online">ONLINE</div>}</td>
+                        <td><div className="fc-name sm">{r.student_name}</div><div className="fc-sub">{[r.current_class, r.school].filter(Boolean).join(' · ')}</div>{detBadge(r)}{r.remarks ? <div className="fc-sub">📝 {r.remarks}</div> : null}</td>
+                        <td>{r.course}</td>
+                        <td className="nw">{fmtDate(r.taken_on)}</td>
+                        <td className="nw">{r.received_on ? fmtDate(r.received_on) : <span className="fc-wait">not yet</span>}</td>
+                        <td className="nw">{r.fee_paid != null ? inr(r.fee_paid) : <span className="fc-faint">—</span>}{r.pay_mode ? <div className="fc-sub">{r.pay_mode}{r.receipt_no ? ` · ${r.receipt_no}` : ''}</div> : null}</td>
+                        <td>{pill(st)}<div className="fc-sub" style={{ color: FORM_STATUS_COLOR[r.status] }}>● {r.status}</div></td>
+                        <td className="nw">{rollText(c, res)}</td>
+                        <td className="nw">{rowActions(r, c)}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+        <p className="fc-foot">
+          Steps 6 to 9 (test day, marks, merit list and seat offers) are done in the Entrance Exam tab; this page shows the result against every form.
+          Forms and phone numbers here are for staff only and are never shown on the public website.
+        </p>
       </div>
 
       {editing && <FormEditor row={editing} busy={busy === 'save'} onSave={save} onClose={() => setEditing(null)} />}
@@ -353,41 +433,241 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   )
 }
 
+const FC_CSS = `
+.fc .fc-skel{height:150px;border-radius:22px;background:linear-gradient(90deg,#ece7dc,#f6f2ea,#ece7dc);background-size:200% 100%;animation:fcsk 1.2s infinite;margin-bottom:14px}
+.fc .fc-skel.short{height:90px;border-radius:18px}
+@keyframes fcsk{to{background-position:-200% 0}}
+.fc .fc-live{display:inline-block;padding:2px 9px;border-radius:99px;background:rgba(255,255,255,.12);color:#fff;font-weight:700}
+.fc .fc-live.on{background:rgba(74,222,128,.18);color:#bbf7d0}
+.fc .fc-live.on::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#4ade80;margin-right:6px;box-shadow:0 0 0 3px rgba(74,222,128,.25)}
+.fc .fc-hsel{height:40px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;font:700 14px/1 ${PX.sans};cursor:pointer}
+.fc .fc-hsel option{color:${PX.ink}}
+.fc .fc-note{padding:11px 16px;border-radius:14px;font-size:13.5px;font-weight:600;margin-bottom:14px;border:1px solid}
+.fc .fc-note.warn{background:${PX.warnBg};color:${PX.warn};border-color:#f3dcae}
+.fc .fc-note.ok{background:${PX.okBg};color:${PX.ok};border-color:#bfe3cf}
+.fc .fc-note.bad{background:${PX.badBg};color:${PX.bad};border-color:#f5c2bd}
+.fc .fc-link{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:#fff;border:1px solid ${PX.goldLine};border-radius:18px;padding:14px 18px;margin-bottom:22px;box-shadow:0 12px 30px -24px rgba(19,42,79,.45);background-image:linear-gradient(90deg,${PX.goldBg},#fff 40%)}
+.fc .fc-link-ico{width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;background:#fff;border:1px solid ${PX.goldLine};flex-shrink:0}
+.fc .fc-link-main{flex:1 1 260px;min-width:0}
+.fc .fc-link-sel{margin-top:6px;font-weight:700}
+.fc .fc-link-facts{display:flex;gap:18px;flex-wrap:wrap;flex:2 1 360px}
+.fc .fc-link-facts div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.fc .fc-link-facts small{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:${PX.faint}}
+.fc .fc-link-facts b{font-size:14px;color:${PX.ink}}
+.fc .fc-link-facts em{font-style:normal;font-size:11px;color:${PX.sub}}
+.fc .fc-link-help{font-size:13px;color:${PX.sub}}
+.fc .fc-steps{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:0;background:#fff;border:1px solid ${PX.line};border-radius:18px;padding:16px 8px 12px;margin-bottom:22px;position:relative;box-shadow:0 12px 30px -26px rgba(19,42,79,.45)}
+.fc .fc-step{position:relative;background:none;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 2px 6px;border-radius:12px;font-family:inherit;color:${PX.ink};transition:background .12s}
+.fc .fc-step:hover{background:${PX.tint}}
+.fc .fc-step::before{content:'';position:absolute;top:19px;left:-50%;width:100%;height:2px;background:${PX.line};z-index:0}
+.fc .fc-step:first-child::before{display:none}
+.fc .fc-step.has::before{background:linear-gradient(90deg,${PX.goldLt},${PX.gold})}
+.fc .fc-dot{position:relative;z-index:1;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:800 13px/1 ${PX.sans};background:#fff;border:2px solid ${PX.line2};color:${PX.faint}}
+.fc .fc-step.has .fc-dot{background:var(--c);border-color:var(--c);color:#fff;box-shadow:0 6px 14px -6px var(--c)}
+.fc .fc-step b{font-family:${PX.serif};font-size:22px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.fc .fc-step-l{font-size:11.5px;font-weight:600;color:${PX.sub};text-align:center;line-height:1.25}
+.fc .fc-step.on{background:${PX.goldBg};box-shadow:inset 0 0 0 1.5px ${PX.gold}}
+.fc .fc-courses{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:22px}
+.fc .fc-course{text-align:left;background:#fff;border:1px solid ${PX.line};border-radius:18px;padding:15px 16px;cursor:pointer;font-family:inherit;color:${PX.ink};box-shadow:0 12px 30px -26px rgba(19,42,79,.45);transition:transform .12s,border-color .12s}
+.fc .fc-course:hover{transform:translateY(-2px);border-color:${PX.goldLine}}
+.fc .fc-course.on{border-color:${PX.gold};box-shadow:0 0 0 3px rgba(184,146,58,.18)}
+.fc .fc-course-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.fc .fc-course-h b{font-size:14px}
+.fc .fc-course-h span{font-size:11px;font-weight:700;color:${PX.gold};white-space:nowrap}
+.fc .fc-course-h span.muted{color:${PX.faint};font-weight:600}
+.fc .fc-course-n{display:flex;gap:22px;margin:10px 0 8px}
+.fc .fc-course-n div{display:flex;flex-direction:column}
+.fc .fc-course-n strong{font-family:${PX.serif};font-size:26px;font-weight:600;line-height:1;color:${PX.navy}}
+.fc .fc-course-n small{font-size:11px;color:${PX.sub};margin-top:3px}
+.fc .fc-bar{height:7px;border-radius:99px;background:#efeae0;overflow:hidden;margin-bottom:6px}
+.fc .fc-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,${PX.goldLt},${PX.gold})}
+.fc .fc-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#fff;border:1px solid ${PX.line};border-radius:16px;padding:10px;margin-bottom:14px;position:sticky;top:0;z-index:20;box-shadow:0 8px 24px -20px rgba(19,42,79,.5)}
+.fc .fc-search{display:flex;align-items:center;gap:8px;flex:1 1 240px;min-width:0;height:42px;padding:0 13px;border:1px solid ${PX.line};border-radius:12px;background:${PX.tint}}
+.fc .fc-search input{flex:1;min-width:0;border:0;background:none;font-size:14px;color:${PX.ink};outline:none}
+.fc .fc-search:focus-within{border-color:${PX.gold};box-shadow:0 0 0 4px rgba(184,146,58,.16);background:#fff}
+.fc .fc-f{width:auto;height:42px;padding:0 12px}
+.fc .px-btn{height:42px}
+.fc .px-btn.ghost.on{border-color:${PX.gold};background:${PX.goldBg}}
+.fc .fc-green{background:linear-gradient(180deg,#16955f,${PX.ok})}
+.fc .fc-clear{border:0;background:none;color:${PX.bad};font-weight:700;font-size:13px;cursor:pointer;padding:0 6px}
+.fc .fc-more{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;padding:8px 2px 2px;border-top:1px dashed ${PX.line}}
+.fc .fc-more label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;font-weight:700;color:${PX.sub}}
+.fc .fc-table td{padding:13px 14px}
+.fc .nw{white-space:nowrap}
+.fc .fc-no{font:800 13px/1 ${PX.sans};color:${PX.navy};letter-spacing:.02em;display:inline-flex;align-items:center;gap:6px}
+.fc .fc-no em,.fc .fc-online{font-style:normal;font-size:9.5px;font-weight:800;letter-spacing:.08em;color:#0e7490;background:#e0f2f7;border-radius:6px;padding:2px 6px;display:inline-block;margin-top:4px}
+.fc .fc-name{font-weight:800;font-size:16px;color:${PX.ink};margin-top:6px}
+.fc .fc-name.sm{font-size:13.5px;margin:0}
+.fc .fc-sub{font-size:11.5px;color:${PX.sub};margin-top:2px}
+.fc .fc-faint{color:${PX.faint}}
+.fc .fc-wait{color:${PX.warn};font-weight:700}
+.fc .fc-det{margin-top:5px;display:inline-block;padding:3px 9px;border-radius:8px;border:1px dashed ${PX.gold};background:${PX.goldBg};color:#7a5a12;font:700 11px/1.3 ${PX.sans};cursor:pointer}
+.fc .fc-det.full{border:1px solid #bfe3cf;background:${PX.okBg};color:${PX.ok}}
+.fc .fc-pill{display:inline-block;padding:4px 10px;border-radius:99px;font-weight:700;font-size:11.5px;white-space:nowrap;border:1px solid}
+.fc .fc-acts{display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:wrap}
+.fc .fc-act{height:36px;padding:0 14px;border-radius:10px;border:0;font:700 13px/1 ${PX.sans};cursor:pointer;color:#fff;white-space:nowrap;transition:transform .1s,filter .1s}
+.fc .fc-act:hover{transform:translateY(-1px);filter:brightness(1.06)}
+.fc .fc-act:disabled{opacity:.6;cursor:wait}
+.fc .fc-act.navy{background:linear-gradient(180deg,${PX.navy2},${PX.navy});box-shadow:0 6px 14px -8px rgba(19,42,79,.8)}
+.fc .fc-act.green{background:linear-gradient(180deg,#16955f,${PX.ok});box-shadow:0 6px 14px -8px rgba(15,122,76,.8)}
+.fc .fc-act.gold{background:linear-gradient(180deg,#d4ae58,${PX.gold});color:#1a1406;box-shadow:0 6px 14px -8px rgba(184,146,58,.9)}
+.fc .fc-ico{width:36px;height:36px;border-radius:10px;border:1px solid ${PX.line2};background:#fff;color:${PX.ink2};cursor:pointer;font-size:15px}
+.fc .fc-ico:hover{border-color:${PX.gold};background:${PX.goldBg}}
+.fc .fc-ico.bad:hover{border-color:#f5c2bd;background:${PX.badBg}}
+.fc .fc-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:40px 16px;text-align:center;color:${PX.sub};font-size:13px}
+.fc .fc-empty b{color:${PX.ink};font-size:15px}
+.fc .fc-cards{display:flex;flex-direction:column;gap:10px;padding:12px}
+.fc .fc-card{border:1px solid ${PX.line};border-radius:16px;padding:14px;background:#fff;display:flex;flex-direction:column;gap:6px}
+.fc .fc-card-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.fc .fc-card-facts{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:${PX.sub};margin:4px 0}
+.fc .fc-card-facts b{color:${PX.ink}}
+.fc .fc-card .fc-acts{justify-content:flex-start;margin-top:4px}
+.fc .fc-card .fc-act{height:44px;flex:1 1 auto}
+.fc .fc-card .fc-ico{width:44px;height:44px}
+.fc .fc-foot{font-size:12px;color:${PX.faint};margin:14px 4px 0;line-height:1.6}
+@media (max-width:900px){
+  .fc .fc-steps{display:flex;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding:14px 6px 10px}
+  .fc .fc-steps::-webkit-scrollbar{display:none}
+  .fc .fc-step{flex:0 0 92px;scroll-snap-align:start}
+}
+@media (max-width:640px){
+  .fc .fc-link{padding:14px}
+  .fc .fc-link .px-btn{flex:1 1 100%}
+  .fc .fc-tools{top:0;border-radius:14px}
+  .fc .fc-f{flex:1 1 calc(50% - 4px)}
+  .fc .fc-tools .px-btn{flex:1 1 auto}
+  .fc .fc-courses{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .fc .fc-course{padding:12px}
+  .fc .fc-course-n{gap:14px}
+  .fc .fc-course-n strong{font-size:22px}
+}
+`
+
 // Defined outside FormEditor so the inputs keep focus while typing.
-const L = ({ t, children, wide }) => <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5, fontWeight: 700, color: SUB, gridColumn: wide ? '1 / -1' : undefined }}>{t}{children}</label>
+const L = ({ t, children, wide, hint }) => (
+  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 700, color: PX.ink2, gridColumn: wide ? '1 / -1' : undefined, minWidth: 0 }}>
+    {t}{children}{hint && <span style={{ fontSize: 11, fontWeight: 500, color: PX.faint }}>{hint}</span>}
+  </label>
+)
+const Sec = ({ n, title, sub, children }) => (
+  <section style={{ padding: '18px 22px 4px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+      <span style={{ width: 28, height: 28, borderRadius: 9, background: `linear-gradient(180deg, ${PX.navy2}, ${PX.navy})`, color: PX.goldLt, display: 'flex', alignItems: 'center', justifyContent: 'center', font: `800 13px/1 ${PX.sans}`, flexShrink: 0 }}>{n}</span>
+      <div><div style={{ fontFamily: PX.serif, fontSize: 17, fontWeight: 600, color: PX.ink }}>{title}</div>{sub && <div style={{ fontSize: 11.5, color: PX.sub }}>{sub}</div>}</div>
+    </div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>{children}</div>
+  </section>
+)
+// Tap-to-choose buttons (one choice, or several when multi).
+const Choice = ({ options, value, onChange, multi }) => (
+  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+    {options.map(o => {
+      const on = multi ? (value || []).includes(o) : value === o
+      return (
+        <button key={o} type="button" aria-pressed={on} onClick={() => onChange(multi ? (on ? value.filter(x => x !== o) : [...(value || []), o]) : (on ? '' : o))}
+          style={{ minHeight: 40, padding: '0 14px', borderRadius: 11, cursor: 'pointer', font: `700 13px/1 ${PX.sans}`, border: `1.5px solid ${on ? PX.navy : PX.line2}`,
+            background: on ? `linear-gradient(180deg, ${PX.navy2}, ${PX.navy})` : '#fff', color: on ? '#fff' : PX.ink2 }}>{on ? '✓ ' : ''}{o}</button>
+      )
+    })}
+  </div>
+)
 
 function FormEditor({ row, busy, onSave, onClose }) {
-  const [v, setV] = useState(row)
+  const ro = !!row.readOnly
+  const [v, setV] = useState(() => ({ ...row, details: detailsForEdit(row.details) }))
   const [err, setErr] = useState('')
   const set = k => e => setV(x => ({ ...x, [k]: e.target.value }))
-  const inp = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: `1px solid ${LINE}`, borderRadius: 7, fontSize: 13.5, fontFamily: 'inherit' }
-  const submit = async e => { e.preventDefault(); setErr(''); const m = await onSave(v); if (m) setErr(m) }
+  const d = v.details
+  const setD = (k, val) => setV(x => ({ ...x, details: { ...x.details, [k]: val } }))
+  const inD = k => e => setD(k, e.target.value)
+  const setRec = (i, k) => e => setV(x => ({ ...x, details: { ...x.details, records: x.details.records.map((r, j) => (j === i ? { ...r, [k]: e.target.value } : r)) } }))
+  const inp = { width: '100%', boxSizing: 'border-box', padding: '11px 13px', minHeight: 44, border: `1px solid ${PX.line2}`, borderRadius: 12, fontSize: 15, fontFamily: 'inherit', background: PX.tint, color: PX.ink }
+  const submit = async e => {
+    e.preventDefault(); setErr('')
+    // A masked Aadhaar ("•••• •••• 1234") that was not retyped keeps the saved last 4 digits.
+    const det = { ...v.details }
+    if (/•/.test(det.aadhaar || '')) { det.aadhaar = ''; det.aadhaar_last4 = row.details?.aadhaar_last4 || '' }
+    const m = await onSave({ ...v, details: det }); if (m) setErr(m)
+  }
+  const done = detailsDone({ ...v, details: d })
   return createPortal(
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(8,31,69,.55)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
-      <form onSubmit={submit} onClick={e => e.stopPropagation()} style={{ fontFamily: "'Montserrat', 'Plus Jakarta Sans', system-ui, sans-serif", background: '#fff', borderRadius: 12, width: 'min(640px, 100%)', maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 20px 60px rgba(0,0,0,.35)' }}>
-        <div style={{ background: NAVY, color: '#fff', padding: '14px 18px', borderRadius: '12px 12px 0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <b style={{ fontSize: 16 }}>{row.id ? `Edit form ${row.form_no}` : 'Form taken'}</b>
-          <button type="button" onClick={onClose} style={{ background: 'none', border: 0, color: '#fff', fontSize: 20, cursor: 'pointer' }}>✕</button>
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(8,20,45,.55)', backdropFilter: 'blur(4px)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
+      <form onSubmit={submit} onClick={e => e.stopPropagation()} style={{ fontFamily: PX.sans, background: '#fff', borderRadius: 20, width: 'min(760px, 100%)', maxHeight: '94vh', overflowY: 'auto', boxShadow: '0 30px 80px -20px rgba(8,20,45,.6)' }}>
+        <div style={{ position: 'sticky', top: 0, zIndex: 2, background: `radial-gradient(90% 140% at 100% 0%, rgba(184,146,58,.3), transparent 55%), linear-gradient(135deg, ${PX.navyDeep}, ${PX.navy})`, color: '#fff', padding: '18px 22px', borderRadius: '20px 20px 0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, borderBottom: `2px solid ${PX.gold}` }}>
+          <div>
+            <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.16em', textTransform: 'uppercase', color: PX.goldLt }}>Entrance test application form · 2027-28</div>
+            <div style={{ fontFamily: PX.serif, fontSize: 22, fontWeight: 600, marginTop: 2 }}>{row.id ? `Form ${row.form_no}` : 'Form taken'}{ro ? ' · view only' : ''}</div>
+            <div style={{ fontSize: 12, color: 'rgba(255,255,255,.7)', marginTop: 3 }}>Main details filled: {done.filled} of {done.of}</div>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" style={{ width: 38, height: 38, borderRadius: 12, background: 'rgba(255,255,255,.1)', border: '1px solid rgba(255,255,255,.25)', color: '#fff', fontSize: 16, cursor: 'pointer', flexShrink: 0 }}>✕</button>
         </div>
-        <div style={{ padding: 18, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
-          <L t="Form number *"><input style={inp} value={v.form_no} onChange={set('form_no')} required /></L>
-          <L t="Course *"><select style={inp} value={v.course} onChange={set('course')} required><option value="">— choose —</option>{FORM_COURSES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></L>
-          <L t="Student name *" wide><input style={inp} value={v.student_name} onChange={set('student_name')} required /></L>
-          <L t="Present class"><input style={inp} value={v.current_class} onChange={set('current_class')} placeholder="e.g. Class 5" /></L>
-          <L t="Present school"><input style={inp} value={v.school} onChange={set('school')} /></L>
-          <L t="Parent's phone (staff only)"><input style={inp} value={v.phone} onChange={set('phone')} inputMode="tel" /></L>
-          <L t="Status"><select style={inp} value={v.status} onChange={set('status')}>{FORM_STATUSES.map(s => <option key={s}>{s}</option>)}</select></L>
-          <L t="Date form taken *"><input type="date" style={inp} value={v.taken_on} onChange={set('taken_on')} required /></L>
-          <L t="Date submitted back"><input type="date" style={inp} value={v.received_on} onChange={set('received_on')} /></L>
-          <L t="Fee paid (₹) — leave empty if none"><input type="number" min="0" style={inp} value={v.fee_paid} onChange={set('fee_paid')} /></L>
-          <L t="Paid by"><select style={inp} value={v.pay_mode || ''} onChange={set('pay_mode')}><option value="">—</option>{PAY_MODES.map(m => <option key={m}>{m}</option>)}</select></L>
-          <L t="Receipt no."><input style={inp} value={v.receipt_no || ''} onChange={set('receipt_no')} /></L>
-          <L t="Remarks" wide><textarea style={{ ...inp, minHeight: 58 }} value={v.remarks || ''} onChange={set('remarks')} placeholder="e.g. Aadhaar copy missing" /></L>
-        </div>
-        {err && <div style={{ margin: '0 18px 12px', padding: '8px 12px', background: '#FEF3F2', color: '#B42318', borderRadius: 7, fontSize: 13, fontWeight: 600 }}>{err}</div>}
-        <div style={{ padding: '0 18px 18px', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" style={btn()} onClick={onClose}>Close</button>
-          <button type="submit" disabled={busy} style={btn('navy')}>{busy ? 'Saving…' : 'Save form'}</button>
+        <fieldset disabled={ro} style={{ border: 0, margin: 0, padding: '0 0 10px', minWidth: 0 }}>
+          <Sec n="1" title="Form & course" sub="Course ticked on page 1 of the form">
+            <L t="Form number *"><input style={inp} value={v.form_no} onChange={set('form_no')} required /></L>
+            <L t="Status"><select style={inp} value={v.status} onChange={set('status')}>{FORM_STATUSES.map(x => <option key={x}>{x}</option>)}</select></L>
+            <L t="Entrance test for (course) *" wide><Choice options={FORM_COURSES.map(c => c.id)} value={v.course} onChange={val => setV(x => ({ ...x, course: val }))} /></L>
+            <L t="Date form taken *"><input type="date" style={inp} value={v.taken_on} onChange={set('taken_on')} required /></L>
+            <L t="Date submitted back" hint="Leave empty while the form is only taken"><input type="date" style={inp} value={v.received_on} onChange={set('received_on')} /></L>
+          </Sec>
+          <Sec n="2" title="Student details">
+            <L t="Full name of student *" wide><input style={{ ...inp, textTransform: 'uppercase' }} value={v.student_name} onChange={set('student_name')} required /></L>
+            <L t="Date of birth"><input type="date" style={inp} value={d.dob || ''} max={today()} onChange={inD('dob')} /></L>
+            <L t="Gender"><Choice options={FORM_GENDERS} value={d.gender || ''} onChange={val => setD('gender', val)} /></L>
+            <L t="Class now studying"><input style={inp} value={v.current_class} onChange={set('current_class')} placeholder="e.g. Class 5" /></L>
+            <L t="Present school"><input style={inp} value={v.school} onChange={set('school')} /></L>
+            <L t="Category"><Choice options={FORM_CATEGORIES} value={d.category || ''} onChange={val => setD('category', val)} /></L>
+            <L t="IDP student?"><Choice options={['Yes', 'No']} value={d.idp || ''} onChange={val => setD('idp', val)} /></L>
+            <L t="Aadhaar No. of student" hint="Type all 12 digits. Only the last 4 are kept."><input style={inp} inputMode="numeric" maxLength={16} value={d.aadhaar || ''} onChange={inD('aadhaar')} /></L>
+            <L t="Photo pasted on the form?"><Choice options={['Yes']} value={d.photo ? 'Yes' : ''} onChange={val => setD('photo', val === 'Yes')} /></L>
+          </Sec>
+          <Sec n="3" title="Parents / guardian" sub="Staff only, never shown on the website">
+            <L t="Father's name"><input style={inp} value={d.father_name || ''} onChange={inD('father_name')} /></L>
+            <L t="Father's occupation"><input style={inp} value={d.father_job || ''} onChange={inD('father_job')} /></L>
+            <L t="Mother's name"><input style={inp} value={d.mother_name || ''} onChange={inD('mother_name')} /></L>
+            <L t="Mother's occupation"><input style={inp} value={d.mother_job || ''} onChange={inD('mother_job')} /></L>
+            <L t="Guardian (if not a parent)"><input style={inp} value={d.guardian_name || ''} onChange={inD('guardian_name')} /></L>
+            <L t="Relation"><input style={inp} value={d.guardian_relation || ''} onChange={inD('guardian_relation')} /></L>
+            <L t="Mobile No."><input style={inp} value={v.phone} onChange={set('phone')} inputMode="tel" /></L>
+            <L t="WhatsApp No."><input style={inp} value={d.whatsapp || ''} onChange={inD('whatsapp')} inputMode="tel" /></L>
+            <L t="Other mobile No."><input style={inp} value={d.mobile2 || ''} onChange={inD('mobile2')} inputMode="tel" /></L>
+          </Sec>
+          <Sec n="4" title="Address">
+            <L t="House / locality / leikai"><input style={inp} value={d.addr_locality || ''} onChange={inD('addr_locality')} /></L>
+            <L t="Village / town"><input style={inp} value={d.addr_village || ''} onChange={inD('addr_village')} /></L>
+            <L t="Post office"><input style={inp} value={d.addr_po || ''} onChange={inD('addr_po')} /></L>
+            <L t="District"><input style={inp} value={d.addr_district || ''} onChange={inD('addr_district')} list="fc-districts" /></L>
+            <L t="PIN code"><input style={inp} value={d.addr_pin || ''} onChange={inD('addr_pin')} inputMode="numeric" maxLength={6} /></L>
+            <datalist id="fc-districts">{['Thoubal', 'Kakching', 'Imphal East', 'Imphal West', 'Bishnupur', 'Churachandpur', 'Ukhrul', 'Senapati', 'Chandel', 'Tengnoupal', 'Kangpokpi', 'Jiribam', 'Kamjong', 'Noney', 'Pherzawl', 'Tamenglong'].map(x => <option key={x} value={x} />)}</datalist>
+          </Sec>
+          <Sec n="5" title="Academic record">
+            {d.records.map((r, i) => (
+              <div key={i} style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10, padding: 12, borderRadius: 14, background: PX.tint, border: `1px solid ${PX.line}` }}>
+                <L t={`Class (${i + 1})`}><input style={{ ...inp, background: '#fff' }} value={r.class} onChange={setRec(i, 'class')} placeholder={i ? 'e.g. Class 3' : 'e.g. Class 4'} /></L>
+                <L t="Name of school"><input style={{ ...inp, background: '#fff' }} value={r.school} onChange={setRec(i, 'school')} /></L>
+                <L t="Year"><input style={{ ...inp, background: '#fff' }} value={r.year} onChange={setRec(i, 'year')} inputMode="numeric" /></L>
+                <L t="Marks / grade"><input style={{ ...inp, background: '#fff' }} value={r.marks} onChange={setRec(i, 'marks')} /></L>
+              </div>
+            ))}
+          </Sec>
+          <Sec n="6" title="How did you hear about GNSI?">
+            <L t="Tick all that apply" wide><Choice multi options={HEARD_OPTIONS} value={d.heard} onChange={val => setD('heard', val)} /></L>
+          </Sec>
+          <Sec n="7" title="Declaration & documents">
+            <L t="Declaration signed by student and parent?"><Choice options={['Yes']} value={d.declaration ? 'Yes' : ''} onChange={val => setD('declaration', val === 'Yes')} /></L>
+            <L t="Photocopies attached" wide><Choice multi options={FORM_DOCS} value={d.docs} onChange={val => setD('docs', val)} /></L>
+          </Sec>
+          <Sec n="8" title="For office use only">
+            <L t="Form fee paid (₹)" hint="Leave empty if none"><input type="number" min="0" style={inp} value={v.fee_paid} onChange={set('fee_paid')} /></L>
+            <L t="Paid by"><select style={inp} value={v.pay_mode || ''} onChange={set('pay_mode')}><option value="">—</option>{PAY_MODES.map(m => <option key={m}>{m}</option>)}</select></L>
+            <L t="Receipt No."><input style={inp} value={v.receipt_no || ''} onChange={set('receipt_no')} /></L>
+            <L t="Verified by"><input style={inp} value={d.verified_by || ''} onChange={inD('verified_by')} /></L>
+            <L t="Remarks" wide hint="Roll No. and marks / rank fill in by themselves from the Entrance Exam tab."><textarea style={{ ...inp, minHeight: 58 }} value={v.remarks || ''} onChange={set('remarks')} placeholder="e.g. Aadhaar copy missing" /></L>
+          </Sec>
+        </fieldset>
+        {err && <div style={{ margin: '0 22px 12px', padding: '10px 14px', background: PX.badBg, color: PX.bad, borderRadius: 12, fontSize: 13, fontWeight: 600 }}>⚠ {err}</div>}
+        <div style={{ padding: '14px 22px', display: 'flex', gap: 10, justifyContent: 'flex-end', borderTop: `1px solid ${PX.line}`, background: PX.tint, borderRadius: '0 0 20px 20px', position: 'sticky', bottom: 0, zIndex: 2 }}>
+          <button type="button" style={{ ...btn(), height: 44, padding: '0 20px', borderRadius: 12 }} onClick={onClose}>Close</button>
+          {!ro && <button type="submit" disabled={busy} style={{ ...btn('navy'), height: 44, padding: '0 24px', borderRadius: 12, background: `linear-gradient(180deg, ${PX.navy2}, ${PX.navy})`, boxShadow: '0 8px 18px -8px rgba(19,42,79,.8)' }}>{busy ? 'Saving…' : '✓ Save form'}</button>}
         </div>
       </form>
     </div>,

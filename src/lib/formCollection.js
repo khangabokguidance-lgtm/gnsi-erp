@@ -34,6 +34,65 @@ export const PAY_MODES = ['Cash', 'UPI', 'Bank', 'Free / waived']
 const clean = v => String(v ?? '').trim().replace(/\s+/g, ' ')
 export const today = () => new Date().toLocaleDateString('en-CA')
 
+// ── Everything the paper Entrance Test Application Form 2027-28 asks (Legal form, 2 pages) ─────────────────
+// Kept in admission_forms.details (jsonb). Aadhaar: only the last 4 digits are kept, as on the online form.
+export const FORM_GENDERS = ['Boy', 'Girl']
+export const FORM_CATEGORIES = ['General', 'OBC', 'SC', 'ST']
+export const HEARD_OPTIONS = ['Facebook / Instagram', 'Banner / poster', 'Our website', 'Friend / relative', 'Parent of a GNSI student']
+// Photocopies the form asks parents to attach.
+export const FORM_DOCS = ['Aadhaar card of the student', '4 passport-size colour photos', 'IDP certificate / proof (if IDP)']
+const DETAIL_TEXT = ['dob', 'gender', 'category', 'idp', 'father_name', 'father_job', 'mother_name', 'mother_job', 'guardian_name', 'guardian_relation',
+  'whatsapp', 'mobile2', 'addr_locality', 'addr_village', 'addr_po', 'addr_district', 'addr_pin', 'verified_by', 'marks_rank']
+const digitsOf = v => String(v ?? '').replace(/\D/g, '')
+const blankRec = { class: '', school: '', year: '', marks: '' }
+
+// Clean the details typed in the form window. Returns { details, errors }; empty fields are left out.
+export function cleanDetails(input = {}) {
+  const d = {}, errors = []
+  DETAIL_TEXT.forEach(k => { const v = clean(input[k]); if (v) d[k] = v })
+  if (d.dob) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.dob) || Number.isNaN(new Date(d.dob).getTime()) || d.dob >= today()) errors.push('Date of birth is not a valid date.')
+  }
+  if (d.gender && !FORM_GENDERS.includes(d.gender)) errors.push('Choose Boy or Girl.')
+  if (d.category && !FORM_CATEGORIES.includes(d.category)) errors.push('Unknown category.')
+  if (d.idp && !['Yes', 'No'].includes(d.idp)) errors.push('IDP student must be Yes or No.')
+  const a = digitsOf(input.aadhaar)
+  if (a) {
+    if (a.length === 12) d.aadhaar_last4 = a.slice(-4)
+    else if (a.length === 4 && input.aadhaar_last4) d.aadhaar_last4 = a
+    else errors.push('Aadhaar number must be 12 digits (only the last 4 are kept).')
+  } else if (clean(input.aadhaar_last4)) d.aadhaar_last4 = digitsOf(input.aadhaar_last4).slice(-4)
+  for (const k of ['whatsapp', 'mobile2']) {
+    if (d[k]) { d[k] = d[k].replace(/[^\d+]/g, ''); if (digitsOf(d[k]).length < 10) errors.push(`${k === 'whatsapp' ? 'WhatsApp' : 'Other mobile'} number looks too short.`) }
+  }
+  if (d.addr_pin && !/^\d{6}$/.test(d.addr_pin)) errors.push('PIN code must be 6 digits.')
+  const recs = (Array.isArray(input.records) ? input.records : []).slice(0, 2)
+    .map(r => ({ class: clean(r?.class), school: clean(r?.school), year: clean(r?.year), marks: clean(r?.marks) }))
+    .filter(r => r.class || r.school || r.year || r.marks)
+  if (recs.length) d.records = recs
+  const heard = (Array.isArray(input.heard) ? input.heard : []).filter(h => HEARD_OPTIONS.includes(h))
+  if (heard.length) d.heard = [...new Set(heard)]
+  const docs = (Array.isArray(input.docs) ? input.docs : []).filter(x => FORM_DOCS.includes(x))
+  if (docs.length) d.docs = [...new Set(docs)]
+  if (input.photo === true) d.photo = true
+  if (input.declaration === true) d.declaration = true
+  return { details: d, errors }
+}
+// The details of a saved form, ready for the form window (two academic-record rows always present).
+export function detailsForEdit(details) {
+  const d = details && typeof details === 'object' ? details : {}
+  const recs = Array.isArray(d.records) ? d.records : []
+  return { ...d, aadhaar: d.aadhaar_last4 ? '•••• •••• ' + d.aadhaar_last4 : '', records: [recs[0] || { ...blankRec }, recs[1] || { ...blankRec }], heard: d.heard || [], docs: d.docs || [] }
+}
+// One-line address from the form's address boxes.
+export const formAddress = d => [d?.addr_locality, d?.addr_village, d?.addr_po ? 'PO ' + d.addr_po : '', d?.addr_district, d?.addr_pin].map(clean).filter(Boolean).join(', ')
+// How much of the paper form has been typed in (for the "details" badge on each row).
+export function detailsDone(r) {
+  const d = r?.details || {}
+  const need = [r?.student_name, r?.course, d.dob, d.gender, d.category, d.father_name, d.mother_name, r?.phone, d.addr_village || d.addr_locality, d.addr_district]
+  return { filled: need.filter(v => clean(v)).length, of: need.length }
+}
+
 // A course name as saved, whatever spelling was typed or imported ("navodaya", "JNV", "Sainik School").
 export function normCourse(raw) {
   const s = clean(raw).toLowerCase()
@@ -82,6 +141,9 @@ export function validateForm(input, existing = []) {
     status: clean(input.status) || 'Taken',
     remarks: clean(input.remarks) || null,
   }
+  const det = cleanDetails(input.details || {})
+  row.details = Object.keys(det.details).length ? det.details : null
+  errors.push(...det.errors)
   if (!row.form_no) errors.push('Form number is needed.')
   if (!row.student_name) errors.push('Student name is needed.')
   if (!FORM_COURSE_IDS.includes(row.course)) errors.push('Choose the course the form is for.')
@@ -156,13 +218,21 @@ export function formCounts(rows) {
 }
 
 // Rows for the CSV export (staff-only file; the screen is behind log-in).
-export const EXPORT_COLUMNS = ['Form No', 'Session', 'Student Name', 'Course', 'Present Class', 'School', 'Phone', 'Date Taken', 'Date Submitted', 'Fee Paid', 'Pay Mode', 'Receipt No', 'Form Status', 'Stage', 'Application No', 'Roll No', 'Marks', 'Rank', 'Result', 'Remarks', 'Entered By']
+export const EXPORT_COLUMNS = ['Form No', 'Session', 'Student Name', 'Course', 'Present Class', 'School', 'Phone', 'Date of Birth', 'Gender', 'Category', 'IDP', 'Aadhaar (last 4)',
+  'Father', 'Father Occupation', 'Mother', 'Mother Occupation', 'Guardian', 'WhatsApp', 'Other Mobile', 'Address', 'District', 'PIN', 'Previous School / Marks', 'Heard From', 'Documents', 'Date Taken', 'Date Submitted', 'Fee Paid', 'Pay Mode', 'Receipt No', 'Form Status', 'Stage', 'Application No', 'Roll No', 'Marks', 'Rank', 'Result', 'Remarks', 'Entered By']
 export function exportRows(rows, info = () => ({})) {
   return (rows || []).map(r => {
     const x = info(r) || {}
+    const d = r.details || {}
     return {
       'Form No': r.form_no, Session: r.session, 'Student Name': r.student_name, Course: r.course,
       'Present Class': r.current_class || '', School: r.school || '', Phone: r.phone || '',
+      'Date of Birth': d.dob || '', Gender: d.gender || '', Category: d.category || '', IDP: d.idp || '', 'Aadhaar (last 4)': d.aadhaar_last4 || '',
+      Father: d.father_name || '', 'Father Occupation': d.father_job || '', Mother: d.mother_name || '', 'Mother Occupation': d.mother_job || '',
+      Guardian: d.guardian_name ? d.guardian_name + (d.guardian_relation ? ` (${d.guardian_relation})` : '') : '', WhatsApp: d.whatsapp || '', 'Other Mobile': d.mobile2 || '',
+      Address: formAddress(d), District: d.addr_district || '', PIN: d.addr_pin || '',
+      'Previous School / Marks': (d.records || []).map(x => [x.class, x.school, x.year, x.marks].filter(Boolean).join(' · ')).join(' | '),
+      'Heard From': (d.heard || []).join(', '), Documents: (d.docs || []).join(', '),
       'Date Taken': r.taken_on || '', 'Date Submitted': r.received_on || '', 'Fee Paid': r.fee_paid ?? '', 'Pay Mode': r.pay_mode || '',
       'Receipt No': r.receipt_no || '', 'Form Status': r.status, Stage: x.stage || '', 'Application No': x.application_no || '',
       'Roll No': x.roll ?? '', Marks: x.marks ?? '', Rank: x.rank ?? '', Result: x.result || '', Remarks: r.remarks || '', 'Entered By': r.received_by || '',
@@ -219,8 +289,36 @@ export function candidateFromForm(form, { exam, roll, applicationNo, feeSettled 
     application_no: applicationNo,
     fee_status: feeSettled ? 'Paid' : 'Unpaid',
     fee_ref: form.receipt_no || (feeSettled ? 'FORM ' + form.form_no : null),
-    reg_details: { form_no: form.form_no, form_session: form.session, course: form.course },
+    reg_details: { form_no: form.form_no, form_session: form.session, course: form.course, ...regExtras(form.details) },
+    ...candidateExtras(form.details),
   }
+}
+// What the paper form adds to the entrance candidate (only fields that were filled in).
+function candidateExtras(d) {
+  if (!d) return {}
+  const o = {}
+  if (d.dob) o.dob = d.dob
+  if (d.gender) o.gender = d.gender
+  if (d.category) o.category = d.category
+  if (d.father_name || d.guardian_name) o.father_name = d.father_name || d.guardian_name
+  if (d.mother_name) o.mother_name = d.mother_name
+  const addr = formAddress(d)
+  if (addr) o.address = addr
+  return o
+}
+function regExtras(d) {
+  if (!d) return {}
+  const o = {}
+  if (d.aadhaar_last4) o.aadhaar_last4 = d.aadhaar_last4
+  if (d.idp) o.idp = d.idp
+  if (d.mobile2) o.alt_phone = digitsOf(d.mobile2).slice(-10)
+  if (d.whatsapp) o.whatsapp = digitsOf(d.whatsapp).slice(-10)
+  if (d.addr_district) o.district = d.addr_district
+  if (d.addr_pin) o.pincode = d.addr_pin
+  if (d.father_job) o.father_occupation = d.father_job
+  if (d.mother_job) o.mother_occupation = d.mother_job
+  if (d.guardian_name) o.guardian = d.guardian_name + (d.guardian_relation ? ` (${d.guardian_relation})` : '')
+  return o
 }
 
 // ── Online forms ─────────────────────────────────────────────────────────────────────────────────────────
