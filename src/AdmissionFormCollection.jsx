@@ -21,6 +21,7 @@ import {
   FORM_SESSION, FORM_BATCH_LABEL, FORM_SALE, FORM_COURSES, FORM_STATUSES, FORM_STATUS_COLOR, PAY_MODES, STEPS,
   validateForm, filterForms, formCounts, exportRows, EXPORT_COLUMNS, nextFormNo, inSaleWindow,
   stageOf, stepCounts, candidateFromForm, today, onlineForms,
+  FORM_GENDERS, FORM_CATEGORIES, HEARD_OPTIONS, FORM_DOCS, detailsForEdit, detailsDone,
 } from './lib/formCollection'
 
 const NAVY = '#0E3266', NAVY2 = '#081F45', GOLD_LT = '#F2C14E', LINE = '#D9DEE8'
@@ -122,17 +123,31 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     const q = input.id
       ? supabase.from('admission_forms').update(payload).eq('id', input.id)
       : supabase.from('admission_forms').insert({ ...payload, received_by: user })
-    const { error } = await q
+    let { error } = await q
+    // The details column comes from a later SQL file: until it is run, save the basic form and say so.
+    let noDetails = false
+    if (error && /details/i.test(error.message || '')) {
+      noDetails = true
+      const basic = { ...payload }; delete basic.details
+      const r2 = input.id ? await supabase.from('admission_forms').update(basic).eq('id', input.id) : await supabase.from('admission_forms').insert({ ...basic, received_by: user })
+      error = r2.error
+    }
     setBusy('')
     if (error) return error.message
-    setEditing(null); flash(true, `Form ${v.row.form_no} saved.`); reload()
+    setEditing(null); reload()
+    if (noDetails) flash(false, `Form ${v.row.form_no} saved, but the full details were NOT saved: an admin must run supabase/migrations/20270119_admission_forms_details.sql once.`)
+    else flash(true, `Form ${v.row.form_no} saved.`)
     return ''
   }
   const patch = async (r, p, okText) => {
     const { error } = await supabase.from('admission_forms').update({ ...p, updated_at: new Date().toISOString() }).eq('id', r.id)
     if (error) flash(false, error.message); else { flash(true, okText); reload() }
   }
-  const markSubmitted = r => patch(r, { status: 'Submitted', received_on: today() }, `${r.form_no}: filled form received today.`)
+  // Filled form comes back: open it so the office types every detail from the paper (already typed → just mark it).
+  const markSubmitted = r => detailsDone(r).filled >= detailsDone(r).of
+    ? patch(r, { status: 'Submitted', received_on: today() }, `${r.form_no}: filled form received today.`)
+    : openForm({ ...r, status: 'Submitted', received_on: today() })
+  const openForm = (r, readOnly = false) => setEditing({ ...EMPTY, ...r, fee_paid: r.fee_paid ?? '', received_on: r.received_on || '', readOnly })
   const markVerified = r => patch(r, { status: 'Verified', received_on: r.received_on || today() }, `${r.form_no}: checked and complete.`)
   // Online applicant paid by GPay and sent the transaction ID: staff check it in the GPay history, then confirm.
   const confirmGpay = async r => {
@@ -235,12 +250,18 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     return (
       <div className="fc-acts">
         {main}
-        {canWrite && !r.online && <button type="button" className="fc-ico" title="Edit" aria-label={`Edit ${r.form_no}`} onClick={() => setEditing({ ...EMPTY, ...r, fee_paid: r.fee_paid ?? '', received_on: r.received_on || '' })}>✎</button>}
+        {canWrite && !r.online && <button type="button" className="fc-ico" title="Edit" aria-label={`Edit ${r.form_no}`} onClick={() => openForm(r)}>✎</button>}
         {canDelete && !r.online && !r.candidate_id && <button type="button" className="fc-ico bad" title="Delete" aria-label={`Delete ${r.form_no}`} onClick={() => remove(r)}>🗑</button>}
       </div>
     )
   }
   const rollText = (c, res) => c ? <>Roll <b>{c.roll_number}</b> · {c.application_no}<div className="fc-sub">{res?.total_marks != null ? `${res.total_marks} marks${res.overall_rank ? ` · rank ${res.overall_rank}` : ''} · ${res.result_status || 'Pending'}` : c.status === 'Absent' ? 'Absent' : hallTicketNo(c.exam_id, c.roll_number)}</div></> : <span className="fc-faint">—</span>
+  // "Details 7/10": how much of the paper form is typed in; tap to open the full form.
+  const detBadge = r => {
+    if (r.online) return null
+    const { filled, of } = detailsDone(r), full = filled >= of
+    return <button type="button" className={'fc-det' + (full ? ' full' : '')} onClick={() => openForm(r, !canWrite)} title="Open the full form">{full ? '✓ Full details' : `Details ${filled}/${of}`}</button>
+  }
   const pill = st => <span className="fc-pill" style={{ background: STAGE_COLOR[st] + '16', color: STAGE_COLOR[st], borderColor: STAGE_COLOR[st] + '40' }}>{STAGE_LABEL[st]}</span>
 
   return (
@@ -361,6 +382,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
                     <div className="fc-card-top"><span className="fc-no">{r.form_no}{r.online && <em>ONLINE</em>}</span>{pill(st)}</div>
                     <div className="fc-name">{r.student_name}</div>
                     <div className="fc-sub">{[r.course, r.current_class, r.school].filter(Boolean).join(' · ')}</div>
+                    <div>{detBadge(r)}</div>
                     <div className="fc-card-facts">
                       <span>Taken <b>{fmtDate(r.taken_on)}</b></span>
                       <span>Back {r.received_on ? <b>{fmtDate(r.received_on)}</b> : <b className="fc-wait">not yet</b>}</span>
@@ -384,7 +406,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
                     return (
                       <tr key={r.id} style={{ opacity: r.status === 'Cancelled' ? .55 : 1 }}>
                         <td><span className="fc-no">{r.form_no}</span>{r.online && <div className="fc-online">ONLINE</div>}</td>
-                        <td><div className="fc-name sm">{r.student_name}</div><div className="fc-sub">{[r.current_class, r.school].filter(Boolean).join(' · ')}</div>{r.remarks ? <div className="fc-sub">📝 {r.remarks}</div> : null}</td>
+                        <td><div className="fc-name sm">{r.student_name}</div><div className="fc-sub">{[r.current_class, r.school].filter(Boolean).join(' · ')}</div>{detBadge(r)}{r.remarks ? <div className="fc-sub">📝 {r.remarks}</div> : null}</td>
                         <td>{r.course}</td>
                         <td className="nw">{fmtDate(r.taken_on)}</td>
                         <td className="nw">{r.received_on ? fmtDate(r.received_on) : <span className="fc-wait">not yet</span>}</td>
@@ -479,6 +501,8 @@ const FC_CSS = `
 .fc .fc-sub{font-size:11.5px;color:${PX.sub};margin-top:2px}
 .fc .fc-faint{color:${PX.faint}}
 .fc .fc-wait{color:${PX.warn};font-weight:700}
+.fc .fc-det{margin-top:5px;display:inline-block;padding:3px 9px;border-radius:8px;border:1px dashed ${PX.gold};background:${PX.goldBg};color:#7a5a12;font:700 11px/1.3 ${PX.sans};cursor:pointer}
+.fc .fc-det.full{border:1px solid #bfe3cf;background:${PX.okBg};color:${PX.ok}}
 .fc .fc-pill{display:inline-block;padding:4px 10px;border-radius:99px;font-weight:700;font-size:11.5px;white-space:nowrap;border:1px solid}
 .fc .fc-acts{display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:wrap}
 .fc .fc-act{height:36px;padding:0 14px;border-radius:10px;border:0;font:700 13px/1 ${PX.sans};cursor:pointer;color:#fff;white-space:nowrap;transition:transform .1s,filter .1s}
@@ -520,43 +544,130 @@ const FC_CSS = `
 `
 
 // Defined outside FormEditor so the inputs keep focus while typing.
-const L = ({ t, children, wide }) => <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 700, color: PX.ink2, gridColumn: wide ? '1 / -1' : undefined }}>{t}{children}</label>
+const L = ({ t, children, wide, hint }) => (
+  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 700, color: PX.ink2, gridColumn: wide ? '1 / -1' : undefined, minWidth: 0 }}>
+    {t}{children}{hint && <span style={{ fontSize: 11, fontWeight: 500, color: PX.faint }}>{hint}</span>}
+  </label>
+)
+const Sec = ({ n, title, sub, children }) => (
+  <section style={{ padding: '18px 22px 4px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+      <span style={{ width: 28, height: 28, borderRadius: 9, background: `linear-gradient(180deg, ${PX.navy2}, ${PX.navy})`, color: PX.goldLt, display: 'flex', alignItems: 'center', justifyContent: 'center', font: `800 13px/1 ${PX.sans}`, flexShrink: 0 }}>{n}</span>
+      <div><div style={{ fontFamily: PX.serif, fontSize: 17, fontWeight: 600, color: PX.ink }}>{title}</div>{sub && <div style={{ fontSize: 11.5, color: PX.sub }}>{sub}</div>}</div>
+    </div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>{children}</div>
+  </section>
+)
+// Tap-to-choose buttons (one choice, or several when multi).
+const Choice = ({ options, value, onChange, multi }) => (
+  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+    {options.map(o => {
+      const on = multi ? (value || []).includes(o) : value === o
+      return (
+        <button key={o} type="button" aria-pressed={on} onClick={() => onChange(multi ? (on ? value.filter(x => x !== o) : [...(value || []), o]) : (on ? '' : o))}
+          style={{ minHeight: 40, padding: '0 14px', borderRadius: 11, cursor: 'pointer', font: `700 13px/1 ${PX.sans}`, border: `1.5px solid ${on ? PX.navy : PX.line2}`,
+            background: on ? `linear-gradient(180deg, ${PX.navy2}, ${PX.navy})` : '#fff', color: on ? '#fff' : PX.ink2 }}>{on ? '✓ ' : ''}{o}</button>
+      )
+    })}
+  </div>
+)
 
 function FormEditor({ row, busy, onSave, onClose }) {
-  const [v, setV] = useState(row)
+  const ro = !!row.readOnly
+  const [v, setV] = useState(() => ({ ...row, details: detailsForEdit(row.details) }))
   const [err, setErr] = useState('')
   const set = k => e => setV(x => ({ ...x, [k]: e.target.value }))
+  const d = v.details
+  const setD = (k, val) => setV(x => ({ ...x, details: { ...x.details, [k]: val } }))
+  const inD = k => e => setD(k, e.target.value)
+  const setRec = (i, k) => e => setV(x => ({ ...x, details: { ...x.details, records: x.details.records.map((r, j) => (j === i ? { ...r, [k]: e.target.value } : r)) } }))
   const inp = { width: '100%', boxSizing: 'border-box', padding: '11px 13px', minHeight: 44, border: `1px solid ${PX.line2}`, borderRadius: 12, fontSize: 15, fontFamily: 'inherit', background: PX.tint, color: PX.ink }
-  const submit = async e => { e.preventDefault(); setErr(''); const m = await onSave(v); if (m) setErr(m) }
+  const submit = async e => {
+    e.preventDefault(); setErr('')
+    // A masked Aadhaar ("•••• •••• 1234") that was not retyped keeps the saved last 4 digits.
+    const det = { ...v.details }
+    if (/•/.test(det.aadhaar || '')) { det.aadhaar = ''; det.aadhaar_last4 = row.details?.aadhaar_last4 || '' }
+    const m = await onSave({ ...v, details: det }); if (m) setErr(m)
+  }
+  const done = detailsDone({ ...v, details: d })
   return createPortal(
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(8,20,45,.55)', backdropFilter: 'blur(4px)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
-      <form onSubmit={submit} onClick={e => e.stopPropagation()} style={{ fontFamily: PX.sans, background: '#fff', borderRadius: 20, width: 'min(660px, 100%)', maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 30px 80px -20px rgba(8,20,45,.6)' }}>
-        <div style={{ background: `radial-gradient(90% 140% at 100% 0%, rgba(184,146,58,.3), transparent 55%), linear-gradient(135deg, ${PX.navyDeep}, ${PX.navy})`, color: '#fff', padding: '18px 22px', borderRadius: '20px 20px 0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `2px solid ${PX.gold}` }}>
+      <form onSubmit={submit} onClick={e => e.stopPropagation()} style={{ fontFamily: PX.sans, background: '#fff', borderRadius: 20, width: 'min(760px, 100%)', maxHeight: '94vh', overflowY: 'auto', boxShadow: '0 30px 80px -20px rgba(8,20,45,.6)' }}>
+        <div style={{ position: 'sticky', top: 0, zIndex: 2, background: `radial-gradient(90% 140% at 100% 0%, rgba(184,146,58,.3), transparent 55%), linear-gradient(135deg, ${PX.navyDeep}, ${PX.navy})`, color: '#fff', padding: '18px 22px', borderRadius: '20px 20px 0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, borderBottom: `2px solid ${PX.gold}` }}>
           <div>
-            <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.16em', textTransform: 'uppercase', color: PX.goldLt }}>{row.id ? 'Edit form' : 'New form'}</div>
-            <div style={{ fontFamily: PX.serif, fontSize: 22, fontWeight: 600, marginTop: 2 }}>{row.id ? `Form ${row.form_no}` : 'Form taken'}</div>
+            <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.16em', textTransform: 'uppercase', color: PX.goldLt }}>Entrance test application form · 2027-28</div>
+            <div style={{ fontFamily: PX.serif, fontSize: 22, fontWeight: 600, marginTop: 2 }}>{row.id ? `Form ${row.form_no}` : 'Form taken'}{ro ? ' · view only' : ''}</div>
+            <div style={{ fontSize: 12, color: 'rgba(255,255,255,.7)', marginTop: 3 }}>Main details filled: {done.filled} of {done.of}</div>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" style={{ width: 38, height: 38, borderRadius: 12, background: 'rgba(255,255,255,.1)', border: '1px solid rgba(255,255,255,.25)', color: '#fff', fontSize: 16, cursor: 'pointer' }}>✕</button>
+          <button type="button" onClick={onClose} aria-label="Close" style={{ width: 38, height: 38, borderRadius: 12, background: 'rgba(255,255,255,.1)', border: '1px solid rgba(255,255,255,.25)', color: '#fff', fontSize: 16, cursor: 'pointer', flexShrink: 0 }}>✕</button>
         </div>
-        <div style={{ padding: 22, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
-          <L t="Form number *"><input style={inp} value={v.form_no} onChange={set('form_no')} required /></L>
-          <L t="Course *"><select style={inp} value={v.course} onChange={set('course')} required><option value="">— choose —</option>{FORM_COURSES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></L>
-          <L t="Student name *" wide><input style={inp} value={v.student_name} onChange={set('student_name')} required /></L>
-          <L t="Present class"><input style={inp} value={v.current_class} onChange={set('current_class')} placeholder="e.g. Class 5" /></L>
-          <L t="Present school"><input style={inp} value={v.school} onChange={set('school')} /></L>
-          <L t="Parent's phone (staff only)"><input style={inp} value={v.phone} onChange={set('phone')} inputMode="tel" /></L>
-          <L t="Status"><select style={inp} value={v.status} onChange={set('status')}>{FORM_STATUSES.map(s => <option key={s}>{s}</option>)}</select></L>
-          <L t="Date form taken *"><input type="date" style={inp} value={v.taken_on} onChange={set('taken_on')} required /></L>
-          <L t="Date submitted back"><input type="date" style={inp} value={v.received_on} onChange={set('received_on')} /></L>
-          <L t="Fee paid (₹) — leave empty if none"><input type="number" min="0" style={inp} value={v.fee_paid} onChange={set('fee_paid')} /></L>
-          <L t="Paid by"><select style={inp} value={v.pay_mode || ''} onChange={set('pay_mode')}><option value="">—</option>{PAY_MODES.map(m => <option key={m}>{m}</option>)}</select></L>
-          <L t="Receipt no."><input style={inp} value={v.receipt_no || ''} onChange={set('receipt_no')} /></L>
-          <L t="Remarks" wide><textarea style={{ ...inp, minHeight: 58 }} value={v.remarks || ''} onChange={set('remarks')} placeholder="e.g. Aadhaar copy missing" /></L>
-        </div>
-        {err && <div style={{ margin: '0 18px 12px', padding: '8px 12px', background: '#FEF3F2', color: '#B42318', borderRadius: 7, fontSize: 13, fontWeight: 600 }}>{err}</div>}
-        <div style={{ padding: '14px 22px', display: 'flex', gap: 10, justifyContent: 'flex-end', borderTop: `1px solid ${PX.line}`, background: PX.tint, borderRadius: '0 0 20px 20px', position: 'sticky', bottom: 0 }}>
+        <fieldset disabled={ro} style={{ border: 0, margin: 0, padding: '0 0 10px', minWidth: 0 }}>
+          <Sec n="1" title="Form & course" sub="Course ticked on page 1 of the form">
+            <L t="Form number *"><input style={inp} value={v.form_no} onChange={set('form_no')} required /></L>
+            <L t="Status"><select style={inp} value={v.status} onChange={set('status')}>{FORM_STATUSES.map(x => <option key={x}>{x}</option>)}</select></L>
+            <L t="Entrance test for (course) *" wide><Choice options={FORM_COURSES.map(c => c.id)} value={v.course} onChange={val => setV(x => ({ ...x, course: val }))} /></L>
+            <L t="Date form taken *"><input type="date" style={inp} value={v.taken_on} onChange={set('taken_on')} required /></L>
+            <L t="Date submitted back" hint="Leave empty while the form is only taken"><input type="date" style={inp} value={v.received_on} onChange={set('received_on')} /></L>
+          </Sec>
+          <Sec n="2" title="Student details">
+            <L t="Full name of student *" wide><input style={{ ...inp, textTransform: 'uppercase' }} value={v.student_name} onChange={set('student_name')} required /></L>
+            <L t="Date of birth"><input type="date" style={inp} value={d.dob || ''} max={today()} onChange={inD('dob')} /></L>
+            <L t="Gender"><Choice options={FORM_GENDERS} value={d.gender || ''} onChange={val => setD('gender', val)} /></L>
+            <L t="Class now studying"><input style={inp} value={v.current_class} onChange={set('current_class')} placeholder="e.g. Class 5" /></L>
+            <L t="Present school"><input style={inp} value={v.school} onChange={set('school')} /></L>
+            <L t="Category"><Choice options={FORM_CATEGORIES} value={d.category || ''} onChange={val => setD('category', val)} /></L>
+            <L t="IDP student?"><Choice options={['Yes', 'No']} value={d.idp || ''} onChange={val => setD('idp', val)} /></L>
+            <L t="Aadhaar No. of student" hint="Type all 12 digits. Only the last 4 are kept."><input style={inp} inputMode="numeric" maxLength={16} value={d.aadhaar || ''} onChange={inD('aadhaar')} /></L>
+            <L t="Photo pasted on the form?"><Choice options={['Yes']} value={d.photo ? 'Yes' : ''} onChange={val => setD('photo', val === 'Yes')} /></L>
+          </Sec>
+          <Sec n="3" title="Parents / guardian" sub="Staff only, never shown on the website">
+            <L t="Father's name"><input style={inp} value={d.father_name || ''} onChange={inD('father_name')} /></L>
+            <L t="Father's occupation"><input style={inp} value={d.father_job || ''} onChange={inD('father_job')} /></L>
+            <L t="Mother's name"><input style={inp} value={d.mother_name || ''} onChange={inD('mother_name')} /></L>
+            <L t="Mother's occupation"><input style={inp} value={d.mother_job || ''} onChange={inD('mother_job')} /></L>
+            <L t="Guardian (if not a parent)"><input style={inp} value={d.guardian_name || ''} onChange={inD('guardian_name')} /></L>
+            <L t="Relation"><input style={inp} value={d.guardian_relation || ''} onChange={inD('guardian_relation')} /></L>
+            <L t="Mobile No."><input style={inp} value={v.phone} onChange={set('phone')} inputMode="tel" /></L>
+            <L t="WhatsApp No."><input style={inp} value={d.whatsapp || ''} onChange={inD('whatsapp')} inputMode="tel" /></L>
+            <L t="Other mobile No."><input style={inp} value={d.mobile2 || ''} onChange={inD('mobile2')} inputMode="tel" /></L>
+          </Sec>
+          <Sec n="4" title="Address">
+            <L t="House / locality / leikai"><input style={inp} value={d.addr_locality || ''} onChange={inD('addr_locality')} /></L>
+            <L t="Village / town"><input style={inp} value={d.addr_village || ''} onChange={inD('addr_village')} /></L>
+            <L t="Post office"><input style={inp} value={d.addr_po || ''} onChange={inD('addr_po')} /></L>
+            <L t="District"><input style={inp} value={d.addr_district || ''} onChange={inD('addr_district')} list="fc-districts" /></L>
+            <L t="PIN code"><input style={inp} value={d.addr_pin || ''} onChange={inD('addr_pin')} inputMode="numeric" maxLength={6} /></L>
+            <datalist id="fc-districts">{['Thoubal', 'Kakching', 'Imphal East', 'Imphal West', 'Bishnupur', 'Churachandpur', 'Ukhrul', 'Senapati', 'Chandel', 'Tengnoupal', 'Kangpokpi', 'Jiribam', 'Kamjong', 'Noney', 'Pherzawl', 'Tamenglong'].map(x => <option key={x} value={x} />)}</datalist>
+          </Sec>
+          <Sec n="5" title="Academic record">
+            {d.records.map((r, i) => (
+              <div key={i} style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10, padding: 12, borderRadius: 14, background: PX.tint, border: `1px solid ${PX.line}` }}>
+                <L t={`Class (${i + 1})`}><input style={{ ...inp, background: '#fff' }} value={r.class} onChange={setRec(i, 'class')} placeholder={i ? 'e.g. Class 3' : 'e.g. Class 4'} /></L>
+                <L t="Name of school"><input style={{ ...inp, background: '#fff' }} value={r.school} onChange={setRec(i, 'school')} /></L>
+                <L t="Year"><input style={{ ...inp, background: '#fff' }} value={r.year} onChange={setRec(i, 'year')} inputMode="numeric" /></L>
+                <L t="Marks / grade"><input style={{ ...inp, background: '#fff' }} value={r.marks} onChange={setRec(i, 'marks')} /></L>
+              </div>
+            ))}
+          </Sec>
+          <Sec n="6" title="How did you hear about GNSI?">
+            <L t="Tick all that apply" wide><Choice multi options={HEARD_OPTIONS} value={d.heard} onChange={val => setD('heard', val)} /></L>
+          </Sec>
+          <Sec n="7" title="Declaration & documents">
+            <L t="Declaration signed by student and parent?"><Choice options={['Yes']} value={d.declaration ? 'Yes' : ''} onChange={val => setD('declaration', val === 'Yes')} /></L>
+            <L t="Photocopies attached" wide><Choice multi options={FORM_DOCS} value={d.docs} onChange={val => setD('docs', val)} /></L>
+          </Sec>
+          <Sec n="8" title="For office use only">
+            <L t="Form fee paid (₹)" hint="Leave empty if none"><input type="number" min="0" style={inp} value={v.fee_paid} onChange={set('fee_paid')} /></L>
+            <L t="Paid by"><select style={inp} value={v.pay_mode || ''} onChange={set('pay_mode')}><option value="">—</option>{PAY_MODES.map(m => <option key={m}>{m}</option>)}</select></L>
+            <L t="Receipt No."><input style={inp} value={v.receipt_no || ''} onChange={set('receipt_no')} /></L>
+            <L t="Verified by"><input style={inp} value={d.verified_by || ''} onChange={inD('verified_by')} /></L>
+            <L t="Remarks" wide hint="Roll No. and marks / rank fill in by themselves from the Entrance Exam tab."><textarea style={{ ...inp, minHeight: 58 }} value={v.remarks || ''} onChange={set('remarks')} placeholder="e.g. Aadhaar copy missing" /></L>
+          </Sec>
+        </fieldset>
+        {err && <div style={{ margin: '0 22px 12px', padding: '10px 14px', background: PX.badBg, color: PX.bad, borderRadius: 12, fontSize: 13, fontWeight: 600 }}>⚠ {err}</div>}
+        <div style={{ padding: '14px 22px', display: 'flex', gap: 10, justifyContent: 'flex-end', borderTop: `1px solid ${PX.line}`, background: PX.tint, borderRadius: '0 0 20px 20px', position: 'sticky', bottom: 0, zIndex: 2 }}>
           <button type="button" style={{ ...btn(), height: 44, padding: '0 20px', borderRadius: 12 }} onClick={onClose}>Close</button>
-          <button type="submit" disabled={busy} style={{ ...btn('navy'), height: 44, padding: '0 24px', borderRadius: 12, background: `linear-gradient(180deg, ${PX.navy2}, ${PX.navy})`, boxShadow: '0 8px 18px -8px rgba(19,42,79,.8)' }}>{busy ? 'Saving…' : '✓ Save form'}</button>
+          {!ro && <button type="submit" disabled={busy} style={{ ...btn('navy'), height: 44, padding: '0 24px', borderRadius: 12, background: `linear-gradient(180deg, ${PX.navy2}, ${PX.navy})`, boxShadow: '0 8px 18px -8px rgba(19,42,79,.8)' }}>{busy ? 'Saving…' : '✓ Save form'}</button>}
         </div>
       </form>
     </div>,
