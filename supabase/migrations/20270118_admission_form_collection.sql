@@ -2,7 +2,7 @@
 -- One row per admission / entrance form: when it was taken (sold or given to a parent), when it came back filled
 -- in, the fee paid on it, its status, and — once checked — the Entrance exam candidate it became (roll number,
 -- admit card, test day, marks and admission then run in the Entrance module as before).
--- Staff-only, like the other admission tables: no public (anon) access at all.
+-- Staff-only (no public / anon access). Any staff can view; only admins and the named editors below can enter data.
 -- Safe to run more than once.
 create table if not exists public.admission_forms (
   id            bigint generated always as identity primary key,
@@ -29,12 +29,59 @@ create table if not exists public.admission_forms (
 create unique index if not exists admission_forms_session_form_no on public.admission_forms (session, upper(form_no));
 create index if not exists admission_forms_session_idx on public.admission_forms (session, status);
 
+-- Who may ENTER data (add, edit, give roll numbers, delete): admins, plus the staff named in
+-- admission_form_editors (matched on a word of their portal name or username, any case).
+-- Every other signed-in staff member can open the page and VIEW only.
+-- To add or remove someone later:  insert into public.admission_form_editors values ('name');
+--                                  delete from public.admission_form_editors where name_key = 'name';
+create table if not exists public.admission_form_editors (name_key text primary key);
+insert into public.admission_form_editors (name_key) values
+  ('jemsh'), ('ranbir'), ('praveen'), ('prabin')     -- Prabin = another spelling of Praveen seen in staff records
+on conflict do nothing;
+alter table public.admission_form_editors enable row level security;
+drop policy if exists admission_form_editors_read on public.admission_form_editors;
+create policy admission_form_editors_read on public.admission_form_editors for select to authenticated using (public.qbank_is_staff());
+revoke all on public.admission_form_editors from anon;
+grant select on public.admission_form_editors to authenticated;
+
+create or replace function public.admission_forms_can_write()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(public.qbank_is_admin(), false) or exists (
+    select 1
+      from public.portal_users pu
+      join public.admission_form_editors e
+        on lower(coalesce(pu.name, '')) ~ ('\m' || e.name_key || '\M')
+        or lower(coalesce(pu.username, '')) ~ ('\m' || e.name_key || '\M')
+     where auth.uid() is not null
+       and regexp_replace(lower(trim(pu.username)), '[^a-z0-9._-]', '_', 'g') || '.staff@guidancekhangabok.in'
+           = lower(coalesce(auth.jwt() ->> 'email', ''))
+  )
+$$;
+revoke all on function public.admission_forms_can_write() from public;
+grant execute on function public.admission_forms_can_write() to authenticated;
+
 alter table public.admission_forms enable row level security;
 drop policy if exists admission_forms_staff on public.admission_forms;
-create policy admission_forms_staff on public.admission_forms for all to authenticated
-  using (public.qbank_is_staff()) with check (public.qbank_is_staff());
+drop policy if exists admission_forms_read on public.admission_forms;
+drop policy if exists admission_forms_insert on public.admission_forms;
+drop policy if exists admission_forms_update on public.admission_forms;
+drop policy if exists admission_forms_delete on public.admission_forms;
+create policy admission_forms_read on public.admission_forms for select to authenticated using (public.qbank_is_staff());
+create policy admission_forms_insert on public.admission_forms for insert to authenticated with check (public.admission_forms_can_write());
+create policy admission_forms_update on public.admission_forms for update to authenticated
+  using (public.admission_forms_can_write()) with check (public.admission_forms_can_write());
+create policy admission_forms_delete on public.admission_forms for delete to authenticated using (public.qbank_is_admin());
 revoke all on public.admission_forms from anon;
 grant select, insert, update, delete on public.admission_forms to authenticated;
 
--- check: should return one row
-select tablename from pg_tables where schemaname = 'public' and tablename = 'admission_forms';
+-- check: should return two rows
+select tablename from pg_tables where schemaname = 'public' and tablename in ('admission_forms', 'admission_form_editors');
+-- check who can enter data: should list Jemsh, Ranbir and Praveen. If someone is missing, their portal name is spelt
+-- differently: add that spelling to admission_form_editors (see above).
+select pu.name, pu.username, pu.role from public.portal_users pu join public.admission_form_editors e
+  on lower(coalesce(pu.name, '')) ~ ('\m' || e.name_key || '\M') or lower(coalesce(pu.username, '')) ~ ('\m' || e.name_key || '\M');

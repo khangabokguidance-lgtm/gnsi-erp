@@ -6,6 +6,7 @@
 // exam (entrance_candidates), so roll numbers, admit cards, attendance, marks, merit list and seat offers use the
 // Entrance module exactly as before; this page reads them back to show where every form stands.
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { isAdminRole } from './roles'
 import { createPortal } from 'react-dom'
 import { supabase } from './supabase'
 import { fetchAllPages } from './StudyMaterialBridge'
@@ -33,7 +34,13 @@ const STAGE_COLOR = { taken: '#A16207', submitted: '#1D4F91', verified: '#15803D
 
 const EMPTY = { form_no: '', student_name: '', course: '', current_class: '', school: '', phone: '', taken_on: '', received_on: '', fee_paid: '', pay_mode: '', receipt_no: '', status: 'Taken', remarks: '' }
 
-export default function AdmissionFormCollection({ canWrite = false, canDelete = false, canExport = true, currentUser, onNavigate }) {
+// Any staff member may open this page and view it. Entering data (add, edit, roll numbers, export) is for admins and the
+// staff named in admission_form_editors (Jemsh, Ranbir, Praveen) — the database decides, through
+// admission_forms_can_write(), and its row rules refuse writes from anyone else. Deleting is for admins only.
+export default function AdmissionFormCollection({ currentUser, onNavigate }) {
+  const [canWrite, setCanWrite] = useState(false)
+  const canDelete = canWrite && isAdminRole(currentUser?.role)
+  const canExport = canWrite
   const [session, setSession] = useState(FORM_SESSION)
   const [forms, setForms] = useState(null)
   const [missingTable, setMissingTable] = useState(false)
@@ -50,6 +57,12 @@ export default function AdmissionFormCollection({ canWrite = false, canDelete = 
   const flash = (ok, text) => { setMsg({ ok, text }); setTimeout(() => setMsg(m => (m?.text === text ? null : m)), 5000) }
   const user = currentUser?.name || currentUser?.username || currentUser?.role || 'staff'
   const setExamId = id => { setExamIdState(id); try { localStorage.setItem(EXAM_KEY, id) } catch { /* private mode */ } }
+
+  useEffect(() => {
+    let live = true
+    supabase.rpc('admission_forms_can_write').then(({ data, error }) => { if (live) setCanWrite(!error && data === true) })
+    return () => { live = false }
+  }, [])
 
   // Forms of the session, the entrance exams, and the candidates/results of every exam a form is linked to.
   useEffect(() => {
@@ -194,6 +207,7 @@ export default function AdmissionFormCollection({ canWrite = false, canDelete = 
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {!canWrite && <div style={{ padding: '9px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, color: '#713F12', background: '#FEF3C7' }}>View only. Only Jemsh, Ranbir, Praveen and admins can enter or change forms here.</div>}
       {msg && <div style={{ padding: '9px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, color: msg.ok ? '#15803D' : '#B42318', background: msg.ok ? '#E8F7EE' : '#FEF3F2' }}>{msg.text}</div>}
 
       {/* Session + linked entrance test */}
@@ -303,7 +317,7 @@ export default function AdmissionFormCollection({ canWrite = false, canDelete = 
                       {canWrite && r.status === 'Taken' && <button type="button" style={btn('navy')} onClick={() => markSubmitted(r)}>Submitted</button>}
                       {canWrite && ['Submitted', 'Incomplete'].includes(r.status) && <button type="button" style={btn('green')} onClick={() => markVerified(r)}>Checked ✓</button>}
                       {canWrite && r.status === 'Verified' && !r.candidate_id && <button type="button" disabled={!!busy} style={btn('green')} onClick={() => giveRoll([r])}>Roll no.</button>}
-                      {c && <button type="button" style={btn('gold')} onClick={() => admitCard(r)}>Admit card</button>}
+                      {c && (canWrite || c.status !== 'Registered') && <button type="button" style={btn('gold')} onClick={() => admitCard(r)}>Admit card</button>}
                       {canWrite && <button type="button" style={btn()} onClick={() => setEditing({ ...EMPTY, ...r, fee_paid: r.fee_paid ?? '', received_on: r.received_on || '' })}>Edit</button>}
                       {canDelete && !r.candidate_id && <button type="button" style={{ ...btn(), color: '#B42318' }} onClick={() => remove(r)} title="Delete">✕</button>}
                     </div>

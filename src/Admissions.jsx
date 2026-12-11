@@ -5110,7 +5110,7 @@ export default function Admissions({ onNavigate } = {}) {
 .adm-nb.on{color:#fff;font-weight:800}
 .adm-nb.on .adm-bi{background:linear-gradient(180deg,#d4ae58,#b8923a);color:#1a1406;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 4px 10px -4px rgba(184,146,58,.8)}
 .adm-nb:focus-visible{outline:2px solid #e9d9b0;outline-offset:-2px;border-radius:10px}`}</style>
-              {[['newApplication','Portal','admissions'],['forms','Forms','reports'],['applications','Applications','students'],['ledger','Ledger','studentfeeledger'],['exam','Exam reg.','exams'],['sessions','Sessions','timetable']].map(([key,label,icon]) => (
+              {[['newApplication','Portal','admissions'],['forms','Forms','formcollection'],['applications','Applications','students'],['ledger','Ledger','studentfeeledger'],['exam','Exam reg.','exams'],['sessions','Sessions','timetable']].map(([key,label,icon]) => (
                 <button key={key} type="button" role="tab" aria-selected={moduleView===key} className={'adm-nb'+(moduleView===key?' on':'')} onClick={()=>{setModuleView(key);window.scrollTo({top:0})}}>
                   <span className="adm-bi"><NavIcon id={icon} size={20} /></span><span>{label}</span>
                 </button>
@@ -5120,7 +5120,7 @@ export default function Admissions({ onNavigate } = {}) {
           ) : null}
           {!isMobile && (
             <nav className="px-tabs" role="tablist" aria-label="Admissions sections">
-              {[['newApplication','Admission Portal','admissions'],['forms','Form Collection','reports'],['applications','Applications','students'],['ledger','Student Ledger','studentfeeledger'],['exam','Exam Registration','exams'],['sessions','Sessions','timetable']].map(([key,label,icon]) => (
+              {[['newApplication','Admission Portal','admissions'],['forms','Form Collection','formcollection'],['applications','Applications','students'],['ledger','Student Ledger','studentfeeledger'],['exam','Exam Registration','exams'],['sessions','Sessions','timetable']].map(([key,label,icon]) => (
                 <button key={key} type="button" role="tab" aria-selected={moduleView===key} className={'px-tab' + (moduleView===key ? ' on' : '')} onClick={()=>setModuleView(key)}>
                   <NavIcon id={icon} size={15} />{label}
                 </button>
@@ -5150,8 +5150,7 @@ export default function Admissions({ onNavigate } = {}) {
         ) : moduleView === 'exam' ? (
           <ExamRegistrationAdmin canWrite={checkPermission(userRole, 'create')} />
         ) : moduleView === 'forms' ? (
-          <AdmissionFormCollection canWrite={checkPermission(userRole, 'create')} canDelete={checkPermission(userRole, 'delete')}
-            canExport={checkPermission(userRole, 'export')} currentUser={getSessionInfo()} onNavigate={onNavigate} />
+          <AdmissionFormCollection currentUser={getSessionInfo()} onNavigate={onNavigate} />
         ) : moduleView === 'sessions' ? (
           <SessionManager darkMode={darkMode} onChanged={loadAll} apps={apps} />
         ) : (

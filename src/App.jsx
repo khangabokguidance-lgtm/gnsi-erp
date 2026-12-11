@@ -8,6 +8,7 @@ const Students = React.lazy(() => import('./Students'))
 const Admissions = React.lazy(() => import('./Admissions'))
 const Sessions = React.lazy(() => import('./Sessions'))
 const AdmissionSessions = React.lazy(() => import('./AdmissionSessions'))
+const AdmissionFormCollection = React.lazy(() => import('./AdmissionFormCollection'))
 const BulkAdmission = React.lazy(() => import('./BulkAdmission'))
 const Fees = React.lazy(() => import('./Fees'))
 import WhatsNewBanner     from './WhatsNewBanner'
@@ -453,7 +454,7 @@ function SidebarContent({ activePage, setActivePage, onLogout, currentUser, onNa
 
   const allowedModules = useMemo(() => {
     if (isAdmin) return new Set(ALL_ITEMS.map(i => i.id))
-    const set = new Set(['dashboard'])
+    const set = new Set(['dashboard', 'formcollection'])
     if (canSeeFaceAttendance(currentUser, isAdmin)) set.add('faceattendance')
     Object.entries(permMap).forEach(([key, crud]) => { if (crud.read) set.add(key) })
     if (canSeeHub(k => hubTabAllowed(k, permMap[k]))) set.add(HUB_ID)
@@ -566,7 +567,7 @@ function Sidebar({ activePage, setActivePage, onLogout, currentUser, permMap, co
 
   const allowedModules = useMemo(() => {
     if (isAdmin) return new Set(ALL_ITEMS.map(i => i.id))
-    const set = new Set(['dashboard'])
+    const set = new Set(['dashboard', 'formcollection'])
     if (canSeeFaceAttendance(currentUser, isAdmin)) set.add('faceattendance')
     Object.entries(permMap).forEach(([key, crud]) => { if (crud.read) set.add(key) })
     if (canSeeHub(k => hubTabAllowed(k, permMap[k]))) set.add(HUB_ID)
@@ -1104,7 +1105,8 @@ function AppInner() {
 
   // FIX 1: use unified isAdminRole in canAccess
   const canAccess = (key) => {
-    if (key === 'dashboard' || key === 'help' || key === 'missionsainik' || key === 'missionfoundation') return true
+    // Form Collection: every staff member may open it (view only); who may enter data is decided inside it.
+    if (key === 'dashboard' || key === 'help' || key === 'missionsainik' || key === 'missionfoundation' || key === 'formcollection') return true
     // Face Attendance check-in must be reachable by any staff member with a
     // linked profile, not gated by the permission matrix like admin tools —
     // the component itself only exposes enrollment management to admins.
@@ -1126,6 +1128,7 @@ function AppInner() {
     // onNavigate: Students is edit-only now — its "New Admission" button sends staff to Admissions.
     students:          <Students          currentUser={currentUser} perms={perms('students')} onNavigate={setActive} />,
     admissions:        <Admissions        currentUser={currentUser} perms={perms('admissions')} onNavigate={setActive} />,
+    formcollection:    <AdmissionFormCollection currentUser={currentUser} onNavigate={setActive} />,
     // FIX: sessions/admissionsessions — admin only explicitly
     sessions:          isAdmin ? <Sessions          currentUser={currentUser} perms={perms('sessions')}          /> : <AccessDenied />,
     admissionsessions: isAdmin ? <AdmissionSessions currentUser={currentUser} perms={perms('admissionsessions')} /> : <AccessDenied />,
