@@ -40,7 +40,8 @@ const EMPTY = { form_no: '', student_name: '', course: '', current_class: '', sc
 
 // Any staff member may open this page and view it. Entering data (add, edit, roll numbers, export) is for admins and the
 // staff named in admission_form_editors (Jemsh, Ranbir, Praveen) — the database decides, through
-// admission_forms_can_write(), and its row rules refuse writes from anyone else. Deleting is for admins only.
+// admission_forms_can_write(), and its row rules refuse writes from anyone else. Deleting is for admins only
+// (Admin, Administrator, Co-Admin): the page hides the button and the database checks admission_forms_is_true_admin().
 export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const [canWrite, setCanWrite] = useState(false)
   const canDelete = canWrite && isAdminRole(currentUser?.role)
@@ -168,9 +169,13 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     if (error) flash(false, error.message); else { flash(true, `${r.form_no}: GPay payment confirmed.`); reload() }
   }
   const remove = async r => {
+    if (!canDelete) { flash(false, 'Only an admin can delete a form.'); return }
     if (!window.confirm(`Delete form ${r.form_no} (${r.student_name})? This cannot be undone. Use “Cancelled” to keep a record instead.`)) return
-    const { error } = await supabase.from('admission_forms').delete().eq('id', r.id)
-    if (error) flash(false, error.message); else { flash(true, `Form ${r.form_no} deleted.`); reload() }
+    // .select() returns the deleted rows: the database's row rules refuse a non-admin silently (0 rows), so check the count.
+    const { data, error } = await supabase.from('admission_forms').delete().eq('id', r.id).select('id')
+    if (error) flash(false, error.message)
+    else if (!data?.length) flash(false, `Form ${r.form_no} was not deleted: only an admin can delete a form.`)
+    else { flash(true, `Form ${r.form_no} deleted.`); reload() }
   }
 
   // Step 4: a checked form becomes a candidate of the linked entrance exam (roll number + application number).
