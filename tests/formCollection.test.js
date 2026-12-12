@@ -262,3 +262,13 @@ test('paper form: only the basics + payment are compulsory; missing fields are l
   assert.deepEqual(missingFields({ ...ok.row, status: 'Verified' }), ['verified by'])
   assert.ok(missingFields({ ...ok.row, details: { ...ok.row.details, idp: 'Yes' } }).includes('photocopies attached'))
 })
+
+test('update bar: a new deploy is noticed from the entry file name in index.html', async () => {
+  const { entryScript, isNewVersion } = await import('../src/lib/updateCheck.js')
+  const html = '<script type="module" crossorigin src="/assets/index-AbC123.js"></script><link rel="stylesheet" href="/assets/index-x.css">'
+  assert.equal(entryScript(html), '/assets/index-AbC123.js')
+  assert.equal(entryScript('<p>no script</p>'), '')
+  assert.equal(isNewVersion('/assets/index-AbC123.js', '/assets/index-ZZZ.js'), true)
+  assert.equal(isNewVersion('/assets/index-AbC123.js', '/assets/index-AbC123.js'), false)
+  assert.equal(isNewVersion('/assets/index-AbC123.js', ''), false)
+})
