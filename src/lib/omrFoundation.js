@@ -56,7 +56,7 @@ export function foundationKit({ tests = [], papersByTest = {}, allMarks = [], al
         }
       }
       const summary = `• ${seen.size} student${seen.size === 1 ? '' : 's'} × ${papers.length} subjects\n${replaced ? `• ${replaced} subject mark${replaced === 1 ? '' : 's'} already saved — replaced\n` : ''}• everyone else’s marks stay`
-      return { rows, unmatched, matchedCount: seen.size, replaced, summary }
+      return { rows, unmatched, matchedCount: rows.length ? seen.size : 0, replaced, summary, sectionsSkipped: !rows.length && seen.size > 0 }   // no rows = nothing would be saved, so do not report students as matched
     },
   }
 }

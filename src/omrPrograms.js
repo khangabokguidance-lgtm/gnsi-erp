@@ -98,7 +98,7 @@ export function foundationProgram({ tests = [], papersByTest = {}, allPapersByTe
     async prepareSave(args) {
       const plan = K.plan(args), test = args.test
       return {
-        matchedCount: plan.matchedCount, unmatched: plan.unmatched, summary: plan.summary,
+        matchedCount: plan.matchedCount, unmatched: plan.unmatched, summary: plan.summary, noSubjects: plan.sectionsSkipped,
         commit: async () => {
           const { error } = await supabase.from('mission_foundation_marks').upsert(plan.rows, { onConflict: 'test_id,student_id,subject' })
           if (error) throw error

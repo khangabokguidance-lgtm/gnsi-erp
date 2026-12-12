@@ -1,0 +1,124 @@
+/* Download Brochure band — GNSI brand: navy #0E3266/#081F45, gold #F2C14E/#C9950C, cream #FBF7EC */
+.brx {
+  background: linear-gradient(135deg, #0E3266 0%, #081F45 100%);
+  color: #FBF7EC;
+  padding: 3rem 1rem;
+  border-top: 4px solid #F2C14E;
+  border-bottom: 4px solid #F2C14E;
+}
+.brx-wrap {
+  max-width: 1040px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(180px, 300px) 1fr;
+  gap: 2.5rem;
+  align-items: center;
+}
+.brx-cover {
+  display: block;
+  border: 3px solid #F2C14E;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .4);
+  transform: rotate(-2deg);
+  transition: transform .25s ease;
+}
+.brx-cover:hover, .brx-cover:focus-visible { transform: rotate(0) scale(1.02); }
+.brx-cover img { display: block; width: 100%; height: auto; }
+.brx-kicker {
+  display: inline-block;
+  font-family: Montserrat, 'Plus Jakarta Sans', Inter, sans-serif;
+  font-weight: 700;
+  font-size: .78rem;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: #081F45;
+  background: #F2C14E;
+  padding: .35rem .8rem;
+  border-radius: 999px;
+}
+.brx h2 {
+  font-family: Montserrat, 'Plus Jakarta Sans', Inter, sans-serif;
+  font-weight: 800;
+  font-size: clamp(2rem, 4.5vw, 3rem);
+  line-height: 1.1;
+  margin: .8rem 0 .6rem;
+  color: #FBF7EC;
+}
+.brx h2 em {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-weight: 700;
+  color: #F2C14E;
+}
+.brx-lead {
+  font-family: Montserrat, 'Plus Jakarta Sans', Inter, sans-serif;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: rgba(251, 247, 236, .9);
+  margin: 0 0 1rem;
+  max-width: 560px;
+}
+.brx-meta { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; margin: 0 0 1.4rem; }
+.brx-meta li {
+  font-size: .8rem;
+  font-weight: 600;
+  border: 1px solid rgba(242, 193, 78, .6);
+  color: #F2C14E;
+  padding: .25rem .7rem;
+  border-radius: 999px;
+}
+.brx-actions { display: flex; flex-wrap: wrap; gap: .8rem; }
+.brx-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  font-family: Montserrat, 'Plus Jakarta Sans', Inter, sans-serif;
+  font-weight: 700;
+  font-size: 1rem;
+  padding: .85rem 1.5rem;
+  border-radius: 8px;
+  text-decoration: none;
+  transition: transform .15s ease, background .15s ease;
+}
+.brx-btn:hover { transform: translateY(-2px); }
+.brx-btn-gold { background: #F2C14E; color: #081F45; box-shadow: 0 6px 18px rgba(242, 193, 78, .35); }
+.brx-btn-gold:hover { background: #C9950C; color: #FBF7EC; }
+.brx-btn-line { border: 2px solid #FBF7EC; color: #FBF7EC; }
+.brx-btn-line:hover { background: rgba(251, 247, 236, .1); }
+.brx-call { margin: 1.2rem 0 0; font-size: .92rem; color: rgba(251, 247, 236, .85); }
+.brx-call a { color: #F2C14E; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.brx-close {
+  margin: .4rem 0 0;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  color: #F2C14E;
+  font-size: 1.05rem;
+}
+@media (max-width: 700px) {
+  .brx { padding: 2.2rem 1rem; }
+  .brx-wrap { grid-template-columns: 1fr; gap: 1.6rem; text-align: center; }
+  .brx-cover { max-width: 220px; margin: 0 auto; }
+  .brx-lead { margin-left: auto; margin-right: auto; }
+  .brx-meta, .brx-actions { justify-content: center; }
+  .brx-btn { flex: 1 1 100%; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brx-cover, .brx-btn { transition: none; transform: none; }
+}
+
+/* Paid prospectus: price + /prospectus page */
+.brx-price { display: inline-block; margin: 0 0 1rem; padding: .25rem .9rem; border-radius: 999px; background: #F2C14E; color: #081F45; font: 800 1rem Montserrat, sans-serif; }
+.prx { min-height: 100vh; background: #081F45; font-family: Montserrat, system-ui, sans-serif; }
+.prx-home { display: inline-block; margin: 1rem 1.2rem 0; color: #F2C14E; font-weight: 700; text-decoration: none; font-size: .9rem; }
+.prx-band { padding-top: 1.5rem; }
+.prx-cover { cursor: default; }
+.prx-h { font-family: Montserrat, sans-serif; font-size: clamp(1.8rem, 4vw, 2.6rem); color: #FBF7EC; margin: .3rem 0 .4rem; }
+.prx-h em { font-family: 'Playfair Display', serif; color: #F2C14E; }
+.prx-price { font: 400 3rem/1 'Bebas Neue', Oswald, sans-serif; color: #F2C14E; margin: 0 0 .8rem; letter-spacing: .03em; }
+.prx-steps { color: #FBF7EC; padding-left: 1.3rem; margin: 0 0 1rem; line-height: 1.6; text-align: left; }
+.prx-steps li { margin-bottom: .55rem; }
+.prx-steps small { color: rgba(251, 247, 236, .75); }
+.prx-steps a { color: #F2C14E; font-weight: 700; }
+.prx-num { font-size: 1.2rem; letter-spacing: .04em; color: #F2C14E; }
+.prx-copy { margin-left: .4rem; padding: .2rem .6rem; border: 1px solid #F2C14E; border-radius: 6px; background: transparent; color: #F2C14E; font: 600 .78rem Montserrat, sans-serif; cursor: pointer; }

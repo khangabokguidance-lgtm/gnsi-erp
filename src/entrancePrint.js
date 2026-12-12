@@ -5,7 +5,7 @@
 // the print window shares the portal's origin, so an unescaped candidate
 // name could run script with the staff session.
 
-import { esc, fmtDate, hallTicketNo, sectionRanges } from './entranceCore'
+import { esc, fmtDate, hallTicketNo, sectionRanges, examSections } from './entranceCore'
 
 import { getInstitute } from './systemSettings'
 
@@ -51,7 +51,7 @@ export function openPrint(title, body, extraCss = '', win = null) {
 // Full HTML document (also used for on-screen previews in an iframe).
 export function wrapDoc(title, body, extraCss = '', autoPrint = false) {
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${BASE_CSS}${extraCss}</style></head><body>${body}
-    ${autoPrint ? "<script>window.addEventListener('load',function(){setTimeout(function(){window.print()},350)})</script>" : ''}</body></html>`
+    ${autoPrint ? "<script>window.addEventListener('load',function(){var go=function(){setTimeout(function(){window.print()},350)};(document.fonts&&document.fonts.ready?document.fonts.ready.then(go,go):go())})</script>" : ''}</body></html>`
 }
 
 const crest = (right, sub = 'Entrance Examination') => `
@@ -105,78 +105,147 @@ export function hallTicketHtml(c, exam, { photo, qr } = {}) {
     </div></div>`
 }
 
-// ── Admit card / registration slip (NTA-style layout) ─────────────────────────────────
+// ── Admit card / registration slip (NTA-style layout, GNSI premium look) ───────────────
 // slip = true → "Registration confirmation": same page without roll number, room and seat, which are only printed
-// once staff issue the hall ticket.
+// once staff issue the hall ticket. Logo + "11 Years of Legacy" seal come from /cert/logo.webp and
+// /brand/gnsi-11-years-seal.webp on the site itself.
+const BRAND_PHONES = '+91 76309 44831 · +91 98562 69094'
+const BRAND_WEB = 'www.guidancekhangabok.in'
+const asset = path => (typeof location !== 'undefined' ? location.origin : '') + path
+const ADMIT_CSS = `
+  .ac{font-family:Montserrat,'Segoe UI',Arial,sans-serif;color:#1A2340;border:.5mm solid #0E3266;background:#fff}
+  .ac *{box-sizing:border-box}
+  .ac-hero{position:relative;background:radial-gradient(120% 160% at 85% 0%,#1B4C93 0%,#0E3266 45%,#081F45 100%);color:#fff;padding:3.4mm 6mm 3mm;border-bottom:.9mm solid #F2C14E}
+  .ac-hero:before{content:'';position:absolute;inset:1.6mm;border:.3mm solid rgba(242,193,78,.7);pointer-events:none}
+  .ac-hd{position:relative;display:grid;grid-template-columns:20mm 1fr 23mm;align-items:center;gap:4mm}
+  .ac-hd .lg{width:20mm;display:block}
+  .ac-hd .sl{width:23mm;display:block}
+  .ac-nm{text-align:center}
+  .ac-nm .g{font:900 27px/1 Montserrat,sans-serif;letter-spacing:.06em}
+  .ac-nm .s{display:flex;align-items:center;justify-content:center;gap:2.4mm;margin-top:1.2mm;font:800 10px Montserrat,sans-serif;letter-spacing:.24em;color:#F2C14E}
+  .ac-nm .s:before,.ac-nm .s:after{content:'';width:8mm;height:.3mm;background:#F2C14E}
+  .ac-nm .p{margin-top:1.2mm;font-size:8px;letter-spacing:.06em;color:rgba(255,255,255,.82)}
+  .ac-nm .y{margin-top:.8mm;font:italic 600 11px 'Playfair Display',Georgia,serif;color:#F2C14E}
+  .ac-title{text-align:center;padding:2mm 4mm;border-bottom:.4mm solid #0E3266;background:#FBF7EC}
+  .ac-title .a{font:800 11px Montserrat,sans-serif;letter-spacing:.3em;color:#C9950C}
+  .ac-title .b{font:800 14px Montserrat,sans-serif;color:#0E3266;text-transform:uppercase;letter-spacing:.03em;margin-top:.6mm}
+  table.ag{width:100%;border-collapse:collapse;table-layout:fixed}
+  table.ag td{border:.3mm solid #0E3266;padding:1.3mm 2.4mm;vertical-align:top;font-size:10.5px}
+  .ag .l{display:block;font:800 7.6px Montserrat,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#5B6480;margin-bottom:.5mm}
+  .ag .v{font-weight:700;font-size:11.5px}
+  .ag .big{font:400 22px/1 'Bebas Neue',Oswald,'Arial Narrow',sans-serif;letter-spacing:.1em;color:#0E3266}
+  .ag .nm{font:800 14px Montserrat,sans-serif;color:#0E3266;letter-spacing:.03em}
+  .ag .hl{background:#FBF7EC}
+  .ac .tba{display:inline-block;white-space:nowrap;background:#F2C14E;color:#0E3266;font:800 9.2px Montserrat,sans-serif;letter-spacing:0;padding:.4mm 1.6mm;border-radius:.8mm}
+  .ag td.ph{text-align:center;vertical-align:middle;padding:1.6mm}
+  .ac-ph{width:31mm;height:38mm;margin:0 auto;border:.3mm solid #0E3266;outline:.5mm solid #C9950C;outline-offset:.6mm;background:#FBF7EC;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:8.5px;color:#8A93A8}
+  .ac-ph img{width:100%;height:100%;object-fit:cover}
+  .ac-sg{width:40mm;height:11mm;margin:0 auto;border:.3mm dashed #C9950C;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:8px;color:#8A93A8}
+  .ac-sg img{max-width:100%;max-height:100%;object-fit:contain}
+  .ag .cap{display:block;font:700 7.6px Montserrat,sans-serif;letter-spacing:.08em;color:#5B6480;margin-bottom:1mm;text-transform:uppercase}
+  .ac-qr{display:flex;align-items:center;gap:2.4mm}
+  .ac-qr img{width:19mm;height:19mm}
+  .ac-qr span{font-size:8px;color:#5B6480;line-height:1.35}
+  .ac-when{text-align:center}
+  .ac-when .d{font:400 22px/1.1 'Bebas Neue',Oswald,sans-serif;letter-spacing:.06em;color:#0E3266}
+  .ac-when .t{font-weight:800;font-size:12.5px;margin-top:.8mm}
+  .ac-ins{padding:2mm 3mm;font-size:9.2px;line-height:1.42;border-left:.3mm solid #0E3266;border-right:.3mm solid #0E3266}
+  .ac-ins ol{margin:0;padding-left:4.5mm;columns:2;column-gap:6mm}.ac-ins li{margin-bottom:1mm;break-inside:avoid}
+  .ac-ins .h{font:800 8.6px Montserrat,sans-serif;letter-spacing:.2em;color:#C9950C;margin-bottom:1.2mm}
+  table.as{width:100%;border-collapse:collapse;font-size:10.5px}
+  table.as th{background:#0E3266;color:#F2C14E;font:800 8.4px Montserrat,sans-serif;letter-spacing:.12em;text-transform:uppercase;padding:1.8mm 2mm;border:.3mm solid #0E3266}
+  table.as td{border:.3mm solid #0E3266;padding:1.2mm 2.4mm;font-weight:600}
+  table.as td.c{text-align:center}
+  table.as td.tier{text-align:center;font-weight:800;color:#0E3266;background:#FBF7EC}
+  table.as tr.tot td{background:#FBF7EC;font-weight:800}
+  .ac-sig{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;padding:8mm 7mm 1.6mm;font-size:9px;text-align:center;color:#5B6480;border-left:.3mm solid #0E3266;border-right:.3mm solid #0E3266}
+  .ac-sig div{border-top:.3mm solid #0E3266;padding-top:1.2mm;font-weight:700}
+  .ac-ft{background:linear-gradient(90deg,#C9950C,#F2C14E 30%,#F7D57E 50%,#F2C14E 70%,#C9950C);color:#081F45;padding:2.2mm 5mm;display:flex;justify-content:space-between;align-items:center;font:800 10px Montserrat,sans-serif}
+  .ac-ft i{font:italic 700 11.5px 'Playfair Display',Georgia,serif}
+  .ac-slip{padding:1.8mm 3mm;background:#FFF5E0;border-bottom:.3mm solid #0E3266;font-size:10px}
+  @media print{.ac,.ac *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+`
+export const ADMIT_FONTS = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@400;600;700;800;900&family=Playfair+Display:ital,wght@0,700;1,600;1,700&display=swap">'
+// Layout follows the official (SSC / NTA) e-admit card grid: roll no., timings, photo + signature, venue, instructions,
+// subject table with questions and marks. Blank exam values print as a yellow "To be announced".
 export function admitCardHtml(c, exam, { photo, signature, qr, slip = false } = {}) {
   const rd = c.reg_details || {}
-  const cell = (k, v, wide) => `<tr><td style="width:${wide ? '30%' : '42%'};color:#5d6b82;border:none;padding:3px 0;vertical-align:top">${k}</td><td style="border:none;padding:3px 0;font-weight:600">${esc(v || '—')}</td></tr>`
   const defaults = [
-    'Bring a printed copy of this admit card and one original photo identity proof (school ID / Aadhaar). Entry is not allowed without them.',
-    `Report at the centre by ${exam.reporting_time || '30 minutes before the exam'}. No candidate is allowed after the exam has started.`,
-    'Carry only a blue/black ball-point pen. Calculators, mobile phones, smart watches and any electronic device are not permitted.',
-    'Occupy only the seat allotted to you. Do not leave the hall before the exam ends.',
-    'Any unfair means or impersonation will lead to disqualification. The decision of the Controller of Examinations is final.',
-    'Check that the photograph and details on this card are correct; report any mistake to the office before the exam.',
+    'Bring this admit card (printed) and one original photo ID (school ID or Aadhaar) with the same date of birth. Entry is not allowed without them.',
+    `Report at the centre by ${exam.reporting_time || 'the reporting time'}. No candidate is allowed in after the exam has started.`,
+    'Carry only a blue / black ball-point pen. Mobile phones, calculators, smart watches and any electronic device are not allowed.',
+    'Sit only on the seat given to you. Do not leave the hall before the exam ends.',
+    'Unfair means or impersonation will lead to disqualification. The decision of the Controller of Examinations is final.',
+    'Check that the photograph and details on this card are correct. Report any mistake to the office before the exam.',
   ]
   const instructions = String(exam.instructions || '').split(/\n+/).filter(Boolean)
   const list = instructions.length ? instructions : defaults
-  const half = Math.ceil(list.length / 2)
-  const ol = (items, start) => `<ol start="${start}" style="margin:0 0 0 16px;padding:0">${items.map(i => `<li style="margin-bottom:3px">${esc(i)}</li>`).join('')}</ol>`
   const fee = Number(exam.application_fee) || 0
-  return `<div class="page" style="padding:4mm 0">
-    <div style="border:2px solid #132a4f">
-      <div style="display:flex;align-items:center;gap:14px;padding:10px 14px;border-bottom:3px double #132a4f;background:#f4f7fb">
-        <div style="width:54px;height:54px;border-radius:50%;background:#132a4f;color:#fff;display:flex;align-items:center;justify-content:center;font:700 16px Georgia,serif">GNSI</div>
-        <div style="flex:1;text-align:center">
-          <div style="font:700 17px Georgia,serif;color:#132a4f;letter-spacing:.04em">${esc(inst().name)}</div>
-          <div style="font-size:10.5px;color:#5d6b82">${esc(inst().address)}</div>
-          <div style="margin-top:5px;display:inline-block;background:#132a4f;color:#fff;padding:3px 14px;font-weight:700;letter-spacing:.14em;font-size:12.5px">${slip ? 'REGISTRATION CONFIRMATION SLIP' : 'ADMIT CARD'}</div>
-          <div style="font-weight:700;font-size:13px;margin-top:4px">${esc(exam.exam_name)}</div>
-        </div>
-        <div style="width:80px;text-align:center">${qr ? `<img src="${esc(qr)}" style="width:78px;height:78px">` : ''}<div style="font-size:8.5px;color:#5d6b82">Scan to verify</div></div>
-      </div>
-      ${slip ? `<div style="margin:10px 14px 0;padding:7px 12px;background:#fff5e0;border:1px solid #eadbb2;font-size:11.5px"><b>Your admit card is not issued yet.</b> Seat, room and roll number are printed on the admit card, which you can download from the same page once the hall tickets are issued. Keep this slip safe.</div>` : ''}
-      <div style="display:flex;gap:14px;padding:12px 14px">
-        <table style="flex:1;border-collapse:collapse;font-size:12px">
-          ${cell('Application No.', c.application_no, true)}
-          ${slip ? '' : cell('Roll No.', hallTicketNo(exam.id, c.roll_number), true)}
-          ${cell("Candidate's Name", c.student_name, true)}
-          ${cell("Father's Name", c.father_name, true)}
-          ${cell("Mother's Name", c.mother_name, true)}
-          ${cell('Date of Birth', c.dob ? fmtDate(c.dob) : '', true)}
-          ${cell('Gender / Category', [c.gender, c.category].filter(Boolean).join(' / '), true)}
-          ${cell('Class applied for', c.class_studying || exam.class_target, true)}
-          ${cell('Medium / Nationality', [rd.medium, rd.nationality].filter(Boolean).join(' / '), true)}
-          ${cell('Contact', [c.phone, c.email].filter(Boolean).join(' · '), true)}
-          ${cell('Address', c.address, true)}
-        </table>
-        <div style="width:128px;text-align:center">
-          <div style="width:118px;height:146px;border:1.5px solid #132a4f;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#faf8f3;margin:0 auto">
-            ${photo ? `<img src="${esc(photo)}" style="width:100%;height:100%;object-fit:cover">` : '<span class="muted" style="font-size:9.5px;padding:6px">Paste recent passport photograph</span>'}
-          </div>
-          <div style="width:118px;height:42px;border:1.5px solid #132a4f;margin:8px auto 0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#fff">
-            ${signature ? `<img src="${esc(signature)}" style="max-width:100%;max-height:100%;object-fit:contain">` : '<span class="muted" style="font-size:9px">Candidate\'s signature</span>'}
-          </div>
-        </div>
-      </div>
-      <table class="grid" style="margin:0 14px 10px;width:calc(100% - 28px)">
-        <tr><th>Exam date</th><th>Reporting time</th><th>Exam time</th><th>Duration</th><th>Examination centre</th>${slip ? '' : '<th>Room / Seat</th>'}</tr>
-        <tr><td>${esc(fmtDate(exam.exam_date))}</td><td>${esc(exam.reporting_time || '—')}</td><td>${esc(exam.exam_time || '—')}</td>
-        <td>${exam.duration_mins ? esc(exam.duration_mins) + ' min' : '—'}</td><td>${esc(exam.venue || inst().address || 'GNSI')}</td>${slip ? '' : `<td>${esc(c.room || '—')}${c.seat_no ? ` / ${esc(c.seat_no)}` : ''}</td>`}</tr>
-      </table>
-      <div style="margin:0 14px 10px;font-size:11px"><b>Application fee:</b> ${fee > 0 ? `₹${fee.toLocaleString('en-IN')} — ${esc(c.fee_status || 'Unpaid')}${c.fee_ref ? ` (ref ${esc(c.fee_ref)}${c.fee_paid_on ? `, ${esc(fmtDate(c.fee_paid_on))}` : ''})` : ''}` : 'No fee'}</div>
-      <div style="margin:0 14px 10px;border:1px solid #c9d3e3;padding:8px 12px;font-size:10.5px;background:#fafcff">
-        <div style="font-weight:700;margin-bottom:4px;letter-spacing:.06em">IMPORTANT INSTRUCTIONS</div>
-        <div style="display:flex;gap:18px"><div style="flex:1">${ol(list.slice(0, half), 1)}</div><div style="flex:1">${ol(list.slice(half), half + 1)}</div></div>
-      </div>
-      <div style="display:flex;justify-content:space-between;padding:20px 14px 10px;font-size:10.5px">
-        <div>Signature of the candidate<br><br>______________</div>
-        <div style="text-align:center">Signature of the invigilator<br><br>______________</div>
-        <div style="text-align:right">Controller of Examinations<br><br>______________</div>
-      </div>
-      <div style="text-align:center;font-size:9px;color:#5d6b82;padding:0 14px 8px">Computer-generated ${slip ? 'confirmation slip' : 'admit card'} · ${esc(inst().name)}</div>
-    </div></div>`
+  const TBA = '<span class="tba">To be announced</span>'
+  const val = v => (v ? esc(v) : TBA)
+  const cell = (label, v, cls = 'v', extra = '') => `<td ${extra}><span class="l">${label}</span><span class="${cls}">${v}</span></td>`
+  const secs = examSections(exam).filter(x => x && x.name)
+  const qs = x => Number(x.questions) || 0
+  const totQ = secs.reduce((t, x) => t + qs(x), 0), totM = secs.reduce((t, x) => t + qs(x) * (Number(x.marks_each) || 0), 0)
+  const letters = 'ABCDEFGHIJ'
+  const mark = asset('/gnsi-mark.webp'), seal = asset('/brand/gnsi-11-years-seal.webp')
+  const when = exam.exam_date ? esc(fmtDate(exam.exam_date)) : TBA
+  return `${ADMIT_FONTS}<style>${ADMIT_CSS}</style><div class="page"><div class="ac">
+    <div class="ac-hero"><div class="ac-hd">
+      <img class="lg" src="${mark}" alt="GNSI">
+      <div class="ac-nm"><div class="g">GUIDANCE</div><div class="s">NAVODAYA &amp; SAINIK INSTITUTE</div>
+        <div class="p">${esc(inst().address)} · ${BRAND_PHONES} · ${BRAND_WEB}</div>
+        <div class="y">Celebrating 11 Years of Success</div></div>
+      <img class="sl" src="${seal}" alt="11 Years of Legacy">
+    </div></div>
+    <div class="ac-title"><div class="a">${slip ? 'REGISTRATION SLIP FOR' : 'e-ADMIT CARD FOR'}</div><div class="b">${esc(exam.exam_name)}</div></div>
+    ${slip ? `<div class="ac-slip"><b>This is not the admit card yet.</b> Roll number, room and seat are printed on the admit card, which you can download from the same page once it is issued.</div>` : ''}
+    <table class="ag">
+      <colgroup><col style="width:33%"><col style="width:27%"><col style="width:40%"></colgroup>
+      <tr>
+        <td>${qr ? `<div class="ac-qr"><img src="${esc(qr)}" alt=""><span>Scan to verify<br>this ${slip ? 'slip' : 'admit card'}<br>at the gate</span></div>` : ''}</td>
+        ${cell('Application No.', esc(c.application_no || '—'), 'big', 'colspan="2" style="vertical-align:middle"')}
+      </tr>
+      <tr>
+        ${cell(slip ? 'Roll No.' : 'Roll No. (use at the gate)', slip ? 'Given on the admit card' : esc(hallTicketNo(exam.id, c.roll_number)), slip ? 'v' : 'big', 'class="hl"')}
+        ${cell('Gender', esc(c.gender || '—'))}
+        ${cell('Category', esc(c.category || '—'))}
+      </tr>
+      <tr>
+        ${cell('Exam date', when)}
+        ${cell('Reporting time', val(exam.reporting_time))}
+        ${cell('Exam time', val(exam.exam_time))}
+      </tr>
+      <tr>
+        <td colspan="2">
+          <span class="l">Candidate's name</span><div class="nm" style="margin-bottom:1.6mm">${esc(String(c.student_name || '').toUpperCase())}</div>
+          <span class="l">Father's name</span><div class="v" style="margin-bottom:1.4mm">${esc(c.father_name || '—')}</div>
+          <span class="l">Mother's name</span><div class="v" style="margin-bottom:1.4mm">${esc(c.mother_name || '—')}</div>
+          ${rd.course ? `<span class="l">Course</span><div class="v" style="margin-bottom:1.4mm">${esc(rd.course)}</div>` : ''}
+          <span class="l">Class applied for · Medium</span><div class="v">${esc([c.class_studying || exam.class_target, rd.medium].filter(Boolean).join(' · ') || '—')}</div>
+        </td>
+        <td class="ph" rowspan="2"><span class="cap">Photograph of the candidate</span><div class="ac-ph">${photo ? `<img src="${esc(photo)}" alt="">` : 'Paste a recent<br>passport-size photo'}</div>
+          <span class="cap" style="margin-top:2.4mm">Signature of the candidate</span><div class="ac-sg">${signature ? `<img src="${esc(signature)}" alt="">` : ''}</div></td>
+      </tr>
+      <tr>
+        ${cell('Date of birth', esc(c.dob ? fmtDate(c.dob) : '—'))}
+        ${cell('Application fee', fee > 0 ? `₹${fee.toLocaleString('en-IN')} · ${esc(c.fee_status || 'Unpaid')}` : 'No fee')}
+      </tr>
+      <tr>
+        <td class="ac-when"><span class="l">Date &amp; time of examination</span>${exam.exam_date || exam.exam_time ? `<div class="d">${when}</div><div class="t">${val(exam.exam_time)}</div>` : `<div style="margin-top:1.6mm">${TBA}</div>`}${exam.duration_mins ? `<div class="l" style="margin-top:1mm">Duration ${esc(exam.duration_mins)} min</div>` : ''}</td>
+        <td colspan="2"><span class="l">Examination venue</span><div class="v" style="font-size:12.5px;color:#0E3266">${esc(exam.venue || inst().name)}</div><div style="font-size:10px;margin-top:.6mm">${esc(exam.venue ? '' : inst().address)}</div>
+          ${slip ? '' : `<div style="margin-top:1.6mm"><span class="l" style="display:inline">Room / Seat:</span> <b>${esc([c.room, c.seat_no].filter(Boolean).join(' / ') || '—')}</b></div>`}</td>
+      </tr>
+    </table>
+    <div class="ac-ins"><div class="h">IMPORTANT INSTRUCTIONS</div><ol>${list.map(i => `<li>${esc(i)}</li>`).join('')}</ol></div>
+    <table class="as">
+      <tr><th style="width:18%">Test</th><th>Subject</th><th style="width:20%">No. of questions</th><th style="width:16%">Marks</th></tr>
+      ${secs.map((x, i) => `<tr>${i === 0 ? `<td class="tier" rowspan="${secs.length + 1}">${esc(exam.exam_type === 'Common Entrance Test' ? 'Common Entrance Test' : (exam.exam_type || 'Written test'))}</td>` : ''}<td>${letters[i] || i + 1}. &nbsp;${esc(x.name)}</td><td class="c">${qs(x) ? qs(x) : TBA}</td><td class="c">${qs(x) && Number(x.marks_each) ? qs(x) * Number(x.marks_each) : TBA}</td></tr>`).join('')}
+      <tr class="tot"><td>Total</td><td class="c">${totQ || TBA}</td><td class="c">${totQ && totM ? totM : TBA}</td></tr>
+    </table>
+    <div class="ac-sig"><div>Signature of the candidate</div><div>Signature of the invigilator</div><div>Controller of Examinations</div></div>
+    <div class="ac-ft"><i>Your child's dream. Our guidance.</i><span>${BRAND_PHONES} · ${BRAND_WEB}</span></div>
+  </div></div>`
 }
 
 // ── Attendance sheet (one page per room) ──────────────────────────────────────

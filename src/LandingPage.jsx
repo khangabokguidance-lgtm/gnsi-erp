@@ -18,7 +18,10 @@ import { receiptCheckParams } from './lib/receiptCheckParams';
 // read it. Place LandingPage.css next to this file.
 import './LandingPage.css';
 import { cbtFlashFrom } from './lib/cbtFlash';
-import { QuickServices, AdmissionsBanner, CbtFlashBar, CbtOpenNote, HostelTab, AlumniTab, CareersTab, SiteSearch, ReceiptVerifyForm } from './LandingExtras';
+import { QuickServices, AdmissionsBanner, CbtFlashBar, HostelTab, AlumniTab, CareersTab, SiteSearch, ReceiptVerifyForm } from './LandingExtras';
+import { BrochureBand, BROCHURE_PDF } from './LandingBrochure';
+// The CBT "Live now" pop-up (CbtOpenNote) is no longer shown here; the admission ad takes its place.
+import AdmissionAdPopup from './AdmissionAdPopup';
 import { CreativeFX, LegacySection, JourneySection, BackToTop } from './LandingCreative';
 import MegaMenu, { MenuButton } from './LandingMenu';
 import MajesticFooter from './LandingFooter';
@@ -76,7 +79,8 @@ const STAFF_GROUP_PHOTO_URL = "https://hiqaqdfhopuakaydfkgb.supabase.co/storage/
 const ABOUT_PHOTO_URL = "https://hiqaqdfhopuakaydfkgb.supabase.co/storage/v1/object/public/gnsi-public/banners/gnsi-about-speech-900.jpg";
 const ABOUT_PHOTO_2_URL = "https://hiqaqdfhopuakaydfkgb.supabase.co/storage/v1/object/public/gnsi-public/banners/gnsi-about-guests-1200.jpg";
 const ANDROID_APP_URL = "https://hiqaqdfhopuakaydfkgb.supabase.co/storage/v1/object/public/app/gnsi-parents-app.apk";
-const BROCHURE_URL = "https://hiqaqdfhopuakaydfkgb.supabase.co/storage/v1/object/public/gnsi-public/GNSI-Brochure-2026.pdf";
+// 2027-28 prospectus: sold for ₹200, so links open the /prospectus page (no free PDF).
+const BROCHURE_URL = BROCHURE_PDF;
 
 // ═══ SITE SETTINGS (Website Manager → Settings) ═══
 // Contact details, social links, brochure, app links, founder text and
@@ -127,7 +131,9 @@ function buildSite(cfg) {
     youtube: url('social_youtube', SITE_FALLBACK.youtube),
     instagram: url('social_instagram', SITE_FALLBACK.instagram),
     whatsappChannel: url('social_whatsapp_channel', ''),
-    brochure: url('brochure_url', BROCHURE_URL),
+    // The prospectus is sold for ₹200, so every brochure link opens the paid page
+    // (/prospectus). A PDF link saved in Settings → brochure_url is ignored, so it can't be downloaded free.
+    brochure: BROCHURE_URL,
     apk,
     // Top-bar app icon: Play Store listing once it exists, the APK until then.
     appLink: url('play_store_url', apk),
@@ -1198,10 +1204,14 @@ export default function LandingPage({ onLogin }) {
       alreadyShown = sessionStorage.getItem('gnsi_poster_shown') === '1';
     } catch (err) { /* sessionStorage unavailable — fall back to showing once per tab load */ }
     if (alreadyShown) return;
-    const timer = setTimeout(() => {
+    let timer;
+    const show = () => {
+      // Don't stack on top of the admission ad: wait until it is closed.
+      if (document.querySelector('.ad27-ov')) { timer = setTimeout(show, 4000); return; }
       setPosterState('popup');
       try { sessionStorage.setItem('gnsi_poster_shown', '1'); } catch (err) { /* ignore */ }
-    }, 10000);
+    };
+    timer = setTimeout(show, 10000);
     return () => clearTimeout(timer);
   }, []);
 
@@ -2227,7 +2237,7 @@ window.submitGrievance = async () => {
   </nav>
   <StaffFlashCard onLogin={onLogin} />
   <CbtFlashBar flash={site.cbtFlash} />
-  <CbtOpenNote flash={site.cbtFlash} suppress={isPortalOpen || isFeeOpen || receiptCheckOpen} />
+  <AdmissionAdPopup brochure={site.brochure} suppress={isPortalOpen || isFeeOpen || receiptCheckOpen} />
   <AdmissionsBanner site={site} />
   {/* TICKER */}
   <div className="ticker-wrap">
@@ -2328,9 +2338,9 @@ window.submitGrievance = async () => {
               <img className="adm-ic" src={icWhatsApp} alt="" width={32} height={32} />
               WhatsApp
             </a>
-            <a role="listitem" href={site.brochure} target="_blank" rel="noopener noreferrer" download="" className="adm-link">
+            <a role="listitem" href={site.brochure} className="adm-link">
               <img className="adm-ic" src={icBrochure} alt="" width={32} height={32} />
-              Brochure
+              Prospectus ₹200
             </a>
             <button type="button" role="listitem" onClick={() => goToTab('scholarship')} className="adm-link">
               <img className="adm-ic" src={icDemo} alt="" width={32} height={32} />
@@ -2416,6 +2426,7 @@ window.submitGrievance = async () => {
   {site.creative && <CreativeFX />}
   {site.creative && <BackToTop />}
   <QuickServices goToTab={goToTab} openFee={() => setIsFeeOpen(true)} openPortal={() => setIsPortalOpen(true)} openVerify={() => setVerifyOpen(true)} />
+  {activeTab === 'home' && <BrochureBand href={site.brochure} />}
   {site.creative && activeTab === 'home' && <LegacySection site={site} goToTab={goToTab} />}
   {/* STAFF PHOTO — replaces the old stats ribbon. Shown whole at the
       photo's own 3:2 proportion (no cropping). */}
@@ -6137,9 +6148,9 @@ window.submitGrievance = async () => {
           Apply / Enquire
           <span className="cta-arrow">→</span>
         </a>
-        <a href={site.brochure} download="" target="_blank" rel="noopener" className="cta-btn cta-btn-ghost">
+        <a href={site.brochure} className="cta-btn cta-btn-ghost">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg>
-          Download Brochure
+          Prospectus · ₹200
         </a>
       </div>
 

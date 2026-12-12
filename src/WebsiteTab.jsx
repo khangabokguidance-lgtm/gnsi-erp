@@ -1853,7 +1853,7 @@ function SettingsSection() {
     {key:"creative_effects", label:"Creative Effects (on / off)", type:"text", ph:"on", group:"Homepage Stats"},
     {key:"site_theme", label:"Site Theme (gov / classic)", type:"text", ph:"gov", group:"Homepage Stats"},
     {key:"sections_style", label:"All Sections Grid Style (light / dark)", type:"text", ph:"light", group:"Homepage Stats"},
-    {key:"brochure_url",        label:"Brochure PDF URL",            type:"text",    ph:"https://…/GNSI-Brochure-2026.pdf", group:"Admissions"},
+    {key:"brochure_url",        label:"Brochure PDF URL",            type:"text",    ph:"Not used: the prospectus is sold for ₹200 on /prospectus", group:"Admissions"},
     // Fee
     {key:"upi_id",              label:"UPI ID for Fee Payment",      type:"text",    ph:"gnsikhangabok@upi",  group:"Fee Payment"},
     {key:"upi_qr_url",          label:"UPI QR Code Image URL",       type:"text",    ph:"https://…/gnsi-public/upi-qr.png", group:"Fee Payment"},

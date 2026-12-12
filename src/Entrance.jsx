@@ -229,7 +229,7 @@ function Overview({ exam, exams, allCands, cands, resMap, go, selectExam }) {
                 <div className="ex-dot" style={{ background: PX.goldBg, color: '#8a6118' }}>✦</div>
                 <div><div style={{ fontWeight: 700, color: PX.ink }}>{p.label}</div>
                   <div style={{ fontSize: 12, color: PX.sub, marginTop: 3 }}>{p.sections.map(s => s.name).join(' · ')}</div>
-                  <div style={{ fontSize: 12, color: PX.faint, marginTop: 3 }}>{t.questions} questions · {t.marks} marks · {p.duration_mins} min</div></div>
+                  <div style={{ fontSize: 12, color: PX.faint, marginTop: 3 }}>{t.questions ? `${t.questions} questions · ${t.marks} marks · ${p.duration_mins} min` : 'Questions & marks: type them when announced'}{p.total_seats ? ` · ${p.total_seats} seats` : ''}</div></div>
               </button>
             )
           })}
@@ -339,9 +339,9 @@ const blankExam = () => {
   const p = PATTERN_PRESETS[0]
   const t = patternTotals(p.sections)
   return {
-    exam_name: '', exam_type: p.exam_type, class_target: p.class_target, exam_date: '', exam_time: '10:00', reporting_time: '09:00',
+    exam_name: p.name || '', exam_type: p.exam_type, class_target: p.class_target, exam_date: '', exam_time: '10:00', reporting_time: '09:00',
     duration_mins: p.duration_mins, venue: 'GNSI, Khangabok', status: 'Scheduled', instructions: '', app_open: '', app_close: '',
-    application_fee: 0, total_seats: '', negative_marks: 0, passing_marks: Math.round(t.marks * 0.4),
+    application_fee: 0, total_seats: p.total_seats ?? '', negative_marks: 0, passing_marks: Math.round(t.marks * 0.4),
     pattern: p.sections.map(s => ({ ...s })), rules: { ...DEFAULT_RULES }, quotas: {}, rooms: [{ name: 'Hall 1', capacity: 40 }],
   }
 }
@@ -469,7 +469,8 @@ function ExamForm({ form, setForm, onSubmit, saving, onClose }) {
   const applyPreset = p => set({
     exam_type: p.exam_type, class_target: p.class_target, duration_mins: p.duration_mins, pattern: p.sections.map(s => ({ ...s })),
     passing_marks: Math.round(patternTotals(p.sections).marks * 0.4),
-    exam_name: form.exam_name || `${p.label.split(' · ')[0]} ${new Date().getFullYear() + 1}`,
+    ...(p.total_seats ? { total_seats: p.total_seats } : {}),
+    exam_name: form.exam_name || p.name || `${p.label.split(' · ')[0]} ${new Date().getFullYear() + 1}`,
   })
   const setSec = (i, patch) => set({ pattern: form.pattern.map((s, j) => (j === i ? { ...s, ...patch } : s)) })
   const setRoom = (i, patch) => set({ rooms: form.rooms.map((r, j) => (j === i ? { ...r, ...patch } : r)) })

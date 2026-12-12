@@ -1,9 +1,10 @@
 // ExamRegistrationPublic.jsx — the public (no login) side of entrance-exam registration:
-//   /exam-registration[?exam=<id>]  apply online → pay the application fee (Razorpay) → registration slip
+//   /exam-registration[?exam=<id>]  apply online → pay the application fee by GPay / UPI (office confirms) → registration slip
 //   /admit-card                     application number + date of birth → status, payment, slip / admit card
 import { useEffect, useState } from 'react'
 import ExamRegistrationForm from './ExamRegistrationForm'
-import { api, payApplicationFee } from './entrancePay'
+import { api } from './entrancePay'
+import { UPI_PAY, utrOk, claimedUtr } from './lib/upiPay'
 import { printAdmitCard } from './entranceAdmit'
 import { loadSystemSettings, getInstitute } from './systemSettings'
 
@@ -41,22 +42,46 @@ export const Btn = ({ children, onClick, disabled, kind = 'blue', style }) => (
 )
 
 // ── Application confirmation + payment (after submit, or from the status page) ──────────
-function PayPanel({ applicationNo, dob, fee, onPaid }) {
+// The fee is paid by GPay / UPI to the institute's number; the applicant then types the transaction ID (UTR), which
+// the office checks against its GPay history before marking the fee paid. (The Razorpay checkout in entrancePay.js
+// is kept for later but not offered here.)
+function PayPanel({ applicationNo, dob, fee, claimed = '', onClaimed }) {
+  const [utr, setUtr] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
-  const pay = async () => {
+  const [saved, setSaved] = useState(claimed)
+  const [copied, setCopied] = useState(false)
+  const submit = async () => {
+    if (!utrOk(utr)) return setMsg({ ok: false, text: 'Enter the UPI transaction ID (UTR) from your payment app — usually 12 digits.' })
     setBusy(true); setMsg(null)
     try {
-      const r = await payApplicationFee({ applicationNo, dob })
-      if (r.paid) { setMsg({ ok: true, text: 'Payment received. Thank you!' }); onPaid?.(r) }
-      else if (r.cancelled) setMsg({ ok: false, text: 'Payment window closed — you have not been charged. You can pay any time using your application number and date of birth.' })
-      else setMsg({ ok: false, text: 'Payment could not be confirmed. If money was deducted, contact the office with your application number.' })
+      const r = await api('upi-claim', { applicationNo, dob, utr })
+      setSaved(r.utr); setUtr(''); onClaimed?.(r.utr)
     } catch (e) { setMsg({ ok: false, text: e.message }) }
     setBusy(false)
   }
+  const copy = () => { navigator.clipboard?.writeText(UPI_PAY.number).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) }).catch(() => {}) }
+  const inp = { flex: '1 1 220px', padding: '10px 12px', border: `1px solid ${LINE}`, borderRadius: 4, fontSize: 15, fontFamily: 'inherit', letterSpacing: '.06em' }
   return (
-    <div>
-      <Btn kind="orange" onClick={pay} disabled={busy}>{busy ? 'Opening payment…' : `Pay application fee ${inr(fee)}`}</Btn>
+    <div style={{ border: `1px solid #F5C98B`, background: '#FFF8EC', borderRadius: 6, padding: 16, maxWidth: 560 }}>
+      <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: '.12em', color: '#B45309' }}>PAY THE FORM FEE BY GPAY / UPI</div>
+      <ol style={{ margin: '10px 0 0', paddingLeft: 20, fontSize: 14, lineHeight: 1.7, color: '#1B2A41' }}>
+        <li>Open {UPI_PAY.apps}.</li>
+        <li>Send <b>{inr(fee)}</b> to <b style={{ fontSize: 18, letterSpacing: '.04em' }}>{UPI_PAY.number}</b>{' '}
+          <button type="button" onClick={copy} style={{ border: `1px solid ${LINE}`, background: '#fff', borderRadius: 4, padding: '2px 8px', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>{copied ? 'Copied ✓' : 'Copy number'}</button>
+          <div style={{ fontSize: 12.5, color: SUB }}>In the payment note, write your application number <b>{applicationNo}</b>.</div></li>
+        <li>After paying, type the <b>UPI transaction ID (UTR)</b> shown in the app below and press Submit.</li>
+      </ol>
+      {saved ? (
+        <div style={{ marginTop: 12, padding: '10px 12px', background: '#E8F7EE', borderRadius: 4, color: '#15803D', fontWeight: 700, fontSize: 13.5 }}>
+          ✓ Transaction ID {saved} received. The office will check it and confirm your payment — then your registration slip can be downloaded from “Admit card”.
+        </div>
+      ) : (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+          <input style={inp} value={utr} onChange={e => setUtr(e.target.value.toUpperCase())} placeholder="UPI transaction ID, e.g. 412345678901" inputMode="text" aria-label="UPI transaction ID" />
+          <Btn kind="orange" onClick={submit} disabled={busy || !utr}>{busy ? 'Saving…' : 'Submit'}</Btn>
+        </div>
+      )}
       {msg && <div style={{ marginTop: 10, fontSize: 13, fontWeight: 600, color: msg.ok ? '#15803D' : '#B42318' }}>{msg.text}</div>}
     </div>
   )
@@ -99,7 +124,7 @@ export function AdmitCardPage({ initial }) {
             </div>
           </div>
           <div style={{ marginTop: 16, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-            {data.state === 'pay' && <PayPanel applicationNo={data.candidate.application_no} dob={dob} fee={data.fee} onPaid={() => look()} />}
+            {data.state === 'pay' && <PayPanel applicationNo={data.candidate.application_no} dob={dob} fee={data.fee} claimed={claimedUtr(data.candidate.fee_ref)} />}
             {data.state === 'slip' && <Btn onClick={() => printAdmitCard({ candidate: data.candidate, exam: data.exam, photo: data.photo, signature: data.signature, slip: true })}>Download registration slip</Btn>}
             {data.state === 'admit' && <Btn kind="orange" onClick={() => printAdmitCard({ candidate: data.candidate, exam: data.exam, photo: data.photo, signature: data.signature })}>Download admit card</Btn>}
             {data.state === 'slip' && <span style={{ fontSize: 12.5, color: SUB }}>The admit card (roll number, room and seat) appears here once the hall tickets are issued — check again closer to the exam.</span>}
@@ -142,7 +167,7 @@ function RegisterPage() {
     setBusy(true)
     try {
       const r = await api('register', { examId: exam.id, form, photo, signature })
-      setDone({ applicationNo: r.applicationNo, dob: form.dob, fee: r.fee, paid: r.fee === 0 })
+      setDone({ applicationNo: r.applicationNo, dob: form.dob, fee: r.fee, paid: r.fee === 0, claimed: r.fee > 0 ? String(form.utr || '').toUpperCase().replace(/[^A-Z0-9]/g, '') : '' })
       return { ok: true }
     } catch (e) {
       if (e.data?.duplicate) setDone({ applicationNo: e.data.applicationNo, dob: form.dob, fee: exam.application_fee, paid: false, duplicate: true })
@@ -158,7 +183,7 @@ function RegisterPage() {
           <div style={{ fontSize: 13, color: SUB, margin: '10px 0 4px' }}>Your application number</div>
           <div style={{ fontSize: 34, fontWeight: 800, color: NAVY, letterSpacing: '.06em', fontFamily: 'Georgia,serif' }}>{done.applicationNo}</div>
           <div style={{ fontSize: 13, color: SUB, margin: '6px 0 16px' }}>Note it down — with the candidate's date of birth it is your login for payment, status and the admit card.</div>
-          {!done.paid && done.fee > 0 && <PayPanel applicationNo={done.applicationNo} dob={done.dob} fee={done.fee} onPaid={() => setDone(d => ({ ...d, paid: true }))} />}
+          {!done.paid && done.fee > 0 && <PayPanel applicationNo={done.applicationNo} dob={done.dob} fee={done.fee} claimed={done.claimed} />}
           {done.paid && <div style={{ color: '#15803D', fontWeight: 700, marginBottom: 12 }}>{done.fee > 0 ? 'Application fee paid.' : 'No application fee for this exam.'}</div>}
           <div style={{ marginTop: 16, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <Btn kind="ghost" onClick={() => { window.location.href = `/admit-card` }}>Check status / download slip</Btn>
@@ -189,7 +214,7 @@ function RegisterPage() {
           <div style={{ fontSize: 13, color: SUB, margin: '4px 0 18px' }}>
             Application form{exam.app_close ? ` · last date ${fmt(exam.app_close)}` : ''}{Number(exam.application_fee) > 0 ? ` · fee ${inr(exam.application_fee)}` : ' · no fee'} · fields marked <span style={{ color: '#B42318' }}>*</span> are mandatory
           </div>
-          <ExamRegistrationForm exam={exam} onSubmit={submit} busy={busy} submitLabel={Number(exam.application_fee) > 0 ? 'Submit & proceed to payment' : 'Submit application'} />
+          <ExamRegistrationForm exam={exam} onSubmit={submit} busy={busy} askPayment submitLabel={Number(exam.application_fee) > 0 ? 'Submit with payment' : 'Submit application'} />
         </Card>
       )}
     </Shell>

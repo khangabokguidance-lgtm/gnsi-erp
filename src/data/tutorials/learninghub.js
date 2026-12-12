@@ -3,7 +3,7 @@ export default {
   title: 'Learning Hub',
   group: 'ACADEMIC',
   roles: ['Admin', 'Teacher'],
-  summary: 'One page for all academic content: study materials, class files, teaching aids, lockers, the question bank, entrance exams and model sets. Sections are grouped Learn, Practice, Test. Use the search box or tap a section to open it.',
+  summary: 'One page for all academic content: study materials, class files, teaching aids, lockers, the question bank and model sets. (Entrance exams are now in the Form Collection module.) Sections are grouped Learn, Practice, Test. Use the search box or tap a section to open it.',
   before: [
     'You only see a section if your role has permission for it (Admin sets this in Permissions).',
     'Type in the search box at the top to find a note, book, question or exam. Tap a result to open its section.',
@@ -18,7 +18,6 @@ export default {
     { name: 'Teaching Aids', what: 'A bookshelf of teaching books (batches like Lakshya and Umeed). Students read them page by page in a view-only reader.' },
     { name: 'Question Bank', what: 'Add, edit and organise questions. Admin can also make papers, online tests, slides and see stats.' },
     { name: 'Question Bank Viewer', what: 'A read-only view of the questions by course, subject and chapter. You can print a chapter with or without answers.' },
-    { name: 'Entrance Exam', what: 'Runs a whole entrance exam: set-up, applications, question paper, hall tickets, exam day, evaluation, results and admission.' },
   ],
   steps: [
     {
@@ -99,7 +98,7 @@ export default {
     {
       title: 'Run an entrance exam',
       body: [
-        'Tap the "Entrance Exam" section and click "New exam".',
+        'Open "Form Collection 2027-28" in the menu, tap the "Entrance Exam" tab and click "New exam".',
         'Fill the exam name and exam date (required), pattern, seats and rooms, then click "Create exam".',
         'Go through the tabs in order: Applications, Question Paper, Hall Tickets, Exam Day, Evaluation, Results, Admission.',
         'In Question Paper click "✦ Generate paper". In Hall Tickets click "① Allot seats" then "② Issue hall tickets".',
