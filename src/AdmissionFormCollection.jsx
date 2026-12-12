@@ -24,6 +24,7 @@ import {
   FORM_GENDERS, FORM_CATEGORIES, HEARD_OPTIONS, FORM_DOCS, detailsForEdit, detailsDone, missingFields,
   paymentDone, FREE_MODE, isSubmitted,
 } from './lib/formCollection'
+import { FORM_LINKS_KEY, LINK_FIELDS, resolveLinks, cleanLinks, getsStudyLinks, submittedMessage, reminderMessage, waUrl, canMessage, STUDY_COURSES } from './lib/formWhatsApp'
 
 const NAVY = '#0E3266', NAVY2 = '#081F45', GOLD_LT = '#F2C14E', LINE = '#D9DEE8'
 const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN')
@@ -60,6 +61,10 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const [msg, setMsg] = useState(null)
   const [tick, setTick] = useState(0)
   const [more, setMore] = useState(false)   // the extra filters (status, fee, dates)
+  // WhatsApp links (syllabus + study material) sent to Class 5 group parents; saved in system_settings.
+  const [links, setLinks] = useState(() => resolveLinks(null))
+  const [linksOpen, setLinksOpen] = useState(false)
+  const [waPrompt, setWaPrompt] = useState(null)   // the form just marked submitted: offer the "form received" message
   const isMobile = useIsMobile()
   const reload = () => setTick(t => t + 1)
   const flash = (ok, text) => { setMsg({ ok, text }); setTimeout(() => setMsg(m => (m?.text === text ? null : m)), 5000) }
@@ -68,6 +73,31 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   // Foundation forms go to the One-to-One Personal Test (OOPT); every other course to the Common Entrance Test.
   const [ooptId, setOoptIdState] = useState(() => { try { return localStorage.getItem(OOPT_KEY) || '' } catch { return '' } })
   const setOoptId = id => { setOoptIdState(id); try { localStorage.setItem(OOPT_KEY, id) } catch { /* private mode */ } }
+
+  useEffect(() => {
+    let live = true
+    supabase.from('system_settings').select('value').eq('key', FORM_LINKS_KEY).maybeSingle()
+      .then(({ data, error }) => { if (live && !error) setLinks(resolveLinks(data?.value ?? null)) })
+    return () => { live = false }
+  }, [])
+  const saveLinks = async input => {
+    const { links: next, errors } = cleanLinks(input)
+    if (errors.length) return errors.join(' ')
+    const { data, error } = await supabase.from('system_settings').upsert({ key: FORM_LINKS_KEY, value: JSON.stringify(next) }, { onConflict: 'key' }).select('key')
+    if (error || !data?.length) return 'Not saved' + (error ? ': ' + error.message : '') + '. Ask an admin to save the links (System Settings rows are admin-only).'
+    setLinks(resolveLinks(next)); setLinksOpen(false); flash(true, 'WhatsApp links saved.')
+    return ''
+  }
+  // Open WhatsApp with the message for this form (kind = 'received' | 'reminder').
+  const sendWa = (r, kind) => {
+    const { c } = linkOf(r)
+    const ex = testFor(r) || exams.find(e => String(e.id) === String(r.exam_id)) || null
+    const text = kind === 'reminder' ? reminderMessage(r, { links, exam: ex, roll: c?.roll_number }) : submittedMessage(r, { links, exam: ex, session })
+    const url = waUrl(r, text)
+    if (!url) return flash(false, `${r.form_no}: no WhatsApp or mobile number on this form.`)
+    window.open(url, '_blank', 'noopener')
+    if (waPrompt && waPrompt.id === r.id) setWaPrompt(null)
+  }
 
   useEffect(() => {
     let live = true
@@ -146,6 +176,8 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     setBusy('')
     if (error) return error.message
     setEditing(null); reload()
+    const prev = input.id ? rows.find(x => x.id === input.id) : null
+    if (isSubmitted(v.row) && v.row.status !== 'Verified' && (!prev || !isSubmitted(prev))) setWaPrompt({ ...v.row, id: input.id || null })
     if (noDetails) flash(false, `Form ${v.row.form_no} saved, but the full details were NOT saved: an admin must run supabase/migrations/20270119_admission_forms_details.sql once.`)
     else flash(true, `Form ${v.row.form_no} saved.`)
     return ''
@@ -153,12 +185,13 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const patch = async (r, p, okText) => {
     const { error } = await supabase.from('admission_forms').update({ ...p, updated_at: new Date().toISOString() }).eq('id', r.id)
     if (error) flash(false, error.message); else { flash(true, okText); reload() }
+    return !error
   }
   // Filled form comes back: open it so the office types every detail from the paper (already typed → just mark it).
   // One-tap buttons save straight away only when every compulsory field is filled; otherwise the form opens to fill the gaps.
   const readyFor = (r, p) => validateForm({ ...r, ...p, session: r.session || session }, rows).ok
   const markSubmitted = r => readyFor(r, { status: 'Submitted', received_on: today() })
-    ? patch(r, { status: 'Submitted', received_on: today() }, `${r.form_no}: filled form received today.`)
+    ? patch(r, { status: 'Submitted', received_on: today() }, `${r.form_no}: filled form received today.`).then(ok => { if (ok) setWaPrompt({ ...r, status: 'Submitted', received_on: today() }) })
     : openForm({ ...r, status: 'Submitted', received_on: today() })
   const openForm = (r, readOnly = false) => setEditing({ ...EMPTY, ...r, fee_paid: r.fee_paid ?? '', received_on: r.received_on || '', readOnly })
   const markVerified = r => !readyFor(r, { status: 'Verified', received_on: r.received_on || today() }) ? openForm({ ...r, status: 'Verified', received_on: r.received_on || today() }) : patch(r, { status: 'Verified', received_on: r.received_on || today() }, `${r.form_no}: checked and complete.`)
@@ -271,6 +304,10 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     return (
       <div className="fc-acts">
         {main}
+        {canMessage(r, stage(r)) && <>
+          <button type="button" className="fc-ico wa" title={getsStudyLinks(r) ? 'WhatsApp: form received + syllabus & study material' : 'WhatsApp: form received'} aria-label={`WhatsApp form received ${r.form_no}`} onClick={() => sendWa(r, 'received')}>💬</button>
+          <button type="button" className="fc-ico wa" title={getsStudyLinks(r) ? 'WhatsApp reminder: test + syllabus & study material' : 'WhatsApp reminder: test'} aria-label={`WhatsApp reminder ${r.form_no}`} onClick={() => sendWa(r, 'reminder')}>⏰</button>
+        </>}
         {canWrite && !r.online && <button type="button" className="fc-ico" title="Edit" aria-label={`Edit ${r.form_no}`} onClick={() => openForm(r)}>✎</button>}
         {canDelete && !r.online && !hasRoll(r) && <button type="button" className="fc-ico bad" title="Delete" aria-label={`Delete ${r.form_no}`} onClick={() => remove(r)}>🗑</button>}
       </div>
@@ -313,6 +350,22 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
 
         {!canWrite && <div className="fc-note warn">👁 View only. Only Jemsh, Ranbir, Praveen and admins can enter or change forms here.</div>}
         {msg && <div className={'fc-note ' + (msg.ok ? 'ok' : 'bad')} role="status">{msg.ok ? '✓ ' : '⚠ '}{msg.text}</div>}
+        {waPrompt && canMessage(waPrompt, 'submitted') && (
+          <div className="fc-note ok fc-wa-prompt" role="status">
+            <span>💬 {waPrompt.student_name} ({waPrompt.form_no}) form is back. Send the parent the “form received” message{getsStudyLinks(waPrompt) ? ' with the syllabus and study material links' : ''}?</span>
+            <span style={{ display: 'flex', gap: 6 }}>
+              <button type="button" className="fc-act green" onClick={() => sendWa(waPrompt, 'received')}>Send on WhatsApp</button>
+              <button type="button" className="fc-act" style={{ background: "#fff", color: NAVY, border: `1px solid ${LINE}` }} onClick={() => setWaPrompt(null)}>Not now</button>
+            </span>
+          </div>
+        )}
+        <div className="fc-wa-links">
+          <button type="button" className="fc-wa-links-h" onClick={() => setLinksOpen(o => !o)} aria-expanded={linksOpen}>
+            <span>📎 WhatsApp links for {STUDY_COURSES.join(', ')} (Class 5 group)</span>
+            <span className="fc-sub">{LINK_FIELDS.map(x => links[x.key] ? '✓ ' + x.label.split(' (')[0] : '✕ ' + x.label.split(' (')[0] + ' left out').join(' · ')} {linksOpen ? '▲' : '▼'}</span>
+          </button>
+          {linksOpen && <LinksEditor links={links} canEdit={canWrite} onSave={saveLinks} />}
+        </div>
 
         {/* Linked tests: Common Entrance Test (Navodaya, Sainik, RMS, Combined) + Foundation OOPT */}
         {[
@@ -462,7 +515,34 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   )
 }
 
+// The syllabus / study material links used in the WhatsApp messages. Empty = that link is left out of messages.
+function LinksEditor({ links, canEdit, onSave }) {
+  const [v, setV] = useState(links)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async e => { e.preventDefault(); setBusy(true); const m = await onSave(v); setBusy(false); setErr(m) }
+  return (
+    <form className="fc-wa-links-b" onSubmit={submit}>
+      <p className="fc-sub" style={{ margin: 0 }}>Sent with the 💬 “form received” and ⏰ reminder messages to parents of Navodaya, Sainik, RMS and Combined forms. Foundation messages have no links. Leave a box empty to leave that link out.</p>
+      {LINK_FIELDS.map(x => (
+        <label key={x.key}>{x.label}
+          <input className="px-input" type="url" value={v[x.key] || ''} readOnly={!canEdit} placeholder="https://… (empty = left out)" onChange={e => setV({ ...v, [x.key]: e.target.value })} />
+          {v[x.key] ? <a className="fc-sub" href={v[x.key]} target="_blank" rel="noopener noreferrer">Open link ↗</a> : null}
+        </label>
+      ))}
+      {err && <div className="fc-note bad">⚠ {err}</div>}
+      {canEdit && <div><button type="submit" className="fc-act navy" disabled={busy}>{busy ? 'Saving…' : 'Save links'}</button></div>}
+    </form>
+  )
+}
+
 const FC_CSS = `
+.fc .fc-wa-prompt{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.fc .fc-ico.wa{color:#15803D}
+.fc .fc-wa-links{background:#fff;border:1px solid ${LINE};border-radius:14px;margin-bottom:12px;overflow:hidden}
+.fc .fc-wa-links-h{all:unset;box-sizing:border-box;width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;cursor:pointer;font-weight:700;font-size:13px;color:${NAVY}}
+.fc .fc-wa-links-b{display:flex;flex-direction:column;gap:10px;padding:0 16px 14px}
+.fc .fc-wa-links-b label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:${NAVY}}
 .fc .fc-skel{height:150px;border-radius:22px;background:linear-gradient(90deg,#ece7dc,#f6f2ea,#ece7dc);background-size:200% 100%;animation:fcsk 1.2s infinite;margin-bottom:14px}
 .fc .fc-skel.short{height:90px;border-radius:18px}
 @keyframes fcsk{to{background-position:-200% 0}}
