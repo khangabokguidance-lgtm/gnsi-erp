@@ -55,7 +55,7 @@ export function parseQuestions(text, { needAnswer = true } = {}) {
     else out.push(cur)
     cur = null; field = null
   }
-  let lastNo = null, count = 0, stmtNo = null
+  let lastNo = null, count = 0, stmtNo = null, matchRows = false
   const all = String(normalizeOptionLabels(text) || '').split(/\r?\n/).map(r => r.trim()).filter(Boolean)
   const optAhead = i => {   // option A comes before any other numbered line
     for (const l of all.slice(i + 1, i + 4)) { if (/^\(?A\s*[.):]/i.test(l)) return true; if (/^(?:Q(?:uestion)?\s*\d*|\d+)\s*[.):-]/i.test(l)) return false }
@@ -82,7 +82,7 @@ export function parseQuestions(text, { needAnswer = true } = {}) {
       cur.question = (cur.question + '\n' + ln).trim(); stmtNo = num; continue
     }
     if (mq && !/^(ans|exp|topic|level|difficulty)/i.test(ln) && (!inNotes || optAhead(li))) {
-      m = [mq[0], mq[3]]; lastNo = num; count++; stmtNo = null
+      m = [mq[0], mq[3]]; lastNo = num; count++; stmtNo = null; matchRows = false
       push(); cur = { question: m[1].trim(), option_a: '', option_b: '', option_c: '', option_d: '', answer: '', explanation: '', topic: '', difficulty: null, ...(passage ? { passage } : {}) }; field = 'question'; continue
     }
     if (!cur) { if (field === 'passage' && !/^end\s*passage/i.test(ln)) passage = (passage + ' ' + ln).trim(); continue }
@@ -93,10 +93,11 @@ export function parseQuestions(text, { needAnswer = true } = {}) {
     if (field === 'question' && !cur.option_a && MATCH_CUE.test(cur.question) && isMatchRow(ln)) {
       let n = 0
       for (const l of all.slice(li)) {
-        if (/^Q(?:uestion)?\s*\d+\s*[.):-]/i.test(l)) break
+        if (/^Q(?:uestion)?\s*\d+\s*[.):-]/i.test(l) || answerOf(l)) break   // count only this question's own lines, not the next questions' options
         const il = splitInlineOptions(l); n += il ? il.length : /^\(?[A-Da-d]\s*[.):]/.test(l) ? 1 : 0
       }
-      if (n >= 7) { cur.question = (cur.question + '\n' + ln).trim(); continue }
+      // the first row needs 3+ rows and 4 options after it (7 lettered lines); once rows have started, later rows only need the 4 options to still follow
+      if (n >= (matchRows ? 5 : 7)) { matchRows = true; cur.question = (cur.question + '\n' + ln).trim(); continue }
     }
     const inl = splitInlineOptions(ln2)
     if (inl) { for (const [L, t] of inl) cur['option_' + L.toLowerCase()] = t; field = 'option_' + inl[inl.length - 1][0].toLowerCase(); continue }
