@@ -325,11 +325,15 @@ export function stepCounts(stages) {
 // The entrance_candidates row a checked form becomes. Only what the paper form holds is copied; the rest
 // (date of birth, parents, address) is filled in the Entrance module from the paper form if needed.
 export const COURSE_CLASS = { Foundation: '', Navodaya: 'Class 5→6', Sainik: 'Class 5→6', RMS: 'Class 5→6', Combined: '' }
+// The mobile number the entrance candidate gets: the form's mobile, else its WhatsApp number.
+const candPhone = form => digitsOf(form?.phone).slice(-10) || digitsOf(form?.details?.whatsapp).slice(-10) || null
 export function candidateFromForm(form, { exam, roll, applicationNo, feeSettled }) {
+  // A form marked "Free / waived" is waived on the entrance test too, so its admit card is not held back as "fee unpaid".
+  const waived = form.pay_mode === FREE_MODE
   return {
     exam_id: exam.id,
     student_name: form.student_name,
-    phone: String(form.phone || '').replace(/\D/g, '').slice(-10) || null,
+    phone: candPhone(form),
     school: form.school || null,
     class_studying: form.current_class || COURSE_CLASS[form.course] || null,
     category: 'General',
@@ -338,12 +342,67 @@ export function candidateFromForm(form, { exam, roll, applicationNo, feeSettled 
     source: 'form',
     roll_number: roll,
     application_no: applicationNo,
-    fee_status: feeSettled ? 'Paid' : 'Unpaid',
-    fee_ref: form.receipt_no || (feeSettled ? 'FORM ' + form.form_no : null),
+    fee_status: waived ? 'Waived' : feeSettled ? 'Paid' : 'Unpaid',
+    fee_ref: form.receipt_no || (feeSettled || waived ? 'FORM ' + form.form_no : null),
     reg_details: { form_no: form.form_no, form_session: form.session, course: form.course, ...regExtras(form.details) },
     ...candidateExtras(form.details),
   }
 }
+// Is this course's test the Foundation OOPT (true) or the Common Entrance Test (false)?
+export const isOoptCourse = course => course === 'Foundation'
+// A form that already has a roll number cannot move between the Common Entrance Test and the Foundation OOPT:
+// its candidate lives in the other test. Returns the reason, or '' when the change is fine.
+export function testSwitchBlocked(prev, next, hasRoll) {
+  if (!hasRoll || !prev || !next) return ''
+  if (isOoptCourse(prev.course) === isOoptCourse(next.course)) return ''
+  return `${prev.form_no} already has a roll number in the ${isOoptCourse(prev.course) ? 'Foundation One-to-One Personal Test' : 'Common Entrance Test'}. `
+    + `To change the course to ${next.course}, first remove the application in Entrance Exam → Applications, then give a new roll number here.`
+}
+// After a form with a roll number is edited, the fields its entrance candidate copied from it. Returns only what changed
+// ({} when nothing did), so marks, status, room, photo and anything staff typed in the Entrance tab stay as they are.
+export function candidateSync(form, cand) {
+  if (!form || !cand) return {}
+  const want = {
+    student_name: form.student_name,
+    phone: candPhone(form),
+    school: form.school || null,
+    ...candidateExtras(form.details),
+  }
+  if (form.current_class) want.class_studying = form.current_class
+  let rd = cand.reg_details
+  if (typeof rd === 'string') { try { rd = JSON.parse(rd) } catch { rd = null } }
+  rd = rd && typeof rd === 'object' ? rd : {}
+  const nextRd = { ...rd, form_no: form.form_no, form_session: form.session, course: form.course, ...regExtras(form.details) }
+  const patch = {}
+  for (const [k, v] of Object.entries(want)) if (v != null && v !== '' && String(cand[k] ?? '') !== String(v)) patch[k] = v
+  if (JSON.stringify(nextRd) !== JSON.stringify(rd)) patch.reg_details = nextRd
+  return patch
+}
+// An application already in the test for the same child (same name and same mobile), not yet tied to another form —
+// e.g. the parent applied online and also brought a paper form. Linking to it avoids a second roll number.
+const nameKey = v => String(v ?? '').toLowerCase().replace(/[^a-z]/g, '')
+export function findTwinCandidate(form, cands, examId, forms = []) {
+  const phone = candPhone(form), name = nameKey(form?.student_name)
+  if (!phone || !name) return null
+  const taken = new Set((forms || []).filter(x => x.id !== form.id).map(x => String(x.candidate_id || '')).filter(Boolean))
+  return (cands || []).find(c => String(c.exam_id) === String(examId) && !taken.has(String(c.id))
+    && nameKey(c.student_name) === name && digitsOf(c.phone).slice(-10) === phone) || null
+}
+// Cancelling a form that has a roll number withdraws its candidate from the test (Disqualified is left out of
+// admit cards, attendance and the merit list). Un-cancelling brings back only a candidate this page withdrew.
+export const CANCEL_NOTE = 'Form cancelled'
+export function cancelPatch(prev, next, cand) {
+  if (!cand) return null
+  const wasOut = cand.status === 'Disqualified' && String(cand.remarks || '').startsWith(CANCEL_NOTE)
+  if (next.status === 'Cancelled' && prev?.status !== 'Cancelled' && cand.status !== 'Disqualified')
+    return { status: 'Disqualified', remarks: `${CANCEL_NOTE} (${next.form_no})` + (cand.remarks ? ' · ' + cand.remarks : '') }
+  if (next.status !== 'Cancelled' && prev?.status === 'Cancelled' && wasOut) {
+    const rest = String(cand.remarks || '').replace(/^Form cancelled \([^)]*\)( · )?/, '')
+    return { status: 'Registered', remarks: rest || null }
+  }
+  return null
+}
+
 // What the paper form adds to the entrance candidate (only fields that were filled in).
 function candidateExtras(d) {
   if (!d) return {}

@@ -23,7 +23,7 @@ import {
   EXAM_TYPES, EXAM_TYPE_COURSE, EXAM_STATUS, CLASSES, CATEGORIES, RESERVED, GENDERS, FEE_STATUS, GOVT_QUOTAS,
   PATTERN_PRESETS, DEFAULT_RULES, patternTotals, examSections, parseJson, fmtDate, hallTicketNo, nextRoll,
   applicationNo, nextApplicationSeq, resultByCandidate, ageOn, parseCSV, toCSV, downloadText, safeWrite,
-  missingColumns, onMissingColumns, probeSchema, audit, eligibility, inChunks, PHOTO_BUCKET,
+  missingColumns, onMissingColumns, probeSchema, audit, eligibility, inChunks, PHOTO_BUCKET, isCET, CET_COURSES, candCourse,
 } from './entranceCore'
 import {
   EntranceStyles, Chip, StatusChip, Field, Kpi, Empty, Modal, Confirm, Toast, Progress, NeedExam,
@@ -598,11 +598,16 @@ function ExamForm({ form, setForm, onSubmit, saving, onClose }) {
 // ═══════════════════════════════════════════════════════════════════════════
 const blankCand = () => ({ student_name: '', dob: '', gender: '', category: 'General', father_name: '', mother_name: '', phone: '', email: '', address: '', school: '', class_studying: '', fee_status: 'Unpaid', fee_ref: '', remarks: '' })
 const normName = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '')
+// The paper form an application came from (Admissions → Form Collection), if any.
+const formNoOf = c => { let d = c?.reg_details; if (typeof d === 'string') { try { d = JSON.parse(d) } catch { d = null } } return d?.form_no || '' }
 
 function ApplicationsTab({ exam, cands, allCands, can, reload, notify, setConfirm, user }) {
   const [q, setQ] = useState('')
   const [fCat, setFCat] = useState('')
   const [fState, setFState] = useState('')
+  // Common Entrance Test: one test for several courses, so show and filter by the course each child applied for.
+  const cet = isCET(exam)
+  const [fCourse, setFCourse] = useState('')
   const [sel, setSel] = useState(() => new Set())
   const [form, setForm] = useState(null)
   const [importing, setImporting] = useState(false)
@@ -610,12 +615,13 @@ function ApplicationsTab({ exam, cands, allCands, can, reload, notify, setConfir
 
   const list = cands.filter(c => {
     if (fCat && (c.category || 'General') !== fCat) return false
+    if (cet && fCourse && (fCourse === '?' ? !!candCourse(c) : candCourse(c) !== fCourse)) return false
     if (fState === 'unverified' && c.verified) return false
     if (fState === 'verified' && !c.verified) return false
     if (fState === 'unpaid' && (!fee || ['Paid', 'Waived'].includes(c.fee_status))) return false
     if (fState === 'eligible' && !eligibility(c, exam).ok) return false
     const s = q.trim().toLowerCase()
-    return !s || [c.student_name, c.father_name, c.phone, c.application_no, c.school, hallTicketNo(exam.id, c.roll_number)].join(' ').toLowerCase().includes(s)
+    return !s || [c.student_name, c.father_name, c.phone, c.application_no, c.school, hallTicketNo(exam.id, c.roll_number), formNoOf(c)].join(' ').toLowerCase().includes(s)
   })
   const allSel = list.length > 0 && list.every(c => sel.has(c.id))
   const toggle = id => setSel(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
@@ -643,7 +649,7 @@ function ApplicationsTab({ exam, cands, allCands, can, reload, notify, setConfir
 
   const exportCSV = () => downloadText(`${exam.exam_name}-applications.csv`, toCSV(list, [
     { label: 'Application no', key: 'application_no' }, { label: 'Roll no', get: c => hallTicketNo(exam.id, c.roll_number) },
-    { label: 'Name', key: 'student_name' }, { label: 'DOB', key: 'dob' }, { label: 'Gender', key: 'gender' }, { label: 'Category', key: 'category' },
+    { label: 'Name', key: 'student_name' }, ...(cet ? [{ label: 'Course', get: c => candCourse(c) }] : []), { label: 'Form no', get: formNoOf }, { label: 'DOB', key: 'dob' }, { label: 'Gender', key: 'gender' }, { label: 'Category', key: 'category' },
     { label: 'Father', key: 'father_name' }, { label: 'Mother', key: 'mother_name' }, { label: 'Phone', key: 'phone' }, { label: 'Email', key: 'email' },
     { label: 'School', key: 'school' }, { label: 'Class', key: 'class_studying' }, { label: 'Address', key: 'address' },
     { label: 'Fee', key: 'fee_status' }, { label: 'Fee ref', key: 'fee_ref' }, { label: 'Verified', get: c => (c.verified ? 'Yes' : 'No') },
@@ -672,6 +678,7 @@ function ApplicationsTab({ exam, cands, allCands, can, reload, notify, setConfir
         </div>}>
         <div className="ex-bar">
           <input className="px-input" style={{ maxWidth: 260 }} placeholder="Search name, phone, application no…" value={q} onChange={e => setQ(e.target.value)} />
+          {cet && <select className="px-input" style={{ maxWidth: 150 }} value={fCourse} onChange={e => setFCourse(e.target.value)} aria-label="Course"><option value="">All courses</option>{CET_COURSES.map(c => <option key={c} value={c}>{c} ({cands.filter(x => candCourse(x) === c).length})</option>)}<option value="?">Course not given ({cands.filter(x => !candCourse(x)).length})</option></select>}
           <select className="px-input" style={{ maxWidth: 150 }} value={fCat} onChange={e => setFCat(e.target.value)} aria-label="Category"><option value="">All categories</option>{CATEGORIES.map(c => <option key={c}>{c}</option>)}</select>
           <select className="px-input" style={{ maxWidth: 170 }} value={fState} onChange={e => setFState(e.target.value)} aria-label="State">
             <option value="">All applications</option><option value="unverified">Not verified</option><option value="verified">Verified</option>
@@ -698,7 +705,7 @@ function ApplicationsTab({ exam, cands, allCands, can, reload, notify, setConfir
                     <tr key={c.id} className={sel.has(c.id) ? 'ex-row-sel' : undefined}>
                       <td><input type="checkbox" aria-label={`Select ${c.student_name}`} checked={sel.has(c.id)} onChange={() => toggle(c.id)} /></td>
                       <td><div className="ex-mono" style={{ fontWeight: 700, fontSize: 12 }}>{c.application_no || '—'}</div><div className="ex-mono" style={{ fontSize: 11, color: PX.faint }}>{hallTicketNo(exam.id, c.roll_number)}</div></td>
-                      <td><div style={{ fontWeight: 700, color: PX.ink }}>{c.photo_url ? '📷 ' : ''}{c.student_name}</div><div style={{ fontSize: 11.5, color: PX.sub }}>{[c.father_name && `S/o·D/o ${c.father_name}`, age != null && `${age} yrs`].filter(Boolean).join(' · ')}</div></td>
+                      <td><div style={{ fontWeight: 700, color: PX.ink }}>{c.photo_url ? '📷 ' : ''}{c.student_name}</div><div style={{ fontSize: 11.5, color: PX.sub }}>{[cet && (candCourse(c) || 'course not given'), formNoOf(c) && `Form ${formNoOf(c)}`, c.father_name && `S/o·D/o ${c.father_name}`, age != null && `${age} yrs`].filter(Boolean).join(' · ')}</div></td>
                       <td>{c.category || 'General'}{c.gender && <div style={{ fontSize: 11.5, color: PX.faint }}>{c.gender}</div>}</td>
                       <td>{c.phone ? <a href={`tel:${c.phone}`} style={{ color: PX.navy2, textDecoration: 'none' }}>{c.phone}</a> : '—'}</td>
                       {fee && <td><StatusChip s={c.fee_status || 'Unpaid'} onClick={can.edit ? () => update([c.id], c.fee_status === 'Paid' ? { fee_status: 'Unpaid', fee_paid_on: null } : { fee_status: 'Paid', fee_paid_on: t }, 'Fee updated') : undefined} title="Toggle paid" /></td>}

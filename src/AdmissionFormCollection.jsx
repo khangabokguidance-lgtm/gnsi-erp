@@ -10,7 +10,7 @@ import { isAdminRole } from './roles'
 import { createPortal } from 'react-dom'
 import { supabase } from './supabase'
 import { fetchAllPages } from './StudyMaterialBridge'
-import { safeWrite, fmtDate, resultByCandidate, eligibility, applicationNo, nextApplicationSeq, nextRoll, hallTicketNo } from './entranceCore'
+import { safeWrite, fmtDate, resultByCandidate, eligibility, applicationNo, nextApplicationSeq, nextRoll, hallTicketNo, isCET } from './entranceCore'
 import { printAdmitCard } from './entranceAdmit'
 import { openPrint } from './entrancePrint'
 import { downloadCSV } from './exportUtils'
@@ -22,7 +22,7 @@ import {
   validateForm, filterForms, formCounts, exportRows, EXPORT_COLUMNS, nextFormNo, inSaleWindow,
   stageOf, stepCounts, candidateFromForm, today, onlineForms,
   FORM_GENDERS, FORM_CATEGORIES, HEARD_OPTIONS, FORM_DOCS, detailsForEdit, detailsDone, missingFields,
-  paymentDone, FREE_MODE, isSubmitted,
+  paymentDone, FREE_MODE, isSubmitted, testSwitchBlocked, candidateSync, findTwinCandidate, cancelPatch,
 } from './lib/formCollection'
 import { FORM_LINKS_KEY, LINK_FIELDS, resolveLinks, cleanLinks, getsStudyLinks, submittedMessage, reminderMessage, waUrl, canMessage, STUDY_COURSES } from './lib/formWhatsApp'
 
@@ -120,7 +120,15 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
         setForms([])
       } else { setMissingTable(false); setForms(fr.data || []) }
       setExams(ex.data || [])
-      const ids = [...new Set([examId, ooptId, ...(fr.data || []).map(r => r.exam_id)].filter(Boolean).map(String))]
+      // No test chosen on this computer yet: pick it when there is exactly one open test of that kind, so every office
+      // computer links forms to the same test without anyone having to choose it.
+      const open = (ex.data || []).filter(e => !['Completed', 'Cancelled'].includes(e.status))
+      const one = xs => (xs.length === 1 ? String(xs[0].id) : '')
+      const cetId = examId || one(open.filter(isCET))
+      const foId = ooptId || one(open.filter(e => e.exam_type === 'Foundation' || String(e.course || '').toLowerCase() === 'foundation'))
+      if (cetId !== examId) setExamId(cetId)
+      if (foId !== ooptId) setOoptId(foId)
+      const ids = [...new Set([cetId, foId, ...(fr.data || []).map(r => r.exam_id)].filter(Boolean).map(String))]
       if (!ids.length) { setCands([]); setResults([]); setCandsReady(true); return }
       const [cd, rs] = await Promise.all([
         fetchAllPages(() => supabase.from('entrance_candidates').select('*').in('exam_id', ids).order('id', { ascending: true })),
@@ -159,6 +167,14 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     const v = validateForm({ ...input, session }, rows)
     if (!v.ok) return v.errors.join(' ')
     if (v.warnings.length && !window.confirm(v.warnings.join('\n') + '\n\nSave anyway?')) return 'Not saved.'
+    // A form with a roll number: its entrance candidate follows the edit (name, mobile, details, course), it cannot jump
+    // between the Common Entrance Test and the Foundation OOPT, and cancelling it withdraws the candidate from the test.
+    const prev = input.id ? rows.find(x => x.id === input.id) : null
+    const cand = prev && hasRoll(prev) ? linkOf(prev).c : null
+    const blocked = testSwitchBlocked(prev, v.row, !!(prev && hasRoll(prev)))
+    if (blocked) return blocked
+    if (cand && v.row.status === 'Cancelled' && prev.status !== 'Cancelled'
+      && !window.confirm(`${v.row.form_no} has roll no. ${cand.roll_number} (${cand.application_no}).\n\nCancelling the form also withdraws ${v.row.student_name} from the entrance test: no admit card, not in attendance or the merit list.\n\nCancel the form?`)) return 'Not saved.'
     setBusy('save')
     const payload = { ...v.row, updated_at: new Date().toISOString() }
     const q = input.id
@@ -173,13 +189,23 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
       const r2 = input.id ? await supabase.from('admission_forms').update(basic).eq('id', input.id) : await supabase.from('admission_forms').insert({ ...basic, received_by: user })
       error = r2.error
     }
+    let candNote = ''
+    if (!error && cand) {
+      const cp = { ...candidateSync({ ...prev, ...v.row, details: noDetails ? prev.details : v.row.details }, cand), ...(cancelPatch(prev, v.row, cand) || {}) }
+      if (Object.keys(cp).length) {
+        const r2 = await safeWrite('entrance_candidates', 'update', cp, { id: cand.id })
+        candNote = r2.error ? ` The entrance application (roll ${cand.roll_number}) was NOT updated: ${r2.error.message}. Fix it in Entrance Exam → Applications.`
+          : cp.status === 'Disqualified' ? ` Roll ${cand.roll_number} withdrawn from the entrance test.`
+            : cp.status === 'Registered' ? ` Roll ${cand.roll_number} is back in the entrance test (issue the admit card again).`
+              : ` Entrance application (roll ${cand.roll_number}) updated too.`
+      }
+    }
     setBusy('')
     if (error) return error.message
     setEditing(null); reload()
-    const prev = input.id ? rows.find(x => x.id === input.id) : null
     if (isSubmitted(v.row) && v.row.status !== 'Verified' && (!prev || !isSubmitted(prev))) setWaPrompt({ ...v.row, id: input.id || null })
     if (noDetails) flash(false, `Form ${v.row.form_no} saved, but the full details were NOT saved: an admin must run supabase/migrations/20270119_admission_forms_details.sql once.`)
-    else flash(true, `Form ${v.row.form_no} saved.`)
+    else flash(!/NOT updated/.test(candNote), `Form ${v.row.form_no} saved.${candNote}`)
     return ''
   }
   const patch = async (r, p, okText) => {
@@ -224,27 +250,59 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     if (!todo.length) return flash(false, waiting.some(r => r.course === 'Foundation') ? 'First choose the Foundation One-to-One Personal Test (box at the top).' : 'First choose the Common Entrance Test (box at the top).')
     if (todo.length > 1 && !window.confirm(`Give roll numbers to ${todo.length} checked form(s)?\n\nNavodaya, Sainik, RMS, Combined → ${exam?.exam_name || '—'}\nFoundation → ${oopt?.exam_name || '—'}`)) return
     setBusy('roll')
-    const pool = [...cands]
-    let done = 0
+    let pool = [...cands]
+    let done = 0, linked = 0
     try {
+      // Read the test's applications again just before numbering: an online application or another office computer may
+      // have taken the next roll number since this page loaded (the database does not stop two equal roll numbers).
+      for (const ex of [...new Map(todo.map(r => [String(testFor(r).id), testFor(r)])).values()]) {
+        const fresh = await fetchAllPages(() => supabase.from('entrance_candidates').select('*').eq('exam_id', ex.id).order('id', { ascending: true }))
+        if (fresh.error) throw new Error(fresh.error.message)
+        pool = [...pool.filter(c => String(c.exam_id) !== String(ex.id)), ...(fresh.data || [])]
+      }
       for (const r of [...todo].sort((a, b) => String(a.form_no).localeCompare(String(b.form_no), undefined, { numeric: true }))) {
         const exam = testFor(r)
+        // The same child already applied (online, or added in the Entrance tab): link the form to that application.
+        const twin = findTwinCandidate(r, pool, exam.id, paperRows)
+        if (twin && window.confirm(`${r.student_name} (${r.form_no}) already has an application in ${exam.exam_name}:\n${twin.application_no || '—'} · roll ${twin.roll_number}${twin.source === 'online' ? ' · applied online' : ''}\n\nOK = use that roll number for this form (no second roll number).\nCancel = give a new roll number.`)) {
+          const cp = candidateSync(r, twin)
+          // The office checked the paper form and took its fee: the application counts as verified and paid.
+          if (!twin.verified) cp.verified = true
+          if (!['Paid', 'Waived'].includes(twin.fee_status) && paymentDone(r)) {
+            Object.assign(cp, r.pay_mode === FREE_MODE ? { fee_status: 'Waived' } : { fee_status: 'Paid', fee_paid_on: r.received_on || today(), fee_ref: r.receipt_no || 'FORM ' + r.form_no })
+          }
+          if (Object.keys(cp).length) { const u = await safeWrite('entrance_candidates', 'update', cp, { id: twin.id }); if (u.error) throw new Error(u.error.message) }
+          const { error } = await supabase.from('admission_forms').update({ exam_id: String(exam.id), candidate_id: String(twin.id), updated_at: new Date().toISOString() }).eq('id', r.id)
+          if (error) throw new Error(error.message)
+          linked++; continue
+        }
         const examFee = Math.max(0, Number(exam.application_fee) || 0)
-        const payload = candidateFromForm(r, {
-          exam, roll: nextRoll(pool, exam.id), applicationNo: applicationNo(exam, nextApplicationSeq(pool, exam.id)),
-          feeSettled: examFee === 0 || Number(r.fee_paid) > 0,
-        })
-        if (examFee === 0) payload.fee_status = 'Waived'
-        const res = await safeWrite('entrance_candidates', 'insert', payload)
-        if (res.error) throw new Error(res.error.message)
-        const cand = res.data?.[0]
-        if (!cand) throw new Error('The entrance test did not return the new candidate.')
+        let cand = null
+        // Same rule as the online form (api/entrance/register): after saving, if an older application already holds this
+        // roll or application number (saved at the same moment from the website or another computer), take ours back
+        // and use the next number.
+        for (let attempt = 0; attempt < 4 && !cand; attempt++) {
+          const payload = candidateFromForm(r, {
+            exam, roll: nextRoll(pool, exam.id) + attempt, applicationNo: applicationNo(exam, nextApplicationSeq(pool, exam.id) + attempt),
+            feeSettled: examFee === 0 || Number(r.fee_paid) > 0,
+          })
+          if (examFee === 0) payload.fee_status = 'Waived'
+          const res = await safeWrite('entrance_candidates', 'insert', payload)
+          if (res.error) throw new Error(res.error.message)
+          const made = res.data?.[0]
+          if (!made) throw new Error('The entrance test did not return the new candidate.')
+          const { data: clash } = await supabase.from('entrance_candidates').select('id').eq('exam_id', exam.id)
+            .or(`roll_number.eq.${made.roll_number},application_no.eq.${made.application_no}`).order('id', { ascending: true })
+          if ((clash || []).length > 1 && String(clash[0].id) !== String(made.id)) { await supabase.from('entrance_candidates').delete().eq('id', made.id); continue }
+          cand = made
+        }
+        if (!cand) throw new Error(`could not find a free roll number for ${r.form_no} — try again.`)
         pool.push(cand)
         const { error } = await supabase.from('admission_forms').update({ exam_id: String(exam.id), candidate_id: String(cand.id), updated_at: new Date().toISOString() }).eq('id', r.id)
         if (error) throw new Error(error.message)
         done++
       }
-      flash(true, `${done} roll number${done === 1 ? '' : 's'} given.${noTest ? ` ${noTest} form(s) waiting: choose their test at the top.` : ''}`)
+      flash(true, `${done} roll number${done === 1 ? '' : 's'} given.${linked ? ` ${linked} form(s) linked to an existing application.` : ''}${noTest ? ` ${noTest} form(s) waiting: choose their test at the top.` : ''}`)
     } catch (e) { flash(false, `${done} done, then stopped: ${e.message}`) } finally { setBusy(''); reload() }
   }
 
