@@ -190,9 +190,21 @@ export function validateForm(input, existing = []) {
       if (!row.receipt_no) errors.push(row.pay_mode === 'UPI' ? 'Payment: type the UPI transaction ID (UTR).' : 'Payment: type the receipt number.')
     }
   }
-  // Form taken: only form no., name, course, date and payment are compulsory (Himan, 12 Dec 2026).
   if (row.phone && row.phone.replace(/\D/g, '').length < 10) errors.push('Phone number looks too short.')
-  // Other fields are optional (Himan, 12 Dec 2026): missingFields() only shows staff what is still empty.
+  // Fields Himan picked as compulsory (12 Dec 2026). The rest stay optional; missingFields() shows staff what is still empty.
+  if (row.status !== 'Cancelled') {
+    const dd = row.details || {}, miss = []
+    const need = (v, label) => { if (!clean(v)) miss.push(label) }
+    need(dd.dob, 'date of birth'); need(dd.gender, 'gender'); need(row.current_class, 'class now studying'); need(row.school, 'present school')
+    need(dd.category, 'category'); need(dd.idp, 'IDP student (Yes / No)'); need(dd.aadhaar_last4, 'Aadhaar No.')
+    need(dd.father_name, "father's name"); need(dd.mother_name, "mother's name")
+    need(row.phone, 'mobile No.'); need(dd.whatsapp, 'WhatsApp No.')
+    need(dd.addr_village || dd.addr_locality, 'address (village / town)'); need(dd.addr_district, 'address (district)')
+    if (!(dd.heard || []).length) miss.push('how did you hear about GNSI')
+    if (isSubmitted(row)) need(row.received_on, 'date submitted back')
+    if (row.status === 'Verified') need(dd.verified_by, 'verified by')
+    if (miss.length) errors.push(`Please fill: ${miss.join(', ')}.`)
+  }
   if (!FORM_STATUSES.includes(row.status)) errors.push('Unknown status.')
   const dup = (existing || []).find(r => r.id !== input.id && clean(r.session) === row.session && clean(r.form_no).toUpperCase() === row.form_no)
   if (dup) errors.push(`Form number ${row.form_no} is already used (${dup.student_name}).`)
