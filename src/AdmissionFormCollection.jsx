@@ -277,15 +277,26 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
           linked++; continue
         }
         const examFee = Math.max(0, Number(exam.application_fee) || 0)
-        const payload = candidateFromForm(r, {
-          exam, roll: nextRoll(pool, exam.id), applicationNo: applicationNo(exam, nextApplicationSeq(pool, exam.id)),
-          feeSettled: examFee === 0 || Number(r.fee_paid) > 0,
-        })
-        if (examFee === 0) payload.fee_status = 'Waived'
-        const res = await safeWrite('entrance_candidates', 'insert', payload)
-        if (res.error) throw new Error(res.error.message)
-        const cand = res.data?.[0]
-        if (!cand) throw new Error('The entrance test did not return the new candidate.')
+        let cand = null
+        // Same rule as the online form (api/entrance/register): after saving, if an older application already holds this
+        // roll or application number (saved at the same moment from the website or another computer), take ours back
+        // and use the next number.
+        for (let attempt = 0; attempt < 4 && !cand; attempt++) {
+          const payload = candidateFromForm(r, {
+            exam, roll: nextRoll(pool, exam.id) + attempt, applicationNo: applicationNo(exam, nextApplicationSeq(pool, exam.id) + attempt),
+            feeSettled: examFee === 0 || Number(r.fee_paid) > 0,
+          })
+          if (examFee === 0) payload.fee_status = 'Waived'
+          const res = await safeWrite('entrance_candidates', 'insert', payload)
+          if (res.error) throw new Error(res.error.message)
+          const made = res.data?.[0]
+          if (!made) throw new Error('The entrance test did not return the new candidate.')
+          const { data: clash } = await supabase.from('entrance_candidates').select('id').eq('exam_id', exam.id)
+            .or(`roll_number.eq.${made.roll_number},application_no.eq.${made.application_no}`).order('id', { ascending: true })
+          if ((clash || []).length > 1 && String(clash[0].id) !== String(made.id)) { await supabase.from('entrance_candidates').delete().eq('id', made.id); continue }
+          cand = made
+        }
+        if (!cand) throw new Error(`could not find a free roll number for ${r.form_no} — try again.`)
         pool.push(cand)
         const { error } = await supabase.from('admission_forms').update({ exam_id: String(exam.id), candidate_id: String(cand.id), updated_at: new Date().toISOString() }).eq('id', r.id)
         if (error) throw new Error(error.message)
