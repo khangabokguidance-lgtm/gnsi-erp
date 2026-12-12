@@ -245,12 +245,12 @@ test('online form: GPay transaction ID is compulsory when the exam has a fee', a
   assert.equal(validateRegistration({}, exam).utr, undefined)                                    // staff counter form
 })
 
-test('paper form: every field is compulsory once the filled form comes back', () => {
+test('paper form: only the basics + payment are compulsory; missing fields are listed, not blocking', () => {
   const base = { form_no: 'F-10', student_name: 'All Fields', course: 'Navodaya', taken_on: '2026-12-10' }
-  assert.equal(validateForm({ ...base, status: 'Taken' }).ok, true)                  // only taken: details come later
-  assert.equal(validateForm({ ...base, status: 'Incomplete' }).ok, true)             // came back with gaps
-  const sub = validateForm({ ...base, status: 'Submitted' })
-  assert.equal(sub.ok, false); assert.match(sub.errors.join(' '), /Missing: date of birth/)
+  assert.equal(rawValidateForm({ ...base, pay_mode: 'Cash', fee_paid: 100, receipt_no: 'R1' }).ok, true)   // no mobile needed
+  assert.equal(validateForm({ ...base, status: 'Submitted' }).ok, true)
+  assert.equal(validateForm({ ...base, status: 'Verified' }).ok, true)
+  assert.ok(missingFields({ ...base, status: 'Submitted' }).includes('date of birth'))
   const full = {
     ...base, status: 'Submitted', current_class: 'Class 5', school: 'Sample School',
     details: { dob: '2016-01-02', gender: 'Boy', category: 'General', idp: 'No', aadhaar: '123412341234', photo: true, father_name: 'F', father_job: 'Farmer',

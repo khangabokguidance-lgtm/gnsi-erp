@@ -150,11 +150,11 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     if (error) flash(false, error.message); else { flash(true, okText); reload() }
   }
   // Filled form comes back: open it so the office types every detail from the paper (already typed → just mark it).
-  const markSubmitted = r => !missingFields({ ...r, status: 'Submitted' }).length && paymentDone(r)
+  const markSubmitted = r => detailsDone(r).filled >= detailsDone(r).of && paymentDone(r)
     ? patch(r, { status: 'Submitted', received_on: today() }, `${r.form_no}: filled form received today.`)
     : openForm({ ...r, status: 'Submitted', received_on: today() })
   const openForm = (r, readOnly = false) => setEditing({ ...EMPTY, ...r, fee_paid: r.fee_paid ?? '', received_on: r.received_on || '', readOnly })
-  const markVerified = r => (!paymentDone(r) || missingFields({ ...r, status: 'Verified' }).length) ? openForm({ ...r, status: 'Verified', received_on: r.received_on || today() }) : patch(r, { status: 'Verified', received_on: r.received_on || today() }, `${r.form_no}: checked and complete.`)
+  const markVerified = r => !paymentDone(r) ? openForm({ ...r, status: 'Verified', received_on: r.received_on || today() }) : patch(r, { status: 'Verified', received_on: r.received_on || today() }, `${r.form_no}: checked and complete.`)
   // Online applicant paid by GPay and sent the transaction ID: staff check it in the GPay history, then confirm.
   const confirmGpay = async r => {
     const c = candById[String(r.candidate_id)]
@@ -623,66 +623,66 @@ function FormEditor({ row, busy, onSave, onClose }) {
         <fieldset disabled={ro} style={{ border: 0, margin: 0, padding: '0 0 10px', minWidth: 0 }}>
           <Sec n="1" title="Form & course" sub="Course ticked on page 1 of the form">
             <L t="Form number *"><input style={inp} value={v.form_no} onChange={set('form_no')} required /></L>
-            <L t="Status" hint="Submitted / Verified need every * field. Paper has gaps? Choose Incomplete."><select style={inp} value={v.status} onChange={set('status')}>{FORM_STATUSES.map(x => <option key={x}>{x}</option>)}</select></L>
-            <L t="Entrance test for (course) *" wide><Choice options={FORM_COURSES.map(c => c.id)} value={v.course} onChange={val => setV(x => ({ ...x, course: val }))} /></L>
+            <L t="Status"><select style={inp} value={v.status} onChange={set('status')}>{FORM_STATUSES.map(x => <option key={x}>{x}</option>)}</select></L>
+            <L t="Entrance test for (course)" wide><Choice options={FORM_COURSES.map(c => c.id)} value={v.course} onChange={val => setV(x => ({ ...x, course: val }))} /></L>
             <L t="Date form taken *"><input type="date" style={inp} value={v.taken_on} onChange={set('taken_on')} required /></L>
             <L t="Date submitted back" hint="Leave empty while the form is only taken"><input type="date" style={inp} value={v.received_on} onChange={set('received_on')} /></L>
           </Sec>
           <Sec n="₹" title="Payment collected *" sub="Compulsory: the form cannot be saved without it">
-            <L t="Paid by *" wide><Choice options={PAY_MODES} value={v.pay_mode || ''} onChange={val => setV(x => ({ ...x, pay_mode: val, ...(val === FREE_MODE ? { fee_paid: 0 } : {}) }))} /></L>
+            <L t="Paid by" wide><Choice options={PAY_MODES} value={v.pay_mode || ''} onChange={val => setV(x => ({ ...x, pay_mode: val, ...(val === FREE_MODE ? { fee_paid: 0 } : {}) }))} /></L>
             {!(v.pay_mode === FREE_MODE) && <L t="Amount paid (₹) *"><input type="number" min="1" style={inp} value={v.fee_paid} onChange={set('fee_paid')} required={!ro} /></L>}
             {!(v.pay_mode === FREE_MODE) && <L t={v.pay_mode === 'UPI' ? 'UPI transaction ID (UTR) *' : 'Receipt No. *'}><input style={inp} value={v.receipt_no || ''} onChange={set('receipt_no')} required={!ro} /></L>}
             {v.pay_mode === FREE_MODE && <L t="Reason / receipt (optional)"><input style={inp} value={v.receipt_no || ''} onChange={set('receipt_no')} placeholder="e.g. staff ward" /></L>}
           </Sec>
           <Sec n="2" title="Student details">
             <L t="Full name of student *" wide><input style={{ ...inp, textTransform: 'uppercase' }} value={v.student_name} onChange={set('student_name')} required /></L>
-            <L t="Date of birth *"><input type="date" style={inp} value={d.dob || ''} max={today()} onChange={inD('dob')} /></L>
-            <L t="Gender *"><Choice options={FORM_GENDERS} value={d.gender || ''} onChange={val => setD('gender', val)} /></L>
-            <L t="Class now studying *"><input style={inp} value={v.current_class} onChange={set('current_class')} placeholder="e.g. Class 5" /></L>
-            <L t="Present school *"><input style={inp} value={v.school} onChange={set('school')} /></L>
-            <L t="Category *"><Choice options={FORM_CATEGORIES} value={d.category || ''} onChange={val => setD('category', val)} /></L>
-            <L t="IDP student? *"><Choice options={['Yes', 'No']} value={d.idp || ''} onChange={val => setD('idp', val)} /></L>
-            <L t="Aadhaar No. of student *" hint="Type all 12 digits. Only the last 4 are kept."><input style={inp} inputMode="numeric" maxLength={16} value={d.aadhaar || ''} onChange={inD('aadhaar')} /></L>
-            <L t="Photo pasted on the form? *"><Choice options={['Yes']} value={d.photo ? 'Yes' : ''} onChange={val => setD('photo', val === 'Yes')} /></L>
+            <L t="Date of birth"><input type="date" style={inp} value={d.dob || ''} max={today()} onChange={inD('dob')} /></L>
+            <L t="Gender"><Choice options={FORM_GENDERS} value={d.gender || ''} onChange={val => setD('gender', val)} /></L>
+            <L t="Class now studying"><input style={inp} value={v.current_class} onChange={set('current_class')} placeholder="e.g. Class 5" /></L>
+            <L t="Present school"><input style={inp} value={v.school} onChange={set('school')} /></L>
+            <L t="Category"><Choice options={FORM_CATEGORIES} value={d.category || ''} onChange={val => setD('category', val)} /></L>
+            <L t="IDP student?"><Choice options={['Yes', 'No']} value={d.idp || ''} onChange={val => setD('idp', val)} /></L>
+            <L t="Aadhaar No. of student" hint="Type all 12 digits. Only the last 4 are kept."><input style={inp} inputMode="numeric" maxLength={16} value={d.aadhaar || ''} onChange={inD('aadhaar')} /></L>
+            <L t="Photo pasted on the form?"><Choice options={['Yes']} value={d.photo ? 'Yes' : ''} onChange={val => setD('photo', val === 'Yes')} /></L>
           </Sec>
           <Sec n="3" title="Parents / guardian" sub="Staff only, never shown on the website">
-            <L t="Father's name *"><input style={inp} value={d.father_name || ''} onChange={inD('father_name')} /></L>
-            <L t="Father's occupation *"><input style={inp} value={d.father_job || ''} onChange={inD('father_job')} /></L>
-            <L t="Mother's name *"><input style={inp} value={d.mother_name || ''} onChange={inD('mother_name')} /></L>
-            <L t="Mother's occupation *"><input style={inp} value={d.mother_job || ''} onChange={inD('mother_job')} /></L>
+            <L t="Father's name"><input style={inp} value={d.father_name || ''} onChange={inD('father_name')} /></L>
+            <L t="Father's occupation"><input style={inp} value={d.father_job || ''} onChange={inD('father_job')} /></L>
+            <L t="Mother's name"><input style={inp} value={d.mother_name || ''} onChange={inD('mother_name')} /></L>
+            <L t="Mother's occupation"><input style={inp} value={d.mother_job || ''} onChange={inD('mother_job')} /></L>
             <L t="Guardian (if not a parent)"><input style={inp} value={d.guardian_name || ''} onChange={inD('guardian_name')} /></L>
             <L t="Relation"><input style={inp} value={d.guardian_relation || ''} onChange={inD('guardian_relation')} /></L>
-            <L t="Mobile No. *"><input style={inp} value={v.phone} onChange={set('phone')} inputMode="tel" /></L>
-            <L t="WhatsApp No. *"><input style={inp} value={d.whatsapp || ''} onChange={inD('whatsapp')} inputMode="tel" /></L>
+            <L t="Mobile No."><input style={inp} value={v.phone} onChange={set('phone')} inputMode="tel" /></L>
+            <L t="WhatsApp No."><input style={inp} value={d.whatsapp || ''} onChange={inD('whatsapp')} inputMode="tel" /></L>
             <L t="Other mobile No."><input style={inp} value={d.mobile2 || ''} onChange={inD('mobile2')} inputMode="tel" /></L>
           </Sec>
           <Sec n="4" title="Address">
-            <L t="House / locality / leikai *"><input style={inp} value={d.addr_locality || ''} onChange={inD('addr_locality')} /></L>
-            <L t="Village / town *"><input style={inp} value={d.addr_village || ''} onChange={inD('addr_village')} /></L>
-            <L t="Post office *"><input style={inp} value={d.addr_po || ''} onChange={inD('addr_po')} /></L>
-            <L t="District *"><input style={inp} value={d.addr_district || ''} onChange={inD('addr_district')} list="fc-districts" /></L>
-            <L t="PIN code *"><input style={inp} value={d.addr_pin || ''} onChange={inD('addr_pin')} inputMode="numeric" maxLength={6} /></L>
+            <L t="House / locality / leikai"><input style={inp} value={d.addr_locality || ''} onChange={inD('addr_locality')} /></L>
+            <L t="Village / town"><input style={inp} value={d.addr_village || ''} onChange={inD('addr_village')} /></L>
+            <L t="Post office"><input style={inp} value={d.addr_po || ''} onChange={inD('addr_po')} /></L>
+            <L t="District"><input style={inp} value={d.addr_district || ''} onChange={inD('addr_district')} list="fc-districts" /></L>
+            <L t="PIN code"><input style={inp} value={d.addr_pin || ''} onChange={inD('addr_pin')} inputMode="numeric" maxLength={6} /></L>
             <datalist id="fc-districts">{['Thoubal', 'Kakching', 'Imphal East', 'Imphal West', 'Bishnupur', 'Churachandpur', 'Ukhrul', 'Senapati', 'Chandel', 'Tengnoupal', 'Kangpokpi', 'Jiribam', 'Kamjong', 'Noney', 'Pherzawl', 'Tamenglong'].map(x => <option key={x} value={x} />)}</datalist>
           </Sec>
           <Sec n="5" title="Academic record">
             {d.records.map((r, i) => (
               <div key={i} style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10, padding: 12, borderRadius: 14, background: PX.tint, border: `1px solid ${PX.line}` }}>
-                <L t={`Class (${i + 1})${i ? '' : ' *'}`}><input style={{ ...inp, background: '#fff' }} value={r.class} onChange={setRec(i, 'class')} placeholder={i ? 'e.g. Class 3' : 'e.g. Class 4'} /></L>
-                <L t={i ? 'Name of school' : 'Name of school *'}><input style={{ ...inp, background: '#fff' }} value={r.school} onChange={setRec(i, 'school')} /></L>
-                <L t={i ? 'Year' : 'Year *'}><input style={{ ...inp, background: '#fff' }} value={r.year} onChange={setRec(i, 'year')} inputMode="numeric" /></L>
-                <L t={i ? 'Marks / grade' : 'Marks / grade *'}><input style={{ ...inp, background: '#fff' }} value={r.marks} onChange={setRec(i, 'marks')} /></L>
+                <L t={`Class (${i + 1})`}><input style={{ ...inp, background: '#fff' }} value={r.class} onChange={setRec(i, 'class')} placeholder={i ? 'e.g. Class 3' : 'e.g. Class 4'} /></L>
+                <L t="Name of school"><input style={{ ...inp, background: '#fff' }} value={r.school} onChange={setRec(i, 'school')} /></L>
+                <L t="Year"><input style={{ ...inp, background: '#fff' }} value={r.year} onChange={setRec(i, 'year')} inputMode="numeric" /></L>
+                <L t="Marks / grade"><input style={{ ...inp, background: '#fff' }} value={r.marks} onChange={setRec(i, 'marks')} /></L>
               </div>
             ))}
           </Sec>
           <Sec n="6" title="How did you hear about GNSI?">
-            <L t="Tick all that apply *" wide><Choice multi options={HEARD_OPTIONS} value={d.heard} onChange={val => setD('heard', val)} /></L>
+            <L t="Tick all that apply" wide><Choice multi options={HEARD_OPTIONS} value={d.heard} onChange={val => setD('heard', val)} /></L>
           </Sec>
           <Sec n="7" title="Declaration & documents">
-            <L t="Declaration signed by student and parent? *"><Choice options={['Yes']} value={d.declaration ? 'Yes' : ''} onChange={val => setD('declaration', val === 'Yes')} /></L>
-            <L t="Photocopies attached *" wide><Choice multi options={FORM_DOCS} value={d.docs} onChange={val => setD('docs', val)} /></L>
+            <L t="Declaration signed by student and parent?"><Choice options={['Yes']} value={d.declaration ? 'Yes' : ''} onChange={val => setD('declaration', val === 'Yes')} /></L>
+            <L t="Photocopies attached" wide><Choice multi options={FORM_DOCS} value={d.docs} onChange={val => setD('docs', val)} /></L>
           </Sec>
           <Sec n="8" title="For office use only">
-            <L t="Verified by *"><input style={inp} value={d.verified_by || ''} onChange={inD('verified_by')} /></L>
+            <L t="Verified by"><input style={inp} value={d.verified_by || ''} onChange={inD('verified_by')} /></L>
             <L t="Remarks" wide hint="Roll No. and marks / rank fill in by themselves from the Entrance Exam tab."><textarea style={{ ...inp, minHeight: 58 }} value={v.remarks || ''} onChange={set('remarks')} placeholder="e.g. Aadhaar copy missing" /></L>
           </Sec>
         </fieldset>
