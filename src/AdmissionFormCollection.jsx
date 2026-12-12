@@ -53,6 +53,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const [examId, setExamIdState] = useState(() => { try { return localStorage.getItem(EXAM_KEY) || '' } catch { return '' } })
   const [cands, setCands] = useState([])
   const [results, setResults] = useState([])
+  const [candsReady, setCandsReady] = useState(false)   // true once the candidates of the linked tests have loaded
   const [f, setF] = useState({ q: '', course: 'All', status: 'All', stage: 'All', paid: 'All', from: '', to: '' })
   const [editing, setEditing] = useState(null)   // null | row (new rows have no id)
   const [busy, setBusy] = useState('')
@@ -90,13 +91,13 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
       } else { setMissingTable(false); setForms(fr.data || []) }
       setExams(ex.data || [])
       const ids = [...new Set([examId, ooptId, ...(fr.data || []).map(r => r.exam_id)].filter(Boolean).map(String))]
-      if (!ids.length) { setCands([]); setResults([]); return }
+      if (!ids.length) { setCands([]); setResults([]); setCandsReady(true); return }
       const [cd, rs] = await Promise.all([
         fetchAllPages(() => supabase.from('entrance_candidates').select('*').in('exam_id', ids).order('id', { ascending: true })),
         fetchAllPages(() => supabase.from('entrance_results').select('*').in('exam_id', ids).order('id', { ascending: true })),
       ])
       if (!live) return
-      setCands(cd.data || []); setResults(rs.data || [])
+      setCands(cd.data || []); setResults(rs.data || []); setCandsReady(!cd.error)
     })()
     return () => { live = false }
   }, [session, examId, ooptId, tick])
@@ -106,6 +107,9 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const testFor = r => (r.course === 'Foundation' ? oopt : exam)
   const candById = useMemo(() => Object.fromEntries(cands.map(c => [String(c.id), c])), [cands])
   const resMap = useMemo(() => resultByCandidate(results), [results])
+  // A form keeps its roll number only while its entrance candidate still exists. If the candidate was removed in the
+  // Entrance Exam tab, the form's old link is stale: it can get a new roll number again, and an admin can delete it.
+  const hasRoll = r => !!r.candidate_id && (!candsReady || !!candById[String(r.candidate_id)])
   const linkOf = useCallback(r => {
     const c = r.candidate_id ? candById[String(r.candidate_id)] || null : null
     return { c, res: c ? resMap[c.id] || null : null }
@@ -180,7 +184,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
 
   // Step 4: a checked form becomes a candidate of the linked entrance exam (roll number + application number).
   const giveRoll = async targets => {
-    const waiting = targets.filter(r => r.status === 'Verified' && !r.candidate_id)
+    const waiting = targets.filter(r => r.status === 'Verified' && !hasRoll(r))
     if (!waiting.length) return flash(false, 'No checked forms are waiting for a roll number.')
     const todo = waiting.filter(r => testFor(r))
     const noTest = waiting.length - todo.length
@@ -250,7 +254,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   )
   const saleOpen = inSaleWindow(today())
   const saleState = saleOpen ? 'Form sale on now' : today() < FORM_SALE.from ? 'Form sale not started' : 'Form sale closed'
-  const waitingRoll = paperRows.filter(r => r.status === 'Verified' && !r.candidate_id).length
+  const waitingRoll = paperRows.filter(r => r.status === 'Verified' && !hasRoll(r)).length
   const filtersOn = ['course', 'status', 'stage', 'paid'].some(k => f[k] !== 'All') || f.from || f.to || f.q
   const setStage = id => setF(x => ({ ...x, stage: x.stage === id ? 'All' : id }))
   const newForm = () => setEditing({ ...EMPTY, form_no: nextFormNo(paperRows), taken_on: today() })
@@ -261,14 +265,14 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     const main = []
     if (canWrite && !r.online && r.status === 'Taken') main.push(<button key="s" type="button" className="fc-act navy" onClick={() => markSubmitted(r)}>✓ Submitted</button>)
     if (canWrite && !r.online && ['Submitted', 'Incomplete'].includes(r.status)) main.push(<button key="v" type="button" className="fc-act green" onClick={() => markVerified(r)}>✓ Checked</button>)
-    if (canWrite && !r.online && r.status === 'Verified' && !r.candidate_id) main.push(<button key="r" type="button" disabled={!!busy} className="fc-act green" onClick={() => giveRoll([r])}>Give roll no.</button>)
+    if (canWrite && !r.online && r.status === 'Verified' && !hasRoll(r)) main.push(<button key="r" type="button" disabled={!!busy} className="fc-act green" onClick={() => giveRoll([r])}>Give roll no.</button>)
     if (canWrite && r.online && r.upi_pending) main.push(<button key="g" type="button" className="fc-act green" onClick={() => confirmGpay(r)}>Confirm GPay</button>)
     if (c && (canWrite || c.status !== 'Registered')) main.push(<button key="a" type="button" className="fc-act gold" onClick={() => admitCard(r)}>🎫 Admit card</button>)
     return (
       <div className="fc-acts">
         {main}
         {canWrite && !r.online && <button type="button" className="fc-ico" title="Edit" aria-label={`Edit ${r.form_no}`} onClick={() => openForm(r)}>✎</button>}
-        {canDelete && !r.online && !r.candidate_id && <button type="button" className="fc-ico bad" title="Delete" aria-label={`Delete ${r.form_no}`} onClick={() => remove(r)}>🗑</button>}
+        {canDelete && !r.online && !hasRoll(r) && <button type="button" className="fc-ico bad" title="Delete" aria-label={`Delete ${r.form_no}`} onClick={() => remove(r)}>🗑</button>}
       </div>
     )
   }
