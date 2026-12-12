@@ -46,6 +46,7 @@ import { EMPTY_FILTER, filterQuestions } from './lib/questionFilter'
 import MissionSainikStaffBoard from './MissionSainikStaffBoard'
 import MissionSainikSmartPick from './MissionSainikSmartPick'
 import { getPyqIndex, PYQ_SUBJECT } from './lib/pyqIndex'
+import { insertBatches } from './lib/insertBatches'
 import { rankByPyq } from './lib/pyqMatch'
 import { bankRows, BANK_TABLE } from './lib/instBank'
 import { hasClearance, CLEARANCE_KEY } from './lib/missionSainikClearance'
@@ -366,7 +367,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       list = items.filter(x => pick.has(x.i)).map(x => x.q); bankItems = items.filter(x => !pick.has(x.i))
     }
     if (bankItems.length) {
-      const { error: be } = await supabase.from(BANK_TABLE).insert(bankRows(bankItems, { section: section || sec?.label, sectionKey: sec?.key, testNo, uploadedBy: upName }))
+      const { error: be } = await insertBatches(bankRows(bankItems, { section: section || sec?.label, sectionKey: sec?.key, testNo, uploadedBy: upName }), b => supabase.from(BANK_TABLE).insert(b).select('id'), { removeSaved: saved => supabase.from(BANK_TABLE).delete().in('id', saved.map(r => r.id)) })
       if (be) {
         if (!window.confirm(`The Institute Question bank could not be saved (${be.message}${/relation|does not exist|schema cache/i.test(be.message) ? ' — run supabase/migrations/20270109_institute_question_bank.sql' : ''}).\n\nUpload the ${list.length} chosen question${list.length === 1 ? '' : 's'} to the set anyway and leave the other ${bankItems.length} out?`)) return false
       } else bankSaved = bankItems.length
@@ -394,7 +395,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     setBusy(true)
     const rows = paperList.map(q => ({ ...q, answer: q.answer || null, series, test_no: testNo, section, uploaded_by: upName }))   // no answer yet → null (Practice only)
     const xrows = extra.map(q => ({ ...q, answer: q.answer || null, series: 'practice', test_no: testNo, section, uploaded_by: upName }))
-    const { data: inserted, error } = await supabase.from(TABLE).insert([...rows, ...xrows]).select()
+    const { data: inserted, error } = await insertBatches([...rows, ...xrows], b => supabase.from(TABLE).insert(b).select(), { removeSaved: saved => supabase.from(TABLE).delete().in('id', saved.map(r => r.id)) })   // pictures make rows big: sent in several smaller requests
     setBusy(false)
     if (error) { setMsg('❌ ' + error.message + (/passage|image_data/.test(error.message) ? ' (run migration 20261211 for passages and figures)' : '')); return false }
     if (clear) { setText(''); setDocxImgs([]); setCards([blankCard()]) }
