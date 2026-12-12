@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 import { AuthProvider } from './AuthContext.jsx'
+import { startUpdateCheck } from './updateBanner.js'
 
 // A new version was published while this page was open: the screen it
 // tries to open no longer exists under its old file name ("Failed to fetch
@@ -32,6 +33,9 @@ createRoot(document.getElementById('root')).render(
     </AuthProvider>
   </StrictMode>,
 )
+
+// Show a "new version" bar when an update is published while this page is open.
+startUpdateCheck()
 
 if("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js")
