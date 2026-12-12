@@ -755,13 +755,16 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:2p
   }
   const optLayout = (q, mark = false) => {
     const o = (q.opts || ['A', 'B', 'C', 'D'].map(k => ({ k, text: q['option_' + k.toLowerCase()] }))).map(x => ({ k: x.k.toLowerCase(), text: String(x.text ?? '') }))
-    const len = Math.max(...o.map(x => mathPlain(x.text).length))
+    const right = mark && q.answer ? String(q.answer).trim().toLowerCase() : ''
+    // A marked answer prints bold with a ✓, so it needs a few characters more room than its plain text.
+    const len = Math.max(...o.map(x => { const n = mathPlain(x.text).length; return x.k === right ? Math.ceil(n * 1.12) + 3 : n }))
     const wide = pc.columns === 1 || ver.layout !== 'book'   // a one-column page has about twice the room per option
     // Automatic: options in 2 rows (a b / c d) wherever they fit in half the column; one per line only when an option is too long.
+    // The limits are for the default 10.4 pt type: a bigger type fits fewer characters in half a column.
+    const fit = n => Math.round(n * 10.4 / Math.max(8, Number(pc.size) || 10.4))
     const hasPic = o.some(x => /\[\[img:/.test(x.text))
-    const cls = hasPic ? 'pic' : ['two', 'one', 'four'].includes(pc.optStyle) ? pc.optStyle : len <= (wide ? 50 : 24) ? 'two' : 'one'
-    const right = mark && q.answer ? String(q.answer).trim().toLowerCase() : ''
-    return `<div class="o ${cls}">${o.map(x => `<span${right && x.k === right ? ' class="ok"' : ''}><i>(${x.k})</i> ${mathToHtml(x.text)}${right && x.k === right ? ' ✓' : ''}</span>`).join('')}</div>`
+    const cls = hasPic ? 'pic' : ['two', 'one', 'four'].includes(pc.optStyle) ? pc.optStyle : len <= fit(wide ? 50 : 24) ? 'two' : 'one'
+    return `<div class="o ${cls}">${o.map(x => `<span${right && x.k === right ? ' class="ok"' : ''}><i>(${x.k})</i> ${mathToHtml(x.text)}${right && x.k === right ? '\u00a0✓' : ''}</span>`).join('')}</div>`
   }
   // Passage header for the first question of a run that shares a passage, plus the figure under a stem.
   const passageHtml = (items, i) => {
@@ -823,7 +826,7 @@ ${saver ? `<div class="conf">${[count < qTotal(t, secs) ? `DRAFT — ${count} of
     const id = `${cfg.prefix}-${String(t).padStart(2, '0')}${series === 'practice' ? ` (for PMT-${String(t).padStart(2, '0')})` : ''}`
     const date = cfg.tests.find(x => x.no === t)?.date
     const setTag = mergeNow ? ' · ALL TEACHERS' : nSets() > 1 ? ` · SET ${SET_LETTERS[setIdx]}` : ''
-    const opts = (q, mark = false) => (q.opts || ['A', 'B', 'C', 'D'].map(k => ({ k, text: q['option_' + k.toLowerCase()] }))).map(o => { const ok = mark && q.answer && String(q.answer).trim().toLowerCase() === String(o.k).toLowerCase(); return `<span${ok ? ' class="ok"' : ''}>(${o.k}) ${mathToHtml(o.text)}${ok ? ' ✓' : ''}</span>` }).join('')
+    const opts = (q, mark = false) => (q.opts || ['A', 'B', 'C', 'D'].map(k => ({ k, text: q['option_' + k.toLowerCase()] }))).map(o => { const ok = mark && q.answer && String(q.answer).trim().toLowerCase() === String(o.k).toLowerCase(); return `<span${ok ? ' class="ok"' : ''}>(${o.k}) ${mathToHtml(o.text)}${ok ? '\u00a0✓' : ''}</span>` }).join('')
     const body = key
       ? `<table><tr><th>Q</th><th>Ans</th><th>Topic</th><th>Level</th><th>Explanation</th></tr>${secs.flatMap(x => [`<tr><td colspan="5" class="sec">${esc(x.label)} · Q${x.from}–Q${lastNo(x)}</td></tr>`, ...x.items.map(q => `<tr><td>${q.no}</td><td><b>${q.answer || '—'}</b></td><td>${esc(q.topic || '')}</td><td>${esc(q.difficulty || '')}</td><td>${mathToHtml(q.explanation || '')}</td></tr>`)]).join('')}</table>`
       : secs.map(x => (x.items.length ? s => s : s => `<div class="emptysec">${s}</div>`)(`<div class="sec">${esc(x.title)} · Q${x.from}–Q${lastNo(x)} — ${x.q} question(s)${cfg.noMarks ? '' : ' × ' + x.marks + ' mark(s)'}</div>${x.items.length || key ? '' : '<div class="empty">No questions uploaded yet for this section</div>'}${missHtml(x)}${x.items.map((q, i) => `${byHead(q)}${passageHtml(x.items, i).replace('class="pass"', 'class="pass" style="font-size:12px;margin:0 0 6px;text-align:justify"')}<div class="q"><b>${q.no}.</b> ${mathToHtml(q.question)}${figHtml(q)}<div class="o">${opts(q, markOf(x))}</div></div>`).join('')}`)).join('')
