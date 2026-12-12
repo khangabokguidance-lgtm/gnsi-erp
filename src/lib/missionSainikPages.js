@@ -95,6 +95,9 @@ async function paginateSheet(d, sheet, body, cols, { sizes, minScale, shrinkTo }
   // Bounding boxes, not scrollWidth: they stay right when the page is shrunk with zoom.
   // A block can be split across two columns, so its own box is not enough: look at its parts (each row / line block) too.
   const overflows = (c, g) => { const r = c.getBoundingClientRect(); return g.some(n => [n, ...n.children].some(e => [...e.getClientRects()].some(b => b.width > 0 && (b.left >= r.right - 2 || b.top >= r.bottom - 1)))) }
+  // Safety net, checked on the finished pages with every nested element: anything that still sits in a 3rd column (it would be clipped
+  // at the page edge when printed) is moved, with everything after it, to the top of the next page. Runs until nothing spills.
+  const spills = (c, n) => { const r = c.getBoundingClientRect(); return [n, ...n.querySelectorAll('*')].some(e => [...e.getClientRects()].some(b => b.width > 0 && (b.left >= r.right - 2 || b.top >= r.bottom - 1))) }
   let pages = []
   const layout = scale => {
     pages = []
@@ -113,6 +116,15 @@ async function paginateSheet(d, sheet, body, cols, { sizes, minScale, shrinkTo }
         cur.c.replaceChildren(...[...cur.c.children].filter(n => !g.includes(n)))
         cur = add(''); mount(); cur.c.append(...g)
       }
+    }
+    for (let i = 0, guard = 0; i < pages.length && guard < 400; i++, guard++) {
+      const p = pages[i]; if (p.pg.classList.contains('front') || p.pg.classList.contains('blank')) continue
+      const kids = [...p.c.children], at = kids.findIndex(k => spills(p.c, k))
+      if (at < 0 || kids.length < 2) continue   // nothing spills (or a single block taller than a page: nothing more to move)
+      const at2 = at === 0 ? 1 : at, moved = kids.slice(at2)
+      let nx = pages[i + 1]
+      if (!nx || nx.pg.classList.contains('front') || nx.pg.classList.contains('blank')) { nx = make(''); if (zoom) { nx.h.style.zoom = zoom; nx.c.style.zoom = zoom } pages.splice(i + 1, 0, nx); mount() }
+      nx.c.prepend(...moved); i--   // look at this page again, then the next one
     }
     return pages.length
   }
