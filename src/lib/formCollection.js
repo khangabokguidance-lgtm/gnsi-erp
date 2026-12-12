@@ -93,7 +93,7 @@ export function detailsForEdit(details) {
 }
 // One-line address from the form's address boxes.
 export const formAddress = d => [d?.addr_locality, d?.addr_village, d?.addr_po ? 'PO ' + d.addr_po : '', d?.addr_district, d?.addr_pin].map(clean).filter(Boolean).join(', ')
-// Fields of the paper form still empty (all are compulsory once the form comes back). Guardian, other mobile and the
+// Fields of the paper form still empty (shown on each row; not required for saving). Guardian, other mobile and the
 // second school record are only for students who have them; IDP proof only for IDP students.
 export function missingFields(r) {
   const d = r?.details || {}, m = []
@@ -190,14 +190,9 @@ export function validateForm(input, existing = []) {
       if (!row.receipt_no) errors.push(row.pay_mode === 'UPI' ? 'Payment: type the UPI transaction ID (UTR).' : 'Payment: type the receipt number.')
     }
   }
-  if (!row.phone) errors.push('Mobile number is needed.')
-  else if (row.phone.replace(/\D/g, '').length < 10) errors.push('Phone number looks too short.')
-  // Every field is compulsory once the filled form comes back (Himan, 11 Dec 2026). "Incomplete" is the status
-  // for a form that came back with gaps, so it can still be saved.
-  if (['Submitted', 'Verified'].includes(row.status)) {
-    const miss = missingFields(row)
-    if (miss.length) errors.push(`Fill every field (or set status to Incomplete). Missing: ${miss.join(', ')}.`)
-  }
+  // Form taken: only form no., name, course, date and payment are compulsory (Himan, 12 Dec 2026).
+  if (row.phone && row.phone.replace(/\D/g, '').length < 10) errors.push('Phone number looks too short.')
+  // Other fields are optional (Himan, 12 Dec 2026): missingFields() only shows staff what is still empty.
   if (!FORM_STATUSES.includes(row.status)) errors.push('Unknown status.')
   const dup = (existing || []).find(r => r.id !== input.id && clean(r.session) === row.session && clean(r.form_no).toUpperCase() === row.form_no)
   if (dup) errors.push(`Form number ${row.form_no} is already used (${dup.student_name}).`)
