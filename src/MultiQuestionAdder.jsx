@@ -194,7 +194,7 @@ export function PaperPreview({ cards, startNo, title, showAns, numbers, zoom = 1
 }
 
 export const ADDER_CSS = ''
-export default function MultiQuestionAdder({ start = null, onStarted, cards, setCards, remaining, startNo = 1, title = 'Section', existing = [], draftKey, isMobile, chapters = [], noExplanation = false, needAnswer = true, atLeast = false, who, where }) {
+export default function MultiQuestionAdder({ start = null, onStarted, cards, setCards, remaining, startNo = 1, title = 'Section', existing = [], draftKey, isMobile, chapters = [], noExplanation = false, needAnswer = true, atLeast = false, who, where, splitBulk = null }) {
   const refs = useRef({})
   const [view, setView] = useState(isMobile ? 'edit' : 'split')   // edit | split | preview
   const [showAns, setShowAns] = useState(true)
@@ -232,7 +232,9 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
   }
   const [bulkOpen, setBulkOpen] = useState(false)
   const [bulkText, setBulkText] = useState('')
-  const bulkClean = useMemo(() => applyAnswerKey(bulkText), [bulkText])
+  // splitBulk (Mission Foundation): a text holding several sections / batches keeps only this section's questions, with their own answer key
+  const bulkPrep = useMemo(() => (splitBulk && bulkText.trim() ? splitBulk(bulkText) : null), [bulkText, splitBulk])
+  const bulkClean = useMemo(() => (bulkPrep ? bulkPrep.text : applyAnswerKey(bulkText)), [bulkText, bulkPrep])
   const bulk2 = useMemo(() => parseQuestions(bulkClean, { needAnswer }), [bulkClean, needAnswer])
   const bulkDet = useMemo(() => detectQuestions(bulkClean), [bulkClean])   // does the pasted / loaded text hold questions at all?
   const loadBulkFile = e => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; const r = new FileReader(); r.onload = () => setBulkText(/\.csv$/i.test(f.name) ? csvToQuestionText(String(r.result || '')) : String(r.result || '')); r.readAsText(f) }
@@ -518,6 +520,7 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
               <div style={{ fontSize: 12.5, color: PX.sub, marginBottom: 6 }}>Paste from Word, Excel or a text file. Each question: the question, options A–D, <b>Ans: B</b> (optional <b>Exp:</b>, <b>Topic:</b>, <b>Level:</b>). Have the answers at the end instead? Add a line like <b>Answer key: 1-B 2-C 3-A</b>. For a reading passage put a <b>Passage: …</b> line before its questions. They become cards you can check, then add pictures to the figure and passage questions.</div>
               <pre style={{ background: '#fff', border: `1px solid ${PX.line}`, padding: 8, borderRadius: 8, fontSize: 12, margin: '0 0 8px', whiteSpace: 'pre-wrap' }}>{'Q1. What is 3/4 + 1/4?\nA) 1/2\nB) 1\nC) 3/4\nD) 2\nAns: B'}</pre>
               <textarea rows={8} style={{ ...field, fontFamily: 'monospace', fontSize: isMobile ? 16 : 12, resize: 'vertical' }} placeholder="Paste questions here…" aria-label="Bulk paste questions" value={bulkText} onChange={e => setBulkText(e.target.value)} />
+              {bulkPrep?.note && <div role="status" aria-label="Sections in this text" style={{ marginTop: 6, padding: '6px 10px', borderRadius: 10, fontSize: 12.5, lineHeight: 1.5, background: '#fff7e6', border: '1px solid #f1d9a8', color: '#92400e' }}>{bulkPrep.note}</div>}
               {bulkDet.kind !== 'empty' && <div role="status" aria-label="Question detection" style={{ marginTop: 6, fontSize: 12.5, color: bulkDet.questions ? '#0f7a4c' : '#92400e' }}><b>🔎 Detected:</b> {bulkDet.text}</div>}
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
                 <label className="px-btn ghost" style={{ ...gbtn, cursor: 'pointer' }}>📂 Load .txt / .csv<input type="file" accept=".txt,.csv,text/plain,text/csv" aria-label="Load questions from a file" style={{ display: 'none' }} onChange={loadBulkFile} /></label>

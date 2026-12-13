@@ -8,7 +8,6 @@ import { Pill, Avatar } from './MissionSainikUI'
 import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems, PastePreview } from './MultiQuestionAdder'
 import UploadTypeChooser, { UploadStartDialog } from './UploadTypeChooser'
 import { FailureCard, UploadHelpGuide, TextCheck } from './UploadHelp'
-import { applyAnswerKey } from './lib/questionPaste'
 import { setterKeyScope, setterKeyNote } from './lib/setterKey'
 import { extractDocx } from './lib/docxQuestions'
 import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
@@ -26,6 +25,7 @@ import { getInstitute } from './systemSettings'
 import gnsiCrest from './gnsi-crest.png'
 import QuestionFilterBar from './QuestionFilterBar'
 import { EMPTY_FILTER, filterQuestions } from './lib/questionFilter'
+import { splitPaper, placeBlocks } from './lib/foundationSplit'
 
 const T_QUESTIONS = 'mission_foundation_questions'
 const TILE_COLORS = ['#2f6fe0', '#17b37b', '#f08a24', '#e8477e', '#7c3aed', '#0e7490']   // one colour per section, as in the Mission Sainik builder
@@ -130,7 +130,35 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
     return { errors: problems && !base.errors.length ? [`${problems} question card(s) are not complete. See the red notes.`] : base.errors, questions: base.questions.map((q, i) => (filled[i]?.image && filled[i].type !== 'normal' ? { ...q, image_data: filled[i].image } : q)) }
   }, [cards])
   // Paste or file: the same reader as Mission Sainik (A–D or (1)–(4) options, Ans:, an answer key at the end, passages).
-  const parsedPaste = useMemo(() => parseQuestions(applyAnswerKey(pasteText)), [pasteText])
+  // One file may hold several sections and batches ("PRAGATI · MATHEMATICS - I … MATHEMATICS - II … UDAAN …"): splitPaper() finds
+  // those headings, so each part goes to its own section and batch with its own answer key, instead of all of it (headings glued
+  // onto option D) going into the section that is open.
+  const allPapers = allPapersByTest[testId] || papersByTest[testId] || []
+  const papersOf = cls => (cls ? papersForClass(allPapers, cls) : papersByTest[testId] || [])
+  const partName = b => `${String(b.subject).replace(/^\?/, '')} · ${b.batch || 'Common paper'}`
+  const subjectList = model.sections.map(s => s.subject).join('|')
+  const splitOpts = useMemo(() => ({ subjects: subjectList ? subjectList.split('|') : [], batches: classNames }), [subjectList, classNames])
+  const plan = useMemo(() => {
+    if (!adding || !pasteText.trim()) return { parts: [], warnings: [] }
+    const sp = splitPaper(pasteText, splitOpts)
+    const parts = placeBlocks(sp, { batch: qset.cls, subject: adding }).map(b => ({ ...b, parsed: parseQuestions(b.text), here: b.batch === qset.cls && b.subject === adding }))
+    return { parts, warnings: sp.warnings }
+  }, [pasteText, splitOpts, qset.cls, adding])
+  const herePart = plan.parts.find(b => b.here)
+  const pasteParts = plan.parts.filter(b => b.parsed.questions.length || (b.here && b.parsed.errors.length))
+  const pasteMulti = pasteParts.some(b => !b.here)
+  const parsedPaste = useMemo(() => (pasteMulti
+    ? { questions: pasteParts.flatMap(b => b.parsed.questions), errors: pasteParts.flatMap(b => b.parsed.errors.map(e => `${partName(b)}: ${e}`)) }
+    : herePart ? herePart.parsed : { questions: [], errors: [] }), [plan]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the same split for "Bulk paste" in the question cards: only this section's part is added; the note says what else the text holds
+  const splitBulk = useCallback(text => {
+    const sp = splitPaper(text, splitOpts)
+    const list = placeBlocks(sp, { batch: qset.cls, subject: adding }).map(b => ({ ...b, n: parseQuestions(b.text, { needAnswer: false }).questions.length }))
+    const here = list.find(b => b.batch === qset.cls && b.subject === adding)
+    const others = list.filter(b => b !== here && b.n)
+    const note = [others.length ? `This text also has ${others.map(b => `${b.n} question${b.n === 1 ? '' : 's'} for ${partName(b)}`).join(', ')}. Only the ${here ? parseQuestions(here.text, { needAnswer: false }).questions.length : 0} for ${adding} · ${qset.cls || 'Common paper'} are added here. To save every part to its own section and batch at once, choose “Paste or file”.` : '', ...sp.warnings].filter(Boolean).join(' ')
+    return { text: here ? here.text : '', note }
+  }, [splitOpts, qset.cls, adding])
   const loadFile = async f => {
     if (!f) return
     try {
@@ -141,7 +169,44 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   }
   const parsed = addMode === 'paste' ? parsedPaste : parsedCards
   const startAdding = subject => { setCards([blankCard()]); setPasteText(''); setViewing(null); setAdding(subject) }
+  // Save every part of a pasted file to its own section and batch (Mathematics I / II, Udaan / Pragati / common).
+  const saveParts = async parts => {
+    const go = [], skip = []
+    for (const b of parts) {
+      const n = b.parsed.questions.length
+      const p = papersOf(b.batch).find(x => x.subject === b.subject)
+      if (!p) { skip.push(`${n} for ${partName(b)} (not a section of this paper)`); continue }
+      if (!canEdit(p)) { skip.push(`${n} for ${partName(b)} (only ${settersOf(p).join(' or ') || 'the setter'} or an admin can add there)`); continue }
+      if (b.parsed.errors.length) return flash(`${partName(b)}: ${b.parsed.errors[0]}`, true)
+      if (n) go.push({ b, p })
+    }
+    if (!go.length) return flash('Nothing saved: ' + (skip.join(' · ') || 'no questions found.'), true)
+    const own = b => questionsForSet(allRows, { cls: b.batch, kind: qset.kind, fallback: false }).filter(r => r.subject === b.subject)
+    const checks = []
+    for (const { b, p } of go) {
+      const have = new Set(own(b).map(r => norm(r.question)))
+      const d = b.parsed.questions.filter(q => have.has(norm(q.question))).length
+      if (d) checks.push(`${d} already in ${partName(b)}`)
+      const wanted = Number(p.questions) || 0, after = own(b).length + b.parsed.questions.length
+      if (!isPractice && wanted && after > wanted) checks.push(`${partName(b)} would have ${after} of ${wanted}`)
+    }
+    const summary = go.map(({ b }) => `• ${b.parsed.questions.length} → ${partName(b)}`).join('\n')
+    if (!window.confirm(`This file has more than one section or batch. Save each part to its own place?\n\n${summary}${checks.length ? '\n\nPlease check: ' + checks.join(' · ') : ''}${skip.length ? '\n\nNot saved: ' + skip.join(' · ') : ''}`)) return
+    setBusy(true)
+    const ins = go.flatMap(({ b }) => {
+      let pos = nextPosition(own(b), b.subject)
+      return b.parsed.questions.map(q => ({ ...q, test_id: testId, subject: b.subject, position: pos++, uploaded_by: me, ...(b.batch ? { class_name: b.batch } : {}), ...(isPractice ? { set_kind: 'practice' } : {}) }))
+    })
+    const { error } = await supabase.from(T_QUESTIONS).insert(ins)
+    setBusy(false)
+    if (error) return flash(/class_name|set_kind/.test(error.message) ? 'Not saved: class sets and practice questions need the database update 20270114_foundation_class_sets_practice.sql (run it once in the Supabase SQL editor).' : 'Not saved: ' + error.message, true)
+    go.forEach(({ b }) => { try { localStorage.removeItem(`mf-draft:${testId}:${b.batch || 'Common'}${isPractice ? ' · Practice' : ''}:${b.subject}`) } catch { /* storage unavailable */ } })
+    flash(`Saved ${go.map(({ b }) => `${b.parsed.questions.length} to ${partName(b)}`).join(', ')}.${skip.length ? ' Not saved: ' + skip.join(' · ') : ''}`, false)
+    setCards([blankCard()]); setPasteText(''); setAdding(null)
+    reload()
+  }
   const saveCards = async () => {
+    if (addMode === 'paste' && pasteMulti) return saveParts(pasteParts)
     if (parsed.errors.length) return flash(parsed.errors.slice(0, 2).join(' · '), true)
     if (!parsed.questions.length) return flash(addMode === 'paste' ? 'Paste or load at least one question first.' : 'Type at least one question first.', true)
     const have = new Set(ownRows.filter(r => r.subject === adding).map(r => norm(r.question)))
@@ -208,7 +273,8 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   }
 
   // ── outputs ──
-  const editKey = `${MISSION_NAME} · ${title}${opt.set !== 'A' ? ' · Set ' + opt.set : ''}`
+  // Each batch's paper (and the practice set) keeps its own saved edits; the common test paper keeps the key it always had.
+  const editKey = `${MISSION_NAME} · ${title}${qset.cls ? ' · ' + qset.cls : ''}${isPractice ? ' · Practice' : ''}${opt.set !== 'A' ? ' · Set ' + opt.set : ''}`
   useEffect(() => { let on = true; loadPaperEdit(editKey).then(r => { if (on) setPaperEdit(r.rec || null) }); return () => { on = false } }, [editKey])
   const needAll = () => {
     if (!model.total) { flash('Add questions first.', true); return false }
@@ -357,7 +423,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
           <UploadTypeChooser id="upload-types" picked={addMode === 'paste' ? 'paste' : addMode === 'cards' ? cards[cards.length - 1]?.type : null} onPick={pickType} />
           {addMode === 'cards' ? <MultiQuestionAdder who={me} where="Navodaya builder" start={start} onStarted={() => setStart(null)} noExplanation key={`${testId}:${adding}`} draftKey={`mf-draft:${testId}:${setTag}:${adding}`} cards={cards} setCards={setCards}
             remaining={Math.max(0, section.wanted - section.items.length)} startNo={section.start + section.items.length}
-            title={`Section ${section.letter}: ${adding}`} existing={section.items.map(q => q.question)} isMobile={isMobile} />
+            title={`Section ${section.letter}: ${adding}`} existing={section.items.map(q => q.question)} isMobile={isMobile} splitBulk={splitBulk} />
           : <>
             <div style={{ fontSize: 12.5, color: PX.sub, marginBottom: 8 }}>Paste the questions, or load a Word (.docx) or text file. Options may be A–D, (1)–(4) or (i)–(iv); an answer key at the end (1-B 2-D …) is matched to the questions. For a reading passage, start with “Passage: …”, then its questions, then “End passage”.
               <pre style={{ background: PX.tint, padding: 8, borderRadius: 8, fontSize: 12, margin: '6px 0', whiteSpace: 'pre-wrap' }}>{'Q1. What is 3/4 + 1/4?\nA) 1/2\nB) 1\nC) 3/4\nD) 2\nAns: B'}</pre>
@@ -368,10 +434,18 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
             </label>
             <textarea className="px-input" aria-label="Paste questions" rows={10} style={{ width: '100%', fontFamily: 'ui-monospace,Consolas,monospace' }} value={pasteText} onChange={e => setPasteText(e.target.value)} placeholder="Paste questions here…" />
             <TextCheck who={me} where="Navodaya builder" text={pasteText} parsed={parsedPaste} />
-            {pasteText.trim() && <div style={{ marginTop: 10 }}><PastePreview questions={parsedPaste.questions} errors={parsedPaste.errors} startNo={section.start + section.items.length} title={`Section ${section.letter}: ${adding}`} /></div>}
+            {pasteMulti && <div role="status" aria-label="Sections and batches found" style={{ marginTop: 10, padding: '10px 12px', borderRadius: 12, fontSize: 13, lineHeight: 1.55, background: '#eef4ff', border: '1px solid #c7d7f5', color: PX.ink }}>
+              <b>🔎 This file has more than one section or batch.</b> Each part is saved to its own place:
+              <ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>{pasteParts.map(b => { const known = papersOf(b.batch).some(x => x.subject === b.subject)
+                return <li key={b.batch + '|' + b.subject}><b>{partName(b)}</b>: {b.parsed.questions.length} question{b.parsed.questions.length === 1 ? '' : 's'}{b.here ? ' (the section open now)' : ''}{!known ? ' — not a section of this paper, will not be saved' : ''}{b.parsed.errors.length ? <span style={{ color: PX.bad }}> · {b.parsed.errors[0]}</span> : ''}</li> })}</ul>
+            </div>}
+            {plan.warnings.length > 0 && <div role="status" style={{ marginTop: 8, padding: '8px 12px', borderRadius: 12, fontSize: 12.5, lineHeight: 1.5, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e' }}>{plan.warnings.join(' ')}</div>}
+            {pasteText.trim() && (pasteMulti
+              ? pasteParts.map(b => <div key={b.batch + '|' + b.subject} style={{ marginTop: 10 }}><PastePreview questions={b.parsed.questions} errors={b.parsed.errors} startNo={1} title={partName(b)} /></div>)
+              : <div style={{ marginTop: 10 }}><PastePreview questions={parsedPaste.questions} errors={parsedPaste.errors} startNo={section.start + section.items.length} title={`Section ${section.letter}: ${adding}`} /></div>)}
           </>}
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 12, flexWrap: 'wrap' }}>
-            <Btn kind="gold" onClick={saveCards} disabled={busy || !parsed.questions.length}>{busy ? 'Saving…' : `💾 Save ${parsed.questions.length || ''} question${parsed.questions.length === 1 ? '' : 's'} to ${adding}`}</Btn>
+            <Btn kind="gold" onClick={saveCards} disabled={busy || !parsed.questions.length}>{busy ? 'Saving…' : addMode === 'paste' && pasteMulti ? `💾 Save ${parsed.questions.length} questions to ${pasteParts.length} sections` : `💾 Save ${parsed.questions.length || ''} question${parsed.questions.length === 1 ? '' : 's'} to ${adding}`}</Btn>
             {parsed.errors.length > 0 && <span style={{ color: PX.bad, fontSize: 13 }}>{parsed.errors[0]}</span>}
           </div>
         </PremiumCard>
