@@ -40,6 +40,7 @@ import TabIcons from './TabIcons'
 import MultiLoginWatch from './MultiLoginWatch'
 import { OPEN_LEDGER_EVENT, ledgerGccFromUrl } from './ledgerLink'
 import GNSIDashboard      from './GNSIDashboard'
+import NotificationBell   from './NotificationBell'
 const Courses = React.lazy(() => import('./Courses'))
 const Teaching = React.lazy(() => import('./Teaching'))
 const Attendance = React.lazy(() => import('./Attendance'))
@@ -1291,6 +1292,7 @@ function AppInner() {
             )}
             <style>{'.tb-btn{white-space:nowrap;flex:none}@media (max-width:1499px){.tbx,.tb-date{display:none}}'}</style>
             <span className="tb-date" style={{ fontSize: 12, color: '#7A8398', fontWeight: 600, whiteSpace: 'nowrap' }}>{new Date().toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' })}</span>
+            {currentUser && <NotificationBell username={currentUser.username} isAdmin={isAdminRole(currentUser.role)} onOpenNotices={() => setActive('notice')} />}
             <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '5px 12px 5px 5px', borderRadius: 999, background: '#F6F3EC', border: '1px solid #E8E1D0' }}>
               <span style={{ width: 30, height: 30, borderRadius: '50%', background: 'linear-gradient(150deg,#16335F,#0B1E3D)', color: '#E2C57E', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontFamily: SERIF_FONT }}>{(currentUser?.name || 'U').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}</span>
               <div style={{ lineHeight: 1.15 }}>

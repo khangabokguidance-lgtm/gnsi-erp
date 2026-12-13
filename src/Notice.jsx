@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { supabase } from './supabase'
+import { authFetch } from './apiFetch'
 import { PremiumStyles, PremiumHero } from './premiumUI'
 import NoticeMaker from './NoticeMaker'
 import { insertDroppingMissing } from './lib/noticeInsert'
@@ -86,6 +87,7 @@ function PreviewModal({ notice, onClose }) {
 function NoticeForm({ initial, onSave, onCancel, saving, mobile }) {
   const [form, setForm] = useState(initial || { ...defaultForm, publish_date: TODAY })
   const [selectedTemplate, setSelectedTemplate] = useState('')
+  const [sendPush, setSendPush] = useState(false)
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
   const applyTemplate = name => { if (!name) return; setForm(f => ({ ...f, ...TEMPLATES[name] })); setSelectedTemplate(name) }
 
@@ -101,7 +103,7 @@ function NoticeForm({ initial, onSave, onCancel, saving, mobile }) {
         </div>
       </div>
 
-      <form onSubmit={e => { e.preventDefault(); onSave(form) }}>
+      <form onSubmit={e => { e.preventDefault(); onSave(form, { push: sendPush }) }}>
         <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : '1fr 1fr', gap: 12 }}>
           <div style={{ gridColumn: '1 / -1' }}><label style={lbl}>Title *</label><input style={inp} required value={form.title} onChange={e => set('title', e.target.value)} /></div>
           <div style={{ gridColumn: '1 / -1' }}><label style={lbl}>Description *</label><textarea rows={4} style={inp} required value={form.description} onChange={e => set('description', e.target.value)} /></div>
@@ -120,6 +122,14 @@ function NoticeForm({ initial, onSave, onCancel, saving, mobile }) {
             <input type="checkbox" id="pinned-chk" checked={!!form.pinned} onChange={e => set('pinned', e.target.checked)} style={{ width: 16, height: 16, cursor: 'pointer' }} />
             <label htmlFor="pinned-chk" style={{ fontSize: 13, fontWeight: 600, color: '#374151', cursor: 'pointer' }}>📌 Pin this notice</label>
           </div>
+
+          {/* Phone push (admins only; the server refuses anyone else) */}
+          {!initial?.id && form.status === 'Published' && (
+            <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 10 }}>
+              <input type="checkbox" id="push-chk" checked={sendPush} onChange={e => setSendPush(e.target.checked)} style={{ width: 16, height: 16, cursor: 'pointer' }} />
+              <label htmlFor="push-chk" style={{ fontSize: 13, fontWeight: 600, color: '#374151', cursor: 'pointer' }}>🔔 Also send a phone push to every device that enabled notifications (admin only)</label>
+            </div>
+          )}
 
           {/* Public toggle */}
           <div style={{ gridColumn: '1 / -1' }}>
@@ -187,7 +197,7 @@ function Notice({ perms }) {
     supabase.from('notices').update({ status: 'Expired' }).in('id', expiredIds).then(() => fetchNotices())
   }, [notices, fetchNotices, canEdit])
 
-  const handleSave = async (form) => {
+  const handleSave = async (form, opts = {}) => {
     setSaving(true)
     let error
     // Empty date strings are invalid for Postgres date columns; also mirror
@@ -198,7 +208,16 @@ function Notice({ perms }) {
     if (form.id) { const { id, created_at, ...payload } = clean; ;({ error } = await supabase.from('notices').update(payload).eq('id', form.id)) }
     else { ;({ error } = await supabase.from('notices').insert([clean])) }
     if (error) alert('Error: ' + error.message)
-    else { setShowForm(false); setEditNotice(null); fetchNotices() }
+    else {
+      if (opts.push && !form.id) {
+        try {
+          const r = await authFetch('/api/send-push', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title: String(clean.title).slice(0, 120), body: String(clean.description || '').slice(0, 200) || 'New notice', url: '/' }) })
+          if (!r.ok) alert('Notice saved, but the phone push was not sent (' + ((await r.json().catch(() => ({}))).error || r.status) + ').')
+        } catch { alert('Notice saved, but the phone push could not be sent.') }
+      }
+      setShowForm(false); setEditNotice(null); fetchNotices()
+    }
     setSaving(false)
   }
 
