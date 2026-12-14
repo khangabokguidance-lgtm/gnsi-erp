@@ -20,7 +20,7 @@ import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { omrHtml, wordWrap } from './lib/missionSainikPaper'
 import { mathToHtml, MATH_CSS } from './lib/mathText'
 import { MSB_CSS } from './lib/msbCss'
-import { paperModel, paperHtml, answerKeyHtml, nextPosition, PAPER_INSTRUCTIONS, auditPaper, figureUrls, swapFigures, repeatPairKey } from './lib/missionFoundationPaper'
+import { paperModel, paperHtml, answerKeyHtml, nextPosition, PAPER_INSTRUCTIONS, auditPaper, figureUrls, swapFigures, repeatPairKey, legacyEditFits } from './lib/missionFoundationPaper'
 import { TestPicker } from './MissionFoundationWork'
 import { MISSION_NAME, DEFAULT_TEST_MINUTES, isSetter, settersOf, nameMatches, titled, papersForClass, questionsForSet } from './missionFoundationData'
 import MissionSainikStaffBoard from './MissionSainikStaffBoard'
@@ -285,8 +285,19 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   }
 
   // ── outputs ──
-  const editKey = `${MISSION_NAME} · ${title}${opt.set !== 'A' ? ' · Set ' + opt.set : ''}`
-  useEffect(() => { let on = true; loadPaperEdit(editKey).then(r => { if (on) setPaperEdit(r.rec || null) }); return () => { on = false } }, [editKey])
+  // The paper editor's saved copy belongs to one class's paper (Udaan, Pragati …), test or practice set, and Set A/B/C.
+  // Older copies were saved without the class, so one class's edited paper printed for every class: such a copy is still used,
+  // but only for the class (or common paper) whose name it carries.
+  const classEditKey = [MISSION_NAME, title, qset.cls, isPractice ? 'Practice' : '', opt.set !== 'A' ? 'Set ' + opt.set : ''].filter(Boolean).join(' · ')
+  const legacyEditKey = `${MISSION_NAME} · ${title}${opt.set !== 'A' ? ' · Set ' + opt.set : ''}`
+  const [editKey, setEditKey] = useState(classEditKey)
+  const loadEdit = useCallback(async () => {
+    const r = await loadPaperEdit(classEditKey)
+    if (r.rec || classEditKey === legacyEditKey) return { key: classEditKey, rec: r.rec || null }
+    const old = await loadPaperEdit(legacyEditKey)
+    return old.rec?.h && legacyEditFits(old.rec.h, qset.cls, isPractice) ? { key: legacyEditKey, rec: old.rec } : { key: classEditKey, rec: null }
+  }, [classEditKey, legacyEditKey, qset.cls, isPractice])
+  useEffect(() => { let on = true; loadEdit().then(x => { if (on) { setEditKey(x.key); setPaperEdit(x.rec) } }); return () => { on = false } }, [loadEdit])
   const needAll = () => {
     if (!model.total) { flash('Add questions first.', true); return false }
     if (figPending) { flash(`Cleaning the figures for print: ${figPending} left. Press again in a moment.`, true); return false }
@@ -524,7 +535,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
         )
       })()}
 
-      {editor && <PaperPreview html={paperHtml(printModel, head)} title={editKey} isAdmin={isAdmin || paperCleared} onClose={() => { setEditor(false); loadPaperEdit(editKey).then(r => setPaperEdit(r.rec || null)) }} />}
+      {editor && <PaperPreview html={paperHtml(printModel, head)} title={editKey} isAdmin={isAdmin || paperCleared} onClose={() => { setEditor(false); loadEdit().then(x => { setEditKey(x.key); setPaperEdit(x.rec) }) }} />}
 
       {preview && canSeeAll && (
         <PremiumCard title="Full paper" subtitle="This is what prints. Change the layout here.">

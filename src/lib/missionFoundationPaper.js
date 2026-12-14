@@ -68,9 +68,17 @@ const cssStr = s => '"' + String(s ?? '').replace(/[\\"]/g, '\\$&').replace(/[\r
 
 // A short paper code for the running footer and the answer key: MF-T05-A (mission initials, test number, set).
 export function paperCode(o = {}) {
-  const ini = String(o.mission || '').split(/\s+/).filter(Boolean).map(w => w[0]).join('').toUpperCase()
-  const no = (String(o.testName || o.title || '').match(/\d+/) || [])[0]
-  return o.code || [ini, no ? 'T' + no.padStart(2, '0') : '', o.set || 'A'].filter(Boolean).join('-')
+  if (o.code) return o.code
+  const words = x => String(x || '').split(/[\s·\-–]+/).filter(Boolean)
+  const ini = words(o.mission).filter(w => /^[a-z]/i.test(w)).map(w => w[0]).join('').toUpperCase()
+  const ROMAN = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 11, xii: 12 }
+  const tw = words(o.testName || o.title)
+  const num = tw.map(w => /^\d+$/.test(w) ? String(Number(w)) : ROMAN[w.toLowerCase()] ? String(ROMAN[w.toLowerCase()]) : '').filter(Boolean).pop() || ''
+  const test = /^test$/i.test(tw.filter(w => /^[a-z]/i.test(w) && !ROMAN[w.toLowerCase()]).join(' ')) || !tw.length
+    ? (num ? 'T' + num.padStart(2, '0') : '')
+    : tw.filter(w => /^[a-z]/i.test(w) && !ROMAN[w.toLowerCase()]).map(w => w[0]).join('').toUpperCase() + num
+  const cls = String(o.batch || '').trim().slice(0, 1).toUpperCase()
+  return [ini, test, cls, o.set || 'A'].filter(Boolean).join('-')
 }
 
 // The question booklet, set like a top coaching institute's paper: a navy letterhead band, the test title with the paper code,
@@ -202,6 +210,15 @@ export const nextPosition = (questions, subject) => questions.filter(q => q.subj
 // What the combined paper really holds, section by section: questions made vs needed, questions without all four options or an answer,
 // and repeats. Read from the questions themselves, so it always matches what will print.
 // → { kind: 'empty' | 'incomplete' | 'complete', total, wanted, sections: [{ subject, have, wanted, state, noOptions, noAnswer, dups }], issues: [{ no, subject, problem }], ready, text }
+// A paper-editor copy saved before copies were kept per class: it fits only the class whose badge it shows (none = the common
+// paper), and never the practice set.
+export function legacyEditFits(h, cls, practice) {
+  if (practice) return false
+  const m = String(h || '').match(/class="bt">([^<]*)</)
+  const badge = (m?.[1] || '').trim().toLowerCase()
+  return badge === String(cls || '').trim().toLowerCase()
+}
+
 // A repeat is the same question text AND the same figure AND the same four options (in any order): figure questions such as
 // "Select the figure which completes the series" share their wording but differ in the pictures, so they are not repeats.
 const hashStr = x => { let h = 2166136261; const t = String(x ?? ''); for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36) + ':' + t.length }
