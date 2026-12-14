@@ -13,7 +13,7 @@ import { FailureCard, UploadHelpGuide, TextCheck } from './UploadHelp'
 import { isFailure } from './lib/uploadHelp.js'
 import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems, PastePreview, MATH_TOOLS } from './MultiQuestionAdder'
 import EquationEditor from './EquationEditor'
-import { figFromFile } from './lib/figImage'
+import { figFromFile, FIGURE_PIC, OPTION_PIC } from './lib/figImage'
 import ScanFigure from './ScanFigure'
 import QuestionEditor from './QuestionEditor'
 import { mathToHtml, mathPlain, setMathStacked, MATH_CSS, withPicture, withPictureRaw, withoutPictureRaw, pictureOf } from './lib/mathText'
@@ -537,7 +537,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     const ta = e.target, at = ta.selectionStart ?? text.length, end = ta.selectionEnd ?? at
     const opt = /(^|\n)\s*\(?[A-Da-d]\s*[.):]\s*$/.test(text.slice(0, at).split('\n').pop() ? '\n' + text.slice(0, at).split('\n').pop() : '')
     try {
-      const url = await figFromFile(file, opt ? { maxW: 260, quality: 0.72, cap: 60000, label: 'Option picture' } : {})
+      const url = await figFromFile(file, opt ? OPTION_PIC : FIGURE_PIC)
       const n = docxImgs.length + 1
       setDocxImgs([...docxImgs, url])
       setText(text.slice(0, at) + (at && !/\s$/.test(text.slice(0, at)) ? ' ' : '') + `⟦IMG${n}⟧ ` + text.slice(end))
@@ -551,7 +551,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       const urls = []
       let unusable = 0
       for (const im of d.images) {
-        try { if (!im.supported) throw new Error('unsupported'); urls[im.id - 1] = await figFromFile(new File([im.bytes], im.name, { type: im.mime })) } catch { urls[im.id - 1] = null; unusable++ }
+        try { if (!im.supported) throw new Error('unsupported'); urls[im.id - 1] = await figFromFile(new File([im.bytes], im.name, { type: im.mime }), FIGURE_PIC) } catch { urls[im.id - 1] = null; unusable++ }
       }
       const t = docxText(d.lines)
       setDocxImgs(urls); setText(t); setViewFiles([f])
@@ -580,7 +580,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
         if (f.size > MAX_UPLOAD_BYTES) { skipped.push(f.name + ' (over 30 MB — too big)'); continue }
         if (k === 'docx') {
           const d = await extractDocx(await f.arrayBuffer()), off = urls.length
-          for (const im of d.images) { try { if (!im.supported) throw new Error('x'); urls[off + im.id - 1] = await figFromFile(new File([im.bytes], im.name, { type: im.mime })) } catch { urls[off + im.id - 1] = null } }
+          for (const im of d.images) { try { if (!im.supported) throw new Error('x'); urls[off + im.id - 1] = await figFromFile(new File([im.bytes], im.name, { type: im.mime }), FIGURE_PIC) } catch { urls[off + im.id - 1] = null } }
           const t = shiftMarkers(docxText(d.lines), off); (isKeyOnly(t) ? keys : texts).push(t)
         } else if (k === 'pdf') {
           const pdfjs = await import('pdfjs-dist'); pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerSrc
@@ -595,7 +595,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
           const t = lines.join('\n'); if (!t.trim()) skipped.push(f.name + ' (a scanned PDF has no text to read)'); else (isKeyOnly(t) ? keys : texts).push(t)
         } else if (k === 'text' || k === 'csv') {
           const raw = await f.text(), t = k === 'csv' ? csvToQuestionText(raw) : raw; (isKeyOnly(t) ? keys : texts).push(t)
-        } else if (k === 'image') { try { loose.push(await figFromFile(f)) } catch (er) { skipped.push(f.name + ' (' + er.message.slice(0, 40) + ')') } }
+        } else if (k === 'image') { try { loose.push(await figFromFile(f, FIGURE_PIC)) } catch (er) { skipped.push(f.name + ' (' + er.message.slice(0, 40) + ')') } }
         else skipped.push(f.name + ' — ' + (KIND_HELP[k] || KIND_HELP.unknown))
        } catch (er) { skipped.push(f.name + ' (' + readErrorText(er) + ')') }
       }
@@ -1689,8 +1689,8 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                 if (!('image_data' in editQ)) return setMsg('❌ Run migration 20261211 to add pictures to questions.')
                 const m = /^Option ([A-D])$/.exec(e.target?.getAttribute?.('aria-label') || '')
                 try {
-                  if (m) { const u = await figFromFile(file, { maxW: 260, quality: 0.72, cap: 60000, label: 'Option picture' }); setEditQ(d => ({ ...d, ['option_' + m[1].toLowerCase()]: withPicture(d['option_' + m[1].toLowerCase()], u) })) }
-                  else { const u = await figFromFile(file); setEditQ(d => ({ ...d, image_data: u })) }
+                  if (m) { const u = await figFromFile(file, OPTION_PIC); setEditQ(d => ({ ...d, ['option_' + m[1].toLowerCase()]: withPicture(d['option_' + m[1].toLowerCase()], u) })) }
+                  else { const u = await figFromFile(file, FIGURE_PIC); setEditQ(d => ({ ...d, image_data: u })) }
                 } catch (er) { setMsg('❌ ' + er.message) }
               }} onKeyDown={e => { if (e.key === 'Escape') setEditQ(null); else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveEdit() } }} style={{ marginTop: 8, padding: 12, borderRadius: 14, background: PX.tint, border: `1px solid ${line}` }}>
                 {(() => {
@@ -1712,7 +1712,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                           <div style={{ ...lab, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                             <span>Figure</span>
                             {editQ.image_data && <img src={editQ.image_data} alt="Figure" style={{ maxHeight: 70, borderRadius: 8, border: `1px solid ${line}` }} />}
-                            <input type="file" accept="image/*" aria-label="Attach a figure" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; try { set({ image_data: await figFromFile(f) }) } catch (er) { setMsg('❌ ' + er.message) } e.target.value = '' }} />
+                            <input type="file" accept="image/*" aria-label="Attach a figure" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; try { set({ image_data: await figFromFile(f, FIGURE_PIC) }) } catch (er) { setMsg('❌ ' + er.message) } e.target.value = '' }} />
                             <button className="px-btn ghost" type="button" onClick={() => setScanEdit(true)}>📷 Scan figure</button>
                             {editQ.image_data && <button className="px-btn ghost" type="button" onClick={() => set({ image_data: '' })}>Remove figure</button>}
                           </div>

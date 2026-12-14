@@ -45,6 +45,7 @@
     "exceljs": "^3.4.0",
     "face-api.js": "^0.22.2",
     "html2canvas": "^1.4.1",
+    "imagetracerjs": "^1.2.6",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.8",
     "jszip": "^3.10.1",
