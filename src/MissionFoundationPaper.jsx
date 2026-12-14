@@ -20,7 +20,7 @@ import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { omrHtml, wordWrap } from './lib/missionSainikPaper'
 import { mathToHtml, MATH_CSS } from './lib/mathText'
 import { MSB_CSS } from './lib/msbCss'
-import { paperModel, paperHtml, answerKeyHtml, nextPosition, PAPER_INSTRUCTIONS, auditPaper, figureUrls, swapFigures } from './lib/missionFoundationPaper'
+import { paperModel, paperHtml, answerKeyHtml, nextPosition, PAPER_INSTRUCTIONS, auditPaper, figureUrls, swapFigures, repeatPairKey } from './lib/missionFoundationPaper'
 import { TestPicker } from './MissionFoundationWork'
 import { MISSION_NAME, DEFAULT_TEST_MINUTES, isSetter, settersOf, nameMatches, titled, papersForClass, questionsForSet } from './missionFoundationData'
 import MissionSainikStaffBoard from './MissionSainikStaffBoard'
@@ -111,7 +111,15 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   const testName = id => { const t = tests.find(x => String(x.id) === String(id)); return t ? (t.title || 'Test ' + String(t.test_no).padStart(2, '0')) : '' }
 
   const model = useMemo(() => paperModel(papers, rows), [papers, rows])
-  const audit = useMemo(() => auditPaper(model), [model])   // what the paper really holds: sections, options, answers, repeats
+  // Pairs the person marked "not a repeat" (kept on this device, per test).
+  const keepKey = `mf-repeat-ok:${testId}`
+  const [keepVer, setKeepVer] = useState(0)
+  const keepPairs = useMemo(() => { try { return new Set(JSON.parse(localStorage.getItem(keepKey) || '[]')) } catch { return new Set() } }, [keepKey, keepVer]) // eslint-disable-line react-hooks/exhaustive-deps
+  const keepRepeat = list => { const n = new Set(keepPairs); list.forEach(r => n.add(repeatPairKey(r.id, r.of))); try { localStorage.setItem(keepKey, JSON.stringify([...n])) } catch { /* storage unavailable */ } setKeepVer(v => v + 1) }
+  const [fixOpen, setFixOpen] = useState(false)
+  const audit = useMemo(() => auditPaper(model, { keep: keepPairs }), [model, keepPairs])   // what the paper really holds: sections, options, answers, repeats
+  const repeats = audit.issues.filter(i => i.repeat)
+  const rowById = useMemo(() => new Map(rows.map(r => [String(r.id), r])), [rows])
   const rawPrintModel = useMemo(() => (opt.set === 'A' ? model : paperModel(papers, rows, { set: opt.set, seed: testId })), [model, papers, rows, opt.set, testId])
   // Figures are cleaned (or redrawn) for the printed paper only, in the background; the saved questions keep their pictures.
   const figCache = useRef(new Map()), [figDone, setFigDone] = useState(() => new Map())   // key (mode|url) → new url
@@ -378,6 +386,20 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
               {audit.sections.map(x => { const ok = x.state === 'full' && !x.noOptions && !x.noAnswer && !x.dups; return <span key={x.subject} style={{ fontSize: 11.5, fontWeight: 700, padding: '2px 9px', borderRadius: 99, background: ok ? '#dcfce7' : x.state === 'empty' ? '#fee2e2' : '#fef3c7', color: ok ? '#166534' : x.state === 'empty' ? '#991b1b' : '#92400e' }}>{ok ? '✓' : x.state === 'empty' ? '✕' : '!'} {x.subject} {x.have}/{x.wanted}{(x.state === 'empty' || x.state === 'short') && (() => { const who = settersOf(papers.find(p => p.subject === x.subject)); return who.length ? ` · missing: ${who.map(titled).join(' / ')}` : ' · no setter allotted' })()}</span> })}
             </div>}
             {audit.issues.length > 0 && <div style={{ marginTop: 6, fontSize: 12.5 }}>{audit.issues.slice(0, 8).map(i => `Q${i.no} (${i.subject}) ${i.problem}`).join(' · ')}{audit.issues.length > 8 ? ` · +${audit.issues.length - 8} more` : ''}</div>}
+            {repeats.length > 0 && <div style={{ marginTop: 8 }}><Btn kind="gold" onClick={() => setFixOpen(v => !v)}>🛠 {fixOpen ? 'Hide fixer' : `Fix ${repeats.length} repeat${repeats.length === 1 ? '' : 's'}`}</Btn></div>}
+            {fixOpen && repeats.length > 0 && <div role="group" aria-label="Repeat fixer" style={{ marginTop: 8, padding: '8px 10px', borderRadius: 10, background: '#fff', border: '1px solid #fde68a', color: PX.ink }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 6, fontSize: 12.5 }}>
+                <span style={{ flex: 1, minWidth: 220 }}>Same question text, same figure and same four options. If one is a real repeat, delete it or open its section to change it. If they only look alike, keep both.</span>
+                <Btn onClick={() => keepRepeat(repeats.map(i => i.repeat))}>✓ Keep all as they are</Btn>
+              </div>
+              {repeats.map(i => { const r = rowById.get(String(i.repeat.id)), p = papers.find(x => x.subject === i.subject), txt = String(r?.question || '').replace(/\[\[img:[^\]]+\]\]/g, '🖼️').slice(0, 90)
+                return <div key={i.repeat.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '6px 0', borderTop: `1px solid ${PX.line}`, fontSize: 12.5 }}>
+                  <span style={{ flex: 1, minWidth: 220 }}><b>Q{i.no}</b> = <b>Q{i.repeat.ofNo}</b> ({i.subject}){txt ? ` · ${txt}${String(r?.question || '').length > 90 ? '…' : ''}` : ''}</span>
+                  {r && canEdit(p) && <Btn onClick={() => removeQ(r)} disabled={busy}>🗑 Delete Q{i.no}</Btn>}
+                  <Btn onClick={() => { setAdding(null); setViewing(i.subject) }}>✏️ Open {i.subject}</Btn>
+                  <Btn onClick={() => keepRepeat([i.repeat])}>Not a repeat</Btn>
+                </div> })}
+            </div>}
           </div>
         )}
         </div>

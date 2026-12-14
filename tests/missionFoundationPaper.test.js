@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { paperModel, paperHtml, answerKeyHtml, nextPosition, auditPaper, paperCode } from '../src/lib/missionFoundationPaper.js'
+import { paperModel, paperHtml, answerKeyHtml, nextPosition, auditPaper, paperCode, repeatPairKey } from '../src/lib/missionFoundationPaper.js'
 
 const papers = [
   { subject: 'Mathematics I', questions: 2, marks_each: 2 },
@@ -73,9 +73,28 @@ test('audit: missing options, missing answers and repeats are listed with their 
   const bad = [
     { ...q('1', 'Mathematics I', 1), option_c: '' },
     { ...q('2', 'Mathematics I', 2), answer: '' },
-    { ...q('3', 'Reasoning', 1), question: 'Mathematics I q1' },
+    { ...q('3', 'Reasoning', 1), question: 'Mathematics I q2' },
   ]
   const a = auditPaper(paperModel(papers, bad))
-  assert.deepEqual(a.issues.map(i => [i.no, i.problem]), [[1, 'needs all four options'], [2, 'has no answer'], [3, 'repeats Q1']])
+  assert.deepEqual(a.issues.map(i => [i.no, i.problem]), [[1, 'needs all four options'], [2, 'has no answer'], [3, 'repeats Q2']])
   assert.match(a.text, /1 without all four options/); assert.match(a.text, /1 without an answer/); assert.match(a.text, /1 repeated/)
+})
+
+test('audit: figure questions with the same wording are not repeats; marked pairs are kept', () => {
+  const fig = (id, pos, img, opts) => ({ ...q(id, 'Reasoning', pos), question: 'Select the figure which continues the series.', image_data: img, option_a: opts[0], option_b: opts[1], option_c: opts[2], option_d: opts[3] })
+  const list = [
+    fig('a', 1, 'data:image/png;base64,AAA', ['[[img:data:image/png;base64,1]]', '[[img:data:image/png;base64,2]]', '[[img:data:image/png;base64,3]]', '[[img:data:image/png;base64,4]]']),
+    fig('b', 2, 'data:image/png;base64,BBB', ['[[img:data:image/png;base64,5]]', '[[img:data:image/png;base64,6]]', '[[img:data:image/png;base64,7]]', '[[img:data:image/png;base64,8]]']),
+    fig('c', 3, 'data:image/png;base64,CCC', ['[[img:data:image/png;base64,1]]', '[[img:data:image/png;base64,2]]', '[[img:data:image/png;base64,3]]', '[[img:data:image/png;base64,4]]']),
+  ]
+  const one = [{ subject: 'Reasoning', questions: 4, marks_each: 1 }]
+  assert.equal(auditPaper(paperModel(one, list)).sections[0].dups, 0)          // same words, different figures
+  const twin = { ...list[0], id: 'd', position: 4, option_a: list[0].option_d, option_d: list[0].option_a }   // same figure + options, other order
+  const a = auditPaper(paperModel(one, [...list, twin]))
+  assert.deepEqual(a.issues.filter(i => i.repeat).map(i => [i.no, i.problem, i.repeat.id, i.repeat.of]), [[4, 'repeats Q1', 'd', 'a']])
+  const kept = auditPaper(paperModel(one, [...list, twin]), { keep: new Set([repeatPairKey('a', 'd')]) })
+  assert.equal(kept.sections[0].dups, 0)
+  // plain text questions with the same words but different options are not repeats either
+  const t = [{ ...q('x', 'Reasoning', 1), question: 'Find the odd one out.' }, { ...q('y', 'Reasoning', 2), question: 'Find the odd one out.', option_a: 'k' }]
+  assert.equal(auditPaper(paperModel(one, t)).sections[0].dups, 0)
 })

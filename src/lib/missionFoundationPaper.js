@@ -202,8 +202,21 @@ export const nextPosition = (questions, subject) => questions.filter(q => q.subj
 // What the combined paper really holds, section by section: questions made vs needed, questions without all four options or an answer,
 // and repeats. Read from the questions themselves, so it always matches what will print.
 // → { kind: 'empty' | 'incomplete' | 'complete', total, wanted, sections: [{ subject, have, wanted, state, noOptions, noAnswer, dups }], issues: [{ no, subject, problem }], ready, text }
-export function auditPaper(model) {
-  const norm = x => String(x ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
+// A repeat is the same question text AND the same figure AND the same four options (in any order): figure questions such as
+// "Select the figure which completes the series" share their wording but differ in the pictures, so they are not repeats.
+const hashStr = x => { let h = 2166136261; const t = String(x ?? ''); for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36) + ':' + t.length }
+const normQ = x => String(x ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
+export function repeatKey(q) {
+  const stem = normQ(q.question)
+  const opts = (q.opts || ['a', 'b', 'c', 'd'].map(k => ({ text: q['option_' + k] }))).map(o => hashStr(normQ(o.text))).sort().join(',')
+  const fig = /^data:image\//.test(q.image_data || '') ? hashStr(q.image_data) : ''
+  return stem || fig ? `${stem}|${fig}|${opts}` : ''
+}
+// A pair the person marked "not a repeat": the same key in either order.
+export const repeatPairKey = (a, b) => [String(a), String(b)].sort().join('|')
+
+// opts: { keep: Set of repeatPairKey(id, id) the person said are not repeats }
+export function auditPaper(model, { keep } = {}) {
   const seen = new Map(), issues = []
   const sections = model.sections.map(sec => {
     let noOptions = 0, noAnswer = 0, dups = 0
@@ -211,8 +224,9 @@ export function auditPaper(model) {
       const no = sec.start + i
       if ((q.opts || []).filter(o => String(o.text ?? '').trim()).length < 4) { noOptions++; issues.push({ no, subject: sec.subject, problem: 'needs all four options' }) }
       if (!/^[A-D]$/.test(String(q.answer || ''))) { noAnswer++; issues.push({ no, subject: sec.subject, problem: 'has no answer' }) }
-      const k = norm(q.question)
-      if (k) { if (seen.has(k)) { dups++; issues.push({ no, subject: sec.subject, problem: `repeats Q${seen.get(k)}` }) } else seen.set(k, no) }
+      const k = repeatKey(q), first = k && seen.get(k)
+      if (first && !keep?.has(repeatPairKey(first.id, q.id))) { dups++; issues.push({ no, subject: sec.subject, problem: `repeats Q${first.no}`, repeat: { id: q.id, of: first.id, ofNo: first.no } }) }
+      else if (k && !first) seen.set(k, { no, id: q.id })
     })
     const have = sec.items.length
     const state = !have ? 'empty' : have < sec.wanted ? 'short' : have > sec.wanted && sec.wanted ? 'over' : 'full'
