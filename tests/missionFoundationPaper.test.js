@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { paperModel, paperHtml, answerKeyHtml, nextPosition, auditPaper } from '../src/lib/missionFoundationPaper.js'
+import { paperModel, paperHtml, answerKeyHtml, nextPosition, auditPaper, paperCode } from '../src/lib/missionFoundationPaper.js'
 
 const papers = [
   { subject: 'Mathematics I', questions: 2, marks_each: 2 },
@@ -34,15 +34,24 @@ test('set B shuffles inside a section but keeps answers right', () => {
 test('paper and answer key html', () => {
   const m = paperModel(papers, qs)
   const html = paperHtml(m, { title: 'Test 01', minutes: 120, instructions: 'One\nTwo' })
-  assert.match(html, /Section A · Mathematics I/)
-  assert.match(html, /Section B · Reasoning/)
-  assert.doesNotMatch(html, /Section C · EVS/)       // empty section left out
+  assert.match(html, /<i>Section A<\/i>Mathematics I/)
+  assert.match(html, /<i>Section B<\/i>Reasoning/)
+  assert.doesNotMatch(html, /<i>Section C<\/i>EVS/)       // empty section left out
   assert.match(html, /<small>Duration<\/small><b>120 minutes<\/b>/)
   assert.match(html, /<small>Maximum marks<\/small><b>6<\/b>/)
   assert.match(html, /<b>3\.<\/b>/)
   const key = answerKeyHtml(m, { title: 'Test 01' })
   assert.match(key, /<b>3\.<\/b> B/)
   assert.match(key, /<b>4\.<\/b> C/)
+  assert.match(key, /<i class="on">C<\/i>/)              // OMR-style bubble filled for the right option
+})
+
+test('paper code on the paper and the key', () => {
+  assert.equal(paperCode({ mission: 'Mission Foundation', testName: 'Test 5', set: 'B' }), 'MF-T05-B')
+  assert.equal(paperCode({ code: 'X1' }), 'X1')
+  const html = paperHtml(paperModel(papers, qs), { mission: 'Mission Foundation', testName: 'Test 05' })
+  assert.match(html, /Paper code: MF-T05-A/)
+  assert.match(html, /counter\(pages\)/)
 })
 
 test('next position', () => {
