@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { paperModel, paperHtml, answerKeyHtml, nextPosition, auditPaper, paperCode, repeatPairKey } from '../src/lib/missionFoundationPaper.js'
+import { paperModel, paperHtml, answerKeyHtml, nextPosition, auditPaper, paperCode, repeatPairKey, legacyEditFits } from '../src/lib/missionFoundationPaper.js'
 
 const papers = [
   { subject: 'Mathematics I', questions: 2, marks_each: 2 },
@@ -97,4 +97,15 @@ test('audit: figure questions with the same wording are not repeats; marked pair
   // plain text questions with the same words but different options are not repeats either
   const t = [{ ...q('x', 'Reasoning', 1), question: 'Find the odd one out.' }, { ...q('y', 'Reasoning', 2), question: 'Find the odd one out.', option_a: 'k' }]
   assert.equal(auditPaper(paperModel(one, t)).sections[0].dups, 0)
+})
+
+test('paper code names the test and the class; an old editor copy fits only its own class', () => {
+  assert.equal(paperCode({ mission: 'Mission Foundation 2026-27', testName: 'Knowledge Based Test II', batch: 'Pragati' }), 'MF-KBT2-P-A')
+  assert.equal(paperCode({ mission: 'Mission Foundation 2026-27', testName: 'Knowledge Based Test II', batch: 'Udaan', set: 'B' }), 'MF-KBT2-U-B')
+  const udaan = '<div class="ti"><h1>Knowledge Based Test II<span class="bt">Udaan</span></h1></div>'
+  assert.equal(legacyEditFits(udaan, 'Udaan', false), true)
+  assert.equal(legacyEditFits(udaan, 'Pragati', false), false)
+  assert.equal(legacyEditFits(udaan, '', false), false)
+  assert.equal(legacyEditFits('<div class="ti"><h1>Test</h1></div>', '', false), true)
+  assert.equal(legacyEditFits('<div class="ti"><h1>Test</h1></div>', '', true), false)
 })
