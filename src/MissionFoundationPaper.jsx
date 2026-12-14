@@ -14,6 +14,8 @@ import { extractDocx } from './lib/docxQuestions'
 import { mathPasteText, hasBmeiFont } from './lib/wordMath'
 import { bmeiRowFix } from './lib/bmeiDetect'
 import BmeiDetectBar from './BmeiDetectBar'
+import { cleanFigureUrl } from './lib/figImage'
+import { hasPicture, pictureOf, withPicture } from './lib/mathText'
 import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { omrHtml, wordWrap } from './lib/missionSainikPaper'
 import { mathToHtml, MATH_CSS } from './lib/mathText'
@@ -181,6 +183,26 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
     }
     setBusy(false)
     if (err) flash(`${done} changed, then stopped: ${err.message}`, true); else flash(`${done} question(s) changed to Unicode Meetei Mayek.`)
+  }
+  // Saved figure questions (often phone photos: grey paper, shadows, a strip of page around): clean every picture in place.
+  const cleanFigures = async list => {
+    if (!list.length || !window.confirm(`Clean up the pictures of ${list.length} figure question(s)? Grey paper and shadows become white, and empty borders are cut off.`)) return
+    setBusy(true); let done = 0, err = null
+    for (const r of list) {
+      const patch = {}
+      if (/^data:image\//.test(r.image_data || '')) { const u = await cleanFigureUrl(r.image_data); if (u !== r.image_data) patch.image_data = u }
+      for (const k of ['option_a', 'option_b', 'option_c', 'option_d']) {
+        if (!hasPicture(r[k])) continue
+        const old = pictureOf(r[k]), u = await cleanFigureUrl(old, { maxW: 420, cap: 90000 })
+        if (u !== old) patch[k] = withPicture(r[k], u)
+      }
+      if (!Object.keys(patch).length) continue
+      const { error } = await supabase.from(T_QUESTIONS).update(patch).eq('id', r.id)
+      if (error) { err = error; break }
+      done++; setRows(rs => rs.map(x => (x.id === r.id ? { ...x, ...patch } : x)))
+    }
+    setBusy(false)
+    if (err) flash(`${done} cleaned, then stopped: ${err.message}`, true); else flash(`${done} figure question(s) cleaned up.`)
   }
   const move = async (q, dir) => {
     const list = rows.filter(r => r.subject === q.subject).sort((a, b) => a.position - b.position)
@@ -405,12 +427,17 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
         if (!s || !canSee(p)) return null
         const shown = filterQuestions(s.items, qf).map(q => ({ q, i: s.items.indexOf(q) }))
         const ids = new Set(s.items.map(q => q.id))
+        const figRows = edit ? rows.filter(r => ids.has(r.id) && (/^data:image\//.test(r.image_data || '') || ['option_a', 'option_b', 'option_c', 'option_d'].some(k => hasPicture(r[k])))) : []
         const bmeiFixes = edit ? rows.filter(r => ids.has(r.id)).map(r => ({ id: r.id, patch: bmeiRowFix(r) })).filter(x => x.patch) : []
         return (
           <PremiumCard title={`Section ${s.letter} · ${s.subject}`} subtitle={`${s.items.length} questions · Q ${s.start}–${s.end}`} right={<Btn onClick={() => setViewing(null)}>Close</Btn>}>
             {bmeiFixes.length > 0 && <div role="alert" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginBottom: 10, padding: '9px 12px', borderRadius: 12, background: '#fff7e6', border: '1px solid #f1d9a8', fontSize: 13.5 }}>
               <span>⚠️ <b>{bmeiFixes.length} saved question{bmeiFixes.length === 1 ? '' : 's'}</b> still have <b>Bmei font</b> letters (for example “pesej Asigi”), which show as English letters on phones and in the paper.</span>
               <Btn kind="gold" onClick={() => fixBmeiSaved(bmeiFixes)} disabled={busy}>ꯃ Convert {bmeiFixes.length} to Meetei Mayek</Btn>
+            </div>}
+            {figRows.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginBottom: 10, padding: '9px 12px', borderRadius: 12, background: '#f3f8ff', border: '1px solid #c9dcf7', fontSize: 13.5 }}>
+              <span>🖼️ <b>{figRows.length} figure question{figRows.length === 1 ? '' : 's'}</b> here. Photos and scans print grey and rough: clean them to white paper and sharp black lines.</span>
+              <Btn onClick={() => cleanFigures(figRows)} disabled={busy}>✨ Clean up figures</Btn>
             </div>}
             {s.items.length > 2 && <QuestionFilterBar list={s.items} value={qf} onChange={setQf} shown={shown.length} />}
             <div style={{ display: 'grid', gap: 8 }}>

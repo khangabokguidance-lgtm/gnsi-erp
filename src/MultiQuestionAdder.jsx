@@ -6,7 +6,7 @@ import { PX } from './premiumUI'
 import { parseQuestions, dupKey } from './lib/missionSainikQuestions'
 import { statementReport, splitStatementLines } from './lib/statementQuestions'
 import { detectQuestions } from './lib/detectQuestions'
-import { figFromFile, svgToJpeg } from './lib/figImage'
+import { figFromFile, svgToJpeg, FIGURE_PIC, OPTION_PIC } from './lib/figImage'
 import { vennSvg, vennPresetSvg, VENN_PRESETS } from './lib/vennSvg'
 import ScanFigure from './ScanFigure'
 import { WhyFailed } from './UploadHelp'
@@ -275,9 +275,9 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
     else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); addAfter(c.id, 1, c) }      // Ctrl+Enter: next question
   }
   const pickOptionImage = async (id, k, file) => {
-    try { const u = await figFromFile(file, { maxW: 260, quality: 0.72, cap: 60000, label: 'Option picture' }); setCards(cs => cs.map(c => (c.id === id ? { ...c, [k]: withPicture(c[k], u) } : c))) } catch (er) { setImgErr(er.message) }
+    try { const u = await figFromFile(file, OPTION_PIC); setCards(cs => cs.map(c => (c.id === id ? { ...c, [k]: withPicture(c[k], u) } : c))) } catch (er) { setImgErr(er.message) }
   }
-  const pickImage = async (id, file) => { try { upd(id, { image: await figFromFile(file) }) } catch (er) { setImgErr(er.message) } }
+  const pickImage = async (id, file) => { try { upd(id, { image: await figFromFile(file, FIGURE_PIC) }) } catch (er) { setImgErr(er.message) } }
   const [imgErr, setImgErr] = useState('')
 
   // Each section has its own draft: load it when this section opens, autosave as you type.
@@ -568,7 +568,7 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
       {chartFor && <ChartMaker initial={chartFor.spec} onDone={onCharted} onClose={() => setChartFor(null)} />}
       {eqOpen && <EquationEditor initial={eqOpen.text} isMobile={isMobile} onClose={() => setEqOpen(null)} onInsert={t => { setEqOpen(null); insertMath(t, t.length) }} />}
       {strip && <StripSplit file={strip.file} onDone={onStripped} onClose={() => setStrip(null)} />}
-      {scan && <ScanFigure file={scan.file || null} title={scan.k ? `${scan.file ? 'Crop' : 'Scan'} a picture for option ${scan.k.toUpperCase()}` : scan.file ? 'Crop the figure' : 'Scan a figure'} onDone={onScanned} onClose={() => setScan(null)} {...(scan.k ? { maxW: 260, quality: 0.72, cap: 60000, label: 'Option picture' } : {})} />}
+      {scan && <ScanFigure file={scan.file || null} title={scan.k ? `${scan.file ? 'Crop' : 'Scan'} a picture for option ${scan.k.toUpperCase()}` : scan.file ? 'Crop the figure' : 'Scan a figure'} onDone={onScanned} onClose={() => setScan(null)} {...(scan.k ? OPTION_PIC : {})} />}
       {presetFor && (
         <div onClick={() => setPresetFor(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(14,32,63,.55)', zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
           <div role="dialog" aria-label="Venn relationship diagrams" onClick={e => e.stopPropagation()} style={{ width: 'min(520px,100%)', maxHeight: '86vh', overflow: 'auto', background: '#fff', borderRadius: 18, padding: 16 }}>

@@ -1,6 +1,6 @@
 // Mission Foundation combined question paper: all six subjects in one booklet, one sitting.
 // Pure functions (unit-tested): the section model with continuous numbering, and the printable HTML.
-import { mathToHtml, mathPlain, MATH_CSS } from './mathText.js'
+import { mathToHtml, mathPlain, MATH_CSS, hasPicture } from './mathText.js'
 import { makeVersion } from './missionSainikPaper.js'
 import { SOFTWARE_CREDIT } from './credit.js'
 
@@ -25,6 +25,8 @@ export function paperModel(papers, questions, { set = 'A', seed = '' } = {}) {
 // Automatic: options in 2 rows (A B / C D) wherever they fit in half the column; one per line only when an option is too long.
 // style 'two' | 'four' | 'one' forces a layout.
 export function optionsHtml(opts, { cols = 2, style = 'auto' } = {}) {
+  // picture options (figure questions): four equal boxes in a row, the label under each, like the JNVST paper
+  if (opts.length && opts.every(o => hasPicture(o.text))) return `<div class="op pic">${opts.map(o => `<span><b>(${o.k})</b>${mathToHtml(o.text)}</span>`).join('')}</div>`
   const len = Math.max(...opts.map(o => mathPlain(o.text).length))
   const cls = style === 'two' ? 'o2' : style === 'four' ? 'o4' : style === 'one' ? 'o1' : len <= (cols === 1 ? 55 : 28) ? 'o2' : 'o1'
   return `<div class="op ${cls}">${opts.map(o => `<span><b>(${o.k})</b> ${mathToHtml(o.text)}</span>`).join('')}</div>`
@@ -64,7 +66,7 @@ export function paperHtml(model, o = {}) {
     const qs = s.items.map((q, i) => {
       const p = q.passage && q.passage !== lastPassage ? `<div class="ps"><div class="pl">Read the passage and answer the questions that follow</div><div>${mathToHtml(q.passage)}</div></div>` : ''
       lastPassage = q.passage || ''
-      return `${p}<div class="q"><div class="qt"><b>${s.start + i}.</b><span>${mathToHtml(q.question)}</span></div>${q.image_data && /^data:image\//.test(q.image_data) ? `<img class="oi" src="${esc(q.image_data)}" alt="Figure">` : ''}${optionsHtml(q.opts, { cols, style: o.options })}</div>`
+      return `${p}<div class="q"><div class="qt"><b>${s.start + i}.</b><span>${mathToHtml(q.question)}</span></div>${q.image_data && /^data:image\//.test(q.image_data) ? `<div class="qf"><img src="${esc(q.image_data)}" alt="Figure"></div>` : ''}${optionsHtml(q.opts, { cols, style: o.options })}</div>`
     }).join('')
     return `<div class="sec"><div class="sh"><span class="sl">Section ${esc(s.letter)} · ${esc(s.subject)}</span><small>Q ${s.start}–${s.end} · ${s.items.length} × ${s.marksEach} = ${s.marks} marks</small></div>${qs}</div>`
   }).join('')
@@ -114,7 +116,10 @@ body{font-family:${SERIF};font-variant-numeric:lining-nums;color:#151b26;font-si
 .op b{font:600 ${size - 2.5}px ${SANS};color:#3d4a60;margin-right:2px}
 .ps{break-inside:avoid;border-left:3px solid ${G};background:#fbf8f0;padding:5px 10px 6px;margin:4px 0 8px;font-size:${size - 0.5}px}
 .ps .pl{font:700 7.5px ${SANS};letter-spacing:.14em;text-transform:uppercase;color:${GL};margin-bottom:3px;text-align:left}
-img.oi{max-width:100%;max-height:160px;display:block;margin:4px 0 4px 32px}
+img.oi{max-width:100%;max-height:30mm}
+.qf{margin:5px 0 6px 32px;break-inside:avoid}.qf img{display:block;max-width:100%;max-height:28mm;object-fit:contain}
+.op.pic{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 8px;align-items:end;margin-top:4px}.op.pic>span{display:flex;flex-direction:column-reverse;align-items:center;gap:2px;text-align:center;min-width:0}
+.op.pic img.oi{display:block;width:100%;height:19mm;max-height:none;object-fit:contain;background:#fff;margin:0}
 .end{display:flex;align-items:center;gap:12px;margin-top:12px;font:700 8.5px ${SANS};letter-spacing:.32em;color:${A};text-transform:uppercase;break-inside:avoid}.end:before,.end:after{content:'';flex:1;border-top:.75px solid ${G}}
 ${MATH_CSS}</style></head><body>
 ${o.crest ? `<div class="wmk"><img src="${esc(o.crest)}" alt=""></div>` : ''}

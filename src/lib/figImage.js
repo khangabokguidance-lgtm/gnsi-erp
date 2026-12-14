@@ -2,8 +2,50 @@
 export const WORD_PICTURE = /\.(wmf|emf)$/i
 export const WORD_PICTURE_HELP = 'Word’s WMF/EMF pictures cannot be opened here. In Word: right-click the picture → Save as Picture → PNG, then upload that. (Or copy the picture and paste it into the card.)'
 
+import { cleanGrey, toGrey, isColourful } from './figClean.js'
+
+// Settings for question figures and option pictures: cleaned (white paper, black lines, trimmed) and sharp enough to print.
+export const FIGURE_PIC = { maxW: 900, quality: 0.88, cap: 350000, label: 'Figure', clean: true }
+export const OPTION_PIC = { maxW: 420, quality: 0.88, cap: 90000, label: 'Option picture', clean: true }
+
+// A cleaned canvas → the smaller of PNG (sharp lines) and JPEG, within cap; null when neither fits.
+function encode(c, quality, cap) {
+  const png = c.toDataURL('image/png')
+  if (png.length <= cap) return png
+  for (const q of [quality, 0.8, 0.7]) { const j = c.toDataURL('image/jpeg', q); if (j.length <= cap) return j }
+  return null
+}
+// Clean a drawn canvas in place: grey levels, paper → white, shadows out, cropped to the drawing. Returns the new canvas.
+export function cleanCanvas(c) {
+  const g = c.getContext('2d'), { width: w, height: h } = c
+  const rgba = g.getImageData(0, 0, w, h).data
+  if (isColourful(rgba)) return c   // a coloured chart or picture keeps its colours
+  const { grey, box } = cleanGrey(toGrey(rgba, w, h), w, h)
+  if (!box) return c
+  const o = document.createElement('canvas'); o.width = box.w; o.height = box.h
+  const og = o.getContext('2d'), id = og.createImageData(box.w, box.h)
+  for (let y = 0; y < box.h; y++) for (let x = 0; x < box.w; x++) { const v = grey[(y + box.y) * w + x + box.x], i = (y * box.w + x) * 4; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 255 }
+  og.putImageData(id, 0, 0)
+  return o
+}
+// Clean a saved picture (data: URL) the same way; resolves to the new data: URL (or the old one when nothing fits).
+export function cleanFigureUrl(url, { maxW = 900, quality = 0.88, cap = 350000 } = {}) {
+  return new Promise(resolve => {
+    const img = new Image()
+    img.onerror = () => resolve(url)
+    img.onload = () => {
+      const k = Math.min(1, maxW / img.width), c = document.createElement('canvas')
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height)
+      resolve(encode(cleanCanvas(c), quality, cap) || url)
+    }
+    img.src = url
+  })
+}
+
 // Resize a picked image to at most 640px wide and return a compact data: URL (figures are stored with the question).
-export function figFromFile(file, { maxW = 640, quality = 0.8, cap = 350000, label = 'Figure' } = {}) {
+// clean: true turns a photo or scan into a clean printed-looking figure (see figClean.js).
+export function figFromFile(file, { maxW = 640, quality = 0.8, cap = 350000, label = 'Figure', clean = false } = {}) {
   return new Promise((resolve, reject) => {
     if (WORD_PICTURE.test(file.name || '') || /(wmf|emf)/.test(file.type || '')) return reject(new Error(WORD_PICTURE_HELP))
     if (!/^image\//.test(file.type)) return reject(new Error('Choose an image file.'))
@@ -16,8 +58,8 @@ export function figFromFile(file, { maxW = 640, quality = 0.8, cap = 350000, lab
         const k = Math.min(1, maxW / img.width), c = document.createElement('canvas')
         c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
         const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height)
-        const out = c.toDataURL('image/jpeg', quality)
-        out.length > cap ? reject(new Error(label + ' is too large — use a smaller or simpler image.')) : resolve(out)
+        const out = clean ? encode(cleanCanvas(c), quality, cap) : c.toDataURL('image/jpeg', quality)
+        !out || out.length > cap ? reject(new Error(label + ' is too large — use a smaller or simpler image.')) : resolve(out)
       }
       img.src = fr.result
     }
