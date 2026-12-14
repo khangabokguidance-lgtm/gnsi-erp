@@ -3,6 +3,7 @@ export const WORD_PICTURE = /\.(wmf|emf)$/i
 export const WORD_PICTURE_HELP = 'Word’s WMF/EMF pictures cannot be opened here. In Word: right-click the picture → Save as Picture → PNG, then upload that. (Or copy the picture and paste it into the card.)'
 
 import { cleanGrey, toGrey, isColourful } from './figClean.js'
+import { skewAngle, binarize, traceSvg, dropEdgeBlobs } from './figRedraw.js'
 
 // Settings for question figures and option pictures: cleaned (white paper, black lines, trimmed) and sharp enough to print.
 export const FIGURE_PIC = { maxW: 900, quality: 0.88, cap: 350000, label: 'Figure', clean: true }
@@ -80,4 +81,32 @@ export function svgToJpeg(svg, w, h, { scale = 2, quality = 0.85 } = {}) {
     }
     img.src = url
   })
+}
+
+const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Could not open the picture.')); i.src = src })
+// ✏️ Redraw a saved figure: clean it, straighten it, trace it into sharp vector lines and draw it fresh (PNG).
+// outW: width of the new picture (900 for a question figure, 420 for an option picture). Coloured pictures are left as they are.
+export async function redrawFigureUrl(url, { outW = 900, cap = 350000 } = {}) {
+  const img = await loadImg(url)
+  const k = Math.min(3, Math.max(1, 1000 / img.width)), c = document.createElement('canvas')   // small pictures are traced at a larger size
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height)
+  if (isColourful(g.getImageData(0, 0, c.width, c.height).data)) return url
+  let clean = cleanCanvas(c)
+  // straighten a tilted photo, then clean again (the turn leaves white corners)
+  const cg = clean.getContext('2d'), w0 = clean.width, h0 = clean.height
+  const deg = skewAngle(toGrey(cg.getImageData(0, 0, w0, h0).data, w0, h0), w0, h0)
+  if (deg) {
+    const r = document.createElement('canvas'); r.width = w0; r.height = h0
+    const rg = r.getContext('2d'); rg.fillStyle = '#fff'; rg.fillRect(0, 0, w0, h0); rg.translate(w0 / 2, h0 / 2); rg.rotate((-deg * Math.PI) / 180); rg.drawImage(clean, -w0 / 2, -h0 / 2)
+    clean = cleanCanvas(r)
+  }
+  const w = clean.width, h = clean.height
+  const { grey } = cleanGrey(toGrey(clean.getContext('2d').getImageData(0, 0, w, h).data, w, h), w, h, { trim: false })
+  const svg = traceSvg(binarize(dropEdgeBlobs(grey, w, h), w, h))
+  const pic = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg))
+  const ow = Math.min(outW, Math.round(w * 2)), oh = Math.round((h * ow) / w), o = document.createElement('canvas')
+  o.width = ow; o.height = oh
+  const og = o.getContext('2d'); og.fillStyle = '#fff'; og.fillRect(0, 0, ow, oh); og.drawImage(pic, 0, 0, ow, oh)
+  return encode(o, 0.9, cap) || url
 }

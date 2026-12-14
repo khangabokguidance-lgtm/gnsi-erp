@@ -14,7 +14,7 @@ import { extractDocx } from './lib/docxQuestions'
 import { mathPasteText, hasBmeiFont } from './lib/wordMath'
 import { bmeiRowFix } from './lib/bmeiDetect'
 import BmeiDetectBar from './BmeiDetectBar'
-import { cleanFigureUrl } from './lib/figImage'
+import { cleanFigureUrl, redrawFigureUrl } from './lib/figImage'
 import { hasPicture, pictureOf, withPicture } from './lib/mathText'
 import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { omrHtml, wordWrap } from './lib/missionSainikPaper'
@@ -185,15 +185,19 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
     if (err) flash(`${done} changed, then stopped: ${err.message}`, true); else flash(`${done} question(s) changed to Unicode Meetei Mayek.`)
   }
   // Saved figure questions (often phone photos: grey paper, shadows, a strip of page around): clean every picture in place.
-  const cleanFigures = async list => {
-    if (!list.length || !window.confirm(`Clean up the pictures of ${list.length} figure question(s)? Grey paper and shadows become white, and empty borders are cut off.`)) return
+  // redraw: false = clean (white paper, trimmed); true = clean, straighten and trace into fresh sharp lines
+  const cleanFigures = async (list, redraw = false) => {
+    if (!list.length || !window.confirm(redraw
+      ? `Redraw the pictures of ${list.length} figure question(s)? Each picture is straightened and drawn again with clean, sharp lines. Check them after: a very faint or tiny detail can be lost.`
+      : `Clean up the pictures of ${list.length} figure question(s)? Grey paper and shadows become white, and empty borders are cut off.`)) return
+    const fix = (u, opt) => (redraw ? redrawFigureUrl(u, opt ? { outW: 420, cap: 90000 } : {}).catch(() => u) : cleanFigureUrl(u, opt ? { maxW: 420, cap: 90000 } : {}))
     setBusy(true); let done = 0, err = null
     for (const r of list) {
       const patch = {}
-      if (/^data:image\//.test(r.image_data || '')) { const u = await cleanFigureUrl(r.image_data); if (u !== r.image_data) patch.image_data = u }
+      if (/^data:image\//.test(r.image_data || '')) { const u = await fix(r.image_data, false); if (u !== r.image_data) patch.image_data = u }
       for (const k of ['option_a', 'option_b', 'option_c', 'option_d']) {
         if (!hasPicture(r[k])) continue
-        const old = pictureOf(r[k]), u = await cleanFigureUrl(old, { maxW: 420, cap: 90000 })
+        const old = pictureOf(r[k]), u = await fix(old, true)
         if (u !== old) patch[k] = withPicture(r[k], u)
       }
       if (!Object.keys(patch).length) continue
@@ -202,7 +206,8 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
       done++; setRows(rs => rs.map(x => (x.id === r.id ? { ...x, ...patch } : x)))
     }
     setBusy(false)
-    if (err) flash(`${done} cleaned, then stopped: ${err.message}`, true); else flash(`${done} figure question(s) cleaned up.`)
+    const verb = redraw ? 'redrawn' : 'cleaned'
+    if (err) flash(`${done} ${verb}, then stopped: ${err.message}`, true); else flash(`${done} figure question(s) ${verb}.`)
   }
   const move = async (q, dir) => {
     const list = rows.filter(r => r.subject === q.subject).sort((a, b) => a.position - b.position)
@@ -436,8 +441,9 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
               <Btn kind="gold" onClick={() => fixBmeiSaved(bmeiFixes)} disabled={busy}>ꯃ Convert {bmeiFixes.length} to Meetei Mayek</Btn>
             </div>}
             {figRows.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginBottom: 10, padding: '9px 12px', borderRadius: 12, background: '#f3f8ff', border: '1px solid #c9dcf7', fontSize: 13.5 }}>
-              <span>🖼️ <b>{figRows.length} figure question{figRows.length === 1 ? '' : 's'}</b> here. Photos and scans print grey and rough: clean them to white paper and sharp black lines.</span>
+              <span>🖼️ <b>{figRows.length} figure question{figRows.length === 1 ? '' : 's'}</b> here. Photos and scans print grey and rough. <b>Clean up</b> whitens the paper; <b>Redraw</b> also straightens each figure and draws it again with sharp lines (✏️ on a question redraws just that one).</span>
               <Btn onClick={() => cleanFigures(figRows)} disabled={busy}>✨ Clean up figures</Btn>
+              <Btn kind="gold" onClick={() => cleanFigures(figRows, true)} disabled={busy}>✏️ Redraw all figures</Btn>
             </div>}
             {s.items.length > 2 && <QuestionFilterBar list={s.items} value={qf} onChange={setQf} shown={shown.length} />}
             <div style={{ display: 'grid', gap: 8 }}>
@@ -458,6 +464,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
                       <button type="button" className="px-btn ghost" aria-label="Move up" onClick={() => move(q, -1)} disabled={i === 0}>↑</button>
                       <button type="button" className="px-btn ghost" aria-label="Move down" onClick={() => move(q, 1)} disabled={i === s.items.length - 1}>↓</button>
                       <button type="button" className="px-btn ghost" aria-label="Delete question" onClick={() => removeQ(q)} style={{ color: PX.bad }}>✕</button>
+                      {figRows.some(r => r.id === q.id) && <button type="button" className="px-btn ghost" aria-label="Redraw this figure" title="Redraw this question's figures with clean, sharp lines" onClick={() => cleanFigures(figRows.filter(r => r.id === q.id), true)} disabled={busy}>✏️</button>}
                     </div>
                   )}
                 </div>
