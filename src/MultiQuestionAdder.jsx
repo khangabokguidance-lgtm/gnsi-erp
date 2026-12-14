@@ -15,6 +15,7 @@ import EquationEditor from './EquationEditor'
 import { expandPdfs, isPdf } from './lib/pdfPages'
 import { solveFractionQuestion, answerNote } from './lib/fractionSolver'
 import { mathPasteText } from './lib/wordMath'
+import BmeiDetectBar from './BmeiDetectBar'
 import { buildItems, previewStats, filterItems, answerKeyLine, nextProblem, plainText, MODES } from './lib/previewTools'
 const spliceAt = (el, ins) => { const v = el.value || '', st = el.selectionStart ?? v.length, en = el.selectionEnd ?? st; return v.slice(0, st) + ins + v.slice(en) }
 import WordPreview from './WordPreview'
@@ -519,6 +520,7 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
               <div style={{ fontSize: 12.5, color: PX.sub, marginBottom: 6 }}>Paste from Word, Excel or a text file. Each question: the question, options A–D, <b>Ans: B</b> (optional <b>Exp:</b>, <b>Topic:</b>, <b>Level:</b>). Have the answers at the end instead? Add a line like <b>Answer key: 1-B 2-C 3-A</b>. For a reading passage put a <b>Passage: …</b> line before its questions. They become cards you can check, then add pictures to the figure and passage questions.</div>
               <pre style={{ background: '#fff', border: `1px solid ${PX.line}`, padding: 8, borderRadius: 8, fontSize: 12, margin: '0 0 8px', whiteSpace: 'pre-wrap' }}>{'Q1. What is 3/4 + 1/4?\nA) 1/2\nB) 1\nC) 3/4\nD) 2\nAns: B'}</pre>
               <textarea rows={8} style={{ ...field, fontFamily: 'monospace', fontSize: isMobile ? 16 : 12, resize: 'vertical' }} placeholder="Paste questions here…" aria-label="Bulk paste questions" value={bulkText} onChange={e => setBulkText(e.target.value)} onPaste={e => { const mt = mathPasteText(e); if (mt != null) { e.preventDefault(); setBulkText(spliceAt(e.target, mt)) } }} />
+              <BmeiDetectBar text={bulkText} onConvert={setBulkText} />
               {bulkDet.kind !== 'empty' && <div role="status" aria-label="Question detection" style={{ marginTop: 6, fontSize: 12.5, color: bulkDet.questions ? '#0f7a4c' : '#92400e' }}><b>🔎 Detected:</b> {bulkDet.text}</div>}
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
                 <label className="px-btn ghost" style={{ ...gbtn, cursor: 'pointer' }}>📂 Load .txt / .csv<input type="file" accept=".txt,.csv,text/plain,text/csv" aria-label="Load questions from a file" style={{ display: 'none' }} onChange={loadBulkFile} /></label>

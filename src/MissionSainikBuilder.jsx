@@ -31,6 +31,7 @@ import { kindOf, KIND_HELP, MAX_UPLOAD_BYTES, readErrorText, detectTarget, isKey
 import { applyAnswerKey } from './lib/questionPaste'
 import { setterKeyScope, setterKeyNote } from './lib/setterKey'
 import { mathPasteText, hasBmeiFont } from './lib/wordMath'
+import BmeiDetectBar from './BmeiDetectBar'
 import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { usedQuestions, pickSummary, contributors, flavours, flavourItems, flavourStatus, mergeTeacherSets } from './lib/missionSainikPick'
 import { omrSheetsHtml } from './lib/omrSheet'
@@ -1562,6 +1563,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
             </div>
             {pasteEq && <EquationEditor initial={pasteEq.text} isMobile={isMobile} onClose={() => setPasteEq(null)} onInsert={t => { setPasteEq(null); pasteInsert(t, t.length) }} />}
             <textarea ref={pasteBox} className="px-input" rows={9} value={text} onChange={e => setText(e.target.value)} onPaste={onPasteBox} aria-label="Paste questions here" placeholder="Paste questions here… (you can also paste a figure with Ctrl+V)" style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 12 }} />
+            <BmeiDetectBar text={text} onConvert={t => { setText(t); setMsg('✅ Changed to Unicode Meetei Mayek — check the preview') }} />
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
               <button className="px-hbtn" onClick={downloadTemplate} type="button">⬇ CSV template</button>
               <input type="file" aria-label="Load questions from a Word, .txt or .csv file" accept=".docx,.txt,.csv,text/plain,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={loadFile} style={{ fontSize: 12 }} />
