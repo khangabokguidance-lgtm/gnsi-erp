@@ -40,3 +40,14 @@ test('four picture options are set as four equal boxes', () => {
   assert.match(html, /^<div class="op pic">/)
   assert.match(optionsHtml(['A', 'B', 'C', 'D'].map(k => ({ k, text: 'one' }))), /class="op o2"/)
 })
+
+test('figures of a paper are listed once and swapped for print without touching the saved model', async () => {
+  const { figureUrls, swapFigures } = await import('../src/lib/missionFoundationPaper.js')
+  const F = 'data:image/png;base64,FIG', O = 'data:image/png;base64,OPT'
+  const model = { sections: [{ items: [{ image_data: F, opts: [{ k: 'A', text: `[[img:${O}]]` }, { k: 'B', text: 'two' }] }, { image_data: F, opts: [] }] }] }
+  assert.deepEqual(figureUrls(model), [{ url: F, opt: false }, { url: O, opt: true }])
+  const out = swapFigures(model, new Map([[F, 'data:image/png;base64,NEWF'], [O, 'data:image/png;base64,NEWO']]))
+  assert.equal(out.sections[0].items[0].image_data, 'data:image/png;base64,NEWF')
+  assert.equal(out.sections[0].items[0].opts[0].text, '[[img:data:image/png;base64,NEWO]]')
+  assert.equal(model.sections[0].items[0].image_data, F)
+})

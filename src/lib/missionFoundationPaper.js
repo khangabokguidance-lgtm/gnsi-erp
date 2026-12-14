@@ -22,6 +22,27 @@ export function paperModel(papers, questions, { set = 'A', seed = '' } = {}) {
   return { sections, total: no - 1, marks: sections.reduce((n, s) => n + s.marks, 0), wanted: sections.reduce((n, s) => n + s.wanted, 0) }
 }
 
+// Figures in a paper model, for cleaning them just before printing: [{ url, opt }] (opt: an option picture), each once.
+const PIC_RE = /\[\[img:(data:image\/[^\]]+)\]\]/g
+export function figureUrls(model) {
+  const seen = new Map()
+  for (const s of model?.sections || []) for (const q of s.items || []) {
+    if (/^data:image\//.test(q.image_data || '') && !seen.has(q.image_data)) seen.set(q.image_data, false)
+    for (const o of q.opts || []) for (const m of String(o.text || '').matchAll(PIC_RE)) if (!seen.has(m[1])) seen.set(m[1], true)
+  }
+  return [...seen].map(([url, opt]) => ({ url, opt }))
+}
+// The same model with every figure swapped for its cleaned copy (map: url → new url); stored questions are not touched.
+export function swapFigures(model, map) {
+  if (!map?.size) return model
+  const sw = u => map.get(u) || u
+  return { ...model, sections: model.sections.map(s => ({ ...s, items: s.items.map(q => ({
+    ...q,
+    image_data: q.image_data ? sw(q.image_data) : q.image_data,
+    opts: (q.opts || []).map(o => ({ ...o, text: String(o.text ?? '').replace(PIC_RE, (m, u) => `[[img:${sw(u)}]]`) })),
+  })) })) }
+}
+
 // Automatic: options in 2 rows (A B / C D) wherever they fit in half the column; one per line only when an option is too long.
 // style 'two' | 'four' | 'one' forces a layout.
 export function optionsHtml(opts, { cols = 2, style = 'auto' } = {}) {
