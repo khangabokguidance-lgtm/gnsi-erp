@@ -30,7 +30,8 @@ import { extractDocx, docxText, attachFigures, figureSummary, IMG_MARK } from '.
 import { kindOf, KIND_HELP, MAX_UPLOAD_BYTES, readErrorText, detectTarget, isKeyOnly, assembleText, giveFigures, shiftMarkers, pdfLines, shapesFromOps, dropRunningHeads, tidyPdfOptions, smartReport } from './lib/smartUpload'
 import { applyAnswerKey } from './lib/questionPaste'
 import { setterKeyScope, setterKeyNote } from './lib/setterKey'
-import { mathPasteText } from './lib/wordMath'
+import { mathPasteText, hasBmeiFont } from './lib/wordMath'
+import BmeiDetectBar from './BmeiDetectBar'
 import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { usedQuestions, pickSummary, contributors, flavours, flavourItems, flavourStatus, mergeTeacherSets } from './lib/missionSainikPick'
 import { omrSheetsHtml } from './lib/omrSheet'
@@ -530,7 +531,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const onPasteBox = async e => {
     // Word equations (fractions, powers, roots) keep their shape instead of turning "1/3" into "13"
     const mt = mathPasteText(e)
-    if (mt != null) { e.preventDefault(); const ta = e.target, v = ta.value, at = ta.selectionStart ?? v.length, end = ta.selectionEnd ?? at; setText(v.slice(0, at) + mt + v.slice(end)); setMsg('✅ Pasted with the Word equations kept (fractions, powers, roots)'); return }
+    if (mt != null) { e.preventDefault(); const ta = e.target, v = ta.value, at = ta.selectionStart ?? v.length, end = ta.selectionEnd ?? at; setText(v.slice(0, at) + mt + v.slice(end)); setMsg(hasBmeiFont(e.clipboardData?.getData('text/html')) ? '✅ Pasted — the Bmei font text is now Unicode Meetei Mayek, so it shows on every device' : '✅ Pasted with the Word equations kept (fractions, powers, roots)'); return }
     const file = [...(e.clipboardData?.files || [])].find(x => /^image\//.test(x.type)); if (!file) return
     e.preventDefault()
     const ta = e.target, at = ta.selectionStart ?? text.length, end = ta.selectionEnd ?? at
@@ -1562,6 +1563,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
             </div>
             {pasteEq && <EquationEditor initial={pasteEq.text} isMobile={isMobile} onClose={() => setPasteEq(null)} onInsert={t => { setPasteEq(null); pasteInsert(t, t.length) }} />}
             <textarea ref={pasteBox} className="px-input" rows={9} value={text} onChange={e => setText(e.target.value)} onPaste={onPasteBox} aria-label="Paste questions here" placeholder="Paste questions here… (you can also paste a figure with Ctrl+V)" style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 12 }} />
+            <BmeiDetectBar text={text} onConvert={t => { setText(t); setMsg('✅ Changed to Unicode Meetei Mayek — check the preview') }} />
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
               <button className="px-hbtn" onClick={downloadTemplate} type="button">⬇ CSV template</button>
               <input type="file" aria-label="Load questions from a Word, .txt or .csv file" accept=".docx,.txt,.csv,text/plain,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={loadFile} style={{ fontSize: 12 }} />

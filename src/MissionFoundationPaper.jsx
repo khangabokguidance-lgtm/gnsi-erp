@@ -11,6 +11,9 @@ import { FailureCard, UploadHelpGuide, TextCheck } from './UploadHelp'
 import { applyAnswerKey } from './lib/questionPaste'
 import { setterKeyScope, setterKeyNote } from './lib/setterKey'
 import { extractDocx } from './lib/docxQuestions'
+import { mathPasteText, hasBmeiFont } from './lib/wordMath'
+import { bmeiRowFix } from './lib/bmeiDetect'
+import BmeiDetectBar from './BmeiDetectBar'
 import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { omrHtml, wordWrap } from './lib/missionSainikPaper'
 import { mathToHtml, MATH_CSS } from './lib/mathText'
@@ -166,6 +169,18 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
     const { error } = await supabase.from(T_QUESTIONS).delete().eq('id', q.id)
     if (error) return flash('Not deleted: ' + error.message, true)
     setRows(rs => rs.filter(r => r.id !== q.id))
+  }
+  // Saved questions whose Manipuri is still BMEI04 letters ("pesej Asigi"): convert them in place to Unicode Meetei Mayek.
+  const fixBmeiSaved = async list => {
+    if (!list.length || !window.confirm(`Change the Bmei letters in ${list.length} saved question(s) to Unicode Meetei Mayek?`)) return
+    setBusy(true); let done = 0, err = null
+    for (const { id, patch } of list) {
+      const { error } = await supabase.from(T_QUESTIONS).update(patch).eq('id', id)
+      if (error) { err = error; break }
+      done++; setRows(rs => rs.map(r => (r.id === id ? { ...r, ...patch } : r)))
+    }
+    setBusy(false)
+    if (err) flash(`${done} changed, then stopped: ${err.message}`, true); else flash(`${done} question(s) changed to Unicode Meetei Mayek.`)
   }
   const move = async (q, dir) => {
     const list = rows.filter(r => r.subject === q.subject).sort((a, b) => a.position - b.position)
@@ -366,7 +381,13 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
               <input type="file" accept=".docx,.txt,.csv" style={{ display: 'none' }} onChange={e => { loadFile(e.target.files?.[0]); e.target.value = '' }} />
               <span className="px-btn ghost">📄 Load a Word or text file</span>
             </label>
-            <textarea className="px-input" aria-label="Paste questions" rows={10} style={{ width: '100%', fontFamily: 'ui-monospace,Consolas,monospace' }} value={pasteText} onChange={e => setPasteText(e.target.value)} placeholder="Paste questions here…" />
+            <textarea className="px-input" aria-label="Paste questions" rows={10} style={{ width: '100%', fontFamily: 'ui-monospace,Consolas,monospace' }} value={pasteText} onChange={e => setPasteText(e.target.value)} onPaste={e => {
+              // Word text in the old Bmei font becomes Unicode Meetei Mayek (and Word equations keep their fractions)
+              const mt = mathPasteText(e); if (mt == null) return
+              e.preventDefault(); const ta = e.target, v = ta.value, at = ta.selectionStart ?? v.length, end = ta.selectionEnd ?? at
+              setPasteText(v.slice(0, at) + mt + v.slice(end)); if (hasBmeiFont(e.clipboardData?.getData('text/html'))) flash('Bmei font text changed to Unicode Meetei Mayek, so it shows on every device.')
+            }} placeholder="Paste questions here…" />
+            <BmeiDetectBar text={pasteText} onConvert={t => { setPasteText(t); flash('Changed to Unicode Meetei Mayek. Check the preview, then save.') }} />
             <TextCheck who={me} where="Navodaya builder" text={pasteText} parsed={parsedPaste} />
             {pasteText.trim() && <div style={{ marginTop: 10 }}><PastePreview questions={parsedPaste.questions} errors={parsedPaste.errors} startNo={section.start + section.items.length} title={`Section ${section.letter}: ${adding}`} /></div>}
           </>}
@@ -383,8 +404,14 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
         const edit = canEdit(p)
         if (!s || !canSee(p)) return null
         const shown = filterQuestions(s.items, qf).map(q => ({ q, i: s.items.indexOf(q) }))
+        const ids = new Set(s.items.map(q => q.id))
+        const bmeiFixes = edit ? rows.filter(r => ids.has(r.id)).map(r => ({ id: r.id, patch: bmeiRowFix(r) })).filter(x => x.patch) : []
         return (
           <PremiumCard title={`Section ${s.letter} · ${s.subject}`} subtitle={`${s.items.length} questions · Q ${s.start}–${s.end}`} right={<Btn onClick={() => setViewing(null)}>Close</Btn>}>
+            {bmeiFixes.length > 0 && <div role="alert" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginBottom: 10, padding: '9px 12px', borderRadius: 12, background: '#fff7e6', border: '1px solid #f1d9a8', fontSize: 13.5 }}>
+              <span>⚠️ <b>{bmeiFixes.length} saved question{bmeiFixes.length === 1 ? '' : 's'}</b> still have <b>Bmei font</b> letters (for example “pesej Asigi”), which show as English letters on phones and in the paper.</span>
+              <Btn kind="gold" onClick={() => fixBmeiSaved(bmeiFixes)} disabled={busy}>ꯃ Convert {bmeiFixes.length} to Meetei Mayek</Btn>
+            </div>}
             {s.items.length > 2 && <QuestionFilterBar list={s.items} value={qf} onChange={setQf} shown={shown.length} />}
             <div style={{ display: 'grid', gap: 8 }}>
               {shown.map(({ q, i }) => (
