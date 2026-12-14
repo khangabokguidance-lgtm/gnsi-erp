@@ -256,6 +256,7 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
     if (mt != null) {                                // Word equations into an option / explanation box keep their fractions
       const lab = e.target?.getAttribute?.('aria-label') || '', m = /^Option ([A-D])$/.exec(lab), key = m ? m[1].toLowerCase() : lab === 'Explanation' ? 'exp' : lab === 'Topic' ? 'topic' : ''
       if (key) { e.preventDefault(); upd(c.id, { [key]: spliceAt(e.target, key === 'exp' ? mt : mt.replace(/\n+/g, ' ')) }); return }
+      if (lab === 'Passage') { e.preventDefault(); const v = spliceAt(e.target, mt); setCards(cs => setPassage(cs, c.id, v)); return }
     }
     const file = [...(e.clipboardData?.files || [])].find(x => /^image\//.test(x.type))
     if (!file) return
@@ -517,7 +518,7 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
             <div style={{ marginTop: 8, padding: 12, borderRadius: 14, background: '#faf8f3', border: `1px solid ${PX.line}` }}>
               <div style={{ fontSize: 12.5, color: PX.sub, marginBottom: 6 }}>Paste from Word, Excel or a text file. Each question: the question, options A–D, <b>Ans: B</b> (optional <b>Exp:</b>, <b>Topic:</b>, <b>Level:</b>). Have the answers at the end instead? Add a line like <b>Answer key: 1-B 2-C 3-A</b>. For a reading passage put a <b>Passage: …</b> line before its questions. They become cards you can check, then add pictures to the figure and passage questions.</div>
               <pre style={{ background: '#fff', border: `1px solid ${PX.line}`, padding: 8, borderRadius: 8, fontSize: 12, margin: '0 0 8px', whiteSpace: 'pre-wrap' }}>{'Q1. What is 3/4 + 1/4?\nA) 1/2\nB) 1\nC) 3/4\nD) 2\nAns: B'}</pre>
-              <textarea rows={8} style={{ ...field, fontFamily: 'monospace', fontSize: isMobile ? 16 : 12, resize: 'vertical' }} placeholder="Paste questions here…" aria-label="Bulk paste questions" value={bulkText} onChange={e => setBulkText(e.target.value)} />
+              <textarea rows={8} style={{ ...field, fontFamily: 'monospace', fontSize: isMobile ? 16 : 12, resize: 'vertical' }} placeholder="Paste questions here…" aria-label="Bulk paste questions" value={bulkText} onChange={e => setBulkText(e.target.value)} onPaste={e => { const mt = mathPasteText(e); if (mt != null) { e.preventDefault(); setBulkText(spliceAt(e.target, mt)) } }} />
               {bulkDet.kind !== 'empty' && <div role="status" aria-label="Question detection" style={{ marginTop: 6, fontSize: 12.5, color: bulkDet.questions ? '#0f7a4c' : '#92400e' }}><b>🔎 Detected:</b> {bulkDet.text}</div>}
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
                 <label className="px-btn ghost" style={{ ...gbtn, cursor: 'pointer' }}>📂 Load .txt / .csv<input type="file" accept=".txt,.csv,text/plain,text/csv" aria-label="Load questions from a file" style={{ display: 'none' }} onChange={loadBulkFile} /></label>

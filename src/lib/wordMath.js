@@ -2,7 +2,9 @@
 // equation editor are not flattened ("1/3 of 24" used to arrive as "13 of 24").
 //  · ommlToMarkup(xml)      — Office Math (OMML) from a .docx or from Word's clipboard HTML
 //  · mathmlToMarkup(node)   — MathML (Word online, browsers, other editors)
-//  · wordHtmlToText(html)   — the text of pasted HTML with every equation converted; null when it has no equation
+//  · wordHtmlToText(html)   — the text of pasted HTML with every equation converted and every run typed in the old
+//                             BMEI04 font turned into Unicode Meetei Mayek; null when it has neither
+import { bmeiToUnicode } from '../mayekSegments.js'
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', minus: '−', times: '×', divide: '÷' }
 const decode = s => String(s).replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, e) => (e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e.toLowerCase()] ?? m))
@@ -73,9 +75,36 @@ export function mathmlToMarkup(node) {
 
 // ── pasted HTML (Word, Google Docs, web pages) ──
 const BLOCK = /^(p|div|li|tr|h[1-6]|table|ul|ol|section|article|blockquote|pre)$/
+// BMEI04 is a legacy font: its Meetei letters sit on plain Latin keys, so text copied from Word in that font arrives as
+// "pesej Asigi" and shows as Latin everywhere the font is missing (every phone, the paper, the CBT). Word's clipboard HTML
+// keeps the font name (inline, or on a class in its <style>), so only the BMEI04 runs are converted and English stays English.
+const BMEI = /bmei/i, B0 = '\uE000', B1 = '\uE001'
+export const hasBmeiFont = html => BMEI.test(String(html || '')) && /font-family|face=/i.test(String(html || ''))
+function classFonts(doc) {
+  const map = new Map()
+  for (const st of doc.querySelectorAll('style')) {
+    for (const m of (st.textContent || '').matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      const f = /font-family\s*:\s*([^;]+)/i.exec(m[2]); if (!f) continue
+      for (const sel of m[1].split(',')) { const c = /\.([\w-]+)\s*$/.exec(sel.trim()); if (c) map.set(c[1], f[1]) }
+    }
+  }
+  return map
+}
+function fontOfEl(el, cf) {
+  for (let n = el; n && n.nodeType === 1; n = n.parentNode) {
+    const st = n.getAttribute('style') || ''
+    const f = /(?:^|;)\s*font-family\s*:\s*([^;]+)/i.exec(st)
+    if (f) return f[1]
+    const face = n.getAttribute('face'); if (face) return face
+    for (const c of (n.getAttribute('class') || '').split(/\s+/)) if (c && cf.has(c)) return cf.get(c)
+  }
+  return ''
+}
+
 export function wordHtmlToText(html) {
   const src = String(html || '')
-  if (!/msEquation|<m:oMath|<math[\s>]/i.test(src)) return null
+  const math = /msEquation|<m:oMath|<math[\s>]/i.test(src), bmei = hasBmeiFont(src)
+  if (!math && !bmei) return null
   if (typeof DOMParser === 'undefined') return null
   const MARK = []
   // Word desktop: the equation is OMML inside a conditional comment, followed by a fallback (picture or flat text) to drop
@@ -84,10 +113,15 @@ export function wordHtmlToText(html) {
     MARK.push(ommlToMarkup(omml)); return `⟦M${MARK.length - 1}⟧`
   }).replace(/<!\[if !msEquation\]>[\s\S]*?<!\[endif\]>/gi, '')
   const doc = new DOMParser().parseFromString(h, 'text/html')
+  const cf = bmei ? classFonts(doc) : null
   doc.querySelectorAll('style,script,title,meta,link,xml').forEach(x => x.remove())
   let out = ''
   const walk = n => {
-    if (n.nodeType === 3) { out += n.nodeValue.replace(/\s+/g, ' '); return }
+    if (n.nodeType === 3) {
+      const t = n.nodeValue.replace(/\s+/g, ' ')
+      out += bmei && /\S/.test(t) && BMEI.test(fontOfEl(n.parentNode, cf)) ? B0 + t + B1 : t
+      return
+    }
     if (n.nodeType !== 1) return
     const t = n.localName
     if (t === 'math') { out += mathmlToMarkup(n).replace(/\s+/g, ' ').trim(); return }
@@ -98,10 +132,12 @@ export function wordHtmlToText(html) {
     if (block && !out.endsWith('\n')) out += '\n'
   }
   walk(doc.body)
+  // neighbouring BMEI04 runs are one piece of Mayek (Word splits words into runs); convert each piece as a whole
+  out = out.replace(new RegExp(B1 + '([ \\t]*)' + B0, 'g'), '$1').replace(new RegExp(B0 + '([^' + B1 + ']*)' + B1, 'g'), (m, t) => bmeiToUnicode(t))
   return out.replace(/⟦M(\d+)⟧/g, (m, i) => MARK[+i] || '').replace(/\u00a0/g, ' ').split('\n').map(l => l.replace(/[ \t]+/g, ' ').trim()).filter(Boolean).join('\n')
 }
 
-// A paste handler helper: the converted text when the clipboard holds Word / MathML equations, else null (let the browser paste)
+// A paste handler helper: the converted text when the clipboard holds Word / MathML equations or BMEI04 text, else null (let the browser paste)
 export function mathPasteText(e) {
   try { const html = e?.clipboardData?.getData('text/html'); return html ? wordHtmlToText(html) : null } catch { return null }
 }

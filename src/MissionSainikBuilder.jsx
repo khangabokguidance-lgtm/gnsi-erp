@@ -30,7 +30,7 @@ import { extractDocx, docxText, attachFigures, figureSummary, IMG_MARK } from '.
 import { kindOf, KIND_HELP, MAX_UPLOAD_BYTES, readErrorText, detectTarget, isKeyOnly, assembleText, giveFigures, shiftMarkers, pdfLines, shapesFromOps, dropRunningHeads, tidyPdfOptions, smartReport } from './lib/smartUpload'
 import { applyAnswerKey } from './lib/questionPaste'
 import { setterKeyScope, setterKeyNote } from './lib/setterKey'
-import { mathPasteText } from './lib/wordMath'
+import { mathPasteText, hasBmeiFont } from './lib/wordMath'
 import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { usedQuestions, pickSummary, contributors, flavours, flavourItems, flavourStatus, mergeTeacherSets } from './lib/missionSainikPick'
 import { omrSheetsHtml } from './lib/omrSheet'
@@ -530,7 +530,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const onPasteBox = async e => {
     // Word equations (fractions, powers, roots) keep their shape instead of turning "1/3" into "13"
     const mt = mathPasteText(e)
-    if (mt != null) { e.preventDefault(); const ta = e.target, v = ta.value, at = ta.selectionStart ?? v.length, end = ta.selectionEnd ?? at; setText(v.slice(0, at) + mt + v.slice(end)); setMsg('✅ Pasted with the Word equations kept (fractions, powers, roots)'); return }
+    if (mt != null) { e.preventDefault(); const ta = e.target, v = ta.value, at = ta.selectionStart ?? v.length, end = ta.selectionEnd ?? at; setText(v.slice(0, at) + mt + v.slice(end)); setMsg(hasBmeiFont(e.clipboardData?.getData('text/html')) ? '✅ Pasted — the Bmei font text is now Unicode Meetei Mayek, so it shows on every device' : '✅ Pasted with the Word equations kept (fractions, powers, roots)'); return }
     const file = [...(e.clipboardData?.files || [])].find(x => /^image\//.test(x.type)); if (!file) return
     e.preventDefault()
     const ta = e.target, at = ta.selectionStart ?? text.length, end = ta.selectionEnd ?? at

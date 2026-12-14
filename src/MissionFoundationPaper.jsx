@@ -11,6 +11,7 @@ import { FailureCard, UploadHelpGuide, TextCheck } from './UploadHelp'
 import { applyAnswerKey } from './lib/questionPaste'
 import { setterKeyScope, setterKeyNote } from './lib/setterKey'
 import { extractDocx } from './lib/docxQuestions'
+import { mathPasteText, hasBmeiFont } from './lib/wordMath'
 import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { omrHtml, wordWrap } from './lib/missionSainikPaper'
 import { mathToHtml, MATH_CSS } from './lib/mathText'
@@ -366,7 +367,12 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
               <input type="file" accept=".docx,.txt,.csv" style={{ display: 'none' }} onChange={e => { loadFile(e.target.files?.[0]); e.target.value = '' }} />
               <span className="px-btn ghost">📄 Load a Word or text file</span>
             </label>
-            <textarea className="px-input" aria-label="Paste questions" rows={10} style={{ width: '100%', fontFamily: 'ui-monospace,Consolas,monospace' }} value={pasteText} onChange={e => setPasteText(e.target.value)} placeholder="Paste questions here…" />
+            <textarea className="px-input" aria-label="Paste questions" rows={10} style={{ width: '100%', fontFamily: 'ui-monospace,Consolas,monospace' }} value={pasteText} onChange={e => setPasteText(e.target.value)} onPaste={e => {
+              // Word text in the old Bmei font becomes Unicode Meetei Mayek (and Word equations keep their fractions)
+              const mt = mathPasteText(e); if (mt == null) return
+              e.preventDefault(); const ta = e.target, v = ta.value, at = ta.selectionStart ?? v.length, end = ta.selectionEnd ?? at
+              setPasteText(v.slice(0, at) + mt + v.slice(end)); if (hasBmeiFont(e.clipboardData?.getData('text/html'))) flash('Bmei font text changed to Unicode Meetei Mayek, so it shows on every device.')
+            }} placeholder="Paste questions here…" />
             <TextCheck who={me} where="Navodaya builder" text={pasteText} parsed={parsedPaste} />
             {pasteText.trim() && <div style={{ marginTop: 10 }}><PastePreview questions={parsedPaste.questions} errors={parsedPaste.errors} startNo={section.start + section.items.length} title={`Section ${section.letter}: ${adding}`} /></div>}
           </>}
