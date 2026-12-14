@@ -1,7 +1,7 @@
 // MissionFoundationPaper.jsx — Question maker for the combined Mission Foundation paper.
 // All six subjects are written in one sitting, so every subject's questions go into one booklet:
 // Section A Mathematics I, Section B Mathematics II … numbered straight through, one total time, one answer key, one OMR sheet.
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { supabase } from './supabase'
 import { PremiumCard, PX } from './premiumUI'
 import { Pill, Avatar } from './MissionSainikUI'
@@ -20,7 +20,7 @@ import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { omrHtml, wordWrap } from './lib/missionSainikPaper'
 import { mathToHtml, MATH_CSS } from './lib/mathText'
 import { MSB_CSS } from './lib/msbCss'
-import { paperModel, paperHtml, answerKeyHtml, nextPosition, PAPER_INSTRUCTIONS, auditPaper } from './lib/missionFoundationPaper'
+import { paperModel, paperHtml, answerKeyHtml, nextPosition, PAPER_INSTRUCTIONS, auditPaper, figureUrls, swapFigures } from './lib/missionFoundationPaper'
 import { TestPicker } from './MissionFoundationWork'
 import { MISSION_NAME, DEFAULT_TEST_MINUTES, isSetter, settersOf, nameMatches, titled, papersForClass, questionsForSet } from './missionFoundationData'
 import MissionSainikStaffBoard from './MissionSainikStaffBoard'
@@ -72,7 +72,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   const pickType = type => { setAddMode(type === 'paste' ? 'paste' : 'cards'); setStart(type === 'paste' ? null : { type }) }
   const [pasteText, setPasteText] = useState('')
   const [busy, setBusy] = useState(false)
-  const [opt, setOpt] = useState({ set: 'A', columns: 2, size: 14, options: 'auto', instructions: PAPER_INSTRUCTIONS, explanations: false })
+  const [opt, setOpt] = useState({ set: 'A', columns: 2, size: 14, options: 'auto', instructions: PAPER_INSTRUCTIONS, explanations: false, figs: 'clean' })
   const [preview, setPreview] = useState(false)
   const [qf, setQf] = useState(EMPTY_FILTER)        // search + advanced filter of the listed section
   const [editor, setEditor] = useState(false)       // admin: the advanced editor over the printable paper
@@ -112,7 +112,34 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
 
   const model = useMemo(() => paperModel(papers, rows), [papers, rows])
   const audit = useMemo(() => auditPaper(model), [model])   // what the paper really holds: sections, options, answers, repeats
-  const printModel = useMemo(() => (opt.set === 'A' ? model : paperModel(papers, rows, { set: opt.set, seed: testId })), [model, papers, rows, opt.set, testId])
+  const rawPrintModel = useMemo(() => (opt.set === 'A' ? model : paperModel(papers, rows, { set: opt.set, seed: testId })), [model, papers, rows, opt.set, testId])
+  // Figures are cleaned (or redrawn) for the printed paper only, in the background; the saved questions keep their pictures.
+  const figCache = useRef(new Map()), [figDone, setFigDone] = useState(() => new Map())   // key (mode|url) → new url
+  const figList = useMemo(() => (opt.figs === 'saved' ? [] : figureUrls(rawPrintModel)), [rawPrintModel, opt.figs])
+  useEffect(() => {
+    let on = true
+    ;(async () => {
+      for (const f of figList) {
+        const key = opt.figs + '|' + f.url
+        if (!on) return
+        if (figCache.current.has(key)) continue
+        const size = f.opt ? { maxW: 420, outW: 420, cap: 90000 } : {}
+        const u = await (opt.figs === 'redraw' ? redrawFigureUrl(f.url, size).catch(() => f.url) : cleanFigureUrl(f.url, size))
+        figCache.current.set(key, u)
+        if (on) setFigDone(new Map(figCache.current))
+      }
+    })()
+    return () => { on = false }
+  }, [figList, opt.figs])
+  const figPending = figList.filter(f => !figDone.has(opt.figs + '|' + f.url)).length
+  const figMap = useMemo(() => {
+    const map = new Map()
+    for (const f of figList) { const u = figDone.get(opt.figs + '|' + f.url); if (u && u !== f.url) map.set(f.url, u) }
+    return map
+  }, [figList, opt.figs, figDone])
+  const printModel = useMemo(() => swapFigures(rawPrintModel, figMap), [rawPrintModel, figMap])
+  // a paper changed in the advanced editor keeps its own copy of the page: swap its pictures too
+  const swapHtml = html => { let h = html; for (const [a, b] of figMap) h = h.split(a).join(b); return h }
   const canEdit = p => isAdmin || paperCleared || isSetter(me, p)   // staff with Paper access may also fix any section's errors
   // As in Mission Sainik: a section's questions are seen only by its setter(s), its checker and the admin; the whole paper and
   // its key only by the admin and the checker. Other teachers see how many questions are in, nothing more.
@@ -254,11 +281,12 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   useEffect(() => { let on = true; loadPaperEdit(editKey).then(r => { if (on) setPaperEdit(r.rec || null) }); return () => { on = false } }, [editKey])
   const needAll = () => {
     if (!model.total) { flash('Add questions first.', true); return false }
+    if (figPending) { flash(`Cleaning the figures for print: ${figPending} left. Press again in a moment.`, true); return false }
     if (!audit.ready && !window.confirm(`The paper is not ready: ${audit.text}\n\nPrint anyway?`)) return false
     return true
   }
   const AUTO_PRINT = '<script>window.onload=()=>(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(()=>window.print(),300))<' + '/script>'
-  const shownHtml = (auto = false) => paperEdit?.h ? withEdits(paperHtml(printModel, head), paperEdit).replace('</body>', (auto ? AUTO_PRINT : '') + '</body>') : paperHtml(printModel, auto ? { ...head, autoPrint: true } : head)
+  const shownHtml = (auto = false) => paperEdit?.h ? swapHtml(withEdits(paperHtml(printModel, head), paperEdit)).replace('</body>', (auto ? AUTO_PRINT : '') + '</body>') : paperHtml(printModel, auto ? { ...head, autoPrint: true } : head)
   const printPaper = () => { if (needAll() && !openDoc(shownHtml(true))) flash('Allow pop-ups to print.', true) }
   const myKey = () => {
     const m = { ...printModel, sections: printModel.sections.filter(s => keyScope.sections.includes(s.subject)) }
@@ -305,7 +333,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
             </div>
             <div className="acts">
               {canSeeAll && <button type="button" className="gold" onClick={() => setPreview(v => !v)} disabled={!model.total}>👁 {preview ? 'Hide paper' : 'Question paper'}</button>}
-              {canSeeAll && <button type="button" onClick={printPaper}>🖨 Print paper</button>}
+              {canSeeAll && <button type="button" onClick={printPaper} title={opt.figs === 'saved' ? 'Figures print as saved' : `Figures are ${opt.figs === 'redraw' ? 'redrawn' : 'cleaned'} for print`}>🖨 Print paper{figPending ? ` (✨ ${figPending})` : ''}</button>}
               {canSeeAll && <button type="button" className="gold" onClick={printKey}>🔑 Answer key</button>}
               {!canSeeAll && keyScope.sections.length > 0 && <button type="button" className="gold" onClick={myKey} disabled={!model.total}>🔑 Answer key</button>}
               {canSeeAll && <button type="button" onClick={wordFile}>📄 Paper .doc</button>}
@@ -487,6 +515,9 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
               {[11, 12, 13, 14, 15, 16].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
             <label>Options <select className="px-input" style={{ width: 'auto' }} value={opt.options} onChange={e => setOpt({ ...opt, options: e.target.value })}>
               <option value="auto">Automatic (2 rows where they fit)</option><option value="two">Always 2 rows (2 × 2)</option><option value="four">All 4 in one row</option><option value="one">One per line</option></select></label>
+            <label title="Only the printed paper changes; the saved questions keep their pictures">Figures <select className="px-input" style={{ width: 'auto' }} value={opt.figs} onChange={e => setOpt({ ...opt, figs: e.target.value })}>
+              <option value="clean">✨ Clean up when printing</option><option value="redraw">✏️ Redraw when printing</option><option value="saved">As saved</option></select></label>
+            {figPending > 0 && <span style={{ color: PX.sub }}>Preparing {figPending} figure{figPending === 1 ? '' : 's'}…</span>}
           </div>
           <details style={{ marginBottom: 10 }}>
             <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>Instructions on the paper</summary>
