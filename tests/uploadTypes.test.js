@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { UPLOAD_TYPES, PASSAGE_CARDS, TEMPLATES, startCards, setPassage } from '../src/lib/uploadTypes.js'
+import { UPLOAD_TYPES, PASSAGE_CARDS, TEMPLATES, startCards, setPassage, pickedType } from '../src/lib/uploadTypes.js'
 import { parseQuestions } from '../src/lib/missionSainikQuestions.js'
 
 let n = 0
@@ -46,4 +46,11 @@ test('the match and assertion layouts keep their lines when read back', () => {
     assert.equal(r.questions.length, 1, key)
     assert.equal(r.questions[0].question.split('\n').length, t.question.split('\n').length, key)
   }
+})
+
+test('the picked type stays lit even when it opens a normal or figure card', () => {
+  for (const t of UPLOAD_TYPES.filter(t => t.key !== 'paste')) assert.equal(pickedType('cards', startCards([blank()], t.key, blank)), t.key, t.key)
+  assert.equal(pickedType('paste', []), 'paste')
+  assert.equal(pickedType('one', [blank()]), null)
+  assert.equal(pickedType('cards', [blank()]), 'normal')   // a card from before (no pick) still lights its own type
 })

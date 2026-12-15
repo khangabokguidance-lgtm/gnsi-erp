@@ -11,19 +11,20 @@ export const MSB_CSS = `.msb-tile .faces{display:flex;align-items:center;gap:4px
 @keyframes msb-pulse{50%{transform:scale(1.25)}}
 .msb-prog .msg{display:flex;align-items:center;gap:7px;margin-top:11px;font-size:14px;font-weight:600;color:#26354f;line-height:1.45}.msb-prog .msg svg{color:#0f7a4c;flex:none}
 .msb-meth{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 10px}
-.msb-meth button{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:flex;flex-direction:column;gap:3px;padding:14px;border-radius:14px;border:1.5px solid #dfe5ef;background:#fff;transition:transform .18s,box-shadow .18s,border-color .18s}
-.msb-meth button:hover{transform:translateY(-2px);border-color:#9fb4d6;box-shadow:0 12px 22px -16px rgba(19,42,79,.5)}.msb-meth button:focus-visible{outline:3px solid #f2c94c;outline-offset:2px}
+.msb-meth button{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:flex;flex-direction:column;gap:3px;padding:14px;border-radius:12px;border:1px solid #dfe5ef;background:#fff;transition:transform .18s,box-shadow .18s,border-color .18s}
+.msb-meth button:hover{border-color:#9fb4d6;box-shadow:0 12px 22px -16px rgba(19,42,79,.5)}.msb-meth button:focus-visible{outline:3px solid #f2c94c;outline-offset:2px}
 .msb-meth button.on{border-color:#132a4f;background:linear-gradient(180deg,#eef3fc,#fff);box-shadow:0 0 0 3px rgba(19,42,79,.12)}
 .msb-meth .ic{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:#e6edf9;color:#132a4f;margin-bottom:4px}.msb-meth button.on .ic{background:#132a4f;color:#fff}
 .msb-meth b{font-size:15px;color:#0e2a55}.msb-meth small{font-size:12.5px;color:#5d6b82;line-height:1.35}
 .msb-meth em{position:absolute;top:10px;right:10px;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.04em;padding:2px 8px;border-radius:99px;background:#fff3d6;color:#8a5500}
-.msb-how{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0 0 14px;padding:10px 14px;border-radius:12px;background:#f6f8fc;border:1px dashed #cdd6e6;font-size:13px;color:#26354f;font-weight:600}
+.msb-how{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 14px;padding:10px 14px;border-radius:12px;background:#f6f8fc;border:1px solid #e3e9f3;font-size:13px;color:#26354f;font-weight:600}.msb-how span+span::before{content:'';width:18px;height:1.5px;background:#c3cfe2;margin-right:2px}
 .msb-how span{display:inline-flex;align-items:center;gap:8px}.msb-how i{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#132a4f;color:#fff;font:800 12px/1 inherit;font-style:normal}
 .msb-off{font-size:11px;font-weight:800;padding:2px 8px;border-radius:99px;background:#fdecea;color:#b42318;border:1px solid #f5c2bd;white-space:nowrap}
 .msb-rule{display:flex;gap:11px;align-items:flex-start;margin:0 0 14px;padding:11px 14px;border-radius:12px;background:#f6f1ff;border:1px solid #d9ccf5;color:#2d1b69;font-size:13px;line-height:1.5}.msb-rule svg{flex:none;margin-top:2px;color:#6d28d9}.msb-rule.warn{background:#fff7e6;border-color:#f0d9a0;color:#6b4300}.msb-rule.warn svg{color:#b45309}
 .msb-more{margin-top:16px;border:1px solid #e3e8f1;border-radius:14px;background:#fbfcfe}.msb-more>summary{cursor:pointer;padding:13px 16px;font-weight:800;font-size:14px;color:#0e2a55;list-style:none}.msb-more>summary::-webkit-details-marker{display:none}
 .msb-more>summary::before{content:'▸';display:inline-block;margin-right:9px;transition:transform .2s;color:#8a6a1f}.msb-more[open]>summary::before{transform:rotate(90deg)}.msb-more>summary small{font-weight:500;color:#5d6b82}
 .msb-more .in{padding:0 16px 14px}
+@media (max-width:640px){.msb-how span+span::before{display:none}}
 @media (max-width:899px){.msb-meth{gap:8px}.msb-meth button{padding:12px 6px;align-items:center;text-align:center}.msb-meth small,.msb-meth em{display:none}.msb-meth b{font-size:13.5px}.msb-prog{padding:13px 14px}.msb-prog .dots i{width:12px;height:12px}}
 .msb-wrap{background:#fff;border:1px solid #e3e8f1;border-radius:20px;box-shadow:0 1px 2px rgba(19,42,79,.06),0 18px 40px -24px rgba(19,42,79,.4);overflow:hidden;overflow:clip;margin-bottom:18px}
 .msb-hero{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:center;padding:20px 28px 22px;color:#fff;background:radial-gradient(70% 140% at 100% 0%,rgba(230,195,94,.24),transparent 60%),linear-gradient(135deg,#081a38,#14336a 70%,#1b4388);isolation:isolate;overflow:hidden}
