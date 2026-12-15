@@ -16,6 +16,7 @@ export const UPLOAD_TYPES = [
   { key: 'antonym',   icon: '↔️', label: 'Opposite word',      hint: 'Antonym of a word' },
   { key: 'oddone',    icon: '🎯', label: 'Odd one out',        hint: 'Which one is different' },
   { key: 'chart',     icon: '📊', label: 'Graph / chart',      hint: 'A figure card: tap 📊 Chart to draw it' },
+  { key: 'reasoning', icon: '🧠', label: 'Reasoning builder', hint: 'Makes questions with answers for 29 chapters' },
   { key: 'paste',     icon: '📋', label: 'Paste or file',      hint: 'Many ready-typed questions at once' },
 ]
 
@@ -35,7 +36,7 @@ const textOf = c => JSON.stringify(TEXT.map(k => String(c[k] || '')))
 
 // A card the teacher has put nothing into: blank, or still exactly the starting layout (`pristine`).
 // A passage or a picture alone already counts as work.
-const untouched = c => TEXT.every(k => !String(c[k] || '').trim()) || (!!c.pristine && c.pristine === textOf(c))
+export const untouched = c => TEXT.every(k => !String(c[k] || '').trim()) || (!!c.pristine && c.pristine === textOf(c))
 
 // The cards after picking a type: work already typed stays, unused blank cards give way to fresh ones of that type.
 // `extra` fills type-specific starting text (the statements layout). The cards of one passage share `group`.
