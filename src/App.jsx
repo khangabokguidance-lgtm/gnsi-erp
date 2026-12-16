@@ -25,6 +25,7 @@ const Reports = React.lazy(() => import('./Reports'))
 const Checklist = React.lazy(() => import('./Checklist'))
 const MissionSainik = React.lazy(() => import('./MissionSainik'))
 const MissionFoundation = React.lazy(() => import('./MissionFoundation'))
+const NavodayaMayekMaker = React.lazy(() => import('./NavodayaMayekMaker'))
 const SystemSettings = React.lazy(() => import('./SystemSettingsPage'))
 const AdminPage = React.lazy(() => import('./AdminPage'))
 const StudentFeeLedger = React.lazy(() => import('./StudentFeeLedger'))
@@ -164,6 +165,7 @@ const ALL_GROUPS = [
       { id: 'checklist',   label: 'Checklist',    icon: '✅' },
       { id: 'missionsainik', label: 'Mission Sainik', icon: '🎖️' },
       { id: 'missionfoundation', label: 'Mission Foundation', icon: '🚀' },
+      { id: 'navodayamayek', label: 'Navodaya Mayek Maker', icon: '🪷' },
       { id: 'designstudio', label: 'Design Studio', icon: '🎨' },
       { id: 'adminhub',    label: 'Admin & System', icon: '🔐' },
     ],
@@ -1121,6 +1123,7 @@ function AppInner() {
     // linked profile, not gated by the permission matrix like admin tools —
     // the component itself only exposes enrollment management to admins.
     if (key === 'faceattendance') return canSeeFaceAttendance(currentUser, isAdmin)
+    if (key === 'navodayamayek') return true   // the page itself checks: admins, Computer Staffs and the teachers an admin ticked
     if (isAdmin) return true
     if (key === HUB_ID) return canSeeHub(k => hubTabAllowed(k, permMap[k]))
     // Learning Hub tabs: staff get view tabs on read access; tabs that create / run things need edit-type rights too
@@ -1165,6 +1168,7 @@ function AppInner() {
     checklist:         <Checklist         currentUser={currentUser} perms={perms('checklist')}         />,
     missionsainik:     <MissionSainik     currentUser={currentUser} perms={perms('missionsainik')}     />,
     missionfoundation: <MissionFoundation currentUser={currentUser} />,
+    navodayamayek:     <NavodayaMayekMaker currentUser={currentUser} />,
     system:            <SystemSettings    currentUser={currentUser} perms={perms('system')}            />,
     studentfeeledger:  <StudentFeeLedger  currentUser={currentUser} perms={perms('studentfeeledger')} canSeeAccounts={canAccess('accounts')} />,
     // FIX: removed feeledger duplicate alias
