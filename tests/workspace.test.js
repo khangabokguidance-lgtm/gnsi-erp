@@ -1,0 +1,46 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as Y from 'yjs'
+import { canUseWorkspace, childFolders, breadcrumbs, descendantIds, filterDocs, toB64, fromB64 } from '../src/lib/workspaceDocs.js'
+import { runStyle, toDocxDocument } from '../src/lib/workspaceDocx.js'
+
+test('only admins and Computer Staffs may use the workspace', () => {
+  assert.equal(canUseWorkspace({ role: 'Computer Staffs' }), true)
+  assert.equal(canUseWorkspace({ role: 'Admin' }), true)
+  assert.equal(canUseWorkspace({ role: 'Teacher' }), false)
+  assert.equal(canUseWorkspace(null), false)
+})
+
+test('folder tree helpers', () => {
+  const f = [{ id: 'a', parent_id: null, name: 'A' }, { id: 'b', parent_id: 'a', name: 'B' }, { id: 'c', parent_id: 'b', name: 'C' }]
+  assert.deepEqual(childFolders(f, null).map(x => x.id), ['a'])
+  assert.deepEqual(breadcrumbs(f, 'c').map(x => x.name), ['A', 'B', 'C'])
+  assert.deepEqual([...descendantIds(f, 'a')].sort(), ['a', 'b', 'c'])
+  assert.equal(filterDocs([{ title: 'Exam plan', body_text: '' }, { title: 'x', body_text: 'sainik list' }], 'sainik').length, 1)
+})
+
+test('base64 round trip and two offline editors converge', () => {
+  const u = new Uint8Array(70000).map((_, i) => i % 251)
+  assert.deepEqual(fromB64(toB64(u)), u)
+  const a = new Y.Doc(), b = new Y.Doc()
+  a.getText('t').insert(0, 'hello')
+  Y.applyUpdate(b, Y.encodeStateAsUpdate(a))
+  a.getText('t').insert(5, ' A'); b.getText('t').insert(0, 'B ')       // both edit while apart
+  const server = new Y.Doc(); Y.applyUpdate(server, Y.encodeStateAsUpdate(a))
+  Y.applyUpdate(b, Y.encodeStateAsUpdate(a, Y.encodeStateVector(b)))  // b catches up
+  Y.applyUpdate(server, Y.encodeStateAsUpdate(b, Y.encodeStateVector(server)))
+  Y.applyUpdate(a, Y.encodeStateAsUpdate(server, Y.encodeStateVector(a)))
+  assert.equal(a.getText('t').toString(), b.getText('t').toString())
+  assert.match(a.getText('t').toString(), /B hello A/)
+})
+
+test('docx export keeps text styles and builds a document', () => {
+  const s = runStyle([{ type: 'bold' }, { type: 'textStyle', attrs: { color: '#ff0000', fontSize: '14pt', fontFamily: 'Arial' } }])
+  assert.equal(s.bold, true); assert.equal(s.color, 'FF0000'); assert.equal(s.size, 28); assert.equal(s.font, 'Arial')
+  const doc = toDocxDocument({ type: 'doc', content: [
+    { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Title' }] },
+    { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'one' }] }] }] },
+    { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: {}, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] }] }] },
+  ] })
+  assert.ok(doc)
+})
