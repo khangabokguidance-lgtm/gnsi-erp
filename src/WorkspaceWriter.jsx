@@ -271,7 +271,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   const chkRef = useRef({ on: false, list: parseWordList('') })
   chkRef.current = { on: checkOn, list: parseWordList(wordsText) }
   const margin = cfg.margin || 'Normal', landscape = !!cfg.landscape
-  const setCfgKey = (k, v) => ydoc.getMap('settings').set(k, v)
+  const setCfgKey = (k, v) => { if (!isAdmin && (k === 'wmLogo' || k === 'watermark')) return; ydoc.getMap('settings').set(k, v) }   // only an admin may change or remove the watermark
   useEffect(() => {
     const m = ydoc.getMap('settings'); const f = () => setCfg(m.toJSON()); m.observe(f); f()
     return () => m.unobserve(f)
@@ -948,7 +948,12 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
               <div className="symgrid">{SYMBOLS.map(x => <button key={x} type="button" onMouseDown={ev => ev.preventDefault()} onClick={() => e.chain().focus().insertContent(x).run()}>{x}</button>)}</div>
               <div className="act"><button type="button" onClick={() => setDlg(null)}>Close</button></div>
             </>}
-            {dlg === 'wm' && <>
+            {dlg === 'wm' && !isAdmin && <>
+              <h3>Watermark</h3>
+              <p style={{ margin: '4px 0 12px', color: '#475569' }}>The Guidance logo watermark is on every page. Only an admin can change or remove it.</p>
+              <div className="act"><button type="button" className="pri" onClick={() => setDlg(null)}>OK</button></div>
+            </>}
+            {dlg === 'wm' && isAdmin && <>
               <h3>Watermark</h3>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>{['DRAFT', 'CONFIDENTIAL', 'COPY', 'SAMPLE'].map(w => <button key={w} type="button" className="chipb" onClick={() => setCfgKey('watermark', w)}>{w}</button>)}</div>
               <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700, marginBottom: 10 }}><input type="checkbox" checked={cfg.wmLogo !== false} onChange={ev => setCfgKey('wmLogo', ev.target.checked)} /> Guidance logo on every page</label>
