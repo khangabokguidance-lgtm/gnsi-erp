@@ -226,7 +226,7 @@ const FONTS = ['Bmei04', 'Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Verd
 const SIZES = ['9pt', '10pt', '11pt', '12pt', '14pt', '16pt', '18pt', '24pt', '32pt']
 const MARGINS = { Normal: 20, Narrow: 12, Wide: 30 }
 
-export default function WorkspaceWriter({ doc, me, isAdmin = false, onBack, onTitle }) {
+export default function WorkspaceWriter({ doc, me, isAdmin = false, onBack, onSave, onTitle }) {
   const ydoc = useMemo(() => new Y.Doc(), [doc.id])
   const [status, setStatus] = useState('connecting')
   const [title, setTitle] = useState(doc.title)
@@ -257,6 +257,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, onBack, onTi
   const [zoom, setZoom] = useState(100)
   const [pages, setPages] = useState(1)
   const [rev, setRev] = useState(0)
+  const [savedAt, setSavedAt] = useState('')
   const { areaRef, kb } = useBmeiKeyboard()
   const bmeiOn = useRef(kb.on); bmeiOn.current = kb.on
   const syncRef = useRef(null)
@@ -267,7 +268,12 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, onBack, onTi
 
   useEffect(() => {
     if (isAdmin) return
-    const stop = ev => { if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'p' || ev.key === 'P' || ev.key === 's' || ev.key === 'S')) ev.preventDefault() }
+    const stop = ev => {
+      if (!(ev.ctrlKey || ev.metaKey)) return
+      const k = ev.key.toLowerCase()
+      if (k === 'p') ev.preventDefault()
+      if (k === 's') { ev.preventDefault(); saveRef.current?.() }
+    }
     window.addEventListener('keydown', stop)
     return () => window.removeEventListener('keydown', stop)
   }, [isAdmin])
@@ -323,6 +329,16 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, onBack, onTi
     Object.entries(LETTERHEAD).forEach(([k, v]) => m.set(k, v))
     supabase.from('workspace_docs').update({ template: null }).eq('id', doc.id).then(() => {})
   }, [ready, editor])
+
+  // Save: send everything now. A document with no folder (or an admin who wants to move it) gets the folder dialog.
+  const saveRef = useRef(null)
+  const saveNow = async () => {
+    await syncRef.current?._flush?.()
+    if (!doc.folder_id || isAdmin) { onSave?.(); return }
+    setSavedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }))
+  }
+
+  saveRef.current = saveNow
 
   const rename = async () => {
     const t = cleanTitle(title); setTitle(t)
@@ -441,6 +457,8 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, onBack, onTi
         <input value={title} onChange={ev => setTitle(ev.target.value)} onBlur={rename} onKeyDown={ev => ev.key === 'Enter' && ev.currentTarget.blur()}
           style={{ flex: 1, minWidth: 180, fontSize: 17, fontWeight: 800, border: '1px solid transparent', borderRadius: 8, padding: '6px 8px', background: 'transparent' }} />
         <span style={{ fontSize: 12, fontWeight: 700, color: status === 'online' ? '#15803d' : '#b45309' }}>{stLabel}</span>
+        <button type="button" onClick={saveNow} style={{ border: 0, background: '#1e3a5f', color: '#fff', borderRadius: 8, padding: '7px 16px', fontWeight: 800, cursor: 'pointer' }}>💾 Save</button>
+        <span style={{ fontSize: 12, fontWeight: 700, color: doc.folder_id ? '#15803d' : '#b45309' }}>{doc.folder_id ? (savedAt ? `📁 Saved ${savedAt}` : '📁 In a folder') : '⚠ Not in a folder yet — press Save'}</span>
         <BmeiKeyboardToggle kb={kb} />
       </div>
       <div className="wsw" style={vars}>
@@ -450,6 +468,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, onBack, onTi
         </div>
         {menu && (
           <div className="fmenu" style={{ left: 10, top: 40 }} onMouseLeave={() => setMenu(false)}>
+            <button type="button" onClick={() => { setMenu(false); saveNow() }}>💾 Save to a folder</button>
             {isAdmin && <>
               <button type="button" onClick={() => { setMenu(false); fileRef.current?.click() }}>⬆ Open a Word file (.docx) into this document</button>
               <button type="button" onClick={() => { setMenu(false); exportDocx() }}>⬇ Download as Word (.docx)</button>

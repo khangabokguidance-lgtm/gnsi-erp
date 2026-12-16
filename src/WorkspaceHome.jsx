@@ -13,7 +13,7 @@ const S = {
 }
 const when = t => new Date(t).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 
-export default function WorkspaceHome({ me, isAdmin, onOpen }) {
+export default function WorkspaceHome({ me, isAdmin, onOpen, rev = 0 }) {
   const [folders, setFolders] = useState([])
   const [docs, setDocs] = useState([])
   const [cwd, setCwd] = useState(null)
@@ -30,7 +30,7 @@ export default function WorkspaceHome({ me, isAdmin, onOpen }) {
     else setMsg('')
     setFolders(f.data || []); setDocs(d.data || []); setBusy(false)
   }, [])
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load() }, [load, rev])
 
   const crumbs = useMemo(() => breadcrumbs(folders, cwd), [folders, cwd])
   const subs = childFolders(folders, cwd)
