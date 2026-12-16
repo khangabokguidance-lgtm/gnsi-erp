@@ -64,7 +64,7 @@ const FontSize = Extension.create({
 })
 
 // BMEI04 typing: while the keyboard switch is on, each key becomes its Meetei Mayek letter.
-const bmeiExt = (onRef, numRef) => Extension.create({
+const bmeiExt = (onRef, numRef, fontRef) => Extension.create({
   name: 'bmeiTyping',
   addProseMirrorPlugins() {
     return [new Plugin({
@@ -79,6 +79,14 @@ const bmeiExt = (onRef, numRef) => Extension.create({
           const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '￼')
           const next = typeBmeiKey(before, text)
           if (next == null) return false
+          if (fontRef.current === 'bmei04') {   // keep the plain letters and show them in the Bmei04 font, exactly as in Word
+            const ts = state.schema.marks.textStyle
+            const cur = marks.find(m => m.type === ts)
+            const tr = state.tr.insertText(text, from, to)
+            tr.addMark(from, from + text.length, ts.create({ ...(cur?.attrs || {}), fontFamily: 'Bmei04' }))
+            view.dispatch(tr)
+            return true
+          }
           let k = 0
           while (k < before.length && k < next.length && before[k] === next[k]) k++
           const start = from - (before.length - k)
@@ -301,7 +309,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   const [tab, setTab] = useState('Home')
   const [menu, setMenu] = useState(false)
   const [cfg, setCfg] = useState({})                 // page settings, shared through the document itself (Yjs map)
-  const [pasteMode, setPasteMode] = useState(() => { try { return localStorage.getItem('gnsi.ws.pasteMode') || 'convert' } catch { return 'convert' } })
+  const [pasteMode, setPasteMode] = useState(() => { try { return localStorage.getItem('gnsi.ws.pasteMode') || 'tag' } catch { return 'tag' } })
   const [numOn, setNumOn] = useState(false)
   const [checkOn, setCheckOn] = useState(false)
   const [wordsText, setWordsText] = useState(() => { try { return localStorage.getItem('gnsi.ws.mayekWords') || '' } catch { return '' } })
@@ -365,9 +373,22 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   const importedRef = useRef(false)
   const { areaRef, kb } = useBmeiKeyboard()
   const bmeiOn = useRef(kb.on); bmeiOn.current = kb.on
+  // How Mayek is shown while you work: the Bmei04 font (plain letters, like Word) or Unicode Mayek (Noto Sans).
+  const [mayekFont, setMayekFont] = useState(() => { try { return localStorage.getItem('ws_mayek_font') || 'bmei04' } catch { return 'bmei04' } })
+  const mayekFontRef = useRef(mayekFont); mayekFontRef.current = mayekFont
+  const pickMayekFont = v => { setMayekFont(v); try { localStorage.setItem('ws_mayek_font', v) } catch { /* private mode */ } }
   const [bi, setBi] = useState(() => { try { return localStorage.getItem('ws_bilingual') === '1' } catch { return false } })
   const [enFont, setEnFont] = useState(() => { try { return localStorage.getItem('ws_en_font') || 'Calibri' } catch { return 'Calibri' } })
   const biRef = useRef(bi); biRef.current = bi
+  // While bilingual: switching the Mayek keyboard on starts the Bmei04 font at the cursor; switching it off goes back to the English font.
+  const kbPrev = useRef(kb.on)
+  useEffect(() => {
+    if (kbPrev.current === kb.on) return
+    kbPrev.current = kb.on
+    if (!biRef.current || !editor || !editor.isFocused) return
+    if (kb.on && mayekFontRef.current === 'bmei04') editor.commands.setFontFamily('Bmei04')
+    else if (!kb.on) editor.commands.unsetFontFamily()
+  }, [kb.on]) // eslint-disable-line
   const enRef = useRef(enFont); enRef.current = enFont
   const kbFlipRef = useRef(null); kbFlipRef.current = () => kb.setOn(!kb.on)
   const setBilingual = v => { setBi(v); try { localStorage.setItem('ws_bilingual', v ? '1' : '0') } catch { /* private mode */ } }
@@ -408,7 +429,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
       SizedImage.configure({ inline: false }), Link.configure({ openOnClick: false, autolink: true }),
       TaskList, TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder: 'Start typing…' }),
-      Spacing, findExt(findRef), bmeiExt(bmeiOn, numRef), bilingualExt(biRef, enRef, kbFlipRef), PageBreak, Toc, pasteExt(pasteRef), staffClipExt(!isAdmin), CommentMark, slashExt(slashRef), Footnote, autoCorrectExt(acRef, bmeiOn), checkExt(chkRef),
+      Spacing, findExt(findRef), bmeiExt(bmeiOn, numRef, mayekFontRef), bilingualExt(biRef, enRef, kbFlipRef), PageBreak, Toc, pasteExt(pasteRef), staffClipExt(!isAdmin), CommentMark, slashExt(slashRef), Footnote, autoCorrectExt(acRef, bmeiOn), checkExt(chkRef),
     ],
     editorProps: { attributes: { spellcheck: 'false' } },
     onTransaction: () => setRev(r => r + 1),
@@ -609,8 +630,8 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     setBusy('')
   }
   const dockKey = c => {
-    const bmeiFont = /bmei04/i.test(ts.fontFamily || '')
-    editor.chain().focus().insertContent(bmeiFont ? c.key : c.char).run()
+    if (mayekFont === 'bmei04' || /bmei04/i.test(ts.fontFamily || '')) editor.chain().focus().insertContent({ type: 'text', text: c.key, marks: [{ type: 'textStyle', attrs: { fontFamily: 'Bmei04' } }] }).run()
+    else editor.chain().focus().insertContent(c.char).run()
   }
   const allChars = useMemo(() => getAllCharacters(), [])
 
@@ -772,6 +793,9 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
         <PresenceBar people={people} />
         <button type="button" onClick={toggleFs} title={fs ? 'Leave full screen (Esc)' : 'Work in full screen'} style={{ border: '1px solid #d3d9e4', background: '#fff', borderRadius: 8, padding: '6px 10px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}><Ic n={fs ? 'exitfull' : 'full'} size={16} />{fs ? 'Exit full screen' : 'Full screen'}</button>
         <BmeiKeyboardToggle kb={kb} />
+        <select value={mayekFont} onChange={ev => pickMayekFont(ev.target.value)} title="How Meetei Mayek is shown while you type: Bmei04 font (plain letters, like Word) or Unicode (Noto Sans)" style={{ border: '1px solid #d3d9e4', borderRadius: 8, padding: '6px 8px', fontWeight: 600 }}>
+          <option value="bmei04">Mayek: Bmei04 font</option><option value="unicode">Mayek: Unicode (Noto)</option>
+        </select>
         <button type="button" onClick={() => setDlg('guide')} title="Icon guide: what every icon does" style={{ border: '1px solid #d3d9e4', background: '#fff', borderRadius: 8, padding: '6px 12px', fontWeight: 700, cursor: 'pointer' }}>❓ Guide</button>
         <button type="button" onClick={() => setBilingual(!bi)} aria-pressed={bi} title="Bilingual: English and Meetei Mayek. The font changes by itself for each language as you type. Alt+M switches the Mayek keyboard on and off."
           style={{ border: '1px solid ' + (bi ? '#1d4ed8' : '#d3d9e4'), background: bi ? '#1d4ed8' : '#fff', color: bi ? '#fff' : '#334155', borderRadius: 8, padding: '6px 12px', fontWeight: 700, cursor: 'pointer' }}>🌐 Bilingual {bi ? 'on' : 'off'}</button>
