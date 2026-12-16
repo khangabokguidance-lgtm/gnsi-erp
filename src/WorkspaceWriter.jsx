@@ -42,7 +42,7 @@ import { getInstitute } from './systemSettings'
 import { LOGO_BASE64 } from './logo'
 import { translate } from './mayekTranslate'
 import { Ic } from './writerIcons'
-import { usePresence, PresenceBar, VersionsDialog, CommandPalette, saveVersion } from './WriterPanels'
+import { usePresence, PresenceBar, VersionsDialog, CommandPalette, saveVersion, IconGuide } from './WriterPanels'
 import { AUTO_EVERY_MS } from './lib/workspaceVersions'
 
 // FontSize as a TextStyle attribute.
@@ -240,6 +240,7 @@ const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:f
 @media(max-width:700px){.wsw .paper{padding:14px 12px!important;width:100%!important;min-height:0}}
 @media print{@page{size:var(--pagesize);margin:0}body *{visibility:hidden}.wsw .paper,.wsw .paper *{visibility:visible}.wsw .paper{position:absolute;left:0;top:0;width:100%!important;box-shadow:none;zoom:1;background-image:none;min-height:0}.wsw .desk{overflow:visible}}`
 
+const TABS = ['Home', 'Insert', 'Page Layout', 'Review', 'Mayek', 'Paper', 'View']
 const FONTS = ['Bmei04', 'Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Verdana', 'Courier New', 'Noto Sans Meetei Mayek']
 const SIZES = ['9pt', '10pt', '11pt', '12pt', '14pt', '16pt', '18pt', '24pt', '32pt']
 const MARGINS = { Normal: 20, Narrow: 12, Wide: 30 }
@@ -616,6 +617,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     { group: 'Paper', label: 'Check questions', ic: 'ok', run: () => { const r = paperInfo(); alert(`${r.count} question(s) found.` + (r.problems.length ? '\n\n' + r.problems.slice(0, 15).join('\n') : '\nAll have options and an answer.')) } },
     { group: 'Tools', label: 'Find and replace', ic: 'find', run: () => setFind(f => ({ ...f, open: true })) },
     { group: 'Tools', label: 'Word count', ic: 'words', run: () => setDlg('count') },
+    { group: 'Tools', label: 'Icon guide: what every icon does', ic: 'help', keys: 'help instructions', run: () => setDlg('guide') },
     { group: 'Tools', label: 'Version history', ic: 'history', keys: 'restore undo old', run: () => setDlg('ver') },
     { group: 'Tools', label: 'English spell-check on/off', ic: 'abc', run: () => setSpell(x => !x) },
     { group: 'View', label: 'Full screen', ic: 'full', run: toggleFs },
@@ -661,6 +663,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
         <PresenceBar people={people} />
         <button type="button" onClick={toggleFs} title={fs ? 'Leave full screen (Esc)' : 'Work in full screen'} style={{ border: '1px solid #d3d9e4', background: '#fff', borderRadius: 8, padding: '6px 10px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}><Ic n={fs ? 'exitfull' : 'full'} size={16} />{fs ? 'Exit full screen' : 'Full screen'}</button>
         <BmeiKeyboardToggle kb={kb} />
+        <button type="button" onClick={() => setDlg('guide')} title="Icon guide: what every icon does" style={{ border: '1px solid #d3d9e4', background: '#fff', borderRadius: 8, padding: '6px 12px', fontWeight: 700, cursor: 'pointer' }}>❓ Guide</button>
         <button type="button" onClick={() => setBilingual(!bi)} aria-pressed={bi} title="Bilingual: English and Meetei Mayek. The font changes by itself for each language as you type. Alt+M switches the Mayek keyboard on and off."
           style={{ border: '1px solid ' + (bi ? '#1d4ed8' : '#d3d9e4'), background: bi ? '#1d4ed8' : '#fff', color: bi ? '#fff' : '#334155', borderRadius: 8, padding: '6px 12px', fontWeight: 700, cursor: 'pointer' }}>🌐 Bilingual {bi ? 'on' : 'off'}</button>
         {bi && <select value={enFont} onChange={ev => pickEnFont(ev.target.value)} title="Font used for English text" style={{ border: '1px solid #d3d9e4', borderRadius: 8, padding: '6px 8px', fontWeight: 600 }}>
@@ -671,11 +674,12 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
       <div className="wsw" style={vars} ref={wswRef}>
         <div className="tabs">
           <button type="button" className="tab file" onClick={() => setMenu(m => !m)}>☰ File</button>
-          {['Home', 'Insert', 'Page Layout', 'Review', 'Mayek', 'Paper', 'View'].map(t => <button key={t} type="button" className={'tab' + (tab === t ? ' on' : '')} onClick={() => { setTab(t); setMenu(false) }}>{t}</button>)}
+          {TABS.map(t => <button key={t} type="button" className={'tab' + (tab === t ? ' on' : '')} onClick={() => { setTab(t); setMenu(false) }}>{t}</button>)}
         </div>
         {menu && (
           <div className="fmenu" style={{ left: 10, top: 40 }} onMouseLeave={() => setMenu(false)}>
             <button type="button" onClick={() => { setMenu(false); saveNow() }}>💾 Save to a folder</button>
+            <button type="button" onClick={() => { setMenu(false); setDlg('guide') }}>❓ Icon guide</button>
             <button type="button" onClick={() => { setMenu(false); setDlg('ver') }}>🕘 Version history</button>
             <button type="button" onClick={() => { setMenu(false); setPalette(true) }}>⌘ Command search (Ctrl+K)</button>
             <button type="button" onClick={() => { setMenu(false); fileRef.current?.click() }}>⬆ Upload a Word file (.docx) into this document</button>
@@ -912,8 +916,9 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
         </div>
       </div>
       {dlg === 'ver' && editor && <VersionsDialog doc={doc} me={me} isAdmin={isAdmin} editor={editor} onClose={() => setDlg(null)} onRestored={() => setNotice('Version restored.')} />}
+      {dlg === 'guide' && <IconGuide tabs={TABS} tab={tab} setTab={setTab} onClose={() => setDlg(null)} />}
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
-      {dlg && dlg !== 'ver' && (
+      {dlg && dlg !== 'ver' && dlg !== 'guide' && (
         <div className="dlgbg" onMouseDown={ev => ev.target === ev.currentTarget && setDlg(null)}>
           <div className="dlg">
             {dlg === 'hf' && <>

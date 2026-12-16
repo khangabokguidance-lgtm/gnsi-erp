@@ -145,3 +145,62 @@ export function CommandPalette({ commands, onClose }) {
     </div>
   )
 }
+
+/** Icon guide: lists every icon of the open ribbon tab with its name and what it does. Read from the ribbon itself, so it never goes out of date. */
+export function IconGuide({ tabs, tab, setTab, onClose }) {
+  const [groups, setGroups] = useState([])
+  const [q, setQ] = useState('')
+  useEffect(() => {
+    const id = setTimeout(() => {
+      const out = []
+      document.querySelectorAll('.wsw .ribbon .grp').forEach(g => {
+        const items = []
+        g.querySelectorAll('button, label.clrb, select').forEach(el => {
+          const tip = (el.getAttribute('title') || el.getAttribute('aria-label') || '').trim()
+          const text = el.tagName === 'SELECT' ? '' : (el.querySelector('span')?.textContent || '').trim()
+          const svg = el.querySelector('svg')?.outerHTML || ''
+          const gl = el.querySelector('.gl')?.textContent || ''
+          const name = text || tip
+          if (!name && !tip) return
+          items.push({ svg, gl, name: name || tip, tip: tip && tip !== name ? tip : '', box: el.tagName === 'SELECT' })
+        })
+        if (items.length) out.push({ name: g.querySelector('.nm')?.textContent || '', items })
+      })
+      setGroups(out)
+    }, 30)
+    return () => clearTimeout(id)
+  }, [tab])
+  const t = q.trim().toLowerCase()
+  const shown = groups.map(g => ({ ...g, items: g.items.filter(i => !t || (i.name + ' ' + i.tip + ' ' + g.name).toLowerCase().includes(t)) })).filter(g => g.items.length)
+  return (
+    <div className="dlgbg" onMouseDown={ev => ev.target === ev.currentTarget && onClose()}>
+      <div className="dlg" style={{ width: 'min(680px, 94vw)', maxHeight: '86vh', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+          <h3 style={{ margin: 0, flex: 1 }}>Icon guide</h3>
+          <button type="button" className="act" onClick={onClose}>Close</button>
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+          {tabs.map(x => <button key={x} type="button" className="chipb" style={x === tab ? { background: '#1e3a5f', color: '#fff' } : undefined} onClick={() => setTab(x)}>{x}</button>)}
+        </div>
+        <input className="inp" placeholder="Search an icon or what it does…" value={q} onChange={ev => setQ(ev.target.value)} style={{ marginBottom: 8 }} />
+        <div style={{ overflow: 'auto', flex: 1 }}>
+          {shown.map((g, gi) => (
+            <div key={gi} style={{ marginBottom: 12 }}>
+              <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: '#64748b', marginBottom: 4 }}>{g.name}</div>
+              {g.items.map((i, k) => (
+                <div key={k} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '5px 0', borderBottom: '1px solid #f1f5f9' }}>
+                  <span style={{ width: 34, height: 30, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d3d9e4', borderRadius: 7, background: '#f8fafc', color: '#1e3a5f', flex: 'none', fontSize: 15, fontWeight: 800 }}>
+                    {i.svg ? <span style={{ display: 'inline-flex' }} dangerouslySetInnerHTML={{ __html: i.svg }} /> : (i.gl || (i.box ? '▾' : '•'))}
+                  </span>
+                  <span style={{ flex: 1, fontSize: 13.5 }}><b>{i.name}</b>{i.tip ? <span style={{ color: '#475569' }}> — {i.tip}</span> : null}{i.box ? <span style={{ color: '#475569' }}> (drop-down box)</span> : null}</span>
+                </div>
+              ))}
+            </div>
+          ))}
+          {!shown.length && <div style={{ color: '#64748b', padding: 12 }}>No icon matches.</div>}
+        </div>
+        <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>Tip: hold the mouse over any icon to see this help on the spot. Ctrl+K searches every command.</div>
+      </div>
+    </div>
+  )
+}
