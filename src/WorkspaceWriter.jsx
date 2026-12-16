@@ -1,5 +1,5 @@
 // WorkspaceWriter.jsx — the word processor: TipTap editor on a Yjs document (offline copy + live co-editing through workspaceSync).
-import { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import * as Y from 'yjs'
 import { useEditor, EditorContent, ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react'
 import { Extension, Node } from '@tiptap/core'
@@ -17,7 +17,7 @@ import Highlight from '@tiptap/extension-highlight'
 import FontFamily from '@tiptap/extension-font-family'
 import Table from '@tiptap/extension-table'
 import TableRow from '@tiptap/extension-table-row'
-import { Spacing, changeCase, findAll, findExt, ShadedCell, ShadedHeader, SizedImage, SYMBOLS, PAGE_SIZES, bilingualExt, applyScriptFonts, MAYEK_FONT } from './writerExt'
+import { Spacing, changeCase, findAll, findExt, ShadedCell, ShadedHeader, SizedImage, SYMBOLS, PAGE_SIZES, bilingualExt, applyScriptFonts, MAYEK_FONT, CommentMark, slashExt, PAGE_BORDERS, borderBg, Footnote, footnotesOf, autoCorrectExt, STYLE_PRESETS, applyPreset } from './writerExt'
 import Link from '@tiptap/extension-link'
 import Placeholder from '@tiptap/extension-placeholder'
 import TaskList from '@tiptap/extension-task-list'
@@ -40,9 +40,10 @@ import { printDocument } from './lib/workspacePrint'
 import { templateHtml, LETTERHEAD } from './lib/workspaceTemplates'
 import { getInstitute } from './systemSettings'
 import { LOGO_BASE64 } from './logo'
+import { useDocGuard, logAudit, stampText } from './workspaceGuard'
 import { translate } from './mayekTranslate'
 import { Ic } from './writerIcons'
-import { usePresence, PresenceBar, VersionsDialog, CommandPalette, saveVersion, IconGuide } from './WriterPanels'
+import { usePresence, PresenceBar, VersionsDialog, CommandPalette, saveVersion, IconGuide, CommentsPanel, MergeDialog } from './WriterPanels'
 import { AUTO_EVERY_MS } from './lib/workspaceVersions'
 
 // FontSize as a TextStyle attribute.
@@ -86,6 +87,39 @@ const bmeiExt = (onRef, numRef) => Extension.create({
         },
       },
     })]
+  },
+})
+
+// Staff cannot copy text out of the ERP: Copy and Cut keep the text inside the editor only (the system clipboard gets a placeholder), and
+// pasting that placeholder puts the held text back. Text from other places can still be pasted in. Dragging text out is blocked too.
+let heldSlice = null
+const CLIP_TOKEN = '⟦copied inside the ERP⟧'
+const staffClipExt = on => Extension.create({
+  name: 'staffClipboard',
+  addProseMirrorPlugins() {
+    const keep = (view, ev, cut) => {
+      if (!on || ev.clipboardData == null) return false
+      const sel = view.state.selection
+      if (sel.empty) return false
+      ev.preventDefault()
+      heldSlice = sel.content()
+      ev.clipboardData.setData('text/plain', CLIP_TOKEN)
+      if (cut) view.dispatch(view.state.tr.deleteSelection().scrollIntoView())
+      return true
+    }
+    return [new Plugin({ props: {
+      handleDOMEvents: {
+        copy: (view, ev) => keep(view, ev, false),
+        cut: (view, ev) => keep(view, ev, true),
+        dragstart: (_v, ev) => { if (!on) return false; ev.preventDefault(); return true },
+      },
+      handlePaste(view, ev) {
+        if (!on || !heldSlice) return false
+        if ((ev.clipboardData?.getData('text/plain') || '').trim() !== CLIP_TOKEN) return false
+        view.dispatch(view.state.tr.replaceSelection(heldSlice).scrollIntoView())
+        return true
+      },
+    } })]
   },
 })
 
@@ -173,12 +207,13 @@ const checkExt = ref => Extension.create({
 const PAGE_H = 1122.5   // A4 height in CSS px
 const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:font/ttf;base64,${NotoSansMeeteiMayek}) format('truetype')}
 @font-face{font-family:'Bmei04';src:url(data:font/ttf;base64,${BMEI04_BASE64}) format('truetype')}
-.wsw{display:flex;flex-direction:column;height:calc(100vh - 80px);min-height:520px;background:#e9edf3;border-radius:10px;overflow:hidden;border:1px solid #d3d9e4;font-family:'Segoe UI',Calibri,sans-serif}
-.wsw .tabs{display:flex;align-items:center;gap:2px;background:#f3f5f9;padding:4px 10px 0;border-bottom:1px solid #dfe4ec;flex-wrap:wrap}
-.wsw .tabs .tab{border:0;background:transparent;font:inherit;font-size:14px;padding:7px 14px;cursor:pointer;color:#334155;border-bottom:3px solid transparent}
+.wsw{display:flex;flex-direction:column;height:calc(100vh - 80px);min-height:300px;background:#e9edf3;border-radius:10px;overflow:hidden;border:1px solid #d3d9e4;font-family:'Segoe UI',Calibri,sans-serif}
+.wtop button,.wtop select{padding:4px 9px!important;font-size:12.5px!important;border-radius:7px!important;line-height:1.2!important}.wtop input{font-size:15px!important;padding:3px 8px!important}
+.wsw .tabs{display:flex;align-items:center;gap:2px;background:#f3f5f9;padding:2px 10px 0;border-bottom:1px solid #dfe4ec;flex-wrap:nowrap;overflow-x:auto}
+.wsw .tabs .tab{border:0;background:transparent;font:inherit;font-size:13.5px;padding:5px 12px;cursor:pointer;color:#334155;white-space:nowrap;border-bottom:3px solid transparent}
 .wsw .tabs .tab.on{color:#2563eb;font-weight:700;border-bottom-color:#2563eb}
 .wsw .tabs .file{font-weight:700;color:#1e3a5f}
-.wsw .ribbon{display:flex;flex-wrap:wrap;gap:0;align-items:stretch;background:#fff;margin:4px 8px;border-radius:10px;box-shadow:0 1px 5px rgba(15,23,42,.12)}
+.wsw .ribbon{display:flex;flex-wrap:nowrap;overflow-x:auto;flex:none;gap:0;align-items:stretch;background:#fff;margin:4px 8px;border-radius:10px;box-shadow:0 1px 5px rgba(15,23,42,.12)}
 .wsw .grp{display:flex;flex-direction:column;padding:4px 8px 1px;border-right:1px solid #e6eaf1}.wsw .grp:last-child{border-right:0}
 .wsw .grp .body{display:flex;flex-wrap:wrap;gap:2px;align-items:center;align-content:center;flex:1;min-height:56px}
 .wsw .grp .nm{text-align:center;font-size:10.5px;color:#7b8798;padding:1px 0 2px;letter-spacing:.3px}
@@ -188,6 +223,7 @@ const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:f
 .wsw .ribbon select{border-color:#d3d9e4;background:#fff;padding:0 4px}
 .wsw .ribbon button:hover{background:#eef3fb}.wsw .ribbon button.on{background:#dbe7ff;color:#1d4ed8}.wsw .ribbon button:disabled{opacity:.35;cursor:default}
 .wsw .ribbon button.big{height:54px;min-width:52px;flex-direction:column;gap:3px;font-size:11px;line-height:1.1;padding:2px 5px;text-align:center}
+@media(max-height:780px){.wsw .grp .nm{display:none}.wsw .grp .body{min-height:40px}.wsw .ribbon button.big{height:40px}.wsw .ribbon{margin:2px 6px}}
 .wsw .ribbon .gl{font-size:20px;line-height:22px;font-family:'Noto Sans Meetei Mayek','Segoe UI',sans-serif}
 .wsw .ribbon .clrb{position:relative;width:27px;height:27px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;cursor:pointer;color:#1f2937}.wsw .ribbon .clrb:hover{background:#eef3fb}
 .wsw .ribbon .clrb i{position:absolute;left:5px;right:5px;bottom:2px;height:3px;border-radius:2px;border:1px solid rgba(0,0,0,.15)}
@@ -209,6 +245,12 @@ const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:f
 .wsw .findbar input[type=text],.wsw .findbar input:not([type]){border:1px solid #d3d9e4;border-radius:6px;padding:5px 8px;font:inherit;width:170px}
 .wsw .findbar button{border:1px solid #d3d9e4;background:#fff;border-radius:6px;padding:4px 10px;font:inherit;cursor:pointer}.wsw .findbar button:disabled{opacity:.45}.wsw .findbar .cnt{min-width:64px;color:#64748b}
 .wsw .navp{width:210px;flex:none;overflow:auto;background:#fff;border-right:1px solid #dfe4ec;padding:10px;font-size:13px}.wsw .navp div{padding:4px 6px;border-radius:6px;cursor:pointer}.wsw .navp div:hover{background:#eef3fb}
+.wsw .ProseMirror{counter-reset:fn}.wsw .ProseMirror sup.fn{counter-increment:fn;cursor:pointer}.wsw .ProseMirror sup.fn::after{content:counter(fn);font-size:.72em;color:#1d4ed8;font-weight:700}
+.wsw .fnlist{border-top:1px solid #94a3b8;margin-top:24px;padding-top:6px;font-size:10pt;color:#334155}.wsw .fnlist ol{margin:2px 0 0;padding-left:20px}
+.wsw .gal{display:flex;gap:4px;flex-wrap:nowrap}.wsw .ribbon .gal button{height:34px;border:1px solid #e2e8f0;background:#fff;padding:0 10px;font-family:inherit;white-space:nowrap}.wsw .ribbon .gal button:hover{background:#eef3fb;border-color:#9db8dd}
+.wsw .cmt{background:#fef08a;border-bottom:2px solid #f59e0b;cursor:pointer}
+.wsw .pgb{position:absolute;inset:0;pointer-events:none;background-repeat:repeat-y;background-size:100% var(--ph);z-index:2}
+.wsw .stamp{position:absolute;inset:0;pointer-events:none;z-index:2}
 .wsw .wml{position:absolute;inset:0;pointer-events:none;background-repeat:repeat-y;background-size:100% var(--ph);background-position:center top}
 .wsw .wm{position:absolute;left:0;right:0;top:40%;text-align:center;font-size:90px;font-weight:800;color:rgba(100,116,139,.13);transform:rotate(-30deg);pointer-events:none;user-select:none;z-index:0;white-space:nowrap;overflow:hidden}
 .wsw .paper{position:relative}.wsw .ProseMirror{position:relative;z-index:1}
@@ -243,6 +285,8 @@ const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:f
 
 // The logo, faint and centred, as one page-sized picture that repeats down the sheet: one watermark on every page.
 const WML_BG = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 210 297'><image href='data:image/jpeg;base64,${LOGO_BASE64}' x='45' y='93' width='120' height='120' opacity='.08'/></svg>`)}")`
+// For staff: their name and the date, faint and repeated across the page, so a photo or screenshot can be traced back.
+const stampBg = text => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='260' height='170'><text x='130' y='85' text-anchor='middle' transform='rotate(-28 130 85)' font-family='Arial' font-size='15' fill='rgba(30,58,95,0.09)'>${text.replace(/[<>&'"]/g, '')}</text></svg>`)}")`
 const TABS = ['Home', 'Insert', 'Page Layout', 'Review', 'Mayek', 'Paper', 'View']
 const FONTS = ['Bmei04', 'Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Verdana', 'Courier New', 'Noto Sans Meetei Mayek']
 const SIZES = ['9pt', '10pt', '11pt', '12pt', '14pt', '16pt', '18pt', '24pt', '32pt']
@@ -271,7 +315,17 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   const chkRef = useRef({ on: false, list: parseWordList('') })
   chkRef.current = { on: checkOn, list: parseWordList(wordsText) }
   const margin = cfg.margin || 'Normal', landscape = !!cfg.landscape
-  const setCfgKey = (k, v) => { if (!isAdmin && (k === 'wmLogo' || k === 'watermark')) return; ydoc.getMap('settings').set(k, v) }   // only an admin may change or remove the watermark
+  const [guard, changeGuard] = useDocGuard(doc.id)           // lock + watermark: stored on the document row, enforced by the database
+  const setCfgKey = (k, v) => ydoc.getMap('settings').set(k, v)
+  const setGuard = async patch => {                            // admin only; the database ignores anyone else
+    if (!isAdmin) return
+    const err = await changeGuard({ ...patch, updated_by: me })
+    if (err) alert(err)
+  }
+  useEffect(() => {
+    const m = ydoc.getMap('comments'); const f = () => setDoneIds(Object.values(m.toJSON()).filter(c => c.resolved).map(c => c.id))
+    m.observe(f); f(); return () => m.unobserve(f)
+  }, [ydoc])
   useEffect(() => {
     const m = ydoc.getMap('settings'); const f = () => setCfg(m.toJSON()); m.observe(f); f()
     return () => m.unobserve(f)
@@ -290,6 +344,20 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   const painterRef = useRef(null); painterRef.current = painter
   const [fs, setFs] = useState(false)
   const [palette, setPalette] = useState(false)
+  useEffect(() => {   // Esc closes whichever box is open
+    const f = ev => { if (ev.key === 'Escape') setDlg(d => (d ? null : d)) }
+    window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f)
+  }, [])
+  const slashRef = useRef(null); slashRef.current = () => setPalette(true)
+  const [cmtOpen, setCmtOpen] = useState(false)
+  const [autoCorrect, setAutoCorrect] = useState(() => { try { return localStorage.getItem('ws_autocorrect') !== '0' } catch { return true } })
+  const acRef = useRef(autoCorrect); acRef.current = autoCorrect
+  const toggleAutoCorrect = () => setAutoCorrect(v => { try { localStorage.setItem('ws_autocorrect', v ? '0' : '1') } catch { /* private mode */ } return !v })
+  const [doneIds, setDoneIds] = useState([])
+  // The ribbon can be folded away to give the page the room: remembered, and folded by default on short screens.
+  const [ribbonOpen, setRibbonOpen] = useState(() => { try { const v = localStorage.getItem('ws_ribbon'); return v == null ? window.innerHeight >= 780 : v === '1' } catch { return true } })
+  const [ribbonPop, setRibbonPop] = useState(false)
+  const foldRibbon = v => { setRibbonOpen(v); setRibbonPop(false); try { localStorage.setItem('ws_ribbon', v ? '1' : '0') } catch { /* private mode */ } }
   const dirtyRef = useRef(false)
   const people = usePresence(doc.id, me)
   const wswRef = useRef(null)
@@ -340,7 +408,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
       SizedImage.configure({ inline: false }), Link.configure({ openOnClick: false, autolink: true }),
       TaskList, TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder: 'Start typing…' }),
-      Spacing, findExt(findRef), bmeiExt(bmeiOn, numRef), bilingualExt(biRef, enRef, kbFlipRef), PageBreak, Toc, pasteExt(pasteRef), checkExt(chkRef),
+      Spacing, findExt(findRef), bmeiExt(bmeiOn, numRef), bilingualExt(biRef, enRef, kbFlipRef), PageBreak, Toc, pasteExt(pasteRef), staffClipExt(!isAdmin), CommentMark, slashExt(slashRef), Footnote, autoCorrectExt(acRef, bmeiOn), checkExt(chkRef),
     ],
     editorProps: { attributes: { spellcheck: 'false' } },
     onTransaction: () => setRev(r => r + 1),
@@ -405,6 +473,9 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     onMeta?.()
   }
   useEffect(() => { if (!visible) writeMeta() }, [visible]) // eslint-disable-line
+  useEffect(() => { logAudit('open', { id: doc.id, title: doc.title }, me) }, [])   // eslint-disable-line
+  const metaRef = useRef(null); metaRef.current = writeMeta
+  useEffect(() => () => { metaRef.current?.() }, [])   // closing the tab writes the preview straight away
   useEffect(() => {
     if (!ready || !editor || doc.thumb || editor.isEmpty) return
     supabase.from('workspace_docs').update({ thumb: thumbOf(editor.getJSON()) }).eq('id', doc.id).then(() => {})
@@ -437,14 +508,26 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     if (!f || !editor) return
     if (f.size > 3 * 1024 * 1024) { alert('Pick an image under 3 MB.'); return }
     const r = new FileReader()
-    r.onload = () => editor.chain().focus().setImage({ src: r.result }).run()
+    r.onload = () => {
+      // Pictures are stored inside the document, so big ones are shrunk first (max 1400 px wide, JPEG) to keep documents light.
+      const put = src => editor.chain().focus().setImage({ src }).run()
+      if (f.size < 250 * 1024 || /gif|svg/i.test(f.type)) return put(r.result)
+      const im = new Image()
+      im.onload = () => {
+        const k = Math.min(1, 1400 / im.width), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k)
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height)
+        put(c.toDataURL('image/jpeg', 0.82))
+      }
+      im.onerror = () => put(r.result)
+      im.src = r.result
+    }
     r.readAsDataURL(f)
   }
   const exportDocx = async () => {
     if (!isAdmin) return
     const { exportDocx: run } = await import('./lib/workspaceDocx')
     let wmLogoPng = ''
-    if (cfg.wmLogo !== false) {
+    if (guard.wm_logo) {
       try {   // the logo drawn faintly on a square transparent picture, so Word shows it behind the text on every page
         const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = `data:image/jpeg;base64,${LOGO_BASE64}` })
         const c = document.createElement('canvas'); c.width = c.height = 800; const g = c.getContext('2d')
@@ -452,7 +535,8 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
         wmLogoPng = c.toDataURL('image/png').split(',')[1]
       } catch { wmLogoPng = '' }
     }
-    await run(editor.getJSON(), cleanTitle(title), { settings: cfg, inst: getInstitute(), logo: LOGO_BASE64, wmLogoPng })
+    await run(editor.getJSON(), cleanTitle(title), { settings: { ...cfg, watermark: guard.wm_text, wmLogo: guard.wm_logo }, inst: getInstitute(), logo: LOGO_BASE64, wmLogoPng })
+    logAudit('export word', { id: doc.id, title }, me)
   }
   const setLink = () => {
     const prev = editor.getAttributes('link').href || ''
@@ -485,8 +569,10 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     view.dispatch(tr)
   }
 
-  const printNow = () => isAdmin && printDocument({
-    title: cleanTitle(title), bodyHtml: editor.getHTML(), json: editor.getJSON(), settings: cfg, inst: getInstitute(),
+  const printMerged = (html, n) => { if (!isAdmin) return; logAudit('print merged', { id: doc.id, title }, me, `${n} letters`); printDocument({ ...printArgs(), bodyHtml: html }) }
+  const printNow = () => { if (!isAdmin) return; logAudit('print', { id: doc.id, title }, me); printDocument(printArgs()) }
+  const printArgs = () => ({
+    title: cleanTitle(title), bodyHtml: editor.getHTML(), json: editor.getJSON(), settings: { ...cfg, watermark: guard.wm_text, wmLogo: guard.wm_logo }, inst: getInstitute(),
     logoSrc: `data:image/jpeg;base64,${LOGO_BASE64}`, margin: MARGINS[margin], landscape, size: PAGE_SIZES[cfg.size] || PAGE_SIZES.A4, columns: cfg.columns || 1, fonts: { mayek: NotoSansMeeteiMayek, bmei: BMEI04_BASE64 },
   })
   const issues = useMemo(() => (checkOn && editor ? collectIssues(editor.state.doc, chkRef.current.list) : []), [checkOn, rev, wordsText, editor]) // eslint-disable-line
@@ -530,7 +616,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
 
   // --- find & replace, painter, case, sizes, symbols, counts, view modes
   useEffect(() => { if (editor) editor.view.dispatch(editor.state.tr) }, [find.term, find.cs, find.cur, editor])
-  const locked = !!cfg.locked && !isAdmin
+  const locked = guard.locked && !isAdmin
   useEffect(() => { editor?.setEditable(!readMode && !locked) }, [readMode, locked, editor])
   // An automatic snapshot every 10 minutes while the document is being changed.
   useEffect(() => {
@@ -544,6 +630,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
       const k = ev.key.toLowerCase()
       if (k === 'f' || k === 'h') { ev.preventDefault(); setFind(f => ({ ...f, open: true })) }
       if (k === 'k') { ev.preventDefault(); setPalette(true) }
+      if (k === '/') { ev.preventDefault(); setDlg('shortcuts') }
     }
     const onFs = () => setFs(!!document.fullscreenElement)
     window.addEventListener('keydown', onKey); document.addEventListener('fullscreenchange', onFs)
@@ -572,11 +659,12 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     const next = d > 0 ? STEPS.find(x => x > cur) || cur : [...STEPS].reverse().find(x => x < cur) || cur
     editor.chain().focus().setFontSize(next + 'pt').run()
   }
+  const addFootnote = () => { const t = window.prompt('Footnote text'); if (t && t.trim()) editor.chain().focus().insertFootnote(t.trim()).run() }
   const copyFmt = () => { const st = editor.state; setPainter(st.storedMarks || st.selection.$from.marks()) }
   const doClip = async kind => {
     editor.commands.focus()
     if (kind === 'paste') {
-      try { const t = await navigator.clipboard.readText(); if (t) editor.chain().focus().insertContent(t.replace(/\r?\n/g, '<br>')).run() } catch { alert('Allow clipboard access, or press Ctrl+V.') }
+      try { const t = await navigator.clipboard.readText(); if (t.trim() === CLIP_TOKEN && heldSlice) { editor.view.dispatch(editor.state.tr.replaceSelection(heldSlice)); return } if (t) editor.chain().focus().insertContent(t.replace(/\r?\n/g, '<br>')).run() } catch { alert('Allow clipboard access, or press Ctrl+V.') }
     } else document.execCommand(kind)
   }
   const stats = () => {
@@ -629,6 +717,15 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     { group: 'Paper', label: 'Check questions', ic: 'ok', run: () => { const r = paperInfo(); alert(`${r.count} question(s) found.` + (r.problems.length ? '\n\n' + r.problems.slice(0, 15).join('\n') : '\nAll have options and an answer.')) } },
     { group: 'Tools', label: 'Find and replace', ic: 'find', run: () => setFind(f => ({ ...f, open: true })) },
     { group: 'Tools', label: 'Word count', ic: 'words', run: () => setDlg('count') },
+    { group: 'Insert', label: 'Footnote', ic: null, keys: 'note reference', run: addFootnote },
+    { group: 'Tools', label: autoCorrect ? 'AutoCorrect off' : 'AutoCorrect on', keys: 'smart quotes dash', run: toggleAutoCorrect },
+    { group: 'Tools', label: 'Keyboard shortcuts', ic: 'keyboard', keys: 'help keys', run: () => setDlg('shortcuts') },
+    ...STYLE_PRESETS.map(p => ({ group: 'Format', label: 'Style: ' + p.label, keys: 'heading title caption', run: () => applyPreset(editor, p.id) })),
+    { group: 'Tools', label: 'Comments panel', ic: 'words', keys: 'review note reply', run: () => setCmtOpen(o => !o) },
+    { group: 'Tools', label: 'Mail-merge letters', ic: 'table', keys: 'fields excel names', run: () => setDlg('merge') },
+    { group: 'Page', label: 'Page border: thin', run: () => setCfgKey('border', 'thin') },
+    { group: 'Page', label: 'Page border: double', run: () => setCfgKey('border', 'double') },
+    { group: 'Page', label: 'Page border: none', run: () => setCfgKey('border', '') },
     { group: 'Tools', label: 'Icon guide: what every icon does', ic: 'help', keys: 'help instructions', run: () => setDlg('guide') },
     { group: 'Tools', label: 'Version history', ic: 'history', keys: 'restore undo old', run: () => setDlg('ver') },
     { group: 'Tools', label: 'English spell-check on/off', ic: 'abc', run: () => setSpell(x => !x) },
@@ -642,7 +739,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     ...(isAdmin ? [
       { group: 'File', label: 'Print / Save as PDF', ic: 'print', run: () => printNow() },
       { group: 'File', label: 'Download as Word', ic: 'download', run: exportDocx },
-      { group: 'Admin', label: cfg.locked ? 'Unlock this document for staff' : 'Lock this document for staff', ic: 'lock', run: () => setCfgKey('locked', !cfg.locked) },
+      { group: 'Admin', label: guard.locked ? 'Unlock this document for staff' : 'Lock this document for staff', ic: 'lock', run: () => setGuard({ locked: !guard.locked }) },
     ] : []),
   ] : []
 
@@ -665,7 +762,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   return (
     <div ref={el => { areaRef.current = el; rootRef.current = el }} className="wsroot" style={{ position: 'relative' }}>
       <style>{PAGE_CSS}{isAdmin ? '' : '@media print{body *{display:none!important}}'}</style>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
+      <div className="wtop" style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4, flexWrap: 'wrap' }}>
         <button type="button" onClick={onBack} style={{ border: '1px solid #d3d9e4', background: '#fff', borderRadius: 8, padding: '6px 12px', fontWeight: 700, cursor: 'pointer' }}>← Files</button>
         <input value={title} onChange={ev => setTitle(ev.target.value)} onBlur={rename} onKeyDown={ev => ev.key === 'Enter' && ev.currentTarget.blur()}
           style={{ flex: 1, minWidth: 180, fontSize: 17, fontWeight: 800, border: '1px solid transparent', borderRadius: 8, padding: '6px 8px', background: 'transparent' }} />
@@ -686,7 +783,9 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
       <div className="wsw" style={vars} ref={wswRef}>
         <div className="tabs">
           <button type="button" className="tab file" onClick={() => setMenu(m => !m)}>☰ File</button>
-          {TABS.map(t => <button key={t} type="button" className={'tab' + (tab === t ? ' on' : '')} onClick={() => { setTab(t); setMenu(false) }}>{t}</button>)}
+          {TABS.map(t => <button key={t} type="button" className={'tab' + (tab === t && (ribbonOpen || ribbonPop) ? ' on' : '')} onClick={() => { setTab(t); setMenu(false); if (!ribbonOpen) setRibbonPop(true) }}>{t}</button>)}
+          <span style={{ flex: 1 }} />
+          <button type="button" className="tab" onClick={() => foldRibbon(!ribbonOpen)} title={ribbonOpen ? 'Fold the ribbon away for more room' : 'Keep the ribbon open'}>{ribbonOpen ? '▲ Fold' : '▼ Ribbon'}</button>
         </div>
         {menu && (
           <div className="fmenu" style={{ left: 10, top: 40 }} onMouseLeave={() => setMenu(false)}>
@@ -703,7 +802,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
             <button type="button" onClick={onBack}>📁 Close — back to files</button>
           </div>
         )}
-        {e && (
+        {e && (ribbonOpen || ribbonPop) && (
           <div className="ribbon">
             {tab === 'Home' && <>
               <G name="Undo">
@@ -756,8 +855,12 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
                   <select value={e.getAttributes('paragraph').lineHeight || ''} style={{ width: 88 }} onChange={ev => e.chain().focus().setLineHeight(ev.target.value || null).run()} title="Line spacing">
                     <option value="">Spacing</option>{['1', '1.15', '1.5', '2', '2.5', '3'].map(v => <option key={v} value={v}>{v}</option>)}
                   </select>
+                  <select value="" style={{ width: 84 }} title="Space before and after the paragraph" onChange={ev => { const [b, a] = ev.target.value.split('/'); if (ev.target.value) e.chain().focus().setSpace(b === '' ? null : +b, a === '' ? null : +a).run() }}>
+                    <option value="">Para gap</option><option value="/">Default</option><option value="0/0">None</option><option value="0/6">6 pt after</option><option value="0/12">12 pt after</option><option value="6/6">6 before + after</option><option value="12/12">12 before + after</option>
+                  </select>
                 </div>
               </G>
+              <G name="Style gallery"><div className="gal">{STYLE_PRESETS.map(p => <button key={p.id} type="button" style={{ ...Object.fromEntries(p.css.split(';').map(x => x.split(':')).map(([k, v]) => [k.replace(/-(\w)/g, (_m, c) => c.toUpperCase()), v])) }} title={`Make this paragraph a ${p.label}`} onMouseDown={ev => ev.preventDefault()} onClick={() => applyPreset(e, p.id)}>{p.label}</button>)}</div></G>
               <G name="Styles">
                 <div className="row">
                   <select value={[1, 2, 3, 4].find(l => e.isActive('heading', { level: l })) || 0} onChange={ev => { const l = +ev.target.value; l ? e.chain().focus().toggleHeading({ level: l }).run() : e.chain().focus().setParagraph().run() }} title="Paragraph style">
@@ -800,6 +903,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
                 <B big ic="image" t="Insert a picture" cmd={() => imgRef.current?.click()}>Picture</B>
                 {e.isActive('image') && <div className="col">{['25%', '50%', '75%', '100%'].map(w => <B key={w} t={'Picture width ' + w} on={e.getAttributes('image').width === w} cmd={() => e.chain().focus().updateAttributes('image', { width: w }).run()}>{w}</B>)}</div>}
               </G>
+              <G name="Notes"><B big gl="¹" t="Footnote: a small number in the text and the note listed under the page (Ctrl+Alt+F)" cmd={addFootnote}>Footnote</B></G>
               <G name="Text">
                 <B big ic="calendar" t="Insert today's date" cmd={() => e.chain().focus().insertContent(new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })).run()}>Date</B>
                 <B big ic="clock" t="Insert the time" cmd={() => e.chain().focus().insertContent(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })).run()}>Time</B>
@@ -821,22 +925,28 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
               </G>
               <G name="Columns"><div className="row">{[1, 2, 3].map(n => <B key={n} on={cols === n} cmd={() => setCfgKey('columns', n)}>{n}</B>)}</div></G>
               <G name="Page">
-                <B big ic="drop" t="Watermark text on every page" on={!!cfg.watermark} cmd={() => setDlg('wm')}>Watermark</B>
+                <B big ic="drop" t="Watermark text on every page" on={!!guard.wm_text || guard.wm_logo} cmd={() => setDlg('wm')}>Watermark</B>
                 <B big ic="header" t="Letterhead, footer and page numbers" cmd={() => setDlg('hf')}>Header/Footer</B>
+              </G>
+              <G name="Page border">
+                <select value={cfg.border || ''} title="A frame around every page" onChange={ev => setCfgKey('border', ev.target.value)}><option value="">No border</option>{Object.entries(PAGE_BORDERS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
               </G>
             </>}
             {tab === 'Review' && <>
               <G name="Proofing">
+                <B big ic="ok" gl="“ ”" t="AutoCorrect: smart quotes, long dash (--), ellipsis (...), arrow (->)" on={autoCorrect} cmd={toggleAutoCorrect}>AutoCorrect</B>
                 <B big ic="words" t="Words, characters, paragraphs, pages" cmd={() => setDlg('count')}>Word count</B>
                 <B big ic="abc" t="English spell-check (red underline in the page)" on={spell} cmd={() => setSpell(x => !x)}>Spelling {spell ? 'on' : 'off'}</B>
                 <B big ic="ok" t="Mayek letter-order check" on={checkOn} cmd={() => { setCheckOn(o => !o); setTab('Mayek') }}>Mayek check</B>
               </G>
+              <G name="Comments"><B big gl="💬" t="Comments beside the page: add, reply, resolve" on={cmtOpen} cmd={() => setCmtOpen(o => !o)}>Comments</B></G>
+              <G name="Merge"><B big ic="table" t="Mail-merge: one filled page for every row of a list ({{name}} fields)" cmd={() => setDlg('merge')}>Mail-merge</B></G>
               <G name="Find"><B big ic="find" t="Find and replace (Ctrl+F)" cmd={() => setFind(f => ({ ...f, open: true }))}>Find</B></G>
               <G name="History">
                 <B big ic="history" t="Saved versions: see what changed and restore" cmd={() => setDlg('ver')}>Versions</B>
-                {isAdmin && <B big ic="lock" t="Lock: staff can read but not edit" on={!!cfg.locked} cmd={() => setCfgKey('locked', !cfg.locked)}>{cfg.locked ? 'Locked' : 'Lock'}</B>}
+                {isAdmin && <B big ic="lock" t="Lock: staff can read but not edit" on={guard.locked} cmd={() => setGuard({ locked: !guard.locked })}>{guard.locked ? 'Locked' : 'Lock'}</B>}
               </G>
-              <G name="Commands"><B big ic="find" t="Search every command (Ctrl+K)" cmd={() => setPalette(true)}>Ctrl+K</B></G>
+              <G name="Commands"><B big ic="find" t="Search every command (Ctrl+K)" cmd={() => setPalette(true)}>Ctrl+K</B><B big ic="keyboard" t="Keyboard shortcuts (Ctrl+/)" cmd={() => setDlg('shortcuts')}>Shortcuts</B></G>
             </>}
             {tab === 'Mayek' && <>
               <G name="Pasting">
@@ -903,16 +1013,21 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
           </div>
         )}
         <div className="desk">
-          <div className="paper" ref={paperRef}>
+          <div className="paper" ref={paperRef} onClick={ev => { if (ev.target.closest?.('.cmt')) setCmtOpen(true) }}>
             {cfg.headerOn && (
               <div className="hdprev">{cfg.logo && <img src={`data:image/jpeg;base64,${LOGO_BASE64}`} alt="" />}<div><b>{cfg.inst ? getInstitute().name : ''}</b>{cfg.inst && <div className="sm">{getInstitute().address}</div>}{cfg.headerText && <div className="sm">{cfg.headerText}</div>}</div></div>
             )}
-            {cfg.wmLogo !== false && <div className="wml" style={{ backgroundImage: WML_BG }} />}
-            {cfg.watermark && <div className="wm">{cfg.watermark}</div>}
-            {ready ? <EditorContent editor={editor} /> : <div style={{ color: '#64748b' }}>Opening…</div>}
+            {cfg.border && <div className="pgb" style={{ backgroundImage: borderBg(cfg.border) }} />}
+            {doneIds.length > 0 && <style>{doneIds.map(i => `.wsw .cmt[data-comment="${i}"]{background:transparent;border-bottom-color:#86efac}`).join('')}</style>}
+            {guard.wm_logo && <div className="wml" style={{ backgroundImage: WML_BG }} />}
+            {!isAdmin && <div className="stamp" style={{ backgroundImage: stampBg(stampText(me)) }} />}
+            {guard.wm_text && <div className="wm">{guard.wm_text}</div>}
+            {ready ? <div onFocusCapture={() => setRibbonPop(false)}><EditorContent editor={editor} /></div> : <div style={{ color: '#64748b' }}>Opening…</div>}
+            {e && footnotesOf(e.state.doc).length > 0 && <div className="fnlist"><b>Notes</b><ol>{footnotesOf(e.state.doc).map((t, i) => <li key={i}>{t}</li>)}</ol></div>}
             {(cfg.footerOn || cfg.pageNums) && <div className="ftprev">{cfg.footerOn ? (cfg.footerText || [getInstitute().address, getInstitute().phone].filter(Boolean).join(' · ')) : ''}{cfg.pageNums ? '  ·  page numbers print on every page' : ''}</div>}
           </div>
         </div>
+        {cmtOpen && e && <CommentsPanel editor={e} map={ydoc.getMap('comments')} me={me} isAdmin={isAdmin} canAdd={!locked} onClose={() => setCmtOpen(false)} />}
         {keysOpen && e && (
           <div className="dock">
             <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 6 }}>Click a key to type it at the cursor{/bmei04/i.test(ts.fontFamily || '') ? ' (Bmei04 letters, because the font is Bmei04)' : ''}.</div>
@@ -922,7 +1037,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
         )}
         </div>
         <div className="stat">
-          <span>Page: {pages === 1 ? '1/1' : `${pages} pages`}</span><span>Words: {words}</span>{checkOn && <span style={{ color: issues.length ? '#b45309' : '#15803d' }}>Mayek check: {issues.length ? `${issues.length} to look at` : 'no problems'}</span>}
+          <span>Page: {pages === 1 ? '1/1' : `${pages} pages`}</span><span>Words: {words}</span><span title="At about 200 words a minute">≈ {Math.max(1, Math.ceil(words / 200))} min read</span>{checkOn && <span style={{ color: issues.length ? '#b45309' : '#15803d' }}>Mayek check: {issues.length ? `${issues.length} to look at` : 'no problems'}</span>}
           <span style={{ flex: 1 }} />
           <span>Edits save automatically; others who open this file see your changes live.</span>
           <span>🔍 {zoom}%</span><input type="range" min={50} max={200} step={5} value={zoom} onChange={ev => setZoom(+ev.target.value)} />
@@ -948,6 +1063,14 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
               <div className="symgrid">{SYMBOLS.map(x => <button key={x} type="button" onMouseDown={ev => ev.preventDefault()} onClick={() => e.chain().focus().insertContent(x).run()}>{x}</button>)}</div>
               <div className="act"><button type="button" onClick={() => setDlg(null)}>Close</button></div>
             </>}
+            {dlg === 'shortcuts' && <>
+              <h3>Keyboard shortcuts</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 14px', fontSize: 13.5, maxHeight: '55vh', overflow: 'auto' }}>
+                {[['Ctrl+K', 'Search every command'], ['/', 'Command search on an empty line'], ['Ctrl+S', 'Save to a folder'], ['Ctrl+F / Ctrl+H', 'Find and replace'], ['Ctrl+B / I / U', 'Bold, italic, underline'], ['Ctrl+Z / Ctrl+Y', 'Undo, redo'], ['Ctrl+Enter', 'Page break'], ['Ctrl+A', 'Select all'], ['Alt+M', 'Mayek keyboard on / off (Bilingual)'], ['Ctrl+/', 'This list'], ['Esc', 'Leave full screen or close a box']].map(([k, d]) => <React.Fragment key={k}><b style={{ fontFamily: 'monospace', color: '#1e3a5f' }}>{k}</b><span>{d}</span></React.Fragment>)}
+              </div>
+              <div className="act"><button type="button" className="pri" onClick={() => setDlg(null)}>Close</button></div>
+            </>}
+            {dlg === 'merge' && editor && <MergeDialog editor={editor} isAdmin={isAdmin} onClose={() => setDlg(null)} onPrint={(h, n) => { printMerged(h, n); setDlg(null) }} />}
             {dlg === 'wm' && !isAdmin && <>
               <h3>Watermark</h3>
               <p style={{ margin: '4px 0 12px', color: '#475569' }}>The Guidance logo watermark is on every page. Only an admin can change or remove it.</p>
@@ -955,11 +1078,11 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
             </>}
             {dlg === 'wm' && isAdmin && <>
               <h3>Watermark</h3>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>{['DRAFT', 'CONFIDENTIAL', 'COPY', 'SAMPLE'].map(w => <button key={w} type="button" className="chipb" onClick={() => setCfgKey('watermark', w)}>{w}</button>)}</div>
-              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700, marginBottom: 10 }}><input type="checkbox" checked={cfg.wmLogo !== false} onChange={ev => setCfgKey('wmLogo', ev.target.checked)} /> Guidance logo on every page</label>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>{['DRAFT', 'CONFIDENTIAL', 'COPY', 'SAMPLE'].map(w => <button key={w} type="button" className="chipb" onClick={() => setGuard({ wm_text: w })}>{w}</button>)}</div>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700, marginBottom: 10 }}><input type="checkbox" checked={guard.wm_logo} onChange={ev => setGuard({ wm_logo: ev.target.checked })} /> Guidance logo on every page</label>
               <label className="lb">Watermark text (any language)</label>
-              <input className="inp" defaultValue={cfg.watermark || ''} onBlur={ev => setCfgKey('watermark', ev.target.value)} />
-              <div className="act"><button type="button" onClick={() => { setCfgKey('watermark', ''); setDlg(null) }}>Remove</button><button type="button" className="pri" onClick={() => setDlg(null)}>Done</button></div>
+              <input className="inp" defaultValue={guard.wm_text || ''} onBlur={ev => setGuard({ wm_text: ev.target.value.slice(0, 40) })} />
+              <div className="act"><button type="button" onClick={() => { setGuard({ wm_text: '' }); setDlg(null) }}>Remove</button><button type="button" className="pri" onClick={() => setDlg(null)}>Done</button></div>
             </>}
             {dlg === 'count' && (() => { const c = stats(); return <>
               <h3>Word count — {c.scope}</h3>
