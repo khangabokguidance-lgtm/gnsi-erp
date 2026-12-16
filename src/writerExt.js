@@ -1,5 +1,5 @@
 // writerExt.js — Writer extras: line spacing and indent, change case, find & replace, table shading, picture size.
-import { Extension, Mark } from '@tiptap/core'
+import { Extension, Mark, Node } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import TableCell from '@tiptap/extension-table-cell'
@@ -14,6 +14,8 @@ export const Spacing = Extension.create({
   addGlobalAttributes() {
     return [{ types: BLOCKS, attributes: {
       lineHeight: { default: null, parseHTML: el => el.style.lineHeight || null, renderHTML: a => (a.lineHeight ? { style: `line-height:${a.lineHeight}` } : {}) },
+      spaceBefore: { default: null, parseHTML: el => (el.style.marginTop ? parseFloat(el.style.marginTop) : null), renderHTML: a => (a.spaceBefore != null ? { style: `margin-top:${a.spaceBefore}pt` } : {}) },
+      spaceAfter: { default: null, parseHTML: el => (el.style.marginBottom ? parseFloat(el.style.marginBottom) : null), renderHTML: a => (a.spaceAfter != null ? { style: `margin-bottom:${a.spaceAfter}pt` } : {}) },
       indent: { default: 0, parseHTML: el => +el.getAttribute('data-indent') || 0, renderHTML: a => (a.indent ? { 'data-indent': a.indent, style: `margin-left:${a.indent * 12.7}mm` } : {}) },
     } }]
   },
@@ -25,6 +27,7 @@ export const Spacing = Extension.create({
       dispatch?.(tr); return true
     }
     return {
+      setSpace: (before, after) => each(a => ({ ...a, spaceBefore: before, spaceAfter: after })),
       setLineHeight: v => each(a => ({ ...a, lineHeight: v })),
       changeIndent: d => each(a => ({ ...a, indent: Math.max(0, Math.min(8, (a.indent || 0) + d)) })),
     }
@@ -175,4 +178,71 @@ export const borderBg = kind => {
   const rect = (i, w) => `<rect x='${i}' y='${i}' width='${210 - 2 * i}' height='${297 - 2 * i}' fill='none' stroke='%231e3a5f' stroke-width='${w}'/>`
   const body = kind === 'double' ? rect(6, 0.5) + rect(8, 0.25) : kind === 'thick' ? rect(7, 1.6) : rect(7, 0.5)
   return `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 210 297' preserveAspectRatio='none'>${body}</svg>")`
+}
+
+// ---- Footnotes: a small number in the text; the note itself is kept in the node and listed under the page, in print and in Word -----
+export const Footnote = Node.create({
+  name: 'footnote', group: 'inline', inline: true, atom: true, selectable: true,
+  addAttributes() { return { text: { default: '', parseHTML: el => el.getAttribute('data-fn') || '', renderHTML: a => ({ 'data-fn': a.text }) } } },
+  parseHTML() { return [{ tag: 'sup[data-fn]' }] },
+  renderHTML({ HTMLAttributes }) { return ['sup', { ...HTMLAttributes, class: 'fn', title: HTMLAttributes['data-fn'] }] },
+  addCommands() { return { insertFootnote: text => ({ chain }) => chain().insertContent({ type: 'footnote', attrs: { text: String(text).slice(0, 600) } }).run() } },
+  addProseMirrorPlugins() {
+    return [new Plugin({ props: { handleClickOn: (view, _pos, node, nodePos) => {
+      if (node.type.name !== 'footnote' || !view.editable) return false
+      const t = window.prompt('Footnote text (leave empty to remove it)', node.attrs.text)
+      if (t == null) return true
+      view.dispatch(t.trim() ? view.state.tr.setNodeMarkup(nodePos, undefined, { text: t.trim().slice(0, 600) }) : view.state.tr.delete(nodePos, nodePos + node.nodeSize))
+      return true
+    } } })]
+  },
+})
+export const footnotesOf = doc => { const out = []; doc.descendants(n => { if (n.type.name === 'footnote') out.push(n.attrs.text) }); return out }
+
+// ---- AutoCorrect: smart quotes, long dash, ellipsis, arrow (off while typing with the Mayek keyboard or the Bmei04 font) -------------
+export const autoCorrectExt = (onRef, skipRef) => Extension.create({
+  name: 'autoCorrect',
+  addProseMirrorPlugins() {
+    return [new Plugin({ props: { handleTextInput(view, from, to, text) {
+      if (!onRef.current || skipRef.current || text.length !== 1) return false
+      const { state } = view
+      const marks = state.storedMarks || state.doc.resolve(from).marks()
+      if (marks.some(m => m.type.name === 'textStyle' && /bmei04/i.test(m.attrs.fontFamily || ''))) return false
+      const $f = state.doc.resolve(from)
+      const before = $f.parent.textBetween(Math.max(0, $f.parentOffset - 2), $f.parentOffset, undefined, '\ufffc')
+      const prev = before.slice(-1)
+      const put = (back, str) => { view.dispatch(state.tr.insertText(str, from - back, to)); return true }
+      const opening = !prev || /[\s(\[{\u2014\u2013-]/.test(prev)
+      if (text === '"') return put(0, opening ? '\u201C' : '\u201D')
+      if (text === "'") return put(0, opening ? '\u2018' : '\u2019')
+      if (text === '-' && prev === '-') return put(1, '\u2014')
+      if (text === '.' && before === '..') return put(2, '\u2026')
+      if (text === '>' && prev === '-') return put(1, '\u2192')
+      return false
+    } } })]
+  },
+})
+
+// ---- Style gallery: one click gives a paragraph a finished look -------------------------------------------------------------------
+export const STYLE_PRESETS = [
+  { id: 'normal', label: 'Normal', css: 'font-size:12px' },
+  { id: 'title', label: 'Title', size: '26pt', color: '#1e3a5f', bold: true, align: 'center', css: 'font-size:17px;font-weight:800;color:#1e3a5f' },
+  { id: 'subtitle', label: 'Subtitle', size: '15pt', color: '#475569', italic: true, align: 'center', css: 'font-size:13px;font-style:italic;color:#475569' },
+  { id: 'h1', label: 'Heading 1', h: 1, css: 'font-size:15px;font-weight:700;color:#1e3a5f' },
+  { id: 'h2', label: 'Heading 2', h: 2, css: 'font-size:13.5px;font-weight:700' },
+  { id: 'h3', label: 'Heading 3', h: 3, css: 'font-size:12.5px;font-weight:700;color:#475569' },
+  { id: 'caption', label: 'Caption', size: '9.5pt', color: '#475569', italic: true, align: 'center', css: 'font-size:11px;font-style:italic;color:#475569' },
+]
+export function applyPreset(editor, id) {
+  const p = STYLE_PRESETS.find(x => x.id === id); if (!p) return
+  const { $from } = editor.state.selection
+  const from = $from.start(), to = $from.end()
+  let c = editor.chain().focus().setTextSelection({ from, to }).unsetBold().unsetItalic().unsetColor().unsetFontSize()
+  c = p.h ? c.setHeading({ level: p.h }) : c.setParagraph()
+  c = c.setTextAlign(p.align || 'left')
+  if (p.size) c = c.setFontSize(p.size)
+  if (p.color) c = c.setColor(p.color)
+  if (p.bold) c = c.setBold()
+  if (p.italic) c = c.setItalic()
+  c.setTextSelection(to).run()
 }

@@ -1,5 +1,5 @@
 // workspaceDocx.js — TipTap document JSON → a .docx file (headings, text styles, lists, tables, pictures, links).
-import { Document, Packer, Header, Footer, PageNumber, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType, ExternalHyperlink, ImageRun, BorderStyle, HorizontalPositionRelativeFrom, HorizontalPositionAlign, VerticalPositionRelativeFrom, VerticalPositionAlign } from 'docx'
+import { Document, Packer, Header, Footer, PageNumber, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType, ExternalHyperlink, ImageRun, FootnoteReferenceRun, BorderStyle, HorizontalPositionRelativeFrom, HorizontalPositionAlign, VerticalPositionRelativeFrom, VerticalPositionAlign } from 'docx'
 
 const HEAD = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3, HeadingLevel.HEADING_4, HeadingLevel.HEADING_5, HeadingLevel.HEADING_6]
 const ALIGN = { left: AlignmentType.LEFT, center: AlignmentType.CENTER, right: AlignmentType.RIGHT, justify: AlignmentType.JUSTIFIED }
@@ -34,9 +34,11 @@ function dataImage(src) {
   return { data, type: m[1].toLowerCase().replace('jpeg', 'jpg') }
 }
 
+let FOOT = []   // footnote texts of the document being built
 function inline(nodes = []) {
   const out = []
   for (const n of nodes) {
+    if (n.type === 'footnote') { FOOT.push(String(n.attrs?.text || '')); out.push(new FootnoteReferenceRun(FOOT.length)); continue }
     if (n.type === 'hardBreak') { out.push(new TextRun({ break: 1 })); continue }
     if (n.type !== 'text') continue
     const run = new TextRun({ text: n.text, ...runStyle(n.marks) })
@@ -48,7 +50,7 @@ function inline(nodes = []) {
 
 function para(n, extra = {}) {
   const lh = parseFloat(n.attrs?.lineHeight), ind = n.attrs?.indent || 0
-  return new Paragraph({ children: inline(n.content), alignment: ALIGN[n.attrs?.textAlign], spacing: lh ? { line: Math.round(lh * 240) } : undefined, ...(ind ? { indent: { left: ind * 720 } } : {}), ...extra })
+  return new Paragraph({ children: inline(n.content), alignment: ALIGN[n.attrs?.textAlign], spacing: (lh || n.attrs?.spaceBefore != null || n.attrs?.spaceAfter != null) ? { ...(lh ? { line: Math.round(lh * 240) } : {}), ...(n.attrs?.spaceBefore != null ? { before: Math.round(n.attrs.spaceBefore * 20) } : {}), ...(n.attrs?.spaceAfter != null ? { after: Math.round(n.attrs.spaceAfter * 20) } : {}) } : undefined, ...(ind ? { indent: { left: ind * 720 } } : {}), ...extra })
 }
 
 function block(n, ctx = {}) {
@@ -120,6 +122,7 @@ const pageBorder = kind => {
 
 export function toDocxDocument(json, extra = {}) {
   const { settings = {}, inst = {}, logo = '' } = extra
+  FOOT = []
   const children = (json?.content || []).flatMap(n => block(n, { json }))
   const m = mm(MARGIN_MM[settings.margin] || 20)
   const landscape = !!settings.landscape
@@ -139,7 +142,8 @@ export function toDocxDocument(json, extra = {}) {
         floating: { horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, align: HorizontalPositionAlign.CENTER }, verticalPosition: { relative: VerticalPositionRelativeFrom.PAGE, align: VerticalPositionAlign.CENTER }, behindDocument: true, allowOverlap: true } })] }))
     } catch { /* picture could not be read: skip the watermark */ }
   }
-  return new Document({ sections: [{
+  const footnotes = Object.fromEntries(FOOT.map((t, i) => [i + 1, { children: [new Paragraph({ children: [new TextRun({ text: t, size: 18 })] })] }]))
+  return new Document({ ...(FOOT.length ? { footnotes } : {}), sections: [{
     properties: { page: { size: { width: mm((SIZES_MM[settings.size] || SIZES_MM.A4)[0]), height: mm((SIZES_MM[settings.size] || SIZES_MM.A4)[1]), orientation: landscape ? 'landscape' : 'portrait' }, margin: { top: m, bottom: m, left: m, right: m }, ...pageBorder(settings.border) }, column: settings.columns > 1 ? { count: settings.columns, space: 567 } : undefined },
     headers: headKids.length ? { default: new Header({ children: headKids }) } : undefined,
     footers: footKids.length ? { default: new Footer({ children: footKids }) } : undefined,

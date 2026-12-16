@@ -137,3 +137,12 @@ test('page border: Word export accepts it, and print draws it on every page and 
   assert.match(html, /<tfoot>/)
   assert.doesNotMatch(html, /position:fixed;left:0;right:0;top:-/)
 })
+
+test('footnotes: numbered and listed in print, kept in the Word file', () => {
+  const html = buildPrintHtml({ title: 'T', bodyHtml: '<p>A<sup data-fn="First note" class="fn"></sup> B<sup data-fn="Second" class="fn"></sup></p>', settings: {} })
+  assert.match(html, /<sup class="fnr">1<\/sup>/)
+  assert.match(html, /<sup class="fnr">2<\/sup>/)
+  assert.match(html, /<li>First note<\/li><li>Second<\/li>/)
+  const json = { type: 'doc', content: [{ type: 'paragraph', attrs: { spaceBefore: 6, spaceAfter: 12 }, content: [{ type: 'text', text: 'x' }, { type: 'footnote', attrs: { text: 'Note' } }] }] }
+  assert.doesNotThrow(() => toDocxDocument(json, { settings: {} }))
+})

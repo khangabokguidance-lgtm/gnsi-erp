@@ -1,5 +1,5 @@
 // WorkspaceWriter.jsx — the word processor: TipTap editor on a Yjs document (offline copy + live co-editing through workspaceSync).
-import { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import * as Y from 'yjs'
 import { useEditor, EditorContent, ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react'
 import { Extension, Node } from '@tiptap/core'
@@ -17,7 +17,7 @@ import Highlight from '@tiptap/extension-highlight'
 import FontFamily from '@tiptap/extension-font-family'
 import Table from '@tiptap/extension-table'
 import TableRow from '@tiptap/extension-table-row'
-import { Spacing, changeCase, findAll, findExt, ShadedCell, ShadedHeader, SizedImage, SYMBOLS, PAGE_SIZES, bilingualExt, applyScriptFonts, MAYEK_FONT, CommentMark, slashExt, PAGE_BORDERS, borderBg } from './writerExt'
+import { Spacing, changeCase, findAll, findExt, ShadedCell, ShadedHeader, SizedImage, SYMBOLS, PAGE_SIZES, bilingualExt, applyScriptFonts, MAYEK_FONT, CommentMark, slashExt, PAGE_BORDERS, borderBg, Footnote, footnotesOf, autoCorrectExt, STYLE_PRESETS, applyPreset } from './writerExt'
 import Link from '@tiptap/extension-link'
 import Placeholder from '@tiptap/extension-placeholder'
 import TaskList from '@tiptap/extension-task-list'
@@ -245,6 +245,9 @@ const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:f
 .wsw .findbar input[type=text],.wsw .findbar input:not([type]){border:1px solid #d3d9e4;border-radius:6px;padding:5px 8px;font:inherit;width:170px}
 .wsw .findbar button{border:1px solid #d3d9e4;background:#fff;border-radius:6px;padding:4px 10px;font:inherit;cursor:pointer}.wsw .findbar button:disabled{opacity:.45}.wsw .findbar .cnt{min-width:64px;color:#64748b}
 .wsw .navp{width:210px;flex:none;overflow:auto;background:#fff;border-right:1px solid #dfe4ec;padding:10px;font-size:13px}.wsw .navp div{padding:4px 6px;border-radius:6px;cursor:pointer}.wsw .navp div:hover{background:#eef3fb}
+.wsw .ProseMirror{counter-reset:fn}.wsw .ProseMirror sup.fn{counter-increment:fn;cursor:pointer}.wsw .ProseMirror sup.fn::after{content:counter(fn);font-size:.72em;color:#1d4ed8;font-weight:700}
+.wsw .fnlist{border-top:1px solid #94a3b8;margin-top:24px;padding-top:6px;font-size:10pt;color:#334155}.wsw .fnlist ol{margin:2px 0 0;padding-left:20px}
+.wsw .gal{display:flex;gap:4px;flex-wrap:nowrap}.wsw .ribbon .gal button{height:34px;border:1px solid #e2e8f0;background:#fff;padding:0 10px;font-family:inherit;white-space:nowrap}.wsw .ribbon .gal button:hover{background:#eef3fb;border-color:#9db8dd}
 .wsw .cmt{background:#fef08a;border-bottom:2px solid #f59e0b;cursor:pointer}
 .wsw .pgb{position:absolute;inset:0;pointer-events:none;background-repeat:repeat-y;background-size:100% var(--ph);z-index:2}
 .wsw .stamp{position:absolute;inset:0;pointer-events:none;z-index:2}
@@ -341,8 +344,15 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   const painterRef = useRef(null); painterRef.current = painter
   const [fs, setFs] = useState(false)
   const [palette, setPalette] = useState(false)
+  useEffect(() => {   // Esc closes whichever box is open
+    const f = ev => { if (ev.key === 'Escape') setDlg(d => (d ? null : d)) }
+    window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f)
+  }, [])
   const slashRef = useRef(null); slashRef.current = () => setPalette(true)
   const [cmtOpen, setCmtOpen] = useState(false)
+  const [autoCorrect, setAutoCorrect] = useState(() => { try { return localStorage.getItem('ws_autocorrect') !== '0' } catch { return true } })
+  const acRef = useRef(autoCorrect); acRef.current = autoCorrect
+  const toggleAutoCorrect = () => setAutoCorrect(v => { try { localStorage.setItem('ws_autocorrect', v ? '0' : '1') } catch { /* private mode */ } return !v })
   const [doneIds, setDoneIds] = useState([])
   // The ribbon can be folded away to give the page the room: remembered, and folded by default on short screens.
   const [ribbonOpen, setRibbonOpen] = useState(() => { try { const v = localStorage.getItem('ws_ribbon'); return v == null ? window.innerHeight >= 780 : v === '1' } catch { return true } })
@@ -398,7 +408,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
       SizedImage.configure({ inline: false }), Link.configure({ openOnClick: false, autolink: true }),
       TaskList, TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder: 'Start typing…' }),
-      Spacing, findExt(findRef), bmeiExt(bmeiOn, numRef), bilingualExt(biRef, enRef, kbFlipRef), PageBreak, Toc, pasteExt(pasteRef), staffClipExt(!isAdmin), CommentMark, slashExt(slashRef), checkExt(chkRef),
+      Spacing, findExt(findRef), bmeiExt(bmeiOn, numRef), bilingualExt(biRef, enRef, kbFlipRef), PageBreak, Toc, pasteExt(pasteRef), staffClipExt(!isAdmin), CommentMark, slashExt(slashRef), Footnote, autoCorrectExt(acRef, bmeiOn), checkExt(chkRef),
     ],
     editorProps: { attributes: { spellcheck: 'false' } },
     onTransaction: () => setRev(r => r + 1),
@@ -620,6 +630,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
       const k = ev.key.toLowerCase()
       if (k === 'f' || k === 'h') { ev.preventDefault(); setFind(f => ({ ...f, open: true })) }
       if (k === 'k') { ev.preventDefault(); setPalette(true) }
+      if (k === '/') { ev.preventDefault(); setDlg('shortcuts') }
     }
     const onFs = () => setFs(!!document.fullscreenElement)
     window.addEventListener('keydown', onKey); document.addEventListener('fullscreenchange', onFs)
@@ -648,6 +659,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     const next = d > 0 ? STEPS.find(x => x > cur) || cur : [...STEPS].reverse().find(x => x < cur) || cur
     editor.chain().focus().setFontSize(next + 'pt').run()
   }
+  const addFootnote = () => { const t = window.prompt('Footnote text'); if (t && t.trim()) editor.chain().focus().insertFootnote(t.trim()).run() }
   const copyFmt = () => { const st = editor.state; setPainter(st.storedMarks || st.selection.$from.marks()) }
   const doClip = async kind => {
     editor.commands.focus()
@@ -705,6 +717,10 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     { group: 'Paper', label: 'Check questions', ic: 'ok', run: () => { const r = paperInfo(); alert(`${r.count} question(s) found.` + (r.problems.length ? '\n\n' + r.problems.slice(0, 15).join('\n') : '\nAll have options and an answer.')) } },
     { group: 'Tools', label: 'Find and replace', ic: 'find', run: () => setFind(f => ({ ...f, open: true })) },
     { group: 'Tools', label: 'Word count', ic: 'words', run: () => setDlg('count') },
+    { group: 'Insert', label: 'Footnote', ic: null, keys: 'note reference', run: addFootnote },
+    { group: 'Tools', label: autoCorrect ? 'AutoCorrect off' : 'AutoCorrect on', keys: 'smart quotes dash', run: toggleAutoCorrect },
+    { group: 'Tools', label: 'Keyboard shortcuts', ic: 'keyboard', keys: 'help keys', run: () => setDlg('shortcuts') },
+    ...STYLE_PRESETS.map(p => ({ group: 'Format', label: 'Style: ' + p.label, keys: 'heading title caption', run: () => applyPreset(editor, p.id) })),
     { group: 'Tools', label: 'Comments panel', ic: 'words', keys: 'review note reply', run: () => setCmtOpen(o => !o) },
     { group: 'Tools', label: 'Mail-merge letters', ic: 'table', keys: 'fields excel names', run: () => setDlg('merge') },
     { group: 'Page', label: 'Page border: thin', run: () => setCfgKey('border', 'thin') },
@@ -839,8 +855,12 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
                   <select value={e.getAttributes('paragraph').lineHeight || ''} style={{ width: 88 }} onChange={ev => e.chain().focus().setLineHeight(ev.target.value || null).run()} title="Line spacing">
                     <option value="">Spacing</option>{['1', '1.15', '1.5', '2', '2.5', '3'].map(v => <option key={v} value={v}>{v}</option>)}
                   </select>
+                  <select value="" style={{ width: 84 }} title="Space before and after the paragraph" onChange={ev => { const [b, a] = ev.target.value.split('/'); if (ev.target.value) e.chain().focus().setSpace(b === '' ? null : +b, a === '' ? null : +a).run() }}>
+                    <option value="">Para gap</option><option value="/">Default</option><option value="0/0">None</option><option value="0/6">6 pt after</option><option value="0/12">12 pt after</option><option value="6/6">6 before + after</option><option value="12/12">12 before + after</option>
+                  </select>
                 </div>
               </G>
+              <G name="Style gallery"><div className="gal">{STYLE_PRESETS.map(p => <button key={p.id} type="button" style={{ ...Object.fromEntries(p.css.split(';').map(x => x.split(':')).map(([k, v]) => [k.replace(/-(\w)/g, (_m, c) => c.toUpperCase()), v])) }} title={`Make this paragraph a ${p.label}`} onMouseDown={ev => ev.preventDefault()} onClick={() => applyPreset(e, p.id)}>{p.label}</button>)}</div></G>
               <G name="Styles">
                 <div className="row">
                   <select value={[1, 2, 3, 4].find(l => e.isActive('heading', { level: l })) || 0} onChange={ev => { const l = +ev.target.value; l ? e.chain().focus().toggleHeading({ level: l }).run() : e.chain().focus().setParagraph().run() }} title="Paragraph style">
@@ -883,6 +903,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
                 <B big ic="image" t="Insert a picture" cmd={() => imgRef.current?.click()}>Picture</B>
                 {e.isActive('image') && <div className="col">{['25%', '50%', '75%', '100%'].map(w => <B key={w} t={'Picture width ' + w} on={e.getAttributes('image').width === w} cmd={() => e.chain().focus().updateAttributes('image', { width: w }).run()}>{w}</B>)}</div>}
               </G>
+              <G name="Notes"><B big gl="¹" t="Footnote: a small number in the text and the note listed under the page (Ctrl+Alt+F)" cmd={addFootnote}>Footnote</B></G>
               <G name="Text">
                 <B big ic="calendar" t="Insert today's date" cmd={() => e.chain().focus().insertContent(new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })).run()}>Date</B>
                 <B big ic="clock" t="Insert the time" cmd={() => e.chain().focus().insertContent(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })).run()}>Time</B>
@@ -913,6 +934,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
             </>}
             {tab === 'Review' && <>
               <G name="Proofing">
+                <B big ic="ok" gl="“ ”" t="AutoCorrect: smart quotes, long dash (--), ellipsis (...), arrow (->)" on={autoCorrect} cmd={toggleAutoCorrect}>AutoCorrect</B>
                 <B big ic="words" t="Words, characters, paragraphs, pages" cmd={() => setDlg('count')}>Word count</B>
                 <B big ic="abc" t="English spell-check (red underline in the page)" on={spell} cmd={() => setSpell(x => !x)}>Spelling {spell ? 'on' : 'off'}</B>
                 <B big ic="ok" t="Mayek letter-order check" on={checkOn} cmd={() => { setCheckOn(o => !o); setTab('Mayek') }}>Mayek check</B>
@@ -924,7 +946,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
                 <B big ic="history" t="Saved versions: see what changed and restore" cmd={() => setDlg('ver')}>Versions</B>
                 {isAdmin && <B big ic="lock" t="Lock: staff can read but not edit" on={guard.locked} cmd={() => setGuard({ locked: !guard.locked })}>{guard.locked ? 'Locked' : 'Lock'}</B>}
               </G>
-              <G name="Commands"><B big ic="find" t="Search every command (Ctrl+K)" cmd={() => setPalette(true)}>Ctrl+K</B></G>
+              <G name="Commands"><B big ic="find" t="Search every command (Ctrl+K)" cmd={() => setPalette(true)}>Ctrl+K</B><B big ic="keyboard" t="Keyboard shortcuts (Ctrl+/)" cmd={() => setDlg('shortcuts')}>Shortcuts</B></G>
             </>}
             {tab === 'Mayek' && <>
               <G name="Pasting">
@@ -1001,6 +1023,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
             {!isAdmin && <div className="stamp" style={{ backgroundImage: stampBg(stampText(me)) }} />}
             {guard.wm_text && <div className="wm">{guard.wm_text}</div>}
             {ready ? <div onFocusCapture={() => setRibbonPop(false)}><EditorContent editor={editor} /></div> : <div style={{ color: '#64748b' }}>Opening…</div>}
+            {e && footnotesOf(e.state.doc).length > 0 && <div className="fnlist"><b>Notes</b><ol>{footnotesOf(e.state.doc).map((t, i) => <li key={i}>{t}</li>)}</ol></div>}
             {(cfg.footerOn || cfg.pageNums) && <div className="ftprev">{cfg.footerOn ? (cfg.footerText || [getInstitute().address, getInstitute().phone].filter(Boolean).join(' · ')) : ''}{cfg.pageNums ? '  ·  page numbers print on every page' : ''}</div>}
           </div>
         </div>
@@ -1039,6 +1062,13 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
               <h3>Symbols</h3>
               <div className="symgrid">{SYMBOLS.map(x => <button key={x} type="button" onMouseDown={ev => ev.preventDefault()} onClick={() => e.chain().focus().insertContent(x).run()}>{x}</button>)}</div>
               <div className="act"><button type="button" onClick={() => setDlg(null)}>Close</button></div>
+            </>}
+            {dlg === 'shortcuts' && <>
+              <h3>Keyboard shortcuts</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 14px', fontSize: 13.5, maxHeight: '55vh', overflow: 'auto' }}>
+                {[['Ctrl+K', 'Search every command'], ['/', 'Command search on an empty line'], ['Ctrl+S', 'Save to a folder'], ['Ctrl+F / Ctrl+H', 'Find and replace'], ['Ctrl+B / I / U', 'Bold, italic, underline'], ['Ctrl+Z / Ctrl+Y', 'Undo, redo'], ['Ctrl+Enter', 'Page break'], ['Ctrl+A', 'Select all'], ['Alt+M', 'Mayek keyboard on / off (Bilingual)'], ['Ctrl+/', 'This list'], ['Esc', 'Leave full screen or close a box']].map(([k, d]) => <React.Fragment key={k}><b style={{ fontFamily: 'monospace', color: '#1e3a5f' }}>{k}</b><span>{d}</span></React.Fragment>)}
+              </div>
+              <div className="act"><button type="button" className="pri" onClick={() => setDlg(null)}>Close</button></div>
             </>}
             {dlg === 'merge' && editor && <MergeDialog editor={editor} isAdmin={isAdmin} onClose={() => setDlg(null)} onPrint={(h, n) => { printMerged(h, n); setDlg(null) }} />}
             {dlg === 'wm' && !isAdmin && <>
