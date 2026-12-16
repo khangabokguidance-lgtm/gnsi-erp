@@ -8,6 +8,7 @@ const Students = React.lazy(() => import('./Students'))
 const Admissions = React.lazy(() => import('./Admissions'))
 const Sessions = React.lazy(() => import('./Sessions'))
 const AdmissionSessions = React.lazy(() => import('./AdmissionSessions'))
+const FormCollectionModule = React.lazy(() => import('./FormCollectionModule'))
 const BulkAdmission = React.lazy(() => import('./BulkAdmission'))
 const Fees = React.lazy(() => import('./Fees'))
 import WhatsNewBanner     from './WhatsNewBanner'
@@ -54,6 +55,7 @@ const ConstructionMaintenance = React.lazy(() => import('./ConstructionMaintenan
 const Store = React.lazy(() => import('./Store'))
 const StorePublic = React.lazy(() => import('./StorePublic'))
 const ExamRegistrationPublic = React.lazy(() => import('./ExamRegistrationPublic'))
+const ProspectusPublic = React.lazy(() => import('./ProspectusPublic'))
 const AdmissionPortalPublic = React.lazy(() => import('./AdmissionPortalPublic'))
 import { LOGO_BASE64 }    from './logo'
 import { crossModuleSync } from './CrossModuleSync'
@@ -106,6 +108,8 @@ const ALL_GROUPS = [
       { id: 'dashboard',      label: 'Dashboard',      icon: '⊞' },
       // Hubs (moduleHubs.js): one entry for modules with overlapping features; each tab keeps its permission key
       { id: 'studentshub',    label: 'Students & Admissions', icon: '🎓' },
+      // Own menu entry: every staff member can open it (view only); data entry is limited inside the module.
+      { id: 'formcollection', label: 'Form Collection 2027-28', icon: '📝', keywords: 'forms admission form taken submitted entrance roll admit card' },
     ],
   },
   {
@@ -183,7 +187,7 @@ function addContainers(set) {
   MODULE_HUBS.forEach(h => { if (visibleHubTabs(h, k => set.has(k), false).length) set.add(h.id) })
   return set
 }
-const LEARNING_LABELS = { studymaterial: 'Study Materials', teachingaids: 'Teaching Aids', studylockers: 'Study Lockers', questionbank: 'Question Bank', questionbankviewer: 'Question Bank Viewer', entrance: 'Entrance Exam', modelsets: 'Model Sets', setmaker: 'Model Set Maker', classmaterial: 'Class Material' }
+const LEARNING_LABELS = { studymaterial: 'Study Materials', teachingaids: 'Teaching Aids', studylockers: 'Study Lockers', questionbank: 'Question Bank', questionbankviewer: 'Question Bank Viewer', modelsets: 'Model Sets', setmaker: 'Model Set Maker', classmaterial: 'Class Material' }
 const readRecents = () => { try { return JSON.parse(localStorage.getItem('gnsi_nav_recents') || '[]') } catch { return [] } }
 const navMatches = (item, q) => !q || item.label.toLowerCase().includes(q) || !!item.keywords?.includes(q)
 
@@ -453,7 +457,7 @@ function SidebarContent({ activePage, setActivePage, onLogout, currentUser, onNa
 
   const allowedModules = useMemo(() => {
     if (isAdmin) return new Set(ALL_ITEMS.map(i => i.id))
-    const set = new Set(['dashboard'])
+    const set = new Set(['dashboard', 'formcollection'])
     if (canSeeFaceAttendance(currentUser, isAdmin)) set.add('faceattendance')
     Object.entries(permMap).forEach(([key, crud]) => { if (crud.read) set.add(key) })
     if (canSeeHub(k => hubTabAllowed(k, permMap[k]))) set.add(HUB_ID)
@@ -566,7 +570,7 @@ function Sidebar({ activePage, setActivePage, onLogout, currentUser, permMap, co
 
   const allowedModules = useMemo(() => {
     if (isAdmin) return new Set(ALL_ITEMS.map(i => i.id))
-    const set = new Set(['dashboard'])
+    const set = new Set(['dashboard', 'formcollection'])
     if (canSeeFaceAttendance(currentUser, isAdmin)) set.add('faceattendance')
     Object.entries(permMap).forEach(([key, crud]) => { if (crud.read) set.add(key) })
     if (canSeeHub(k => hubTabAllowed(k, permMap[k]))) set.add(HUB_ID)
@@ -707,7 +711,7 @@ function AppInner() {
     // Presentation API for cast-receiver. Everything else still defaults
     // to 'dashboard' and is reached via in-app setActive(...) calls only.
     const path = window.location.pathname.replace(/^\/+|\/+$/g, '')
-    const publicPages = ['student-leave', 'verify', 'cast-receiver', 'store', 'exam-registration', 'admit-card', 'apply', 'apply-status', 'exam']
+    const publicPages = ['student-leave', 'verify', 'cast-receiver', 'store', 'exam-registration', 'admit-card', 'apply', 'apply-status', 'exam', 'prospectus']
     // 'store' is deliberately both the public storefront route (cold load,
     // no session) and the staff-side nav item id (POS module, logged in).
     // Only take the public branch on a genuine cold load with no session —
@@ -740,9 +744,11 @@ function AppInner() {
   const [hubHome, setHubHome] = useState(() => lastOpen.hubHome ?? true)
   // HR: Staff, Time Table, Leave and Notice are its sections; links to those old modules open them there.
   const [hrSection, setHrSection] = useState(() => lastOpen.hrSection ?? null)
+  // Form Collection module: 'forms' or 'entrance' (the Entrance Exam tab)
+  const [fcTab, setFcTab] = useState(() => (lastOpen.fcTab === 'entrance' ? 'entrance' : 'forms'))
   // Module hubs (moduleHubs.js): the open tab of each; links to a tab's old module id open it there
   const [hubSections, setHubSections] = useState(() => lastOpen.hubSections || {})
-  useEffect(() => { try { sessionStorage.setItem('gnsi_open', JSON.stringify({ active, hubTab, hubHome, hrSection, hubSections })) } catch { /* storage unavailable */ } }, [active, hubTab, hubHome, hrSection, hubSections])
+  useEffect(() => { try { sessionStorage.setItem('gnsi_open', JSON.stringify({ active, hubTab, hubHome, hrSection, hubSections, fcTab })) } catch { /* storage unavailable */ } }, [active, hubTab, hubHome, hrSection, hubSections, fcTab])
   // Soft refresh: remount the open module so it loads its data again (refresh buttons and pull-to-refresh).
   const [reloadKey, setReloadKey] = useState(0)
   // The open screen loads again when the secure database session arrives or changes user (a first login, or a session that was
@@ -762,10 +768,13 @@ function AppInner() {
   useEffect(() => { const on = () => setReloadKey(k => k + 1); window.addEventListener('gnsi:refresh', on); return () => window.removeEventListener('gnsi:refresh', on) }, [])
   const setActive = useCallback(id => {
     if (isHubTab(id)) { setHubTab(id); setHubHome(false); setActiveRaw(HUB_ID) }
+    // Entrance Exam lives inside the Form Collection module (its second tab); old links to 'entrance' open it there.
+    else if (id === 'entrance') { setFcTab('entrance'); setActiveRaw('formcollection') }
     else if (HR_SECTIONS[id]) { setHrSection(HR_SECTIONS[id]); setActiveRaw('hr') }
     else if (HUB_OF[id]) { setHubSections(s => ({ ...s, [HUB_OF[id]]: id })); setActiveRaw(HUB_OF[id]) }
     else {
       if (id === HUB_ID) setHubHome(true)
+      if (id === 'formcollection') setFcTab('forms')
       if (id === 'hr') setHrSection(null)
       if (HUB_BY_ID[id]) setHubSections(s => ({ ...s, [id]: null }))
       setActiveRaw(id)
@@ -1082,6 +1091,8 @@ function AppInner() {
   // Entrance-exam registration and admit card: public, no login (candidates and parents use these).
   if (active === 'exam-registration' || active === 'admit-card') return <ExamRegistrationPublic page={active} />
   if (active === 'apply' || active === 'apply-status') return <AdmissionPortalPublic page={active} />
+  // Prospectus 2027-28: sold for ₹200 (GPay steps), no free PDF.
+  if (active === 'prospectus') return <ProspectusPublic />
   // Online CBT exam: candidates open the link from anywhere, no login (…/exam?t=<test id>).
   if (active === 'exam') return <CbtPublic />
   // Public storefront — only reachable here when there's no session yet
@@ -1104,7 +1115,8 @@ function AppInner() {
 
   // FIX 1: use unified isAdminRole in canAccess
   const canAccess = (key) => {
-    if (key === 'dashboard' || key === 'help' || key === 'missionsainik' || key === 'missionfoundation') return true
+    // Form Collection: every staff member may open it (view only); who may enter data is decided inside it.
+    if (key === 'dashboard' || key === 'help' || key === 'missionsainik' || key === 'missionfoundation' || key === 'formcollection') return true
     // Face Attendance check-in must be reachable by any staff member with a
     // linked profile, not gated by the permission matrix like admin tools —
     // the component itself only exposes enrollment management to admins.
@@ -1113,6 +1125,8 @@ function AppInner() {
     if (key === HUB_ID) return canSeeHub(k => hubTabAllowed(k, permMap[k]))
     // Learning Hub tabs: staff get view tabs on read access; tabs that create / run things need edit-type rights too
     if (isHubTab(key)) return hubTabAllowed(key, permMap[key])
+    // Entrance Exam (a tab of Form Collection): needs add / edit / delete rights, as it did in the Learning Hub
+    if (key === 'entrance') return hubTabAllowed('entrance', permMap.entrance)
     if (key === 'hr') return ['hr', ...Object.keys(HR_SECTIONS)].some(k => permMap[k]?.read === true)
     if (HUB_BY_ID[key]) return visibleHubTabs(HUB_BY_ID[key], k => permMap[k]?.read === true, false).length > 0
     return permMap[key]?.read === true
@@ -1126,6 +1140,7 @@ function AppInner() {
     // onNavigate: Students is edit-only now — its "New Admission" button sends staff to Admissions.
     students:          <Students          currentUser={currentUser} perms={perms('students')} onNavigate={setActive} />,
     admissions:        <Admissions        currentUser={currentUser} perms={perms('admissions')} onNavigate={setActive} />,
+    formcollection:    <FormCollectionModule currentUser={currentUser} onNavigate={setActive} tab={fcTab} onTab={setFcTab} canEntrance={canAccess('entrance')} entrancePerms={perms('entrance')} />,
     // FIX: sessions/admissionsessions — admin only explicitly
     sessions:          isAdmin ? <Sessions          currentUser={currentUser} perms={perms('sessions')}          /> : <AccessDenied />,
     admissionsessions: isAdmin ? <AdmissionSessions currentUser={currentUser} perms={perms('admissionsessions')} /> : <AccessDenied />,

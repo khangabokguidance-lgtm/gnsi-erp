@@ -55,7 +55,10 @@ export function normalizeOptionLabels(text) {
     if (want !== 5) continue
     const bare = run.some(r => r.segs.some(s => s.bare))
     const next = j < idx.length ? lines[idx[j]].trim() : ''
+    const next2 = j + 1 < idx.length ? lines[idx[j + 1]].trim() : ''
     if (bare && (LETTER_OPT.test(next) || LETTER_INLINE.test(next))) continue
+    // "Choose the correct answer:" may sit between the rows and the real options; rows that carry a Column-B item ("1. Goa  B. Largest…") are match rows
+    if (bare && (LETTER_OPT.test(next2) || run.some(r => /\s[A-D]\s*[.)]\s+\S/.test(lines[r.line])))) continue
     for (const r of run) out[r.line] = r.segs.map(s => `(${LETTER[s.v - 1]}) ${s.text}`.trimEnd()).join('   ')
     // that question's answer line, if it names the option by number
     for (let a = j; a < Math.min(j + 3, idx.length); a++) {

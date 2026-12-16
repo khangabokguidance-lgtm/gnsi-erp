@@ -6,7 +6,7 @@ import { PX } from './premiumUI'
 import { parseQuestions, dupKey } from './lib/missionSainikQuestions'
 import { statementReport, splitStatementLines } from './lib/statementQuestions'
 import { detectQuestions } from './lib/detectQuestions'
-import { figFromFile, svgToJpeg } from './lib/figImage'
+import { figFromFile, svgToJpeg, FIGURE_PIC, OPTION_PIC } from './lib/figImage'
 import { vennSvg, vennPresetSvg, VENN_PRESETS } from './lib/vennSvg'
 import ScanFigure from './ScanFigure'
 import { WhyFailed } from './UploadHelp'
@@ -15,6 +15,7 @@ import EquationEditor from './EquationEditor'
 import { expandPdfs, isPdf } from './lib/pdfPages'
 import { solveFractionQuestion, answerNote } from './lib/fractionSolver'
 import { mathPasteText } from './lib/wordMath'
+import BmeiDetectBar from './BmeiDetectBar'
 import { buildItems, previewStats, filterItems, answerKeyLine, nextProblem, plainText, MODES } from './lib/previewTools'
 const spliceAt = (el, ins) => { const v = el.value || '', st = el.selectionStart ?? v.length, en = el.selectionEnd ?? st; return v.slice(0, st) + ins + v.slice(en) }
 import WordPreview from './WordPreview'
@@ -256,6 +257,7 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
     if (mt != null) {                                // Word equations into an option / explanation box keep their fractions
       const lab = e.target?.getAttribute?.('aria-label') || '', m = /^Option ([A-D])$/.exec(lab), key = m ? m[1].toLowerCase() : lab === 'Explanation' ? 'exp' : lab === 'Topic' ? 'topic' : ''
       if (key) { e.preventDefault(); upd(c.id, { [key]: spliceAt(e.target, key === 'exp' ? mt : mt.replace(/\n+/g, ' ')) }); return }
+      if (lab === 'Passage') { e.preventDefault(); const v = spliceAt(e.target, mt); setCards(cs => setPassage(cs, c.id, v)); return }
     }
     const file = [...(e.clipboardData?.files || [])].find(x => /^image\//.test(x.type))
     if (!file) return
@@ -273,9 +275,9 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
     else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); addAfter(c.id, 1, c) }      // Ctrl+Enter: next question
   }
   const pickOptionImage = async (id, k, file) => {
-    try { const u = await figFromFile(file, { maxW: 260, quality: 0.72, cap: 60000, label: 'Option picture' }); setCards(cs => cs.map(c => (c.id === id ? { ...c, [k]: withPicture(c[k], u) } : c))) } catch (er) { setImgErr(er.message) }
+    try { const u = await figFromFile(file, OPTION_PIC); setCards(cs => cs.map(c => (c.id === id ? { ...c, [k]: withPicture(c[k], u) } : c))) } catch (er) { setImgErr(er.message) }
   }
-  const pickImage = async (id, file) => { try { upd(id, { image: await figFromFile(file) }) } catch (er) { setImgErr(er.message) } }
+  const pickImage = async (id, file) => { try { upd(id, { image: await figFromFile(file, FIGURE_PIC) }) } catch (er) { setImgErr(er.message) } }
   const [imgErr, setImgErr] = useState('')
 
   // Each section has its own draft: load it when this section opens, autosave as you type.
@@ -517,7 +519,8 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
             <div style={{ marginTop: 8, padding: 12, borderRadius: 14, background: '#faf8f3', border: `1px solid ${PX.line}` }}>
               <div style={{ fontSize: 12.5, color: PX.sub, marginBottom: 6 }}>Paste from Word, Excel or a text file. Each question: the question, options A–D, <b>Ans: B</b> (optional <b>Exp:</b>, <b>Topic:</b>, <b>Level:</b>). Have the answers at the end instead? Add a line like <b>Answer key: 1-B 2-C 3-A</b>. For a reading passage put a <b>Passage: …</b> line before its questions. They become cards you can check, then add pictures to the figure and passage questions.</div>
               <pre style={{ background: '#fff', border: `1px solid ${PX.line}`, padding: 8, borderRadius: 8, fontSize: 12, margin: '0 0 8px', whiteSpace: 'pre-wrap' }}>{'Q1. What is 3/4 + 1/4?\nA) 1/2\nB) 1\nC) 3/4\nD) 2\nAns: B'}</pre>
-              <textarea rows={8} style={{ ...field, fontFamily: 'monospace', fontSize: isMobile ? 16 : 12, resize: 'vertical' }} placeholder="Paste questions here…" aria-label="Bulk paste questions" value={bulkText} onChange={e => setBulkText(e.target.value)} />
+              <textarea rows={8} style={{ ...field, fontFamily: 'monospace', fontSize: isMobile ? 16 : 12, resize: 'vertical' }} placeholder="Paste questions here…" aria-label="Bulk paste questions" value={bulkText} onChange={e => setBulkText(e.target.value)} onPaste={e => { const mt = mathPasteText(e); if (mt != null) { e.preventDefault(); setBulkText(spliceAt(e.target, mt)) } }} />
+              <BmeiDetectBar text={bulkText} onConvert={setBulkText} />
               {bulkDet.kind !== 'empty' && <div role="status" aria-label="Question detection" style={{ marginTop: 6, fontSize: 12.5, color: bulkDet.questions ? '#0f7a4c' : '#92400e' }}><b>🔎 Detected:</b> {bulkDet.text}</div>}
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
                 <label className="px-btn ghost" style={{ ...gbtn, cursor: 'pointer' }}>📂 Load .txt / .csv<input type="file" accept=".txt,.csv,text/plain,text/csv" aria-label="Load questions from a file" style={{ display: 'none' }} onChange={loadBulkFile} /></label>
@@ -565,7 +568,7 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
       {chartFor && <ChartMaker initial={chartFor.spec} onDone={onCharted} onClose={() => setChartFor(null)} />}
       {eqOpen && <EquationEditor initial={eqOpen.text} isMobile={isMobile} onClose={() => setEqOpen(null)} onInsert={t => { setEqOpen(null); insertMath(t, t.length) }} />}
       {strip && <StripSplit file={strip.file} onDone={onStripped} onClose={() => setStrip(null)} />}
-      {scan && <ScanFigure file={scan.file || null} title={scan.k ? `${scan.file ? 'Crop' : 'Scan'} a picture for option ${scan.k.toUpperCase()}` : scan.file ? 'Crop the figure' : 'Scan a figure'} onDone={onScanned} onClose={() => setScan(null)} {...(scan.k ? { maxW: 260, quality: 0.72, cap: 60000, label: 'Option picture' } : {})} />}
+      {scan && <ScanFigure file={scan.file || null} title={scan.k ? `${scan.file ? 'Crop' : 'Scan'} a picture for option ${scan.k.toUpperCase()}` : scan.file ? 'Crop the figure' : 'Scan a figure'} onDone={onScanned} onClose={() => setScan(null)} {...(scan.k ? OPTION_PIC : {})} />}
       {presetFor && (
         <div onClick={() => setPresetFor(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(14,32,63,.55)', zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
           <div role="dialog" aria-label="Venn relationship diagrams" onClick={e => e.stopPropagation()} style={{ width: 'min(520px,100%)', maxHeight: '86vh', overflow: 'auto', background: '#fff', borderRadius: 18, padding: 16 }}>

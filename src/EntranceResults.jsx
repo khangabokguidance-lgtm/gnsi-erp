@@ -8,7 +8,7 @@ import QRCode from 'qrcode'
 import { PX, PremiumCard, PIcon } from './premiumUI'
 import {
   CATEGORIES, RESERVED, parseJson, fmtDate, hallTicketNo, keyForSet, sectionRanges, cleanResponses, evaluate,
-  rankRows, qualifies, allocateSeats, parseCSV, toCSV, downloadText, safeWrite, audit, inChunks,
+  rankRows, qualifies, allocateSeats, allocateByCourse, candCourse, isCET, CET_SEATS, parseCSV, toCSV, downloadText, safeWrite, audit, inChunks,
 } from './entranceCore'
 import { printWindow, openPrint, meritListHtml, scorecardHtml, offerLetterHtml } from './entrancePrint'
 import { useManualKeys } from './entranceHooks'
@@ -469,6 +469,9 @@ export function AdmissionTab({ exam, cands, resMap, sections, can, reload, notif
   const admitted = merit.filter(r => r.result_status === 'Admitted')
   const waitlist = merit.filter(r => r.result_status === 'Waitlist')
   const declined = merit.filter(r => r.result_status === 'Rejected')
+  // Common Entrance Test: each course fills its own seats (Navodaya 80 · Sainik 80 · RMS 20).
+  const cet = isCET(exam)
+  const [courseView, setCourseView] = useState('')
   const quotaSeats = Object.fromEntries(RESERVED.map(c => [c, Math.floor((seats * (Number(quotas[c]) || 0)) / 100)]))
   const openSeats = seats - Object.values(quotaSeats).reduce((a, b) => a + b, 0)
 
@@ -492,7 +495,7 @@ export function AdmissionTab({ exam, cands, resMap, sections, can, reload, notif
   }
   const propose = () => {
     if (!seats) return notify('Set the number of seats in the exam set-up first', 'warn')
-    const alloc = allocateSeats(qualified, { seats, quotas })
+    const alloc = cet ? allocateByCourse(qualified, { seatsByCourse: CET_SEATS, quotas }) : allocateSeats(qualified, { seats, quotas })
     const changes = qualified.map(r => ({ r, to: alloc[r.id] })).filter(x => x.to && !x.to.kept && (x.to.status !== x.r.result_status || (x.to.quota || '') !== (x.r.quota || '')))
     setProposal({ alloc, changes })
   }
@@ -518,7 +521,8 @@ export function AdmissionTab({ exam, cands, resMap, sections, can, reload, notif
   const offers = rows => rows.length && openPrint(`Offer letters · ${exam.exam_name}`, rows.map(r => offerLetterHtml(exam, r, { reportBy, fee })).join(''))
   const printList = (rows, title) => openPrint(`${title} · ${exam.exam_name}`, meritListHtml(exam, rows.map(r => ({ ...r, statusLabel: r.result_status === 'Admitted' ? `Admitted · ${r.quota || 'Open'}` : r.result_status })), sections, { title }))
 
-  const list = merit.filter(r => r.qualified || r.decision).filter(r => !view || r.result_status === view)
+  const list = merit.filter(r => r.qualified || r.decision).filter(r => !view || r.result_status === view).filter(r => !courseView || candCourse(r) === courseView || (courseView === '?' && !candCourse(r)))
+  const courseRows = [...Object.entries(CET_SEATS), ['Combined', 0], ['?', 0]]
   const quotaRows = [['Open', openSeats], ...RESERVED.filter(c => quotaSeats[c] > 0).map(c => [c, quotaSeats[c]])]
 
   if (!merit.length) return <PremiumCard title="Admission"><Empty icon="🎓" title="No results yet">Allocation works from the merit list — evaluate answer sheets first.</Empty></PremiumCard>
@@ -526,16 +530,24 @@ export function AdmissionTab({ exam, cands, resMap, sections, can, reload, notif
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       <div className="ex-grid ex-g4">
-        <Kpi k="Seats" v={seats || '—'} sub={seats ? `${openSeats} open · ${seats - openSeats} reserved` : 'set in exam set-up'} />
+        <Kpi k="Seats" v={seats || '—'} sub={cet ? 'Navodaya 80 · Sainik 80 · RMS 20' : seats ? `${openSeats} open · ${seats - openSeats} reserved` : 'set in exam set-up'} />
         <Kpi k="Admitted" v={admitted.length} tone={PX.ok} sub={seats ? `${Math.max(0, seats - admitted.length)} vacant` : ''} />
         <Kpi k="Waitlist" v={waitlist.length} tone={PX.warn} />
         <Kpi k="Declined / cancelled" v={declined.length} tone={PX.bad} />
       </div>
 
       <div className="ex-grid ex-side">
-        <PremiumCard title="Seat allocation" subtitle="Open seats on pure merit, then each reserved quota from its own category; unfilled reserved seats go back to merit. Existing decisions are kept."
+        <PremiumCard title="Seat allocation" subtitle={cet ? 'Common Entrance Test: each course fills its own seats on merit (Navodaya 80 · Sainik 80 · RMS 20), quotas inside each course. Courses without their own seats are decided by hand. Existing decisions are kept.' : 'Open seats on pure merit, then each reserved quota from its own category; unfilled reserved seats go back to merit. Existing decisions are kept.'}
           right={can.edit && <button className="px-btn gold ex-btn-sm" onClick={propose}>{admitted.length ? 'Fill vacancies' : 'Propose allocation'}</button>}>
-          {!seats ? (
+          {cet ? (
+            <table className="px-table"><thead><tr><th>Course</th><th>Seats</th><th>Filled</th><th /></tr></thead>
+              <tbody>{courseRows.map(([cn, n]) => {
+                const mine = merit.filter(r => (cn === '?' ? !candCourse(r) : candCourse(r) === cn))
+                const f = mine.filter(r => r.result_status === 'Admitted').length
+                if (!n && !mine.length) return null
+                return <tr key={cn}><td><b>{cn === '?' ? 'Course not given' : cn}</b></td><td>{n || '—'}</td><td>{f}</td><td>{n ? (f >= n ? <Chip tone="ok">full</Chip> : <Chip tone="warn">{n - f} vacant</Chip>) : <span style={{ fontSize: 11.5, color: PX.sub }}>decide by hand</span>}</td></tr>
+              })}</tbody></table>
+          ) : !seats ? (
             <div style={{ fontSize: 13, color: PX.sub }}>No seat count set. <button className="px-btn ghost ex-btn-sm" onClick={() => go('exams')}>Set seats & quotas</button></div>
           ) : (
             <table className="px-table"><thead><tr><th>Quota</th><th>Seats</th><th>Filled</th><th /></tr></thead>
@@ -560,7 +572,7 @@ export function AdmissionTab({ exam, cands, resMap, sections, can, reload, notif
           <button className="px-btn ghost ex-btn-sm" onClick={() => printList(admitted, 'ADMISSION LIST')}><PIcon.print size={13} />Admitted</button>
           <button className="px-btn ghost ex-btn-sm" onClick={() => printList(waitlist, 'WAITLIST')}><PIcon.print size={13} />Waitlist</button>
           <button className="px-btn ghost ex-btn-sm" onClick={() => downloadText(`${exam.exam_name}-admissions.csv`, toCSV(admitted, [
-            { label: 'Rank', key: 'rank' }, { label: 'Roll no', get: r => hallTicketNo(exam.id, r.roll_number) }, { label: 'Name', key: 'student_name' },
+            { label: 'Rank', key: 'rank' }, { label: 'Roll no', get: r => hallTicketNo(exam.id, r.roll_number) }, { label: 'Name', key: 'student_name' }, { label: 'Course', get: r => candCourse(r) },
             { label: 'Father', key: 'father_name' }, { label: 'DOB', key: 'dob' }, { label: 'Category', key: 'category' }, { label: 'Quota', key: 'quota' },
             { label: 'Phone', key: 'phone' }, { label: 'Address', key: 'address' }, { label: 'Total', key: 'total' },
           ]))}><PIcon.download size={13} />CSV</button>
@@ -569,14 +581,18 @@ export function AdmissionTab({ exam, cands, resMap, sections, can, reload, notif
           {[['', 'All'], ['Admitted', 'Admitted'], ['Waitlist', 'Waitlist'], ['Pass', 'Undecided'], ['Rejected', 'Declined']].map(([v, l]) => (
             <button key={l} className={'px-btn ex-btn-sm' + (view === v ? '' : ' ghost')} onClick={() => setView(v)}>{l}</button>
           ))}
+          {cet && <select className="px-input" style={{ width: 'auto', height: 32, padding: '0 10px' }} value={courseView} onChange={e => setCourseView(e.target.value)} aria-label="Course">
+            <option value="">All courses</option>{['Navodaya', 'Sainik', 'RMS', 'Combined'].map(x => <option key={x}>{x}</option>)}<option value="?">Course not given</option>
+          </select>}
         </div>
         <div className="ex-tablewrap" style={{ marginTop: 0 }}>
           <table className="px-table">
-            <thead><tr><th>Rank</th><th>Candidate</th><th>Category</th><th>Total</th><th>Decision</th><th /></tr></thead>
+            <thead><tr><th>Rank</th><th>Candidate</th>{cet && <th>Course</th>}<th>Category</th><th>Total</th><th>Decision</th><th /></tr></thead>
             <tbody>{list.map(r => (
               <tr key={r.id}>
                 <td><b>{r.rank}</b><div style={{ fontSize: 11, color: PX.faint }}>{r.category || 'General'} {r.category_rank}</div></td>
                 <td><b>{r.student_name}</b><div style={{ fontSize: 11.5, color: PX.faint }}>{hallTicketNo(exam.id, r.roll_number)} · {r.phone || 'no phone'}</div></td>
+                {cet && <td><b>{candCourse(r) || '—'}</b></td>}
                 <td>{r.category || 'General'}</td>
                 <td><b>{r.total}</b></td>
                 <td><StatusChip s={r.result_status} />{r.result_status === 'Admitted' && <span style={{ fontSize: 11.5, color: PX.sub }}> · {r.quota || 'Open'}</span>}</td>

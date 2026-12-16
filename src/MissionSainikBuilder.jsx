@@ -13,7 +13,7 @@ import { FailureCard, UploadHelpGuide, TextCheck } from './UploadHelp'
 import { isFailure } from './lib/uploadHelp.js'
 import MultiQuestionAdder, { blankCard, cardsToText, isEmptyCard, cardsProblems, PastePreview, MATH_TOOLS } from './MultiQuestionAdder'
 import EquationEditor from './EquationEditor'
-import { figFromFile } from './lib/figImage'
+import { figFromFile, FIGURE_PIC, OPTION_PIC } from './lib/figImage'
 import ScanFigure from './ScanFigure'
 import QuestionEditor from './QuestionEditor'
 import { mathToHtml, mathPlain, setMathStacked, MATH_CSS, withPicture, withPictureRaw, withoutPictureRaw, pictureOf } from './lib/mathText'
@@ -30,7 +30,8 @@ import { extractDocx, docxText, attachFigures, figureSummary, IMG_MARK } from '.
 import { kindOf, KIND_HELP, MAX_UPLOAD_BYTES, readErrorText, detectTarget, isKeyOnly, assembleText, giveFigures, shiftMarkers, pdfLines, shapesFromOps, dropRunningHeads, tidyPdfOptions, smartReport } from './lib/smartUpload'
 import { applyAnswerKey } from './lib/questionPaste'
 import { setterKeyScope, setterKeyNote } from './lib/setterKey'
-import { mathPasteText } from './lib/wordMath'
+import { mathPasteText, hasBmeiFont } from './lib/wordMath'
+import BmeiDetectBar from './BmeiDetectBar'
 import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { usedQuestions, pickSummary, contributors, flavours, flavourItems, flavourStatus, mergeTeacherSets } from './lib/missionSainikPick'
 import { omrSheetsHtml } from './lib/omrSheet'
@@ -46,6 +47,7 @@ import { EMPTY_FILTER, filterQuestions } from './lib/questionFilter'
 import MissionSainikStaffBoard from './MissionSainikStaffBoard'
 import MissionSainikSmartPick from './MissionSainikSmartPick'
 import { getPyqIndex, PYQ_SUBJECT } from './lib/pyqIndex'
+import { insertBatches } from './lib/insertBatches'
 import { rankByPyq } from './lib/pyqMatch'
 import { bankRows, BANK_TABLE } from './lib/instBank'
 import { hasClearance, CLEARANCE_KEY } from './lib/missionSainikClearance'
@@ -366,7 +368,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       list = items.filter(x => pick.has(x.i)).map(x => x.q); bankItems = items.filter(x => !pick.has(x.i))
     }
     if (bankItems.length) {
-      const { error: be } = await supabase.from(BANK_TABLE).insert(bankRows(bankItems, { section: section || sec?.label, sectionKey: sec?.key, testNo, uploadedBy: upName }))
+      const { error: be } = await insertBatches(bankRows(bankItems, { section: section || sec?.label, sectionKey: sec?.key, testNo, uploadedBy: upName }), b => supabase.from(BANK_TABLE).insert(b).select('id'), { removeSaved: saved => supabase.from(BANK_TABLE).delete().in('id', saved.map(r => r.id)) })
       if (be) {
         if (!window.confirm(`The Institute Question bank could not be saved (${be.message}${/relation|does not exist|schema cache/i.test(be.message) ? ' — run supabase/migrations/20270109_institute_question_bank.sql' : ''}).\n\nUpload the ${list.length} chosen question${list.length === 1 ? '' : 's'} to the set anyway and leave the other ${bankItems.length} out?`)) return false
       } else bankSaved = bankItems.length
@@ -394,7 +396,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     setBusy(true)
     const rows = paperList.map(q => ({ ...q, answer: q.answer || null, series, test_no: testNo, section, uploaded_by: upName }))   // no answer yet → null (Practice only)
     const xrows = extra.map(q => ({ ...q, answer: q.answer || null, series: 'practice', test_no: testNo, section, uploaded_by: upName }))
-    const { data: inserted, error } = await supabase.from(TABLE).insert([...rows, ...xrows]).select()
+    const { data: inserted, error } = await insertBatches([...rows, ...xrows], b => supabase.from(TABLE).insert(b).select(), { removeSaved: saved => supabase.from(TABLE).delete().in('id', saved.map(r => r.id)) })   // pictures make rows big: sent in several smaller requests
     setBusy(false)
     if (error) { setMsg('❌ ' + error.message + (/passage|image_data/.test(error.message) ? ' (run migration 20261211 for passages and figures)' : '')); return false }
     if (clear) { setText(''); setDocxImgs([]); setCards([blankCard()]) }
@@ -529,13 +531,13 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
   const onPasteBox = async e => {
     // Word equations (fractions, powers, roots) keep their shape instead of turning "1/3" into "13"
     const mt = mathPasteText(e)
-    if (mt != null) { e.preventDefault(); const ta = e.target, v = ta.value, at = ta.selectionStart ?? v.length, end = ta.selectionEnd ?? at; setText(v.slice(0, at) + mt + v.slice(end)); setMsg('✅ Pasted with the Word equations kept (fractions, powers, roots)'); return }
+    if (mt != null) { e.preventDefault(); const ta = e.target, v = ta.value, at = ta.selectionStart ?? v.length, end = ta.selectionEnd ?? at; setText(v.slice(0, at) + mt + v.slice(end)); setMsg(hasBmeiFont(e.clipboardData?.getData('text/html')) ? '✅ Pasted — the Bmei font text is now Unicode Meetei Mayek, so it shows on every device' : '✅ Pasted with the Word equations kept (fractions, powers, roots)'); return }
     const file = [...(e.clipboardData?.files || [])].find(x => /^image\//.test(x.type)); if (!file) return
     e.preventDefault()
     const ta = e.target, at = ta.selectionStart ?? text.length, end = ta.selectionEnd ?? at
     const opt = /(^|\n)\s*\(?[A-Da-d]\s*[.):]\s*$/.test(text.slice(0, at).split('\n').pop() ? '\n' + text.slice(0, at).split('\n').pop() : '')
     try {
-      const url = await figFromFile(file, opt ? { maxW: 260, quality: 0.72, cap: 60000, label: 'Option picture' } : {})
+      const url = await figFromFile(file, opt ? OPTION_PIC : FIGURE_PIC)
       const n = docxImgs.length + 1
       setDocxImgs([...docxImgs, url])
       setText(text.slice(0, at) + (at && !/\s$/.test(text.slice(0, at)) ? ' ' : '') + `⟦IMG${n}⟧ ` + text.slice(end))
@@ -549,7 +551,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       const urls = []
       let unusable = 0
       for (const im of d.images) {
-        try { if (!im.supported) throw new Error('unsupported'); urls[im.id - 1] = await figFromFile(new File([im.bytes], im.name, { type: im.mime })) } catch { urls[im.id - 1] = null; unusable++ }
+        try { if (!im.supported) throw new Error('unsupported'); urls[im.id - 1] = await figFromFile(new File([im.bytes], im.name, { type: im.mime }), FIGURE_PIC) } catch { urls[im.id - 1] = null; unusable++ }
       }
       const t = docxText(d.lines)
       setDocxImgs(urls); setText(t); setViewFiles([f])
@@ -578,7 +580,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
         if (f.size > MAX_UPLOAD_BYTES) { skipped.push(f.name + ' (over 30 MB — too big)'); continue }
         if (k === 'docx') {
           const d = await extractDocx(await f.arrayBuffer()), off = urls.length
-          for (const im of d.images) { try { if (!im.supported) throw new Error('x'); urls[off + im.id - 1] = await figFromFile(new File([im.bytes], im.name, { type: im.mime })) } catch { urls[off + im.id - 1] = null } }
+          for (const im of d.images) { try { if (!im.supported) throw new Error('x'); urls[off + im.id - 1] = await figFromFile(new File([im.bytes], im.name, { type: im.mime }), FIGURE_PIC) } catch { urls[off + im.id - 1] = null } }
           const t = shiftMarkers(docxText(d.lines), off); (isKeyOnly(t) ? keys : texts).push(t)
         } else if (k === 'pdf') {
           const pdfjs = await import('pdfjs-dist'); pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerSrc
@@ -593,7 +595,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
           const t = lines.join('\n'); if (!t.trim()) skipped.push(f.name + ' (a scanned PDF has no text to read)'); else (isKeyOnly(t) ? keys : texts).push(t)
         } else if (k === 'text' || k === 'csv') {
           const raw = await f.text(), t = k === 'csv' ? csvToQuestionText(raw) : raw; (isKeyOnly(t) ? keys : texts).push(t)
-        } else if (k === 'image') { try { loose.push(await figFromFile(f)) } catch (er) { skipped.push(f.name + ' (' + er.message.slice(0, 40) + ')') } }
+        } else if (k === 'image') { try { loose.push(await figFromFile(f, FIGURE_PIC)) } catch (er) { skipped.push(f.name + ' (' + er.message.slice(0, 40) + ')') } }
         else skipped.push(f.name + ' — ' + (KIND_HELP[k] || KIND_HELP.unknown))
        } catch (er) { skipped.push(f.name + ' (' + readErrorText(er) + ')') }
       }
@@ -1561,6 +1563,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
             </div>
             {pasteEq && <EquationEditor initial={pasteEq.text} isMobile={isMobile} onClose={() => setPasteEq(null)} onInsert={t => { setPasteEq(null); pasteInsert(t, t.length) }} />}
             <textarea ref={pasteBox} className="px-input" rows={9} value={text} onChange={e => setText(e.target.value)} onPaste={onPasteBox} aria-label="Paste questions here" placeholder="Paste questions here… (you can also paste a figure with Ctrl+V)" style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 12 }} />
+            <BmeiDetectBar text={text} onConvert={t => { setText(t); setMsg('✅ Changed to Unicode Meetei Mayek — check the preview') }} />
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
               <button className="px-hbtn" onClick={downloadTemplate} type="button">⬇ CSV template</button>
               <input type="file" aria-label="Load questions from a Word, .txt or .csv file" accept=".docx,.txt,.csv,text/plain,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={loadFile} style={{ fontSize: 12 }} />
@@ -1686,8 +1689,8 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                 if (!('image_data' in editQ)) return setMsg('❌ Run migration 20261211 to add pictures to questions.')
                 const m = /^Option ([A-D])$/.exec(e.target?.getAttribute?.('aria-label') || '')
                 try {
-                  if (m) { const u = await figFromFile(file, { maxW: 260, quality: 0.72, cap: 60000, label: 'Option picture' }); setEditQ(d => ({ ...d, ['option_' + m[1].toLowerCase()]: withPicture(d['option_' + m[1].toLowerCase()], u) })) }
-                  else { const u = await figFromFile(file); setEditQ(d => ({ ...d, image_data: u })) }
+                  if (m) { const u = await figFromFile(file, OPTION_PIC); setEditQ(d => ({ ...d, ['option_' + m[1].toLowerCase()]: withPicture(d['option_' + m[1].toLowerCase()], u) })) }
+                  else { const u = await figFromFile(file, FIGURE_PIC); setEditQ(d => ({ ...d, image_data: u })) }
                 } catch (er) { setMsg('❌ ' + er.message) }
               }} onKeyDown={e => { if (e.key === 'Escape') setEditQ(null); else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveEdit() } }} style={{ marginTop: 8, padding: 12, borderRadius: 14, background: PX.tint, border: `1px solid ${line}` }}>
                 {(() => {
@@ -1709,7 +1712,7 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                           <div style={{ ...lab, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                             <span>Figure</span>
                             {editQ.image_data && <img src={editQ.image_data} alt="Figure" style={{ maxHeight: 70, borderRadius: 8, border: `1px solid ${line}` }} />}
-                            <input type="file" accept="image/*" aria-label="Attach a figure" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; try { set({ image_data: await figFromFile(f) }) } catch (er) { setMsg('❌ ' + er.message) } e.target.value = '' }} />
+                            <input type="file" accept="image/*" aria-label="Attach a figure" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; try { set({ image_data: await figFromFile(f, FIGURE_PIC) }) } catch (er) { setMsg('❌ ' + er.message) } e.target.value = '' }} />
                             <button className="px-btn ghost" type="button" onClick={() => setScanEdit(true)}>📷 Scan figure</button>
                             {editQ.image_data && <button className="px-btn ghost" type="button" onClick={() => set({ image_data: '' })}>Remove figure</button>}
                           </div>

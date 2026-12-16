@@ -83,3 +83,54 @@ Ans: A`
   const o = parseQuestions(`1. Which pair is a correct match?\nA. Sun - Star\nB. Moon - Planet\nC. Earth - Star\nD. Mars - Star\nAns: A`)
   assert.equal(o.questions[0].option_a, 'Sun - Star')
 })
+
+test('Match the following: numbered rows then lettered rows — every row stays in the question (none lost to the options)', async () => {
+  const { parseQuestions } = await import('../src/lib/missionSainikQuestions.js')
+  const text = `86. Match the following dams with their respective records:
+Column A – Dams Column B – Records
+1. Bhakra Nagar
+2. Hirakud
+3. Tehri
+4. Nagarjuna Sagar
+A. Highest gravity dam
+B. Longest dam
+C. Highest dam
+D. Largest masonry
+(a) 1-B, 2-A, 3-C, 4-D
+(b) 1-A, 2-B, 3-D, 4-C
+(c) 1-B, 2-C, 3-A, 4-D
+(d) 1-D, 2-A, 3-C, 4-B
+Ans: A`
+  const { questions, errors } = parseQuestions(text)
+  assert.deepEqual(errors, [])
+  assert.match(questions[0].question, /\nC\. Highest dam\nD\. Largest masonry$/)
+  assert.equal(questions[0].option_a, '1-B, 2-A, 3-C, 4-D')
+  const f = splitPastedQuestion(text.replace('86. ', ''))
+  assert.match(f.question, /\nD\. Largest masonry$/)
+  assert.equal(f.a, '1-B, 2-A, 3-C, 4-D')
+})
+
+test('Match the following as staff write it: "1. Goa  B. …" rows, "Choose the correct answer:", A–D options, and more questions after it', async () => {
+  const { parseQuestions } = await import('../src/lib/missionSainikQuestions.js')
+  const plain = n => `${n}. Which is the largest port in India?\nA. Chennai Port\nB. Mumbai Port\nC. Kolkata Port\nD. Paradip Port\nAnswer: B. Mumbai Port\n`
+  const match = `3. Match the following states with their respective records:
+Column A – States Column B – Position
+1. Rajasthan A. Smallest state by population
+2. Goa B. Largest state by population
+3. Uttar Pradesh C. Smallest state by area
+4. Sikkim D. Largest state by area
+Choose the correct answer:
+A. 1-D, 2-C, 3-B, 4-A
+B. 1-C, 2-D, 3-A, 4-B
+C. 1-D, 2-A, 3-B, 4-C
+D. 1-B, 2-C, 3-D, 4-A
+Answer: A. 1-D, 2-C, 3-B, 4-A
+`
+  const { questions, errors } = parseQuestions(plain(1) + plain(2) + match + plain(4) + plain(5))
+  assert.deepEqual(errors, [])
+  assert.equal(questions.length, 5)
+  assert.match(questions[2].question, /\n1\. Rajasthan A\. Smallest[\s\S]*\n4\. Sikkim D\. Largest state by area/)
+  assert.equal(questions[2].option_a, '1-D, 2-C, 3-B, 4-A')
+  assert.equal(questions[2].answer, 'A')
+  assert.equal(questions[3].option_b, 'Mumbai Port')
+})

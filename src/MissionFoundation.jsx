@@ -35,6 +35,7 @@ import MissionSainikNotices, { NoticeFlash, useSainikNotices } from './MissionSa
 import MissionSainikStudentResults from './MissionSainikStudentResults'
 import { marksAsResults } from './lib/omrFoundation'
 import { getInstitute } from './systemSettings'
+import { isMsDelegate, hasMsAdminRole } from './missionSainikData'
 import { buildTableDocx, downloadDocx } from './lib/missionSainikDocx'
 import {
   MISSION_NAME, BATCHES, applyClasses, settersOf, isSetter, papersForClass, copyForClass, SUBJECTS, DEFAULT_PANEL, PAPER_FLOW, TEST_FLOW, DEFAULT_PLAN, DEFAULT_TEST_MINUTES,
@@ -133,6 +134,8 @@ function MissionFoundationInner({ currentUser }) {
       || (staffDir || []).find(s => low(s.name) && low(s.name) === low(u.name))
     return hit?.name || u.name || ''
   }, [staffDir, currentUser])
+  // Named helpers (Johnson, Sumanta) and Computer Staffs run seating (Arrange), OMR and whole-paper printing like an admin; every other admin power stays admin-only.
+  const isOps = isAdmin || isMsDelegate(me, staffDir) || hasMsAdminRole(currentUser?.role)
   const photoOf = tok => staffNameFor(cleanTeacherName(tok), staffOptsAll)   // full staff name for a stored first name, to find the right photo
   const reloadStudents = () => setRosterTick(n => n + 1)
   const today = todayISO()
@@ -282,7 +285,7 @@ function MissionFoundationInner({ currentUser }) {
     setClearanceValue(data?.value || '')
   }, [])
   useEffect(() => { loadClearance() }, [loadClearance])
-  const paperCleared = hasFoundationClearance({ isAdmin, value: clearanceValue, me })
+  const paperCleared = hasFoundationClearance({ isAdmin: isOps, value: clearanceValue, me })
   const putClearance = async (key, value) => {
     const { error } = await supabase.from('mission_sainik_settings').upsert({ key, value: String(value), updated_by: me || '', updated_at: new Date().toISOString() }, { onConflict: 'key' })
     if (error) { flash('Not saved: ' + error.message + ' (admins only)', true); return false }
@@ -391,13 +394,13 @@ function MissionFoundationInner({ currentUser }) {
               {tab === 'teachers' && isAdmin && <MissionFoundationPaperAccess staffDir={staffDir} value={clearanceValue} putSetting={putClearance} delSetting={delClearance} />}
               {tab === 'marks' && <MarksTab {...{ allPapersByTest, tests, papersByTest, me, flash, students, isAdmin, audit, initialTest: activeTest, onSaved: loadMarks }} />}
               {tab === 'notices' && <MissionSainikNotices notices={notices} isAdmin={isAdmin} currentUser={currentUser} isMobile={isMobile} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} />}
-              {tab === 'arrange' && <MissionSainikArrange kinds={arrKinds} lastKey="gnsi_arrange_last_foundation" settings={arrSettings} putSetting={putArr} canEdit={isAdmin}
+              {tab === 'arrange' && <MissionSainikArrange kinds={arrKinds} lastKey="gnsi_arrange_last_foundation" settings={arrSettings} putSetting={putArr} canEdit={isOps}
                 students={arrStudents}
                 staffNames={staffDir.map(x => x.name)} staffInfo={staffDir} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} isMobile={isMobile} today={today} institute={getInstitute()} />}
               {tab === 'admit' && <MissionFoundationAdmit institute={getInstitute()} setMsg={flash} isMobile={isMobile} today={today} students={omrStudents} tests={tests} allPapersByTest={allPapersByTest} initialTest={activeTest} />}
               {tab === 'studentres' && <MissionSainikStudentResults institute={getInstitute()} isMobile={isMobile} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} onGo={setTab} students={studentResRoster} results={studentResRows} noun="Foundation" kindName={() => 'Test'} marksTab="marks" marksLabel="Marks entry" />}
               {tab === 'guide' && <MissionFoundationGuide onGo={setTab} isMobile={isMobile} isAdmin={isAdmin} />}
-              {tab === 'omr' && <MissionFoundationOmr {...{ tests, papersByTest, allPapersByTest, allMarks, isMobile, today, isAdmin }} students={omrStudents} institute={getInstitute()} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} audit={audit} who={me || ''} onSaved={loadMarks} />}
+              {tab === 'omr' && <MissionFoundationOmr {...{ tests, papersByTest, allPapersByTest, allMarks, isMobile, today, isAdmin: isOps }} students={omrStudents} institute={getInstitute()} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} audit={audit} who={me || ''} onSaved={loadMarks} />}
               {tab === 'results' && <ResultsTab {...{ allPapersByTest, tests, papersByTest, flash, today }} />}
               {tab === 'analyser' && <AnalyserTab {...{ tests, papersByTest, allPapersByTest, allMarks, today }} />}
               {tab === 'material' && <MaterialTab {...{ tests, me, isAdmin, flash }} />}

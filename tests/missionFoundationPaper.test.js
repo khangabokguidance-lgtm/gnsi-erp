@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { paperModel, paperHtml, answerKeyHtml, nextPosition, auditPaper } from '../src/lib/missionFoundationPaper.js'
+import { paperModel, paperHtml, answerKeyHtml, nextPosition, auditPaper, paperCode, repeatPairKey, legacyEditFits } from '../src/lib/missionFoundationPaper.js'
 
 const papers = [
   { subject: 'Mathematics I', questions: 2, marks_each: 2 },
@@ -34,15 +34,24 @@ test('set B shuffles inside a section but keeps answers right', () => {
 test('paper and answer key html', () => {
   const m = paperModel(papers, qs)
   const html = paperHtml(m, { title: 'Test 01', minutes: 120, instructions: 'One\nTwo' })
-  assert.match(html, /Section A · Mathematics I/)
-  assert.match(html, /Section B · Reasoning/)
-  assert.doesNotMatch(html, /Section C · EVS/)       // empty section left out
+  assert.match(html, /<i>Section A<\/i>Mathematics I/)
+  assert.match(html, /<i>Section B<\/i>Reasoning/)
+  assert.doesNotMatch(html, /<i>Section C<\/i>EVS/)       // empty section left out
   assert.match(html, /<small>Duration<\/small><b>120 minutes<\/b>/)
   assert.match(html, /<small>Maximum marks<\/small><b>6<\/b>/)
   assert.match(html, /<b>3\.<\/b>/)
   const key = answerKeyHtml(m, { title: 'Test 01' })
   assert.match(key, /<b>3\.<\/b> B/)
   assert.match(key, /<b>4\.<\/b> C/)
+  assert.match(key, /<i class="on">C<\/i>/)              // OMR-style bubble filled for the right option
+})
+
+test('paper code on the paper and the key', () => {
+  assert.equal(paperCode({ mission: 'Mission Foundation', testName: 'Test 5', set: 'B' }), 'MF-T05-B')
+  assert.equal(paperCode({ code: 'X1' }), 'X1')
+  const html = paperHtml(paperModel(papers, qs), { mission: 'Mission Foundation', testName: 'Test 05' })
+  assert.match(html, /Paper code: MF-T05-A/)
+  assert.match(html, /counter\(pages\)/)
 })
 
 test('next position', () => {
@@ -64,17 +73,39 @@ test('audit: missing options, missing answers and repeats are listed with their 
   const bad = [
     { ...q('1', 'Mathematics I', 1), option_c: '' },
     { ...q('2', 'Mathematics I', 2), answer: '' },
-    { ...q('2', 'Mathematics I', 2), id: '3', subject: 'Reasoning', position: 1 },   // the very same question and options again
+    { ...q('3', 'Reasoning', 1), question: 'Mathematics I q2' },
   ]
   const a = auditPaper(paperModel(papers, bad))
   assert.deepEqual(a.issues.map(i => [i.no, i.problem]), [[1, 'needs all four options'], [2, 'has no answer'], [3, 'repeats Q2']])
   assert.match(a.text, /1 without all four options/); assert.match(a.text, /1 without an answer/); assert.match(a.text, /1 repeated/)
 })
 
-test('audit: the same stem with different options is not a repeat', async () => {
-  const { auditPaper, paperModel } = await import('../src/lib/missionFoundationPaper.js')
-  const mk = (id, opts) => ({ id, subject: 'Mathematics I', position: id, question: 'Find the value of x.', option_a: opts[0], option_b: opts[1], option_c: opts[2], option_d: opts[3], answer: 'A' })
-  const m = paperModel([{ subject: 'Mathematics I', questions: 3, marks_each: 2 }], [mk(1, ['1', '2', '3', '4']), mk(2, ['5', '6', '7', '8']), mk(3, ['1', '2', '3', '4'])])
-  const a = auditPaper(m)
-  assert.equal(a.sections[0].dups, 1)           // only the true repeat (Q3 = Q1)
+test('audit: figure questions with the same wording are not repeats; marked pairs are kept', () => {
+  const fig = (id, pos, img, opts) => ({ ...q(id, 'Reasoning', pos), question: 'Select the figure which continues the series.', image_data: img, option_a: opts[0], option_b: opts[1], option_c: opts[2], option_d: opts[3] })
+  const list = [
+    fig('a', 1, 'data:image/png;base64,AAA', ['[[img:data:image/png;base64,1]]', '[[img:data:image/png;base64,2]]', '[[img:data:image/png;base64,3]]', '[[img:data:image/png;base64,4]]']),
+    fig('b', 2, 'data:image/png;base64,BBB', ['[[img:data:image/png;base64,5]]', '[[img:data:image/png;base64,6]]', '[[img:data:image/png;base64,7]]', '[[img:data:image/png;base64,8]]']),
+    fig('c', 3, 'data:image/png;base64,CCC', ['[[img:data:image/png;base64,1]]', '[[img:data:image/png;base64,2]]', '[[img:data:image/png;base64,3]]', '[[img:data:image/png;base64,4]]']),
+  ]
+  const one = [{ subject: 'Reasoning', questions: 4, marks_each: 1 }]
+  assert.equal(auditPaper(paperModel(one, list)).sections[0].dups, 0)          // same words, different figures
+  const twin = { ...list[0], id: 'd', position: 4, option_a: list[0].option_d, option_d: list[0].option_a }   // same figure + options, other order
+  const a = auditPaper(paperModel(one, [...list, twin]))
+  assert.deepEqual(a.issues.filter(i => i.repeat).map(i => [i.no, i.problem, i.repeat.id, i.repeat.of]), [[4, 'repeats Q1', 'd', 'a']])
+  const kept = auditPaper(paperModel(one, [...list, twin]), { keep: new Set([repeatPairKey('a', 'd')]) })
+  assert.equal(kept.sections[0].dups, 0)
+  // plain text questions with the same words but different options are not repeats either
+  const t = [{ ...q('x', 'Reasoning', 1), question: 'Find the odd one out.' }, { ...q('y', 'Reasoning', 2), question: 'Find the odd one out.', option_a: 'k' }]
+  assert.equal(auditPaper(paperModel(one, t)).sections[0].dups, 0)
+})
+
+test('paper code names the test and the class; an old editor copy fits only its own class', () => {
+  assert.equal(paperCode({ mission: 'Mission Foundation 2026-27', testName: 'Knowledge Based Test II', batch: 'Pragati' }), 'MF-KBT2-P-A')
+  assert.equal(paperCode({ mission: 'Mission Foundation 2026-27', testName: 'Knowledge Based Test II', batch: 'Udaan', set: 'B' }), 'MF-KBT2-U-B')
+  const udaan = '<div class="ti"><h1>Knowledge Based Test II<span class="bt">Udaan</span></h1></div>'
+  assert.equal(legacyEditFits(udaan, 'Udaan', false), true)
+  assert.equal(legacyEditFits(udaan, 'Pragati', false), false)
+  assert.equal(legacyEditFits(udaan, '', false), false)
+  assert.equal(legacyEditFits('<div class="ti"><h1>Test</h1></div>', '', false), true)
+  assert.equal(legacyEditFits('<div class="ti"><h1>Test</h1></div>', '', true), false)
 })

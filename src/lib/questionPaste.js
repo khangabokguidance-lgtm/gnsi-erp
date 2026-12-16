@@ -12,12 +12,12 @@ export function splitPastedQuestion(text) {
   if (lines.length < 3) return null
   const optRe = /^\(?([A-Da-d])\s*[.):]\s*(.*)$/
   const out = { question: '', a: '', b: '', c: '', d: '', ans: '', exp: '' }
-  let cur = 'question', seen = 0, stm = false
+  let cur = 'question', seen = 0, stm = false, rows = false
   for (const ln of lines) {
     let m
     if ((m = ln.match(/^(?:ans(?:wer)?|correct(?: answer)?)\s*[:\-.]?\s*\(?([A-Da-d])\b/i))) { out.ans = m[1].toUpperCase(); cur = null; continue }
     if ((m = ln.match(/^exp(?:lanation)?\s*[:\-]\s*(.*)$/i))) { out.exp = m[1].trim(); cur = 'exp'; continue }
-    if (cur === 'question' && seen === 0 && out.question && MATCH_CUE.test(out.question) && isMatchRow(ln) && lines.slice(lines.indexOf(ln)).filter(l => optRe.test(l)).length >= 7) { out.question += '\n' + ln; stm = true; continue }   // a Match-the-following row, not an option
+    if (cur === 'question' && seen === 0 && out.question && MATCH_CUE.test(out.question) && isMatchRow(ln) && lines.slice(lines.indexOf(ln)).filter(l => optRe.test(l)).length >= (rows ? 5 : 7)) { out.question += '\n' + ln; stm = true; rows = true; continue }   // a Match-the-following row, not an option
     if ((m = ln.match(optRe)) && (seen > 0 || m[1].toLowerCase() === 'a')) { cur = m[1].toLowerCase(); out[cur] = m[2].trim(); seen++; continue }
     if (cur === 'question' && out.question && MATCH_CUE.test(out.question)) stm = true   // every line of a Match stem on its own line
     if (cur === 'question' && out.question && (STMT_LINE.test(ln) || /^\(?(?:[1-9]|[ivx]{1,4})\s*[.)]\s*\S/i.test(ln))) stm = true   // statements stay one per line

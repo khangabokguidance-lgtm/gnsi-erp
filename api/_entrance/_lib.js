@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js'
 import { sameDob } from './entranceReg.js'
 
 export const BUCKET = 'gnsi'
-export const EXAM_FIELDS = 'id, exam_name, exam_type, exam_date, exam_time, reporting_time, duration_mins, venue, class_target, application_fee, app_open, app_close, status, instructions, course'
+export const EXAM_FIELDS = 'id, exam_name, exam_type, exam_date, exam_time, reporting_time, duration_mins, venue, class_target, application_fee, app_open, app_close, status, instructions, course, pattern'
 
 // Every call to the outside has a time limit. Without one, a database or payment request that never answers keeps the function
 // alive until Vercel stops it ("Task timed out after 300 seconds") while the visitor waits and the bill grows.

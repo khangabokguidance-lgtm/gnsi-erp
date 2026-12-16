@@ -1,9 +1,10 @@
 // POST /api/entrance/register  { examId, form, photo, signature }  → { applicationNo, fee }
 // Validates with the same rules as the browser form, stores photo + signature in the private bucket,
-// numbers the candidate, and saves the application (fee unpaid until Razorpay confirms it).
+// numbers the candidate, and saves the application with the GPay / UPI transaction ID (fee Unpaid until staff confirm it).
 import { db, send, only, body, EXAM_FIELDS, BUCKET, parseDataUrl, insertTolerant } from './_lib.js'
 import { registrationWindow, validateRegistration, candidatePayload, feeFor, MAX_PHOTO_KB, MAX_SIGN_KB } from './entranceReg.js'
 import { applicationNo, nextApplicationSeq, nextRoll } from './entranceNumbers.js'
+import { utrRef } from './upiPay.js'
 
 const rand = () => Math.random().toString(36).slice(2, 8)
 
@@ -23,7 +24,7 @@ export default async function handler(req, res) {
     if (!win.open) return send(res, 409, { error: win.reason })
 
     const photoImg = parseDataUrl(photo, MAX_PHOTO_KB * 1024 * 1.6), signImg = parseDataUrl(signature, MAX_SIGN_KB * 1024 * 1.6)
-    const errors = validateRegistration(form, exam, { assets: { photo: !!photoImg, signature: !!signImg } })
+    const errors = validateRegistration(form, exam, { assets: { photo: !!photoImg, signature: !!signImg }, payment: true })
     if (Object.keys(errors).length) return send(res, 400, { error: 'Please correct the highlighted fields', errors })
 
     const payload = candidatePayload(form)
@@ -32,11 +33,18 @@ export default async function handler(req, res) {
     const dup = (same || []).find(r => String(r.student_name || '').trim().toLowerCase() === payload.student_name.toLowerCase())
     if (dup) return send(res, 409, { error: 'This candidate is already registered for this exam.', duplicate: true, applicationNo: dup.application_no })
 
+    // Payment is compulsory: the GPay / UPI transaction ID comes with the form (staff confirm it later in Form Collection).
+    const fee = feeFor(exam)
+    const feeRef = fee > 0 ? utrRef(form.utr) : null
+    if (feeRef) {
+      const { data: used } = await db().from('entrance_candidates').select('id').eq('fee_ref', feeRef).limit(1)
+      if (used?.length) return send(res, 409, { error: 'This transaction ID has already been used for another application. Check the number, or contact the office.', errors: { utr: 'Transaction ID already used' } })
+    }
+
     const stamp = `${Date.now()}-${rand()}`
     const photoPath = await putImage(`entrance/photos/${exam.id}/${stamp}.${photoImg.type.split('/')[1]}`, photoImg)
     const signPath = await putImage(`entrance/signatures/${exam.id}/${stamp}.${signImg.type.split('/')[1]}`, signImg)
 
-    const fee = feeFor(exam)
     let saved = null, lastErr = null
     for (let attempt = 0; attempt < 4 && !saved; attempt++) {
       // numbers come from what is already stored; a clash with a simultaneous registration is detected after the insert
@@ -46,7 +54,7 @@ export default async function handler(req, res) {
       const seq = nextApplicationSeq(lastApp || [], exam.id) + attempt
       const { data, error } = await insertTolerant('entrance_candidates', {
         ...payload, exam_id: exam.id, status: 'Registered', verified: false, roll_number: roll, application_no: applicationNo(exam, seq),
-        photo_url: photoPath, signature_url: signPath, fee_status: fee > 0 ? 'Unpaid' : 'Waived', source: 'online',
+        photo_url: photoPath, signature_url: signPath, fee_status: fee > 0 ? 'Unpaid' : 'Waived', fee_ref: feeRef, source: 'online',
       })
       if (error) { lastErr = error; break }
       const { data: clash } = await db().from('entrance_candidates').select('id, roll_number, application_no').eq('exam_id', exam.id).or(`roll_number.eq.${roll},application_no.eq.${data.application_no}`).order('id', { ascending: true })

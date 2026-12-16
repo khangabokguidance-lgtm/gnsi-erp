@@ -1,7 +1,7 @@
 // MissionFoundationPaper.jsx — Question maker for the combined Mission Foundation paper.
 // All six subjects are written in one sitting, so every subject's questions go into one booklet:
 // Section A Mathematics I, Section B Mathematics II … numbered straight through, one total time, one answer key, one OMR sheet.
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { supabase } from './supabase'
 import { PremiumCard, PX } from './premiumUI'
 import { Pill, Avatar } from './MissionSainikUI'
@@ -11,11 +11,16 @@ import { FailureCard, UploadHelpGuide, TextCheck } from './UploadHelp'
 import { applyAnswerKey } from './lib/questionPaste'
 import { setterKeyScope, setterKeyNote } from './lib/setterKey'
 import { extractDocx } from './lib/docxQuestions'
+import { mathPasteText, hasBmeiFont } from './lib/wordMath'
+import { bmeiRowFix } from './lib/bmeiDetect'
+import BmeiDetectBar from './BmeiDetectBar'
+import { cleanFigureUrl, redrawFigureUrl } from './lib/figImage'
+import { hasPicture, pictureOf, withPicture } from './lib/mathText'
 import { parseQuestions, fetchAll } from './lib/missionSainikQuestions'
 import { omrHtml, wordWrap } from './lib/missionSainikPaper'
 import { mathToHtml, MATH_CSS } from './lib/mathText'
 import { MSB_CSS } from './lib/msbCss'
-import { paperModel, paperHtml, answerKeyHtml, nextPosition, PAPER_INSTRUCTIONS, auditPaper } from './lib/missionFoundationPaper'
+import { paperModel, paperHtml, answerKeyHtml, nextPosition, PAPER_INSTRUCTIONS, auditPaper, figureUrls, swapFigures, repeatPairKey, legacyEditFits } from './lib/missionFoundationPaper'
 import { TestPicker } from './MissionFoundationWork'
 import { MISSION_NAME, DEFAULT_TEST_MINUTES, isSetter, settersOf, nameMatches, titled, papersForClass, questionsForSet } from './missionFoundationData'
 import MissionSainikStaffBoard from './MissionSainikStaffBoard'
@@ -67,7 +72,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   const pickType = type => { setAddMode(type === 'paste' ? 'paste' : 'cards'); setStart(type === 'paste' ? null : { type }) }
   const [pasteText, setPasteText] = useState('')
   const [busy, setBusy] = useState(false)
-  const [opt, setOpt] = useState({ set: 'A', columns: 2, size: 14, options: 'auto', instructions: PAPER_INSTRUCTIONS, explanations: false })
+  const [opt, setOpt] = useState({ set: 'A', columns: 2, size: 14, options: 'auto', instructions: PAPER_INSTRUCTIONS, explanations: false, figs: 'clean' })
   const [preview, setPreview] = useState(false)
   const [qf, setQf] = useState(EMPTY_FILTER)        // search + advanced filter of the listed section
   const [editor, setEditor] = useState(false)       // admin: the advanced editor over the printable paper
@@ -106,8 +111,43 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   const testName = id => { const t = tests.find(x => String(x.id) === String(id)); return t ? (t.title || 'Test ' + String(t.test_no).padStart(2, '0')) : '' }
 
   const model = useMemo(() => paperModel(papers, rows), [papers, rows])
-  const audit = useMemo(() => auditPaper(model), [model])   // what the paper really holds: sections, options, answers, repeats
-  const printModel = useMemo(() => (opt.set === 'A' ? model : paperModel(papers, rows, { set: opt.set, seed: testId })), [model, papers, rows, opt.set, testId])
+  // Pairs the person marked "not a repeat" (kept on this device, per test).
+  const keepKey = `mf-repeat-ok:${testId}`
+  const [keepVer, setKeepVer] = useState(0)
+  const keepPairs = useMemo(() => { try { return new Set(JSON.parse(localStorage.getItem(keepKey) || '[]')) } catch { return new Set() } }, [keepKey, keepVer]) // eslint-disable-line react-hooks/exhaustive-deps
+  const keepRepeat = list => { const n = new Set(keepPairs); list.forEach(r => n.add(repeatPairKey(r.id, r.of))); try { localStorage.setItem(keepKey, JSON.stringify([...n])) } catch { /* storage unavailable */ } setKeepVer(v => v + 1) }
+  const [fixOpen, setFixOpen] = useState(false)
+  const audit = useMemo(() => auditPaper(model, { keep: keepPairs }), [model, keepPairs])   // what the paper really holds: sections, options, answers, repeats
+  const repeats = audit.issues.filter(i => i.repeat)
+  const rowById = useMemo(() => new Map(rows.map(r => [String(r.id), r])), [rows])
+  const rawPrintModel = useMemo(() => (opt.set === 'A' ? model : paperModel(papers, rows, { set: opt.set, seed: testId })), [model, papers, rows, opt.set, testId])
+  // Figures are cleaned (or redrawn) for the printed paper only, in the background; the saved questions keep their pictures.
+  const figCache = useRef(new Map()), [figDone, setFigDone] = useState(() => new Map())   // key (mode|url) → new url
+  const figList = useMemo(() => (opt.figs === 'saved' ? [] : figureUrls(rawPrintModel)), [rawPrintModel, opt.figs])
+  useEffect(() => {
+    let on = true
+    ;(async () => {
+      for (const f of figList) {
+        const key = opt.figs + '|' + f.url
+        if (!on) return
+        if (figCache.current.has(key)) continue
+        const size = f.opt ? { maxW: 420, outW: 420, cap: 90000 } : {}
+        const u = await (opt.figs === 'redraw' ? redrawFigureUrl(f.url, size).catch(() => f.url) : cleanFigureUrl(f.url, size))
+        figCache.current.set(key, u)
+        if (on) setFigDone(new Map(figCache.current))
+      }
+    })()
+    return () => { on = false }
+  }, [figList, opt.figs])
+  const figPending = figList.filter(f => !figDone.has(opt.figs + '|' + f.url)).length
+  const figMap = useMemo(() => {
+    const map = new Map()
+    for (const f of figList) { const u = figDone.get(opt.figs + '|' + f.url); if (u && u !== f.url) map.set(f.url, u) }
+    return map
+  }, [figList, opt.figs, figDone])
+  const printModel = useMemo(() => swapFigures(rawPrintModel, figMap), [rawPrintModel, figMap])
+  // a paper changed in the advanced editor keeps its own copy of the page: swap its pictures too
+  const swapHtml = html => { let h = html; for (const [a, b] of figMap) h = h.split(a).join(b); return h }
   const canEdit = p => isAdmin || paperCleared || isSetter(me, p)   // staff with Paper access may also fix any section's errors
   // As in Mission Sainik: a section's questions are seen only by its setter(s), its checker and the admin; the whole paper and
   // its key only by the admin and the checker. Other teachers see how many questions are in, nothing more.
@@ -167,6 +207,43 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
     if (error) return flash('Not deleted: ' + error.message, true)
     setRows(rs => rs.filter(r => r.id !== q.id))
   }
+  // Saved questions whose Manipuri is still BMEI04 letters ("pesej Asigi"): convert them in place to Unicode Meetei Mayek.
+  const fixBmeiSaved = async list => {
+    if (!list.length || !window.confirm(`Change the Bmei letters in ${list.length} saved question(s) to Unicode Meetei Mayek?`)) return
+    setBusy(true); let done = 0, err = null
+    for (const { id, patch } of list) {
+      const { error } = await supabase.from(T_QUESTIONS).update(patch).eq('id', id)
+      if (error) { err = error; break }
+      done++; setRows(rs => rs.map(r => (r.id === id ? { ...r, ...patch } : r)))
+    }
+    setBusy(false)
+    if (err) flash(`${done} changed, then stopped: ${err.message}`, true); else flash(`${done} question(s) changed to Unicode Meetei Mayek.`)
+  }
+  // Saved figure questions (often phone photos: grey paper, shadows, a strip of page around): clean every picture in place.
+  // redraw: false = clean (white paper, trimmed); true = clean, straighten and trace into fresh sharp lines
+  const cleanFigures = async (list, redraw = false) => {
+    if (!list.length || !window.confirm(redraw
+      ? `Redraw the pictures of ${list.length} figure question(s)? Each picture is straightened and drawn again with clean, sharp lines. Check them after: a very faint or tiny detail can be lost.`
+      : `Clean up the pictures of ${list.length} figure question(s)? Grey paper and shadows become white, and empty borders are cut off.`)) return
+    const fix = (u, opt) => (redraw ? redrawFigureUrl(u, opt ? { outW: 420, cap: 90000 } : {}).catch(() => u) : cleanFigureUrl(u, opt ? { maxW: 420, cap: 90000 } : {}))
+    setBusy(true); let done = 0, err = null
+    for (const r of list) {
+      const patch = {}
+      if (/^data:image\//.test(r.image_data || '')) { const u = await fix(r.image_data, false); if (u !== r.image_data) patch.image_data = u }
+      for (const k of ['option_a', 'option_b', 'option_c', 'option_d']) {
+        if (!hasPicture(r[k])) continue
+        const old = pictureOf(r[k]), u = await fix(old, true)
+        if (u !== old) patch[k] = withPicture(r[k], u)
+      }
+      if (!Object.keys(patch).length) continue
+      const { error } = await supabase.from(T_QUESTIONS).update(patch).eq('id', r.id)
+      if (error) { err = error; break }
+      done++; setRows(rs => rs.map(x => (x.id === r.id ? { ...x, ...patch } : x)))
+    }
+    setBusy(false)
+    const verb = redraw ? 'redrawn' : 'cleaned'
+    if (err) flash(`${done} ${verb}, then stopped: ${err.message}`, true); else flash(`${done} figure question(s) ${verb}.`)
+  }
   const move = async (q, dir) => {
     const list = rows.filter(r => r.subject === q.subject).sort((a, b) => a.position - b.position)
     const i = list.findIndex(r => r.id === q.id), j = i + dir
@@ -208,15 +285,27 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
   }
 
   // ── outputs ──
-  const editKey = `${MISSION_NAME} · ${title}${opt.set !== 'A' ? ' · Set ' + opt.set : ''}`
-  useEffect(() => { let on = true; loadPaperEdit(editKey).then(r => { if (on) setPaperEdit(r.rec || null) }); return () => { on = false } }, [editKey])
+  // The paper editor's saved copy belongs to one class's paper (Udaan, Pragati …), test or practice set, and Set A/B/C.
+  // Older copies were saved without the class, so one class's edited paper printed for every class: such a copy is still used,
+  // but only for the class (or common paper) whose name it carries.
+  const classEditKey = [MISSION_NAME, title, qset.cls, isPractice ? 'Practice' : '', opt.set !== 'A' ? 'Set ' + opt.set : ''].filter(Boolean).join(' · ')
+  const legacyEditKey = `${MISSION_NAME} · ${title}${opt.set !== 'A' ? ' · Set ' + opt.set : ''}`
+  const [editKey, setEditKey] = useState(classEditKey)
+  const loadEdit = useCallback(async () => {
+    const r = await loadPaperEdit(classEditKey)
+    if (r.rec || classEditKey === legacyEditKey) return { key: classEditKey, rec: r.rec || null }
+    const old = await loadPaperEdit(legacyEditKey)
+    return old.rec?.h && legacyEditFits(old.rec.h, qset.cls, isPractice) ? { key: legacyEditKey, rec: old.rec } : { key: classEditKey, rec: null }
+  }, [classEditKey, legacyEditKey, qset.cls, isPractice])
+  useEffect(() => { let on = true; loadEdit().then(x => { if (on) { setEditKey(x.key); setPaperEdit(x.rec) } }); return () => { on = false } }, [loadEdit])
   const needAll = () => {
     if (!model.total) { flash('Add questions first.', true); return false }
+    if (figPending) { flash(`Cleaning the figures for print: ${figPending} left. Press again in a moment.`, true); return false }
     if (!audit.ready && !window.confirm(`The paper is not ready: ${audit.text}\n\nPrint anyway?`)) return false
     return true
   }
   const AUTO_PRINT = '<script>window.onload=()=>(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(()=>window.print(),300))<' + '/script>'
-  const shownHtml = (auto = false) => paperEdit?.h ? withEdits(paperHtml(printModel, head), paperEdit).replace('</body>', (auto ? AUTO_PRINT : '') + '</body>') : paperHtml(printModel, auto ? { ...head, autoPrint: true } : head)
+  const shownHtml = (auto = false) => paperEdit?.h ? swapHtml(withEdits(paperHtml(printModel, head), paperEdit)).replace('</body>', (auto ? AUTO_PRINT : '') + '</body>') : paperHtml(printModel, auto ? { ...head, autoPrint: true } : head)
   const printPaper = () => { if (needAll() && !openDoc(shownHtml(true))) flash('Allow pop-ups to print.', true) }
   const myKey = () => {
     const m = { ...printModel, sections: printModel.sections.filter(s => keyScope.sections.includes(s.subject)) }
@@ -263,7 +352,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
             </div>
             <div className="acts">
               {canSeeAll && <button type="button" className="gold" onClick={() => setPreview(v => !v)} disabled={!model.total}>👁 {preview ? 'Hide paper' : 'Question paper'}</button>}
-              {canSeeAll && <button type="button" onClick={printPaper}>🖨 Print paper</button>}
+              {canSeeAll && <button type="button" onClick={printPaper} title={opt.figs === 'saved' ? 'Figures print as saved' : `Figures are ${opt.figs === 'redraw' ? 'redrawn' : 'cleaned'} for print`}>🖨 Print paper{figPending ? ` (✨ ${figPending})` : ''}</button>}
               {canSeeAll && <button type="button" className="gold" onClick={printKey}>🔑 Answer key</button>}
               {!canSeeAll && keyScope.sections.length > 0 && <button type="button" className="gold" onClick={myKey} disabled={!model.total}>🔑 Answer key</button>}
               {canSeeAll && <button type="button" onClick={wordFile}>📄 Paper .doc</button>}
@@ -308,6 +397,20 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
               {audit.sections.map(x => { const ok = x.state === 'full' && !x.noOptions && !x.noAnswer && !x.dups; return <span key={x.subject} style={{ fontSize: 11.5, fontWeight: 700, padding: '2px 9px', borderRadius: 99, background: ok ? '#dcfce7' : x.state === 'empty' ? '#fee2e2' : '#fef3c7', color: ok ? '#166534' : x.state === 'empty' ? '#991b1b' : '#92400e' }}>{ok ? '✓' : x.state === 'empty' ? '✕' : '!'} {x.subject} {x.have}/{x.wanted}{(x.state === 'empty' || x.state === 'short') && (() => { const who = settersOf(papers.find(p => p.subject === x.subject)); return who.length ? ` · missing: ${who.map(titled).join(' / ')}` : ' · no setter allotted' })()}</span> })}
             </div>}
             {audit.issues.length > 0 && <div style={{ marginTop: 6, fontSize: 12.5 }}>{audit.issues.slice(0, 8).map(i => `Q${i.no} (${i.subject}) ${i.problem}`).join(' · ')}{audit.issues.length > 8 ? ` · +${audit.issues.length - 8} more` : ''}</div>}
+            {repeats.length > 0 && <div style={{ marginTop: 8 }}><Btn kind="gold" onClick={() => setFixOpen(v => !v)}>🛠 {fixOpen ? 'Hide fixer' : `Fix ${repeats.length} repeat${repeats.length === 1 ? '' : 's'}`}</Btn></div>}
+            {fixOpen && repeats.length > 0 && <div role="group" aria-label="Repeat fixer" style={{ marginTop: 8, padding: '8px 10px', borderRadius: 10, background: '#fff', border: '1px solid #fde68a', color: PX.ink }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 6, fontSize: 12.5 }}>
+                <span style={{ flex: 1, minWidth: 220 }}>Same question text, same figure and same four options. If one is a real repeat, delete it or open its section to change it. If they only look alike, keep both.</span>
+                <Btn onClick={() => keepRepeat(repeats.map(i => i.repeat))}>✓ Keep all as they are</Btn>
+              </div>
+              {repeats.map(i => { const r = rowById.get(String(i.repeat.id)), p = papers.find(x => x.subject === i.subject), txt = String(r?.question || '').replace(/\[\[img:[^\]]+\]\]/g, '🖼️').slice(0, 90)
+                return <div key={i.repeat.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '6px 0', borderTop: `1px solid ${PX.line}`, fontSize: 12.5 }}>
+                  <span style={{ flex: 1, minWidth: 220 }}><b>Q{i.no}</b> = <b>Q{i.repeat.ofNo}</b> ({i.subject}){txt ? ` · ${txt}${String(r?.question || '').length > 90 ? '…' : ''}` : ''}</span>
+                  {r && canEdit(p) && <Btn onClick={() => removeQ(r)} disabled={busy}>🗑 Delete Q{i.no}</Btn>}
+                  <Btn onClick={() => { setAdding(null); setViewing(i.subject) }}>✏️ Open {i.subject}</Btn>
+                  <Btn onClick={() => keepRepeat([i.repeat])}>Not a repeat</Btn>
+                </div> })}
+            </div>}
           </div>
         )}
         </div>
@@ -366,7 +469,13 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
               <input type="file" accept=".docx,.txt,.csv" style={{ display: 'none' }} onChange={e => { loadFile(e.target.files?.[0]); e.target.value = '' }} />
               <span className="px-btn ghost">📄 Load a Word or text file</span>
             </label>
-            <textarea className="px-input" aria-label="Paste questions" rows={10} style={{ width: '100%', fontFamily: 'ui-monospace,Consolas,monospace' }} value={pasteText} onChange={e => setPasteText(e.target.value)} placeholder="Paste questions here…" />
+            <textarea className="px-input" aria-label="Paste questions" rows={10} style={{ width: '100%', fontFamily: 'ui-monospace,Consolas,monospace' }} value={pasteText} onChange={e => setPasteText(e.target.value)} onPaste={e => {
+              // Word text in the old Bmei font becomes Unicode Meetei Mayek (and Word equations keep their fractions)
+              const mt = mathPasteText(e); if (mt == null) return
+              e.preventDefault(); const ta = e.target, v = ta.value, at = ta.selectionStart ?? v.length, end = ta.selectionEnd ?? at
+              setPasteText(v.slice(0, at) + mt + v.slice(end)); if (hasBmeiFont(e.clipboardData?.getData('text/html'))) flash('Bmei font text changed to Unicode Meetei Mayek, so it shows on every device.')
+            }} placeholder="Paste questions here…" />
+            <BmeiDetectBar text={pasteText} onConvert={t => { setPasteText(t); flash('Changed to Unicode Meetei Mayek. Check the preview, then save.') }} />
             <TextCheck who={me} where="Navodaya builder" text={pasteText} parsed={parsedPaste} />
             {pasteText.trim() && <div style={{ marginTop: 10 }}><PastePreview questions={parsedPaste.questions} errors={parsedPaste.errors} startNo={section.start + section.items.length} title={`Section ${section.letter}: ${adding}`} /></div>}
           </>}
@@ -383,8 +492,20 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
         const edit = canEdit(p)
         if (!s || !canSee(p)) return null
         const shown = filterQuestions(s.items, qf).map(q => ({ q, i: s.items.indexOf(q) }))
+        const ids = new Set(s.items.map(q => q.id))
+        const figRows = edit ? rows.filter(r => ids.has(r.id) && (/^data:image\//.test(r.image_data || '') || ['option_a', 'option_b', 'option_c', 'option_d'].some(k => hasPicture(r[k])))) : []
+        const bmeiFixes = edit ? rows.filter(r => ids.has(r.id)).map(r => ({ id: r.id, patch: bmeiRowFix(r) })).filter(x => x.patch) : []
         return (
           <PremiumCard title={`Section ${s.letter} · ${s.subject}`} subtitle={`${s.items.length} questions · Q ${s.start}–${s.end}`} right={<Btn onClick={() => setViewing(null)}>Close</Btn>}>
+            {bmeiFixes.length > 0 && <div role="alert" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginBottom: 10, padding: '9px 12px', borderRadius: 12, background: '#fff7e6', border: '1px solid #f1d9a8', fontSize: 13.5 }}>
+              <span>⚠️ <b>{bmeiFixes.length} saved question{bmeiFixes.length === 1 ? '' : 's'}</b> still have <b>Bmei font</b> letters (for example “pesej Asigi”), which show as English letters on phones and in the paper.</span>
+              <Btn kind="gold" onClick={() => fixBmeiSaved(bmeiFixes)} disabled={busy}>ꯃ Convert {bmeiFixes.length} to Meetei Mayek</Btn>
+            </div>}
+            {figRows.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginBottom: 10, padding: '9px 12px', borderRadius: 12, background: '#f3f8ff', border: '1px solid #c9dcf7', fontSize: 13.5 }}>
+              <span>🖼️ <b>{figRows.length} figure question{figRows.length === 1 ? '' : 's'}</b> here. Photos and scans print grey and rough. <b>Clean up</b> whitens the paper; <b>Redraw</b> also straightens each figure and draws it again with sharp lines (✏️ on a question redraws just that one).</span>
+              <Btn onClick={() => cleanFigures(figRows)} disabled={busy}>✨ Clean up figures</Btn>
+              <Btn kind="gold" onClick={() => cleanFigures(figRows, true)} disabled={busy}>✏️ Redraw all figures</Btn>
+            </div>}
             {s.items.length > 2 && <QuestionFilterBar list={s.items} value={qf} onChange={setQf} shown={shown.length} />}
             <div style={{ display: 'grid', gap: 8 }}>
               {shown.map(({ q, i }) => (
@@ -404,6 +525,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
                       <button type="button" className="px-btn ghost" aria-label="Move up" onClick={() => move(q, -1)} disabled={i === 0}>↑</button>
                       <button type="button" className="px-btn ghost" aria-label="Move down" onClick={() => move(q, 1)} disabled={i === s.items.length - 1}>↓</button>
                       <button type="button" className="px-btn ghost" aria-label="Delete question" onClick={() => removeQ(q)} style={{ color: PX.bad }}>✕</button>
+                      {figRows.some(r => r.id === q.id) && <button type="button" className="px-btn ghost" aria-label="Redraw this figure" title="Redraw this question's figures with clean, sharp lines" onClick={() => cleanFigures(figRows.filter(r => r.id === q.id), true)} disabled={busy}>✏️</button>}
                     </div>
                   )}
                 </div>
@@ -413,7 +535,7 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
         )
       })()}
 
-      {editor && <PaperPreview html={paperHtml(printModel, head)} title={editKey} isAdmin={isAdmin || paperCleared} onClose={() => { setEditor(false); loadPaperEdit(editKey).then(r => setPaperEdit(r.rec || null)) }} />}
+      {editor && <PaperPreview html={paperHtml(printModel, head)} title={editKey} isAdmin={isAdmin || paperCleared} onClose={() => { setEditor(false); loadEdit().then(x => { setEditKey(x.key); setPaperEdit(x.rec) }) }} />}
 
       {preview && canSeeAll && (
         <PremiumCard title="Full paper" subtitle="This is what prints. Change the layout here.">
@@ -426,6 +548,9 @@ export function QuestionMakerTab({ ask = false, onAsked, tests, testId, setTestI
               {[11, 12, 13, 14, 15, 16].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
             <label>Options <select className="px-input" style={{ width: 'auto' }} value={opt.options} onChange={e => setOpt({ ...opt, options: e.target.value })}>
               <option value="auto">Automatic (2 rows where they fit)</option><option value="two">Always 2 rows (2 × 2)</option><option value="four">All 4 in one row</option><option value="one">One per line</option></select></label>
+            <label title="Only the printed paper changes; the saved questions keep their pictures">Figures <select className="px-input" style={{ width: 'auto' }} value={opt.figs} onChange={e => setOpt({ ...opt, figs: e.target.value })}>
+              <option value="clean">✨ Clean up when printing</option><option value="redraw">✏️ Redraw when printing</option><option value="saved">As saved</option></select></label>
+            {figPending > 0 && <span style={{ color: PX.sub }}>Preparing {figPending} figure{figPending === 1 ? '' : 's'}…</span>}
           </div>
           <details style={{ marginBottom: 10 }}>
             <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>Instructions on the paper</summary>

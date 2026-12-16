@@ -7,7 +7,7 @@ import ScanFigure from './ScanFigure'
 import { MATH_TOOLS, PaperPreview, blankCard } from './MultiQuestionAdder'
 import EquationEditor from './EquationEditor'
 import WordPreview from './WordPreview'
-import { figFromFile, svgToJpeg } from './lib/figImage'
+import { figFromFile, svgToJpeg, FIGURE_PIC, OPTION_PIC } from './lib/figImage'
 import { hasPicture, pictureOf, withPicture, withoutPicture, withPictureRaw, withoutPictureRaw, mathPlain } from './lib/mathText'
 import { vennPresetSvg, VENN_PRESETS } from './lib/vennSvg'
 
@@ -97,8 +97,8 @@ export default function QuestionEditor({ chapters = [], list, startIndex = 0, st
 
   const pickImg = async (file, opt) => {
     try {
-      if (opt) { const u = await figFromFile(file, { maxW: 260, quality: 0.72, cap: 60000, label: 'Option picture' }); upd({ [opt]: withPicture(card[opt], u) }) }
-      else upd({ image: await figFromFile(file), type: card.type === 'normal' ? 'figure' : card.type })
+      if (opt) { const u = await figFromFile(file, OPTION_PIC); upd({ [opt]: withPicture(card[opt], u) }) }
+      else upd({ image: await figFromFile(file, FIGURE_PIC), type: card.type === 'normal' ? 'figure' : card.type })
     } catch (e) { setErr(e.message) }
   }
   // Paste a picture (Ctrl+V / a screenshot / a copied Word figure): into the option whose box you are in, otherwise as the question's figure.
@@ -244,7 +244,7 @@ export default function QuestionEditor({ chapters = [], list, startIndex = 0, st
         <span style={{ fontSize: 12.5, color: probs.length ? '#b45309' : PX.sub, flex: '1 1 160px' }}>{probs.length ? 'Still needed: ' + probs.join(', ') : 'Ctrl+S saves · Ctrl+Enter saves and goes to the next question'}</span>
       </div>
 
-      {scan && <ScanFigure title={scan.opt ? `Scan a picture for option ${scan.opt.toUpperCase()}` : 'Scan a figure'} {...(scan.opt ? { maxW: 260, quality: 0.72, cap: 60000, label: 'Option picture' } : {})} onClose={() => setScan(null)} onDone={u => { const t = scan; setScan(null); if (t.opt) upd({ [t.opt]: withPicture(card[t.opt], u) }); else upd({ image: u, type: card.type === 'normal' ? 'figure' : card.type }) }} />}
+      {scan && <ScanFigure title={scan.opt ? `Scan a picture for option ${scan.opt.toUpperCase()}` : 'Scan a figure'} {...(scan.opt ? OPTION_PIC : {})} onClose={() => setScan(null)} onDone={u => { const t = scan; setScan(null); if (t.opt) upd({ [t.opt]: withPicture(card[t.opt], u) }); else upd({ image: u, type: card.type === 'normal' ? 'figure' : card.type }) }} />}
       {presetFor && (
         <div onClick={() => setPresetFor(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(14,32,63,.55)', zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
           <div role="dialog" aria-label="Venn relationship diagrams" onClick={e => e.stopPropagation()} style={{ width: 'min(520px,100%)', maxHeight: '86vh', overflow: 'auto', background: '#fff', borderRadius: 20, padding: 16 }}>

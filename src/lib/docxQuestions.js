@@ -5,6 +5,7 @@
 import JSZip from 'jszip'
 import { ommlToMarkup } from './wordMath.js'
 import { withPicture } from './mathText.js'
+import { bmeiToUnicode } from '../mayekSegments.js'
 
 export const IMG_MARK = /⟦IMG(\d+)⟧/g
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml' }
@@ -23,6 +24,33 @@ function numberingMap(xml) {
   for (const m of String(xml || '').matchAll(/<w:num\b[^>]*>[\s\S]*?<\/w:num>/g)) num.set(attr(m[0], 'w:numId'), attr((/<w:abstractNumId\b[^>]*>/.exec(m[0]) || [''])[0], 'w:val'))
   return (numId, ilvl) => (abs.get(num.get(numId)) || {})[ilvl] || ''
 }
+// ── text typed in the old BMEI04 font: its Meetei letters sit on Latin keys ("pesej Asigi"), so it is turned into Unicode
+// Meetei Mayek here, or the paper, the CBT and every phone show Latin letters. Word often keeps the font only on a style.
+const B0 = '\uE000', B1 = '\uE001'
+const isBmei = f => /bmei/i.test(f || '')
+const runFont = xml => { const m = /<w:rFonts\b[^>]*>/.exec(xml || ''); return m ? (attr(m[0], 'w:ascii') || attr(m[0], 'w:hAnsi') || attr(m[0], 'w:cs') || attr(m[0], 'w:eastAsia')) : '' }
+function styleFontMap(xml) {
+  const src = String(xml || ''), byId = new Map()
+  const dd = /<w:docDefaults\b[\s\S]*?<\/w:docDefaults>/.exec(src), dflt = dd ? runFont(dd[0]) : ''
+  for (const m of src.matchAll(/<w:style\b[^>]*>[\s\S]*?<\/w:style>/g)) {
+    const rpr = /<w:rPr>[\s\S]*?<\/w:rPr>/.exec(m[0]), base = /<w:basedOn\b[^>]*>/.exec(m[0])
+    byId.set(attr(m[0], 'w:styleId'), { font: rpr ? runFont(rpr[0]) : '', base: base ? attr(base[0], 'w:val') : '' })
+  }
+  const of = id => { for (let i = 0; id && i < 10; i++) { const st = byId.get(id); if (!st) break; if (st.font) return st.font; id = st.base } return '' }
+  return (rStyle, pStyle) => of(rStyle) || of(pStyle) || dflt
+}
+// Mark the text of every BMEI04 run in a paragraph (B0 … B1) so it can be converted once the line is read.
+function markBmei(para, fontFor) {
+  const ps = /<w:pStyle\b[^>]*>/.exec((/<w:pPr>[\s\S]*?<\/w:pPr>/.exec(para) || [''])[0])
+  const pStyle = ps ? attr(ps[0], 'w:val') : ''
+  return para.replace(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g, r => {
+    const rpr = (/<w:rPr>[\s\S]*?<\/w:rPr>/.exec(r) || [''])[0], rs = /<w:rStyle\b[^>]*>/.exec(rpr)
+    if (!isBmei(runFont(rpr) || fontFor(rs ? attr(rs[0], 'w:val') : '', pStyle))) return r
+    return r.replace(/(<w:t(?:\s[^>]*)?>)([\s\S]*?)(<\/w:t>)/g, (m, a, t, b) => (t ? a + B0 + t + B1 + b : m))
+  })
+}
+export const convertBmeiMarks = s => String(s).replace(new RegExp(B1 + '([ \\t]*)' + B0, 'g'), '$1').replace(new RegExp(B0 + '([^' + B1 + ']*)' + B1, 'g'), (m, t) => bmeiToUnicode(t)).replace(/[\uE000\uE001]/g, '')
+
 const letter = (n, upper) => { let s = '', k = n; while (k > 0) { s = String.fromCharCode(97 + ((k - 1) % 26)) + s; k = Math.floor((k - 1) / 26) } return upper ? s.toUpperCase() : s }
 
 // → { lines: string[], images: [{ id, name, mime, bytes, supported }] , used: number } — images in order of first use.
@@ -32,6 +60,7 @@ export async function extractDocx(data) {
   const xml = await doc.async('string')
   const relsXml = zip.file('word/_rels/document.xml.rels') ? await zip.file('word/_rels/document.xml.rels').async('string') : ''
   const fmtOf = numberingMap(zip.file('word/numbering.xml') ? await zip.file('word/numbering.xml').async('string') : '')
+  const fontFor = styleFontMap(zip.file('word/styles.xml') ? await zip.file('word/styles.xml').async('string') : '')
   const rel = new Map(); for (const m of relsXml.matchAll(/<Relationship\b[^>]*>/g)) rel.set(attr(m[0], 'Id'), attr(m[0], 'Target'))
   const images = [], byRid = new Map(), counters = new Map(), lines = []
   const imageFor = async rid => {
@@ -47,7 +76,7 @@ export async function extractDocx(data) {
   for (const p of body.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)) {
     // Word equations: keep fractions, powers and roots as maths markup (a flat read turned "1/3 of 24" into "13 of 24")
     // superscript / subscript runs (a typed fraction 3¹⁄₂, a power x², “10th”) are marked so the fraction or power is kept, not flattened into “31⁄2”
-    const marked = p[0].replace(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g, r => { const v = /<w:vertAlign\s+w:val="(superscript|subscript)"/.exec(r); if (!v) return r; const txt = [...r.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(m => m[1]).join(''); return txt ? `<w:t>⟪${v[1] === 'superscript' ? '^' : '_'}${txt}⟫</w:t>` : r })
+    const marked = markBmei(p[0], fontFor).replace(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g, r => { const v = /<w:vertAlign\s+w:val="(superscript|subscript)"/.exec(r); if (!v) return r; const txt = [...r.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(m => m[1]).join(''); return txt ? `<w:t>⟪${v[1] === 'superscript' ? '^' : '_'}${txt}⟫</w:t>` : r })
     const para = marked.replace(/<m:oMathPara\b[\s\S]*?<\/m:oMathPara>|<m:oMath\b[\s\S]*?<\/m:oMath>/g, m => `<w:t>${ommlToMarkup(m).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</w:t>`); let out = ''
     const np = /<w:numPr>[\s\S]*?<\/w:numPr>/.exec(para)
     if (np) {
@@ -64,6 +93,7 @@ export async function extractDocx(data) {
       else if (tag === '<w:tab/>' || tag === '<w:br/>') out += ' '
       else { const n = await imageFor(attr(tag, 'r:embed') || attr(tag, 'r:id')); if (n) out += ` ⟦IMG${n}⟧ ` }
     }
+    out = convertBmeiMarks(out)
     out = out.replace(/⟪\^([^⟫]*)⟫\s*[⁄/]\s*⟪_([^⟫]*)⟫/g, '\\frac{$1}{$2}').replace(/⟪\^([^⟫]*)⟫/g, '^{$1}').replace(/⟪_([^⟫]*)⟫/g, '_{$1}')
     out = out.replace(/\s+/g, ' ').trim()
     if (out) lines.push(out)

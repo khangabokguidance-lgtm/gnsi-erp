@@ -7,7 +7,14 @@ export const candidateKey = key
 
 // → the `admissions` row to insert. RMS has no matching course in Admissions, so its course is left for staff to choose.
 export function applicationFromCandidate(c, exam, { gcc, session }) {
-  const courseKey = exam?.course ?? ''
+  let courseKey = exam?.course ?? ''
+  // Common Entrance Test: one test for several courses, so the candidate's own course decides.
+  if (exam?.exam_type === 'Common Entrance Test') {
+    let d = c.reg_details
+    if (typeof d === 'string') { try { d = JSON.parse(d) } catch { d = null } }
+    const k = String(d?.course || '').toLowerCase()
+    courseKey = /navod/.test(k) ? 'navodaya' : /sainik/.test(k) ? 'sainik' : /rms/.test(k) ? 'rms' : /comb/.test(k) ? '' : 'unknown'
+  }
   const course = courseKey === 'rms' ? null : (COURSE_BY_KEY[courseKey] ?? null)
   return {
     gcc_no: parseInt(gcc, 10), applicant_name: String(c.student_name || '').trim(), dob: c.dob || null, gender: GENDER[c.gender] || c.gender || null,

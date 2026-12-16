@@ -10,7 +10,7 @@ const DEFAULT_QUICK = ['dashboard', 'studentshub', 'feeshub', 'attendance', 'hos
 const GROUP_TITLES = { CORE: 'Students & Admissions', FINANCE: 'Fees & Finance', ACADEMIC: 'Academics', PEOPLE: 'Staff & Hostel', OPERATIONS: 'Front Office', MANAGEMENT: 'Management' }
 const PREVIEW = 8 // two rows of four, then "View All"
 // Shorter names for the icon grid so every label fits in two lines.
-const SHORT = { construction: 'Campus Works', questionbankviewer: 'QB Viewer', studentfeeledger: 'Fee Ledger', bulkadmission: 'Bulk Admission', faceattendance: 'Face Attendance', website: 'Website', studymaterial: 'Study Material', studentshub: 'Students', examshub: 'Exams', adminhub: 'Admin' }
+const SHORT = { construction: 'Campus Works', questionbankviewer: 'QB Viewer', studentfeeledger: 'Fee Ledger', bulkadmission: 'Bulk Admission', faceattendance: 'Face Attendance', website: 'Website', studymaterial: 'Study Material', studentshub: 'Students', formcollection: 'Forms', examshub: 'Exams', adminhub: 'Admin' }
 const short = it => SHORT[it.id] || it.label
 
 const CSS = `

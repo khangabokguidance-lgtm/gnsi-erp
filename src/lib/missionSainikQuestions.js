@@ -40,6 +40,11 @@ export function dupKey(q) {
   return nrm(q?.question) + '\u0001' + [...opts].sort().join('\u0002') + pic
 }
 
+// "Read the passage …" / "Read the following passage carefully …" / Meetei Mayek ꯄꯦꯁꯦꯖ — a passage is coming.
+const PASSAGE_CUE = /\bpassage\b|ꯄꯦꯁꯦꯖ|\bpesej\b/i
+// A short instruction line that only announces the passage (not part of the passage text itself).
+const isPassageCue = l => PASSAGE_CUE.test(l) && l.length < 160 && !/^passage\s*[:-]/i.test(l)
+
 // needAnswer: false for the Practice bank, where the answer key may be added later.
 export function parseQuestions(text, { needAnswer = true } = {}) {
   const out = [], errors = []
@@ -55,7 +60,7 @@ export function parseQuestions(text, { needAnswer = true } = {}) {
     else out.push(cur)
     cur = null; field = null
   }
-  let lastNo = null, count = 0, stmtNo = null
+  let lastNo = null, count = 0, stmtNo = null, matchRows = false
   const all = String(normalizeOptionLabels(text) || '').split(/\r?\n/).map(r => r.trim()).filter(Boolean)
   const optAhead = i => {   // option A comes before any other numbered line
     for (const l of all.slice(i + 1, i + 4)) { if (/^\(?A\s*[.):]/i.test(l)) return true; if (/^(?:Q(?:uestion)?\s*\d*|\d+)\s*[.):-]/i.test(l)) return false }
@@ -65,8 +70,10 @@ export function parseQuestions(text, { needAnswer = true } = {}) {
   // run of text before question 1, that text is the first passage; short titles and headings stay ignored.
   const first = all.findIndex(l => /^(?:Q(?:uestion)?\s*\d*|\d+)\s*[.):-]/i.test(l))
   const lead = first > 0 ? all.slice(0, first) : []
-  if (lead.join(' ').length >= 150 && !lead.some(l => /^(?:end\s*)?passage\s*[:-]/i.test(l)) && all.slice(first).some(l => /^(?:end\s*passage|passage\s*[:-])/i.test(l))) {
-    passage = lead.join(' '); field = 'passage'
+  // Without markers, a lead that names a passage ("Read the passage …", ꯄꯦꯁꯦꯖ) is a passage too; long instructions are not.
+  const leadIsPassage = all.slice(first).some(l => /^(?:end\s*passage|passage\s*[:-])/i.test(l)) || lead.some(isPassageCue)
+  if (lead.join(' ').length >= 150 && !lead.some(l => /^(?:end\s*)?passage\s*[:-]/i.test(l)) && leadIsPassage) {
+    passage = lead.filter(l => !isPassageCue(l)).join(' ') || lead.join(' '); field = 'passage'
   }
   for (let li = passage ? first : 0; li < all.length; li++) {
     const ln = all[li]
@@ -82,10 +89,15 @@ export function parseQuestions(text, { needAnswer = true } = {}) {
       cur.question = (cur.question + '\n' + ln).trim(); stmtNo = num; continue
     }
     if (mq && !/^(ans|exp|topic|level|difficulty)/i.test(ln) && (!inNotes || optAhead(li))) {
-      m = [mq[0], mq[3]]; lastNo = num; count++; stmtNo = null
+      m = [mq[0], mq[3]]; lastNo = num; count++; stmtNo = null; matchRows = false
       push(); cur = { question: m[1].trim(), option_a: '', option_b: '', option_c: '', option_d: '', answer: '', explanation: '', topic: '', difficulty: null, ...(passage ? { passage } : {}) }; field = 'question'; continue
     }
     if (!cur) { if (field === 'passage' && !/^end\s*passage/i.test(ln)) passage = (passage + ' ' + ln).trim(); continue }
+    // A passage between questions without a "Passage:" marker: once a question has all four options, a "Read the passage"
+    // line or a paragraph-long line (not "Directions …") starts a new passage (it used to be glued onto option D, or dropped after "Ans:").
+    if ((field === null || field === 'option_d') && cur.option_d && !answerOf(ln) && !/^\(?[A-D]\s*[.):]/i.test(ln) && !/^(?:exp(?:lanation)?|solution|topic|level|difficulty)\s*[:-]/i.test(ln) && (isPassageCue(ln) || (ln.length >= 200 && !/^directions?\b/i.test(ln)))) {
+      push(); passage = isPassageCue(ln) ? '' : ln; field = 'passage'; continue
+    }
     let ln2 = ln
     const tail = /^(.*\S)\s+((?:ans(?:wer)?|correct\s*answer)\s*[:\-–—.=]+\s*(?:option\s*)?\(?[A-Da-d]\)?)\s*$/i.exec(ln)   // "(D) 4  Ans: B" on one line
     if (tail && /^\(?[A-Da-d]\s*[.):]/.test(ln)) { ln2 = tail[1]; cur.answer = answerOf(tail[2]) || cur.answer }
@@ -93,10 +105,11 @@ export function parseQuestions(text, { needAnswer = true } = {}) {
     if (field === 'question' && !cur.option_a && MATCH_CUE.test(cur.question) && isMatchRow(ln)) {
       let n = 0
       for (const l of all.slice(li)) {
-        if (/^Q(?:uestion)?\s*\d+\s*[.):-]/i.test(l)) break
+        if (/^Q(?:uestion)?\s*\d+\s*[.):-]/i.test(l) || answerOf(l)) break   // count only this question's own lines, not the next questions' options
         const il = splitInlineOptions(l); n += il ? il.length : /^\(?[A-Da-d]\s*[.):]/.test(l) ? 1 : 0
       }
-      if (n >= 7) { cur.question = (cur.question + '\n' + ln).trim(); continue }
+      // the first row needs 3+ rows and 4 options after it (7 lettered lines); once rows have started, later rows only need the 4 options to still follow
+      if (n >= (matchRows ? 5 : 7)) { matchRows = true; cur.question = (cur.question + '\n' + ln).trim(); continue }
     }
     const inl = splitInlineOptions(ln2)
     if (inl) { for (const [L, t] of inl) cur['option_' + L.toLowerCase()] = t; field = 'option_' + inl[inl.length - 1][0].toLowerCase(); continue }

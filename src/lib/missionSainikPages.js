@@ -26,6 +26,10 @@ const PAGE_CSS = `@page{size:A4;margin:0}
 
 const HEAD = '.sec,.ins,.pass,.by'
 const FIG_ROWS = 4   // figure questions per piece
+// The browser's print layout can come out a little taller than the on-screen layout measured here (text metrics, scaling), and pages are
+// packed right up to the edge — so the last block of a column then slid into a 3rd column and was clipped. Pages are therefore measured
+// with this much room kept free at the bottom; the room is given back in the finished pages, so printing has a safety margin.
+export const SLACK = '6mm'
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()))
 
 // html: a full paper document (as the builder's `shell` makes it, without the auto-print script).
@@ -95,11 +99,14 @@ async function paginateSheet(d, sheet, body, cols, { sizes, minScale, shrinkTo }
   // Bounding boxes, not scrollWidth: they stay right when the page is shrunk with zoom.
   // A block can be split across two columns, so its own box is not enough: look at its parts (each row / line block) too.
   const overflows = (c, g) => { const r = c.getBoundingClientRect(); return g.some(n => [n, ...n.children].some(e => [...e.getClientRects()].some(b => b.width > 0 && (b.left >= r.right - 2 || b.top >= r.bottom - 1)))) }
+  // Safety net, checked on the finished pages with every nested element: anything that still sits in a 3rd column (it would be clipped
+  // at the page edge when printed) is moved, with everything after it, to the top of the next page. Runs until nothing spills.
+  const spills = (c, n) => { const r = c.getBoundingClientRect(); return [n, ...n.querySelectorAll('*')].some(e => [...e.getClientRects()].some(b => b.width > 0 && (b.left >= r.right - 2 || b.top >= r.bottom - 1))) }
   let pages = []
   const layout = scale => {
     pages = []
     const zoom = scale === 1 ? '' : String(scale)
-    const add = cls => { const p = make(cls); if (zoom) { p.h.style.zoom = zoom; p.c.style.zoom = zoom } pages.push(p); return p }
+    const add = cls => { const p = make(cls); if (zoom) { p.h.style.zoom = zoom; p.c.style.zoom = zoom } p.c.style.marginBottom = SLACK; pages.push(p); return p }
     fronts.forEach(f => { const p = add('front'); p.c.append(f) })
     let cur = add('')
     pre.forEach(n => cur.h.append(n))
@@ -114,6 +121,15 @@ async function paginateSheet(d, sheet, body, cols, { sizes, minScale, shrinkTo }
         cur = add(''); mount(); cur.c.append(...g)
       }
     }
+    for (let i = 0, guard = 0; i < pages.length && guard < 400; i++, guard++) {
+      const p = pages[i]; if (p.pg.classList.contains('front') || p.pg.classList.contains('blank')) continue
+      const kids = [...p.c.children], at = kids.findIndex(k => spills(p.c, k))
+      if (at < 0 || kids.length < 2) continue   // nothing spills (or a single block taller than a page: nothing more to move)
+      const at2 = at === 0 ? 1 : at, moved = kids.slice(at2)
+      let nx = pages[i + 1]
+      if (!nx || nx.pg.classList.contains('front') || nx.pg.classList.contains('blank')) { nx = make(''); if (zoom) { nx.h.style.zoom = zoom; nx.c.style.zoom = zoom } nx.c.style.marginBottom = SLACK; pages.splice(i + 1, 0, nx); mount() }
+      nx.c.prepend(...moved); i--   // look at this page again, then the next one
+    }
     return pages.length
   }
   let scale = 1, n = layout(1), target = pickTarget(n, sizes)
@@ -127,6 +143,7 @@ async function paginateSheet(d, sheet, body, cols, { sizes, minScale, shrinkTo }
     if (!target) { scale = minScale; n = layout(minScale) }
   }
   const final = target || n
+  pages.forEach(p => { p.c.style.marginBottom = '' })   // give the kept-free room back: the finished page has it as spare space
   // pad to the exact page count with ROUGH WORK pages, then number every page
   while (pages.length < final) {
     const p = make('blank'); p.c.innerHTML = '<div class="rw">ROUGH WORK</div><div class="ln"></div>'; pages.push(p)
