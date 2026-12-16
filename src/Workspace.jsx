@@ -52,7 +52,7 @@ export default function Workspace({ currentUser }) {
       {tabs.map(d => (
         <div key={d.id} style={{ display: active === d.id ? 'block' : 'none' }}>
           <Suspense fallback={<div style={{ padding: 24 }}>Opening…</div>}>
-            <WorkspaceWriter doc={d} me={me} isAdmin={isAdminRole(currentUser?.role)} importFile={d.importFile} onBack={() => (d.folder_id ? setActive('files') : setSaving({ doc: d, then: 'files' }))} onSave={() => setSaving({ doc: d })} onTitle={t => retitle(d.id, t)} />
+            <WorkspaceWriter doc={d} me={me} isAdmin={isAdminRole(currentUser?.role)} importFile={d.importFile} visible={active === d.id} onMeta={() => setRev(r => r + 1)} onBack={() => (d.folder_id ? setActive('files') : setSaving({ doc: d, then: 'files' }))} onSave={() => setSaving({ doc: d })} onTitle={t => retitle(d.id, t)} />
           </Suspense>
         </div>
       ))}

@@ -242,7 +242,7 @@ const FONTS = ['Bmei04', 'Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Verd
 const SIZES = ['9pt', '10pt', '11pt', '12pt', '14pt', '16pt', '18pt', '24pt', '32pt']
 const MARGINS = { Normal: 20, Narrow: 12, Wide: 30 }
 
-export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile = null, onBack, onSave, onTitle }) {
+export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile = null, visible = true, onMeta, onBack, onSave, onTitle }) {
   const ydoc = useMemo(() => new Y.Doc(), [doc.id])
   const [status, setStatus] = useState('connecting')
   const [title, setTitle] = useState(doc.title)
@@ -365,7 +365,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     const m = ydoc.getMap('settings')
     if (m.get('tplDone')) return
     m.set('tplDone', true)
-    if (editor.isEmpty) editor.commands.setContent(templateHtml(doc.template))
+    if (editor.isEmpty) { editor.commands.setContent(templateHtml(doc.template)); setTimeout(writeMeta, 400) }
     Object.entries(LETTERHEAD).forEach(([k, v]) => m.set(k, v))
     supabase.from('workspace_docs').update({ template: null }).eq('id', doc.id).then(() => {})
   }, [ready, editor])
@@ -381,6 +381,13 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
 
   saveRef.current = saveNow
 
+  // Keep the Files-page preview current: write it right after a template/upload is filled in, and the moment this tab is left.
+  const writeMeta = async () => {
+    if (!editor || editor.isEmpty) return
+    await supabase.from('workspace_docs').update({ body_text: editor.getText().slice(0, 200000), thumb: thumbOf(editor.getJSON()), updated_at: new Date().toISOString() }).eq('id', doc.id)
+    onMeta?.()
+  }
+  useEffect(() => { if (!visible) writeMeta() }, [visible]) // eslint-disable-line
   useEffect(() => {
     if (!ready || !editor || doc.thumb || editor.isEmpty) return
     supabase.from('workspace_docs').update({ thumb: thumbOf(editor.getJSON()) }).eq('id', doc.id).then(() => {})
@@ -401,7 +408,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
       const { docxToHtml, importSummary } = await import('./lib/workspaceDocxImport')
       const { html, stats } = await docxToHtml(await f.arrayBuffer(), { mode })
       editor.chain().focus().insertContent(html).run()
-      setNotice(importSummary(f.name, stats, mode))
+      setNotice(importSummary(f.name, stats, mode)); setTimeout(writeMeta, 400)
     } catch (err) { setNotice('Could not open this file: ' + err.message) }
   }
   useEffect(() => {
