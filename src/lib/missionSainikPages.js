@@ -32,7 +32,7 @@ const FIG_ROWS = 4   // figure questions per piece
 // The browser's print layout can come out a little taller than the on-screen layout measured here (text metrics, scaling), and pages are
 // packed right up to the edge — so the last block of a column then slid into a 3rd column and was clipped. Pages are therefore measured
 // with this much room kept free at the bottom; the room is given back in the finished pages, so printing has a safety margin.
-export const SLACK = '6mm'
+export const SLACK = '12mm'
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()))
 
 // html: a full paper document (as the builder's `shell` makes it, without the auto-print script).
