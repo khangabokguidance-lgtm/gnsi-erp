@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { supabase } from './supabase'
-import { canUseMayekMaker } from './lib/navodayaMayek'
 import { loadSystemSettings, useSystemSettings, loginPolicy, sysValue } from './systemSettings'
 import './privateFiles'
 
@@ -1124,7 +1123,7 @@ function AppInner() {
     // linked profile, not gated by the permission matrix like admin tools —
     // the component itself only exposes enrollment management to admins.
     if (key === 'faceattendance') return canSeeFaceAttendance(currentUser, isAdmin)
-    if (key === 'navodayamayek') return canUseMayekMaker(currentUser)   // admins and assigned Computer Staffs only
+    if (key === 'navodayamayek') return true   // the page itself checks: admins, Computer Staffs and the teachers an admin ticked
     if (isAdmin) return true
     if (key === HUB_ID) return canSeeHub(k => hubTabAllowed(k, permMap[k]))
     // Learning Hub tabs: staff get view tabs on read access; tabs that create / run things need edit-type rights too

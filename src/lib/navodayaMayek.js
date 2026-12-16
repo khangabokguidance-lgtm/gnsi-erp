@@ -4,8 +4,16 @@
 import { hasMsAdminRole } from '../missionSainikData.js'
 import { isAdminRole } from '../roles.js'
 
-// Assigned computer staff (role "Computer Staffs") and admins. Everyone else does not see the module.
-export const canUseMayekMaker = user => !!user && (isAdminRole(user.role) || hasMsAdminRole(user.role))
+// Who may use the maker: admins, the role "Computer Staffs", and teachers the admin ticked by name (one setting, names split by "|").
+export const MAKER_STAFF_KEY = 'navodaya_mayek_staff'
+export const parseStaff = value => [...new Set(String(value || '').split('|').map(x => x.trim()).filter(Boolean))]
+export const serializeStaff = names => parseStaff((names || []).join('|')).sort((a, b) => a.localeCompare(b)).join('|')
+export const isRoleAllowed = user => !!user && (isAdminRole(user.role) || hasMsAdminRole(user.role))
+export const canUseMayekMaker = (user, assigned = '', me = '') => {
+  if (isRoleAllowed(user)) return true
+  const low = x => String(x || '').trim().toLowerCase(), who = [me, user?.name].map(low).filter(Boolean)
+  return parseStaff(assigned).some(n => who.includes(low(n)))
+}
 
 // Class 6 entrance (JNVST) pattern: 80 questions, 100 marks, 2 hours.
 export const SECTIONS = [

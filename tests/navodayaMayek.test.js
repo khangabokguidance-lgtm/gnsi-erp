@@ -48,3 +48,13 @@ test('progress counts the questions of each section against the pattern', () => 
   assert.deepEqual(p.map(x => [x.key, x.have, x.q]), [['mental', 2, 40], ['arithmetic', 0, 20], ['language', 1, 20]])
   assert.equal(SECTIONS.reduce((s, x) => s + x.q, 0), 80)
 })
+
+test('a teacher the admin ticked by name may use the maker', async () => {
+  const { serializeStaff, parseStaff } = await import('../src/lib/navodayaMayek.js')
+  const value = serializeStaff(['Sandhya', 'Kabiraj', 'Sandhya'])
+  assert.deepEqual(parseStaff(value), ['Kabiraj', 'Sandhya'])
+  assert.equal(canUseMayekMaker({ role: 'Teacher', name: 'Kabiraj' }, value), true)
+  assert.equal(canUseMayekMaker({ role: 'Teacher', name: 'Someone' }, value, 'sandhya'), true)   // staff name, any case
+  assert.equal(canUseMayekMaker({ role: 'Teacher', name: 'Someone' }, value), false)
+  assert.equal(canUseMayekMaker({ role: 'Teacher', name: 'Someone' }, ''), false)
+})
