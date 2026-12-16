@@ -36,7 +36,7 @@ export default function Workspace({ currentUser }) {
   const retitle = (id, title) => setTabs(t => t.map(x => (x.id === id ? { ...x, title } : x)))
 
   return (
-    <div>
+    <div data-ti-skip data-rt-skip>
       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', borderBottom: '1px solid #d3d9e4', marginBottom: 10 }}>
         <button type="button" onClick={() => setActive('files')} style={{ ...TAB, background: active === 'files' ? '#fff' : '#f3f5f9', fontWeight: 800, color: '#1e3a5f' }}>🗂 Files</button>
         {tabs.map(d => (

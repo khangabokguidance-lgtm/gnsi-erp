@@ -294,7 +294,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
       Collaboration.configure({ document: ydoc }),
       Underline, TextStyle, Color, Highlight.configure({ multicolor: true }), FontFamily, FontSize, Subscript, Superscript,
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      Table.configure({ resizable: true }), TableRow, TableHeader, TableCell,
+      Table.configure({ resizable: true, HTMLAttributes: { 'data-rt-skip': '' } }), TableRow, TableHeader, TableCell,
       Image.configure({ inline: false }), Link.configure({ openOnClick: false, autolink: true }),
       TaskList, TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder: 'Start typing…' }),
