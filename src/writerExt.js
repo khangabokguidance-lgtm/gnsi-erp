@@ -1,5 +1,5 @@
 // writerExt.js — Writer extras: line spacing and indent, change case, find & replace, table shading, picture size.
-import { Extension } from '@tiptap/core'
+import { Extension, Mark } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import TableCell from '@tiptap/extension-table-cell'
@@ -140,3 +140,39 @@ export const bilingualExt = (onRef, fontRef, keyRef) => Extension.create({
     })]
   },
 })
+
+// ---- Comments: a highlight on the text; the comment itself (text, replies, resolved) lives in the document's synced "comments" map ---
+export const CommentMark = Mark.create({
+  name: 'comment', inclusive: false, excludes: '',
+  addAttributes() { return { id: { default: null, parseHTML: el => el.getAttribute('data-comment'), renderHTML: a => (a.id ? { 'data-comment': a.id } : {}) } } },
+  parseHTML() { return [{ tag: 'span[data-comment]' }] },
+  renderHTML({ HTMLAttributes }) { return ['span', { ...HTMLAttributes, class: 'cmt' }, 0] },
+})
+
+/** Where a comment's text sits in the document: { from, to } or null. */
+export function commentRange(doc, id) {
+  let from = -1, to = -1
+  doc.descendants((n, pos) => { if (n.isText && n.marks.some(m => m.type.name === 'comment' && m.attrs.id === id)) { if (from < 0) from = pos; to = pos + n.nodeSize } })
+  return from < 0 ? null : { from, to }
+}
+
+// ---- Slash: typing "/" on an empty line opens the command search --------------------------------------------------------------------
+export const slashExt = openRef => Extension.create({
+  name: 'slashMenu',
+  addProseMirrorPlugins() {
+    return [new Plugin({ props: { handleKeyDown(view, ev) {
+      if (ev.key !== '/' || ev.ctrlKey || ev.metaKey || ev.altKey || !view.editable) return false
+      const { $from, empty } = view.state.selection
+      if (!empty || $from.parent.type.name !== 'paragraph' || $from.parent.content.size !== 0) return false
+      ev.preventDefault(); openRef.current?.(); return true
+    } } })]
+  },
+})
+
+// ---- Page borders: a frame on every page ---------------------------------------------------------------------------------------
+export const PAGE_BORDERS = { thin: 'Thin line', double: 'Double line', thick: 'Thick line' }
+export const borderBg = kind => {
+  const rect = (i, w) => `<rect x='${i}' y='${i}' width='${210 - 2 * i}' height='${297 - 2 * i}' fill='none' stroke='%231e3a5f' stroke-width='${w}'/>`
+  const body = kind === 'double' ? rect(6, 0.5) + rect(8, 0.25) : kind === 'thick' ? rect(7, 1.6) : rect(7, 0.5)
+  return `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 210 297' preserveAspectRatio='none'>${body}</svg>")`
+}

@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { Ic } from './writerIcons'
 import { logAudit } from './workspaceGuard'
+import { commentRange } from './writerExt'
+import { parseTable, fieldsIn, fillOne, mergeHtml, missingFields } from './lib/workspaceMerge'
 import { paragraphsOf, diffParagraphs, wordCount, colorOf, initials } from './lib/workspaceVersions'
 
 // ---- who is here -------------------------------------------------------------------------------------------------------------------
@@ -203,5 +205,93 @@ export function IconGuide({ tabs, tab, setTab, onClose }) {
         <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>Tip: hold the mouse over any icon to see this help on the spot. Ctrl+K searches every command.</div>
       </div>
     </div>
+  )
+}
+
+/** Comments beside the page. The highlight is a mark in the text; each comment (text, replies, resolved) is in the synced "comments" map. */
+export function CommentsPanel({ editor, map, me, isAdmin, canAdd, onClose }) {
+  const [all, setAll] = useState({})
+  const [draft, setDraft] = useState('')
+  const [reply, setReply] = useState({})
+  const [showDone, setShowDone] = useState(false)
+  useEffect(() => { const f = () => setAll(map.toJSON()); map.observe(f); f(); return () => map.unobserve(f) }, [map])
+  const list = Object.values(all).filter(c => showDone || !c.resolved).sort((a, b) => (a.at < b.at ? -1 : 1))
+  const hasSel = editor && !editor.state.selection.empty
+  const add = () => {
+    const sel = editor.state.selection
+    if (sel.empty || !draft.trim()) return
+    const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+    const quote = editor.state.doc.textBetween(sel.from, sel.to, ' ').slice(0, 120)
+    editor.chain().focus().setMark('comment', { id }).run()
+    map.set(id, { id, author: me, text: draft.trim().slice(0, 1000), at: new Date().toISOString(), resolved: false, quote, replies: [] })
+    setDraft('')
+  }
+  const patch = (c, p) => map.set(c.id, { ...c, ...p })
+  const remove = c => {
+    if (!window.confirm('Delete this comment?')) return
+    const { state, view } = editor
+    const rng = commentRange(state.doc, c.id)
+    if (rng) view.dispatch(state.tr.removeMark(rng.from, rng.to, state.schema.marks.comment.create({ id: c.id })))
+    map.delete(c.id)
+  }
+  const go = c => { const r = commentRange(editor.state.doc, c.id); if (r) editor.chain().focus().setTextSelection(r).scrollIntoView().run() }
+  const sendReply = c => { const t = (reply[c.id] || '').trim(); if (!t) return; patch(c, { replies: [...(c.replies || []), { author: me, text: t.slice(0, 1000), at: new Date().toISOString() }] }); setReply(r => ({ ...r, [c.id]: '' })) }
+  const when = t => new Date(t).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+  return (
+    <div className="dock" style={{ width: 300 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}><b style={{ flex: 1 }}>💬 Comments</b><button type="button" className="chipb" onClick={() => setShowDone(x => !x)}>{showDone ? 'Hide resolved' : 'Show resolved'}</button><button type="button" className="chipb" onClick={onClose}>✕</button></div>
+      {canAdd && <div style={{ marginBottom: 10 }}>
+        <textarea className="inp" rows={2} placeholder={hasSel ? 'Write a comment on the selected text…' : 'Select some text in the page first'} value={draft} onChange={ev => setDraft(ev.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} />
+        <button type="button" className="act" style={{ marginTop: 4 }} disabled={!hasSel || !draft.trim()} onMouseDown={ev => ev.preventDefault()} onClick={add}>Add comment</button>
+      </div>}
+      {!list.length && <div style={{ color: '#64748b', fontSize: 13 }}>No comments yet.</div>}
+      {list.map(c => (
+        <div key={c.id} style={{ border: '1px solid #e2e8f0', borderLeft: '4px solid ' + (c.resolved ? '#16a34a' : '#f59e0b'), borderRadius: 8, padding: '7px 9px', marginBottom: 8, background: c.resolved ? '#f8fafc' : '#fffbeb', opacity: c.resolved ? 0.75 : 1 }}>
+          <div onClick={() => go(c)} style={{ cursor: 'pointer', fontSize: 11.5, color: '#64748b', borderBottom: '1px dashed #e2e8f0', marginBottom: 4, paddingBottom: 3 }}>“{c.quote}”</div>
+          <div style={{ fontSize: 13 }}><b>{c.author}</b> <span style={{ color: '#94a3b8', fontSize: 11 }}>{when(c.at)}</span><div>{c.text}</div></div>
+          {(c.replies || []).map((r, i) => <div key={i} style={{ fontSize: 12.5, marginTop: 4, paddingLeft: 8, borderLeft: '2px solid #cbd5e1' }}><b>{r.author}</b> <span style={{ color: '#94a3b8', fontSize: 11 }}>{when(r.at)}</span><div>{r.text}</div></div>)}
+          {canAdd && !c.resolved && <div style={{ display: 'flex', gap: 4, marginTop: 5 }}><input className="inp" placeholder="Reply…" value={reply[c.id] || ''} onChange={ev => setReply(r => ({ ...r, [c.id]: ev.target.value }))} onKeyDown={ev => ev.key === 'Enter' && sendReply(c)} style={{ flex: 1, minWidth: 0 }} /><button type="button" className="chipb" onClick={() => sendReply(c)}>Reply</button></div>}
+          <div style={{ display: 'flex', gap: 6, marginTop: 5 }}>
+            {canAdd && <button type="button" className="chipb" onClick={() => patch(c, { resolved: !c.resolved })}>{c.resolved ? 'Reopen' : '✓ Resolve'}</button>}
+            {canAdd && (isAdmin || c.author === me) && <button type="button" className="chipb" onClick={() => remove(c)}>Delete</button>}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Mail-merge: paste a table (from Excel or CSV), put {{field}} in the letter, and print one page per row. Printing is for admins. */
+export function MergeDialog({ editor, isAdmin, onClose, onPrint }) {
+  const [text, setText] = useState('')
+  const html = editor.getHTML()
+  const t = useMemo(() => parseTable(text), [text])
+  const used = useMemo(() => fieldsIn(html), [html])
+  const missing = missingFields(html, t.fields)
+  const [at, setAt] = useState(0)
+  const preview = t.rows.length ? fillOne(html, t.rows[Math.min(at, t.rows.length - 1)]) : ''
+  return (
+    <>
+      <h3>Mail-merge</h3>
+      <p style={{ fontSize: 13, color: '#475569', margin: '0 0 8px' }}>Write the letter with fields such as <b>{'{{name}}'}</b> and <b>{'{{class}}'}</b>. Paste your list below (first row = the field names, copied straight from Excel). Each row becomes one page.</p>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+        {t.fields.map(f => <button key={f} type="button" className="chipb" onClick={() => editor.chain().focus().insertContent(`{{${f}}}`).run()} title="Put this field in the letter at the cursor">＋ {f}</button>)}
+      </div>
+      <textarea className="inp" rows={6} placeholder={'name\tclass\nAsha Devi\t6\nBobby Singh\t7'} value={text} onChange={ev => setText(ev.target.value)} style={{ width: '100%', boxSizing: 'border-box', fontFamily: 'monospace' }} />
+      <div style={{ fontSize: 12.5, margin: '6px 0' }}>
+        Fields in the letter: {used.length ? used.map(u => <b key={u} style={{ color: t.fields.includes(u) ? '#15803d' : '#b91c1c', marginRight: 6 }}>{u}{t.fields.includes(u) ? ' ✓' : ' ✗'}</b>) : <i>none yet</i>}
+        {' · '}{t.rows.length} row{t.rows.length === 1 ? '' : 's'}
+        {missing.length > 0 && <div style={{ color: '#b91c1c' }}>These fields have no column in your list: {missing.join(', ')}</div>}
+      </div>
+      {preview && <>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5 }}><button type="button" className="chipb" disabled={at <= 0} onClick={() => setAt(a => a - 1)}>◀</button>Preview {Math.min(at, t.rows.length - 1) + 1} of {t.rows.length}<button type="button" className="chipb" disabled={at >= t.rows.length - 1} onClick={() => setAt(a => a + 1)}>▶</button></div>
+        <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 10, maxHeight: 180, overflow: 'auto', background: '#fff', fontSize: 13 }} dangerouslySetInnerHTML={{ __html: preview }} />
+      </>}
+      <div className="act">
+        <button type="button" onClick={onClose}>Close</button>
+        {isAdmin ? <button type="button" className="pri" disabled={!t.rows.length} onClick={() => onPrint(mergeHtml(html, t.rows), t.rows.length)}>Print / PDF all {t.rows.length || ''}</button>
+          : <span style={{ fontSize: 12, color: '#64748b' }}>Printing the merged letters is for admins.</span>}
+      </div>
+    </>
   )
 }

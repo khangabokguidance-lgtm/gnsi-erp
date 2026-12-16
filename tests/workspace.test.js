@@ -112,3 +112,28 @@ test('print: the logo watermark is on every page unless an admin turned it off',
   assert.doesNotMatch(off, /class="wml"/)
   assert.match(buildPrintHtml({ title: 'T', bodyHtml: '<p>x</p>', settings: { watermark: 'DRAFT' }, logoSrc: '' }), /class="wm">DRAFT/)
 })
+
+import { parseTable, fieldsIn, fillOne, mergeHtml, missingFields } from '../src/lib/workspaceMerge.js'
+test('mail-merge: parse a pasted table and fill the letter, even when {{name}} is split by styling', () => {
+  const t = parseTable('name\tclass\nAsha\t6\n"Singh, Bobby"\t7\n')
+  assert.deepEqual(t.fields, ['name', 'class'])
+  assert.equal(t.rows.length, 2)
+  assert.equal(t.rows[1].name, 'Singh, Bobby')
+  const csv = parseTable('name,class\nAsha,6')
+  assert.equal(csv.rows[0].class, '6')
+  const html = '<p>Dear {{<span style="font-family:Arial">name</span>}}, class {{ class }}</p>'
+  assert.deepEqual(fieldsIn(html).sort(), ['class', 'name'])
+  assert.equal(fillOne(html, { name: 'A<b>', class: '6' }), '<p>Dear A&lt;b&gt;, class 6</p>')
+  assert.equal(fillOne('{{x}}', {}), '{{x}}')
+  assert.deepEqual(missingFields(html, ['name']), ['class'])
+  assert.equal(mergeHtml('<p>{{name}}</p>', t.rows).split('data-page-break').length, 2)
+})
+
+test('page border: Word export accepts it, and print draws it on every page and repeats the letterhead', () => {
+  assert.doesNotThrow(() => toDocxDocument({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] }, { settings: { border: 'double' } }))
+  const html = buildPrintHtml({ title: 'T', bodyHtml: '<p>x</p>', settings: { border: 'thick', headerOn: true, inst: true, footerOn: true }, inst: { name: 'GNSI' } })
+  assert.match(html, /@page\{[^}]*background:url/)
+  assert.match(html, /<thead><tr><td><div class="hd">/)
+  assert.match(html, /<tfoot>/)
+  assert.doesNotMatch(html, /position:fixed;left:0;right:0;top:-/)
+})

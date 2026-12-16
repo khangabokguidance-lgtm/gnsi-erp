@@ -17,7 +17,7 @@ import Highlight from '@tiptap/extension-highlight'
 import FontFamily from '@tiptap/extension-font-family'
 import Table from '@tiptap/extension-table'
 import TableRow from '@tiptap/extension-table-row'
-import { Spacing, changeCase, findAll, findExt, ShadedCell, ShadedHeader, SizedImage, SYMBOLS, PAGE_SIZES, bilingualExt, applyScriptFonts, MAYEK_FONT } from './writerExt'
+import { Spacing, changeCase, findAll, findExt, ShadedCell, ShadedHeader, SizedImage, SYMBOLS, PAGE_SIZES, bilingualExt, applyScriptFonts, MAYEK_FONT, CommentMark, slashExt, PAGE_BORDERS, borderBg } from './writerExt'
 import Link from '@tiptap/extension-link'
 import Placeholder from '@tiptap/extension-placeholder'
 import TaskList from '@tiptap/extension-task-list'
@@ -43,7 +43,7 @@ import { LOGO_BASE64 } from './logo'
 import { useDocGuard, logAudit, stampText } from './workspaceGuard'
 import { translate } from './mayekTranslate'
 import { Ic } from './writerIcons'
-import { usePresence, PresenceBar, VersionsDialog, CommandPalette, saveVersion, IconGuide } from './WriterPanels'
+import { usePresence, PresenceBar, VersionsDialog, CommandPalette, saveVersion, IconGuide, CommentsPanel, MergeDialog } from './WriterPanels'
 import { AUTO_EVERY_MS } from './lib/workspaceVersions'
 
 // FontSize as a TextStyle attribute.
@@ -245,6 +245,8 @@ const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:f
 .wsw .findbar input[type=text],.wsw .findbar input:not([type]){border:1px solid #d3d9e4;border-radius:6px;padding:5px 8px;font:inherit;width:170px}
 .wsw .findbar button{border:1px solid #d3d9e4;background:#fff;border-radius:6px;padding:4px 10px;font:inherit;cursor:pointer}.wsw .findbar button:disabled{opacity:.45}.wsw .findbar .cnt{min-width:64px;color:#64748b}
 .wsw .navp{width:210px;flex:none;overflow:auto;background:#fff;border-right:1px solid #dfe4ec;padding:10px;font-size:13px}.wsw .navp div{padding:4px 6px;border-radius:6px;cursor:pointer}.wsw .navp div:hover{background:#eef3fb}
+.wsw .cmt{background:#fef08a;border-bottom:2px solid #f59e0b;cursor:pointer}
+.wsw .pgb{position:absolute;inset:0;pointer-events:none;background-repeat:repeat-y;background-size:100% var(--ph);z-index:2}
 .wsw .stamp{position:absolute;inset:0;pointer-events:none;z-index:2}
 .wsw .wml{position:absolute;inset:0;pointer-events:none;background-repeat:repeat-y;background-size:100% var(--ph);background-position:center top}
 .wsw .wm{position:absolute;left:0;right:0;top:40%;text-align:center;font-size:90px;font-weight:800;color:rgba(100,116,139,.13);transform:rotate(-30deg);pointer-events:none;user-select:none;z-index:0;white-space:nowrap;overflow:hidden}
@@ -318,6 +320,10 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     if (err) alert(err)
   }
   useEffect(() => {
+    const m = ydoc.getMap('comments'); const f = () => setDoneIds(Object.values(m.toJSON()).filter(c => c.resolved).map(c => c.id))
+    m.observe(f); f(); return () => m.unobserve(f)
+  }, [ydoc])
+  useEffect(() => {
     const m = ydoc.getMap('settings'); const f = () => setCfg(m.toJSON()); m.observe(f); f()
     return () => m.unobserve(f)
   }, [ydoc])
@@ -335,6 +341,9 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   const painterRef = useRef(null); painterRef.current = painter
   const [fs, setFs] = useState(false)
   const [palette, setPalette] = useState(false)
+  const slashRef = useRef(null); slashRef.current = () => setPalette(true)
+  const [cmtOpen, setCmtOpen] = useState(false)
+  const [doneIds, setDoneIds] = useState([])
   // The ribbon can be folded away to give the page the room: remembered, and folded by default on short screens.
   const [ribbonOpen, setRibbonOpen] = useState(() => { try { const v = localStorage.getItem('ws_ribbon'); return v == null ? window.innerHeight >= 780 : v === '1' } catch { return true } })
   const [ribbonPop, setRibbonPop] = useState(false)
@@ -389,7 +398,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
       SizedImage.configure({ inline: false }), Link.configure({ openOnClick: false, autolink: true }),
       TaskList, TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder: 'Start typing…' }),
-      Spacing, findExt(findRef), bmeiExt(bmeiOn, numRef), bilingualExt(biRef, enRef, kbFlipRef), PageBreak, Toc, pasteExt(pasteRef), staffClipExt(!isAdmin), checkExt(chkRef),
+      Spacing, findExt(findRef), bmeiExt(bmeiOn, numRef), bilingualExt(biRef, enRef, kbFlipRef), PageBreak, Toc, pasteExt(pasteRef), staffClipExt(!isAdmin), CommentMark, slashExt(slashRef), checkExt(chkRef),
     ],
     editorProps: { attributes: { spellcheck: 'false' } },
     onTransaction: () => setRev(r => r + 1),
@@ -550,6 +559,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     view.dispatch(tr)
   }
 
+  const printMerged = (html, n) => { if (!isAdmin) return; logAudit('print merged', { id: doc.id, title }, me, `${n} letters`); printDocument({ ...printArgs(), bodyHtml: html }) }
   const printNow = () => { if (!isAdmin) return; logAudit('print', { id: doc.id, title }, me); printDocument(printArgs()) }
   const printArgs = () => ({
     title: cleanTitle(title), bodyHtml: editor.getHTML(), json: editor.getJSON(), settings: { ...cfg, watermark: guard.wm_text, wmLogo: guard.wm_logo }, inst: getInstitute(),
@@ -695,6 +705,11 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     { group: 'Paper', label: 'Check questions', ic: 'ok', run: () => { const r = paperInfo(); alert(`${r.count} question(s) found.` + (r.problems.length ? '\n\n' + r.problems.slice(0, 15).join('\n') : '\nAll have options and an answer.')) } },
     { group: 'Tools', label: 'Find and replace', ic: 'find', run: () => setFind(f => ({ ...f, open: true })) },
     { group: 'Tools', label: 'Word count', ic: 'words', run: () => setDlg('count') },
+    { group: 'Tools', label: 'Comments panel', ic: 'words', keys: 'review note reply', run: () => setCmtOpen(o => !o) },
+    { group: 'Tools', label: 'Mail-merge letters', ic: 'table', keys: 'fields excel names', run: () => setDlg('merge') },
+    { group: 'Page', label: 'Page border: thin', run: () => setCfgKey('border', 'thin') },
+    { group: 'Page', label: 'Page border: double', run: () => setCfgKey('border', 'double') },
+    { group: 'Page', label: 'Page border: none', run: () => setCfgKey('border', '') },
     { group: 'Tools', label: 'Icon guide: what every icon does', ic: 'help', keys: 'help instructions', run: () => setDlg('guide') },
     { group: 'Tools', label: 'Version history', ic: 'history', keys: 'restore undo old', run: () => setDlg('ver') },
     { group: 'Tools', label: 'English spell-check on/off', ic: 'abc', run: () => setSpell(x => !x) },
@@ -892,6 +907,9 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
                 <B big ic="drop" t="Watermark text on every page" on={!!guard.wm_text || guard.wm_logo} cmd={() => setDlg('wm')}>Watermark</B>
                 <B big ic="header" t="Letterhead, footer and page numbers" cmd={() => setDlg('hf')}>Header/Footer</B>
               </G>
+              <G name="Page border">
+                <select value={cfg.border || ''} title="A frame around every page" onChange={ev => setCfgKey('border', ev.target.value)}><option value="">No border</option>{Object.entries(PAGE_BORDERS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+              </G>
             </>}
             {tab === 'Review' && <>
               <G name="Proofing">
@@ -899,6 +917,8 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
                 <B big ic="abc" t="English spell-check (red underline in the page)" on={spell} cmd={() => setSpell(x => !x)}>Spelling {spell ? 'on' : 'off'}</B>
                 <B big ic="ok" t="Mayek letter-order check" on={checkOn} cmd={() => { setCheckOn(o => !o); setTab('Mayek') }}>Mayek check</B>
               </G>
+              <G name="Comments"><B big gl="💬" t="Comments beside the page: add, reply, resolve" on={cmtOpen} cmd={() => setCmtOpen(o => !o)}>Comments</B></G>
+              <G name="Merge"><B big ic="table" t="Mail-merge: one filled page for every row of a list ({{name}} fields)" cmd={() => setDlg('merge')}>Mail-merge</B></G>
               <G name="Find"><B big ic="find" t="Find and replace (Ctrl+F)" cmd={() => setFind(f => ({ ...f, open: true }))}>Find</B></G>
               <G name="History">
                 <B big ic="history" t="Saved versions: see what changed and restore" cmd={() => setDlg('ver')}>Versions</B>
@@ -971,10 +991,12 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
           </div>
         )}
         <div className="desk">
-          <div className="paper" ref={paperRef}>
+          <div className="paper" ref={paperRef} onClick={ev => { if (ev.target.closest?.('.cmt')) setCmtOpen(true) }}>
             {cfg.headerOn && (
               <div className="hdprev">{cfg.logo && <img src={`data:image/jpeg;base64,${LOGO_BASE64}`} alt="" />}<div><b>{cfg.inst ? getInstitute().name : ''}</b>{cfg.inst && <div className="sm">{getInstitute().address}</div>}{cfg.headerText && <div className="sm">{cfg.headerText}</div>}</div></div>
             )}
+            {cfg.border && <div className="pgb" style={{ backgroundImage: borderBg(cfg.border) }} />}
+            {doneIds.length > 0 && <style>{doneIds.map(i => `.wsw .cmt[data-comment="${i}"]{background:transparent;border-bottom-color:#86efac}`).join('')}</style>}
             {guard.wm_logo && <div className="wml" style={{ backgroundImage: WML_BG }} />}
             {!isAdmin && <div className="stamp" style={{ backgroundImage: stampBg(stampText(me)) }} />}
             {guard.wm_text && <div className="wm">{guard.wm_text}</div>}
@@ -982,6 +1004,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
             {(cfg.footerOn || cfg.pageNums) && <div className="ftprev">{cfg.footerOn ? (cfg.footerText || [getInstitute().address, getInstitute().phone].filter(Boolean).join(' · ')) : ''}{cfg.pageNums ? '  ·  page numbers print on every page' : ''}</div>}
           </div>
         </div>
+        {cmtOpen && e && <CommentsPanel editor={e} map={ydoc.getMap('comments')} me={me} isAdmin={isAdmin} canAdd={!locked} onClose={() => setCmtOpen(false)} />}
         {keysOpen && e && (
           <div className="dock">
             <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 6 }}>Click a key to type it at the cursor{/bmei04/i.test(ts.fontFamily || '') ? ' (Bmei04 letters, because the font is Bmei04)' : ''}.</div>
@@ -991,7 +1014,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
         )}
         </div>
         <div className="stat">
-          <span>Page: {pages === 1 ? '1/1' : `${pages} pages`}</span><span>Words: {words}</span>{checkOn && <span style={{ color: issues.length ? '#b45309' : '#15803d' }}>Mayek check: {issues.length ? `${issues.length} to look at` : 'no problems'}</span>}
+          <span>Page: {pages === 1 ? '1/1' : `${pages} pages`}</span><span>Words: {words}</span><span title="At about 200 words a minute">≈ {Math.max(1, Math.ceil(words / 200))} min read</span>{checkOn && <span style={{ color: issues.length ? '#b45309' : '#15803d' }}>Mayek check: {issues.length ? `${issues.length} to look at` : 'no problems'}</span>}
           <span style={{ flex: 1 }} />
           <span>Edits save automatically; others who open this file see your changes live.</span>
           <span>🔍 {zoom}%</span><input type="range" min={50} max={200} step={5} value={zoom} onChange={ev => setZoom(+ev.target.value)} />
@@ -1017,6 +1040,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
               <div className="symgrid">{SYMBOLS.map(x => <button key={x} type="button" onMouseDown={ev => ev.preventDefault()} onClick={() => e.chain().focus().insertContent(x).run()}>{x}</button>)}</div>
               <div className="act"><button type="button" onClick={() => setDlg(null)}>Close</button></div>
             </>}
+            {dlg === 'merge' && editor && <MergeDialog editor={editor} isAdmin={isAdmin} onClose={() => setDlg(null)} onPrint={(h, n) => { printMerged(h, n); setDlg(null) }} />}
             {dlg === 'wm' && !isAdmin && <>
               <h3>Watermark</h3>
               <p style={{ margin: '4px 0 12px', color: '#475569' }}>The Guidance logo watermark is on every page. Only an admin can change or remove it.</p>

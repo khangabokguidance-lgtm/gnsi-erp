@@ -111,6 +111,13 @@ const MARGIN_MM = { Normal: 20, Narrow: 12, Wide: 30 }
 const mm = v => Math.round(v * 56.7)
 const SIZES_MM = { A4: [210, 297], A3: [297, 420], A5: [148, 210], Letter: [216, 279], Legal: [216, 356] }
 
+const pageBorder = kind => {
+  const k = { thin: { style: BorderStyle.SINGLE, size: 6 }, thick: { style: BorderStyle.SINGLE, size: 24 }, double: { style: BorderStyle.DOUBLE, size: 6 } }[kind]
+  if (!k) return {}
+  const edge = { ...k, color: '1E3A5F', space: 24 }
+  return { borders: { pageBorders: { display: 'allPages', offsetFrom: 'page' }, pageBorderTop: edge, pageBorderBottom: edge, pageBorderLeft: edge, pageBorderRight: edge } }
+}
+
 export function toDocxDocument(json, extra = {}) {
   const { settings = {}, inst = {}, logo = '' } = extra
   const children = (json?.content || []).flatMap(n => block(n, { json }))
@@ -133,7 +140,7 @@ export function toDocxDocument(json, extra = {}) {
     } catch { /* picture could not be read: skip the watermark */ }
   }
   return new Document({ sections: [{
-    properties: { page: { size: { width: mm((SIZES_MM[settings.size] || SIZES_MM.A4)[0]), height: mm((SIZES_MM[settings.size] || SIZES_MM.A4)[1]), orientation: landscape ? 'landscape' : 'portrait' }, margin: { top: m, bottom: m, left: m, right: m } }, column: settings.columns > 1 ? { count: settings.columns, space: 567 } : undefined },
+    properties: { page: { size: { width: mm((SIZES_MM[settings.size] || SIZES_MM.A4)[0]), height: mm((SIZES_MM[settings.size] || SIZES_MM.A4)[1]), orientation: landscape ? 'landscape' : 'portrait' }, margin: { top: m, bottom: m, left: m, right: m }, ...pageBorder(settings.border) }, column: settings.columns > 1 ? { count: settings.columns, space: 567 } : undefined },
     headers: headKids.length ? { default: new Header({ children: headKids }) } : undefined,
     footers: footKids.length ? { default: new Footer({ children: footKids }) } : undefined,
     children: children.length ? children : [new Paragraph('')],
