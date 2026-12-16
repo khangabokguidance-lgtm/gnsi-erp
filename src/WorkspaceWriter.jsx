@@ -42,6 +42,8 @@ import { getInstitute } from './systemSettings'
 import { LOGO_BASE64 } from './logo'
 import { translate } from './mayekTranslate'
 import { Ic } from './writerIcons'
+import { usePresence, PresenceBar, VersionsDialog, CommandPalette, saveVersion } from './WriterPanels'
+import { AUTO_EVERY_MS } from './lib/workspaceVersions'
 
 // FontSize as a TextStyle attribute.
 const FontSize = Extension.create({
@@ -283,6 +285,9 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   const [painter, setPainter] = useState(null)
   const painterRef = useRef(null); painterRef.current = painter
   const [fs, setFs] = useState(false)
+  const [palette, setPalette] = useState(false)
+  const dirtyRef = useRef(false)
+  const people = usePresence(doc.id, me)
   const wswRef = useRef(null)
   const rootRef = useRef(null)
   const importedRef = useRef(false)
@@ -338,6 +343,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
       ed.view.dispatch(tr); setPainter(null)
     },
     onUpdate: ({ editor: ed }) => {
+      dirtyRef.current = true
       setWords(ed.getText().trim().split(/\s+/).filter(Boolean).length)
       clearTimeout(saveText.current)
       saveText.current = setTimeout(() => {
@@ -504,13 +510,20 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
 
   // --- find & replace, painter, case, sizes, symbols, counts, view modes
   useEffect(() => { if (editor) editor.view.dispatch(editor.state.tr) }, [find.term, find.cs, find.cur, editor])
-  useEffect(() => { editor?.setEditable(!readMode) }, [readMode, editor])
+  const locked = !!cfg.locked && !isAdmin
+  useEffect(() => { editor?.setEditable(!readMode && !locked) }, [readMode, locked, editor])
+  // An automatic snapshot every 10 minutes while the document is being changed.
+  useEffect(() => {
+    const t = setInterval(() => { if (dirtyRef.current && editor && !editor.isEmpty) { dirtyRef.current = false; saveVersion(doc.id, editor, me, { label: 'Automatic', auto: true }) } }, AUTO_EVERY_MS)
+    return () => clearInterval(t)
+  }, [editor]) // eslint-disable-line
   useEffect(() => { editor?.setOptions({ editorProps: { attributes: { spellcheck: spell ? 'true' : 'false' } } }) }, [spell, editor])
   useEffect(() => {
     const onKey = ev => {
       if (!(ev.ctrlKey || ev.metaKey) || !rootRef.current?.contains(document.activeElement)) return
       const k = ev.key.toLowerCase()
       if (k === 'f' || k === 'h') { ev.preventDefault(); setFind(f => ({ ...f, open: true })) }
+      if (k === 'k') { ev.preventDefault(); setPalette(true) }
     }
     const onFs = () => setFs(!!document.fullscreenElement)
     window.addEventListener('keydown', onKey); document.addEventListener('fullscreenchange', onFs)
@@ -556,6 +569,60 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   const navHeads = []
   if (navOpen && editor) editor.state.doc.descendants((n, pos) => { if (n.type.name === 'heading' && n.textContent.trim()) navHeads.push({ level: n.attrs.level, text: n.textContent, pos }) })
 
+  const commands = editor ? [
+    { group: 'Format', label: 'Bold', ic: null, run: () => editor.chain().focus().toggleBold().run() },
+    { group: 'Format', label: 'Italic', run: () => editor.chain().focus().toggleItalic().run() },
+    { group: 'Format', label: 'Underline', run: () => editor.chain().focus().toggleUnderline().run() },
+    { group: 'Format', label: 'Heading 1', run: () => editor.chain().focus().toggleHeading({ level: 1 }).run() },
+    { group: 'Format', label: 'Heading 2', run: () => editor.chain().focus().toggleHeading({ level: 2 }).run() },
+    { group: 'Format', label: 'Align left', ic: 'left', run: () => editor.chain().focus().setTextAlign('left').run() },
+    { group: 'Format', label: 'Align centre', ic: 'center', run: () => editor.chain().focus().setTextAlign('center').run() },
+    { group: 'Format', label: 'Justify', ic: 'justify', run: () => editor.chain().focus().setTextAlign('justify').run() },
+    { group: 'Format', label: 'Bulleted list', ic: 'bullets', run: () => editor.chain().focus().toggleBulletList().run() },
+    { group: 'Format', label: 'Numbered list', ic: 'numbers', run: () => editor.chain().focus().toggleOrderedList().run() },
+    { group: 'Format', label: 'Line spacing 1.5', ic: 'spacing', run: () => editor.chain().focus().setLineHeight('1.5').run() },
+    { group: 'Format', label: 'Line spacing 2', ic: 'spacing', run: () => editor.chain().focus().setLineHeight('2').run() },
+    { group: 'Format', label: 'UPPERCASE selection', keys: 'case capital', run: () => changeCase(editor, 'upper') },
+    { group: 'Format', label: 'lowercase selection', keys: 'case small', run: () => changeCase(editor, 'lower') },
+    { group: 'Format', label: 'Clear formatting', ic: 'eraser', run: () => editor.chain().focus().unsetAllMarks().unsetTextAlign().run() },
+    { group: 'Insert', label: 'Table', ic: 'table', run: () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+    { group: 'Insert', label: 'Page break', ic: 'pagebreak', run: () => editor.chain().focus().setPageBreak().run() },
+    { group: 'Insert', label: 'Contents list', ic: 'toc', keys: 'table of contents', run: () => editor.chain().focus().insertToc().run() },
+    { group: 'Insert', label: 'Picture', ic: 'image', keys: 'image photo', run: () => imgRef.current?.click() },
+    { group: 'Insert', label: 'Symbol', keys: 'special character', run: () => setDlg('sym') },
+    { group: 'Insert', label: 'Today’s date', ic: 'calendar', run: () => editor.chain().focus().insertContent(new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })).run() },
+    { group: 'Insert', label: 'Link', ic: 'link', run: setLink },
+    { group: 'Page', label: 'Landscape', keys: 'orientation', run: () => setCfgKey('landscape', true) },
+    { group: 'Page', label: 'Portrait', keys: 'orientation', run: () => setCfgKey('landscape', false) },
+    { group: 'Page', label: 'Two columns', keys: 'columns', run: () => setCfgKey('columns', 2) },
+    { group: 'Page', label: 'One column', keys: 'columns', run: () => setCfgKey('columns', 1) },
+    { group: 'Page', label: 'Header, footer and page numbers', ic: 'header', keys: 'letterhead logo', run: () => setDlg('hf') },
+    { group: 'Page', label: 'Watermark', ic: 'drop', keys: 'draft confidential', run: () => setDlg('wm') },
+    { group: 'Mayek', label: 'Convert Bmei04 text to Unicode', ic: 'hash', run: toUnicode },
+    { group: 'Mayek', label: 'Mayek check on/off', ic: 'ok', keys: 'spelling letter order', run: () => setCheckOn(o => !o) },
+    { group: 'Mayek', label: 'Mayek numerals on/off', keys: 'digits', run: () => setNumOn(o => !o) },
+    { group: 'Mayek', label: 'Mayek keys panel', ic: 'keyboard', run: () => setKeysOpen(o => !o) },
+    { group: 'Mayek', label: 'Translate selection', ic: 'globe', run: translateSel },
+    { group: 'Paper', label: 'Make question-paper sets', ic: 'shuffle', keys: 'set A B C answer key', run: () => setDlg('paper') },
+    { group: 'Paper', label: 'Check questions', ic: 'ok', run: () => { const r = paperInfo(); alert(`${r.count} question(s) found.` + (r.problems.length ? '\n\n' + r.problems.slice(0, 15).join('\n') : '\nAll have options and an answer.')) } },
+    { group: 'Tools', label: 'Find and replace', ic: 'find', run: () => setFind(f => ({ ...f, open: true })) },
+    { group: 'Tools', label: 'Word count', ic: 'words', run: () => setDlg('count') },
+    { group: 'Tools', label: 'Version history', ic: 'history', keys: 'restore undo old', run: () => setDlg('ver') },
+    { group: 'Tools', label: 'English spell-check on/off', ic: 'abc', run: () => setSpell(x => !x) },
+    { group: 'View', label: 'Full screen', ic: 'full', run: toggleFs },
+    { group: 'View', label: 'Read mode', ic: 'book', run: () => setReadMode(r => !r) },
+    { group: 'View', label: 'Navigation pane', ic: 'nav', keys: 'headings', run: () => setNavOpen(o => !o) },
+    { group: 'View', label: 'Zoom 150%', run: () => setZoom(150) },
+    { group: 'View', label: 'Zoom 100%', run: () => setZoom(100) },
+    { group: 'File', label: 'Save to a folder', ic: 'save', run: saveNow },
+    { group: 'File', label: 'Upload a Word file (.docx)', ic: 'upload', run: () => fileRef.current?.click() },
+    ...(isAdmin ? [
+      { group: 'File', label: 'Print / Save as PDF', ic: 'print', run: () => printNow() },
+      { group: 'File', label: 'Download as Word', ic: 'download', run: exportDocx },
+      { group: 'Admin', label: cfg.locked ? 'Unlock this document for staff' : 'Lock this document for staff', ic: 'lock', run: () => setCfgKey('locked', !cfg.locked) },
+    ] : []),
+  ] : []
+
   const B = ({ ic, gl, on, cmd, children, t, disabled, big }) => (
     <button type="button" className={(on ? 'on ' : '') + (big ? 'big' : '') + (ic && !children ? ' ico' : '')} title={t} aria-label={t} disabled={disabled} onMouseDown={e => e.preventDefault()} onClick={cmd}>
       {ic && <Ic n={ic} size={big ? 22 : 17} />}{gl && <b className="gl">{gl}</b>}{children != null && children !== false && <span>{children}</span>}
@@ -582,9 +649,11 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
         <span style={{ fontSize: 12, fontWeight: 700, color: status === 'online' ? '#15803d' : '#b45309' }}>{stLabel}</span>
         <button type="button" onClick={saveNow} style={{ border: 0, background: '#1e3a5f', color: '#fff', borderRadius: 8, padding: '7px 16px', fontWeight: 800, cursor: 'pointer' }}>💾 Save</button>
         <span style={{ fontSize: 12, fontWeight: 700, color: doc.folder_id ? '#15803d' : '#b45309' }}>{doc.folder_id ? (savedAt ? `📁 Saved ${savedAt}` : '📁 In a folder') : '⚠ Not in a folder yet — press Save'}</span>
+        <PresenceBar people={people} />
         <button type="button" onClick={toggleFs} title={fs ? 'Leave full screen (Esc)' : 'Work in full screen'} style={{ border: '1px solid #d3d9e4', background: '#fff', borderRadius: 8, padding: '6px 10px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}><Ic n={fs ? 'exitfull' : 'full'} size={16} />{fs ? 'Exit full screen' : 'Full screen'}</button>
         <BmeiKeyboardToggle kb={kb} />
       </div>
+      {locked && <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412', borderRadius: 10, padding: '8px 12px', margin: '0 0 8px', fontSize: 13.5 }}>🔒 An admin has locked this document. You can read it but not edit it.</div>}
       {notice && <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', borderRadius: 10, padding: '8px 12px', margin: '0 0 8px', fontSize: 13.5, display: 'flex', gap: 10, alignItems: 'flex-start' }}><span style={{ flex: 1 }}>{notice}</span><button type="button" onClick={() => setNotice('')} style={{ border: 0, background: 'transparent', cursor: 'pointer' }}>✕</button></div>}
       <div className="wsw" style={vars} ref={wswRef}>
         <div className="tabs">
@@ -594,6 +663,8 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
         {menu && (
           <div className="fmenu" style={{ left: 10, top: 40 }} onMouseLeave={() => setMenu(false)}>
             <button type="button" onClick={() => { setMenu(false); saveNow() }}>💾 Save to a folder</button>
+            <button type="button" onClick={() => { setMenu(false); setDlg('ver') }}>🕘 Version history</button>
+            <button type="button" onClick={() => { setMenu(false); setPalette(true) }}>⌘ Command search (Ctrl+K)</button>
             <button type="button" onClick={() => { setMenu(false); fileRef.current?.click() }}>⬆ Upload a Word file (.docx) into this document</button>
             {isAdmin && <>
               <button type="button" onClick={() => { setMenu(false); exportDocx() }}>⬇ Download as Word (.docx)</button>
@@ -732,6 +803,11 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
                 <B big ic="ok" t="Mayek letter-order check" on={checkOn} cmd={() => { setCheckOn(o => !o); setTab('Mayek') }}>Mayek check</B>
               </G>
               <G name="Find"><B big ic="find" t="Find and replace (Ctrl+F)" cmd={() => setFind(f => ({ ...f, open: true }))}>Find</B></G>
+              <G name="History">
+                <B big ic="history" t="Saved versions: see what changed and restore" cmd={() => setDlg('ver')}>Versions</B>
+                {isAdmin && <B big ic="lock" t="Lock: staff can read but not edit" on={!!cfg.locked} cmd={() => setCfgKey('locked', !cfg.locked)}>{cfg.locked ? 'Locked' : 'Lock'}</B>}
+              </G>
+              <G name="Commands"><B big ic="find" t="Search every command (Ctrl+K)" cmd={() => setPalette(true)}>Ctrl+K</B></G>
             </>}
             {tab === 'Mayek' && <>
               <G name="Pasting">
@@ -822,7 +898,9 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
           <span>🔍 {zoom}%</span><input type="range" min={50} max={200} step={5} value={zoom} onChange={ev => setZoom(+ev.target.value)} />
         </div>
       </div>
-      {dlg && (
+      {dlg === 'ver' && editor && <VersionsDialog doc={doc} me={me} isAdmin={isAdmin} editor={editor} onClose={() => setDlg(null)} onRestored={() => setNotice('Version restored.')} />}
+      {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
+      {dlg && dlg !== 'ver' && (
         <div className="dlgbg" onMouseDown={ev => ev.target === ev.currentTarget && setDlg(null)}>
           <div className="dlg">
             {dlg === 'hf' && <>

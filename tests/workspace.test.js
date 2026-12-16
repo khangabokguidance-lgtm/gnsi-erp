@@ -94,3 +94,13 @@ test('thumbnail keeps the first blocks as plain text and flags Bmei04 text', () 
   assert.equal(t.b[0].k, 'h'); assert.equal(t.b[1].m, 1); assert.equal(t.b[3].k, 'li')
   assert.equal(t.b[2].s, '<script>x</script>')   // kept as text; the page shows it as text, never as HTML
 })
+
+import { paragraphsOf, diffParagraphs, wordCount, colorOf, initials } from '../src/lib/workspaceVersions.js'
+test('version helpers: paragraphs, diff, words, names', () => {
+  const doc = (...t) => ({ type: 'doc', content: t.map(x => ({ type: 'paragraph', content: [{ type: 'text', text: x }] })) })
+  assert.deepEqual(paragraphsOf(doc('a', '', 'b')), ['a', 'b'])
+  const d = diffParagraphs(doc('one', 'two', 'three'), doc('one', 'TWO', 'three', 'four'))
+  assert.deepEqual(d.removed, ['two']); assert.deepEqual(d.added, ['TWO', 'four']); assert.equal(d.same, 2)
+  assert.equal(wordCount(doc('hello world', 'x')), 3)
+  assert.equal(colorOf('Johnson'), colorOf('Johnson')); assert.equal(initials('Ningthoujam Johnson'), 'NJ')
+})
