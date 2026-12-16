@@ -1,0 +1,2 @@
+const chain = () => { const o = { select: () => o, eq: () => o, gt: () => o, order: () => o, limit: () => o, insert: () => o, update: () => o, delete: () => o, lte: () => o, single: () => Promise.resolve({ data: { id: 1 }, error: null }), then: (r) => r({ data: [], error: null }) }; return o }
+export const supabase = { from: () => chain(), channel: () => { const c = { on: () => c, subscribe: () => c }; return c }, removeChannel: () => {} }
