@@ -5,7 +5,7 @@ const HEAD = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADI
 const ALIGN = { left: AlignmentType.LEFT, center: AlignmentType.CENTER, right: AlignmentType.RIGHT, justify: AlignmentType.JUSTIFIED }
 
 const halfPoints = s => { const m = /([\d.]+)\s*(pt|px)?/.exec(String(s || '')); return m ? Math.round(parseFloat(m[1]) * (m[2] === 'px' ? 0.75 : 1) * 2) : undefined }
-const hex = c => { const m = /^#([0-9a-f]{6})$/i.exec(c || ''); return m ? m[1].toUpperCase() : undefined }
+const hex = c => { const m = /^#([0-9a-f]{6})$/i.exec(c || ''); if (m) return m[1].toUpperCase(); const r = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(c || ''); return r ? [r[1], r[2], r[3]].map(x => (+x).toString(16).padStart(2, '0')).join('').toUpperCase() : undefined }
 
 export function runStyle(marks = []) {
   const o = {}
@@ -47,7 +47,8 @@ function inline(nodes = []) {
 }
 
 function para(n, extra = {}) {
-  return new Paragraph({ children: inline(n.content), alignment: ALIGN[n.attrs?.textAlign], ...extra })
+  const lh = parseFloat(n.attrs?.lineHeight), ind = n.attrs?.indent || 0
+  return new Paragraph({ children: inline(n.content), alignment: ALIGN[n.attrs?.textAlign], spacing: lh ? { line: Math.round(lh * 240) } : undefined, ...(ind ? { indent: { left: ind * 720 } } : {}), ...extra })
 }
 
 function block(n, ctx = {}) {
@@ -99,7 +100,7 @@ function table(n) {
     children: (r.content || []).map(c => new TableCell({
       columnSpan: c.attrs?.colspan > 1 ? c.attrs.colspan : undefined,
       rowSpan: c.attrs?.rowspan > 1 ? c.attrs.rowspan : undefined,
-      shading: c.type === 'tableHeader' ? { fill: 'F1F4F9', type: 'clear', color: 'auto' } : undefined,
+      shading: c.attrs?.backgroundColor ? { fill: hex(c.attrs.backgroundColor) || 'FFFFFF', type: 'clear', color: 'auto' } : c.type === 'tableHeader' ? { fill: 'F1F4F9', type: 'clear', color: 'auto' } : undefined,
       children: cellBlocks(c),
     })),
   }))
@@ -108,6 +109,7 @@ function table(n) {
 
 const MARGIN_MM = { Normal: 20, Narrow: 12, Wide: 30 }
 const mm = v => Math.round(v * 56.7)
+const SIZES_MM = { A4: [210, 297], A3: [297, 420], A5: [148, 210], Letter: [216, 279], Legal: [216, 356] }
 
 export function toDocxDocument(json, { settings = {}, inst = {}, logo = '' } = {}) {
   const children = (json?.content || []).flatMap(n => block(n, { json }))
@@ -123,7 +125,7 @@ export function toDocxDocument(json, { settings = {}, inst = {}, logo = '' } = {
   if (settings.footerOn) footKids.push(new Paragraph({ children: [new TextRun({ text: settings.footerText || [inst.address, inst.phone].filter(Boolean).join(' · '), size: 18 })] }))
   if (settings.pageNums) footKids.push(new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ children: ['Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES], size: 18 })] }))
   return new Document({ sections: [{
-    properties: { page: { size: { width: 11906, height: 16838, orientation: landscape ? 'landscape' : 'portrait' }, margin: { top: m, bottom: m, left: m, right: m } } },
+    properties: { page: { size: { width: mm((SIZES_MM[settings.size] || SIZES_MM.A4)[0]), height: mm((SIZES_MM[settings.size] || SIZES_MM.A4)[1]), orientation: landscape ? 'landscape' : 'portrait' }, margin: { top: m, bottom: m, left: m, right: m } }, column: settings.columns > 1 ? { count: settings.columns, space: 567 } : undefined },
     headers: headKids.length ? { default: new Header({ children: headKids }) } : undefined,
     footers: footKids.length ? { default: new Footer({ children: footKids }) } : undefined,
     children: children.length ? children : [new Paragraph('')],

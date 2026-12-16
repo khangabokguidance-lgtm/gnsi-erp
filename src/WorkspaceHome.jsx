@@ -13,7 +13,7 @@ const S = {
 }
 const when = t => new Date(t).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 
-export default function WorkspaceHome({ me, isAdmin, onOpen }) {
+export default function WorkspaceHome({ me, isAdmin, onOpen, rev = 0 }) {
   const [folders, setFolders] = useState([])
   const [docs, setDocs] = useState([])
   const [cwd, setCwd] = useState(null)
@@ -30,7 +30,7 @@ export default function WorkspaceHome({ me, isAdmin, onOpen }) {
     else setMsg('')
     setFolders(f.data || []); setDocs(d.data || []); setBusy(false)
   }, [])
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load() }, [load, rev])
 
   const crumbs = useMemo(() => breadcrumbs(folders, cwd), [folders, cwd])
   const subs = childFolders(folders, cwd)
@@ -50,6 +50,16 @@ export default function WorkspaceHome({ me, isAdmin, onOpen }) {
     const { data, error } = await supabase.from('workspace_docs').insert({ folder_id: cwd, title: t.title, template: t.id, created_by: me, updated_by: me }).select('*').single()
     if (error) return setMsg(error.message + (/template/.test(error.message) ? ' — run migration 20270124_workspace_template.sql.' : ''))
     onOpen(data)
+  }
+  const upload = async files => {
+    const list = [...files].filter(f => /\.docx$/i.test(f.name)).slice(0, 5)
+    if (!list.length) { setMsg('Choose Word files (.docx).'); return }
+    if (files.length > 5) setMsg('Only the first 5 files were opened; upload the rest again.')
+    for (const f of list) {
+      const { data, error } = await supabase.from('workspace_docs').insert({ folder_id: cwd, title: cleanTitle(f.name.replace(/\.docx$/i, '')), created_by: me, updated_by: me }).select('*').single()
+      if (error) { setMsg(error.message); return }
+      onOpen(data, { importFile: f })
+    }
   }
   const newFolder = async () => {
     const name = window.prompt('Folder name'); if (!name?.trim()) return
@@ -86,51 +96,89 @@ export default function WorkspaceHome({ me, isAdmin, onOpen }) {
     if (error) setMsg(error.message); else { if (cwd === f.id) setCwd(null); load() }
   }
 
+  const countIn = id => docs.filter(d => d.folder_id === id).length + folders.filter(f => f.parent_id === id).length
+  const Btn = ({ children, onClick, primary, danger, small }) => (
+    <button type="button" onClick={onClick} className={'wh-btn' + (primary ? ' pri' : '') + (danger ? ' dng' : '') + (small ? ' sm' : '')}>{children}</button>
+  )
+
   return (
-    <div style={{ fontFamily: PX.sans, color: PX.ink }}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-        <h2 style={{ margin: 0, color: PX.navy, flex: 1 }}>🪷 Navodaya Mayek Workspace</h2>
-        <button style={S.btn} onClick={newDoc}>＋ New document</button>
-        <span style={{ position: 'relative' }}>
-          <button style={S.ghost} onClick={() => setTplOpen(o => !o)}>＋ From template ▾</button>
-          {tplOpen && (
-            <div style={{ position: 'absolute', right: 0, top: 40, zIndex: 5, background: '#fff', border: `1px solid ${PX.line2}`, borderRadius: 12, boxShadow: '0 8px 24px rgba(15,23,42,.18)', padding: 6, minWidth: 230 }}>
-              {TEMPLATES.map(t => <button key={t.id} style={{ ...S.ghost, border: 0, display: 'block', width: '100%', textAlign: 'left' }} onClick={() => newFromTemplate(t)}>{t.icon} {t.label}</button>)}
+    <div className="wh" style={{ fontFamily: PX.sans, color: PX.ink }}>
+      <style>{`
+.wh .hero{background:linear-gradient(135deg,${PX.navy} 0%,#274b78 60%,#3b6aa3 100%);color:#fff;border-radius:18px;padding:20px 22px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:14px;box-shadow:0 8px 24px rgba(30,58,95,.25)}
+.wh .hero h2{margin:0;font-size:22px;letter-spacing:.2px}.wh .hero p{margin:2px 0 0;opacity:.8;font-size:13px}
+.wh .hero .acts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.wh-btn{border:1px solid ${PX.line2};background:#fff;color:${PX.navy};border-radius:11px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer;transition:all .15s;display:inline-flex;align-items:center;gap:6px}
+.wh-btn:hover{background:#eef3fb;transform:translateY(-1px)}.wh-btn.pri{background:${PX.gold};border-color:${PX.gold};color:#1b2433;box-shadow:0 3px 10px rgba(0,0,0,.18)}.wh-btn.pri:hover{filter:brightness(1.05)}
+.wh-btn.dng{color:${PX.bad};border-color:#f3c4bf}.wh-btn.sm{padding:5px 10px;font-size:12.5px;border-radius:8px}
+.wh .search{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid ${PX.line2};border-radius:12px;padding:0 12px;margin-bottom:12px;box-shadow:0 1px 3px rgba(15,23,42,.06)}
+.wh .search input{flex:1;border:0;outline:0;padding:11px 0;font:inherit;background:transparent}
+.wh .crumbs{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:0 0 12px;font-size:13.5px}.wh .crumbs button{border:0;background:#eef3fb;color:${PX.navy};border-radius:8px;padding:4px 10px;font:inherit;font-weight:700;cursor:pointer}.wh .crumbs i{color:${PX.sub};font-style:normal}
+.wh h4{margin:14px 0 8px;font-size:12px;letter-spacing:.8px;text-transform:uppercase;color:${PX.sub}}
+.wh .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.wh .card{background:#fff;border:1px solid ${PX.line};border-radius:14px;padding:14px;cursor:pointer;transition:all .15s;position:relative;text-align:left;font:inherit;color:inherit;display:block;width:100%}
+.wh .card:hover{border-color:#9db8dd;box-shadow:0 6px 18px rgba(30,58,95,.12);transform:translateY(-2px)}
+.wh .card .ic{font-size:30px;line-height:1}.wh .card .nm{font-weight:800;margin-top:8px;word-break:break-word}.wh .card .meta{font-size:12px;color:${PX.sub};margin-top:2px}
+.wh .card .tools{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.wh .doc{border-top:4px solid ${PX.gold}}.wh .folder{background:linear-gradient(180deg,#fffaf0,#fff);border-top:4px solid #e2b04a}
+.wh .empty{text-align:center;color:${PX.sub};padding:34px 10px;border:2px dashed ${PX.line2};border-radius:14px;background:#fff}.wh .empty b{display:block;color:${PX.navy};font-size:16px;margin-bottom:4px}
+.wh .alert{background:#fff5f4;border:1px solid #f3c4bf;color:${PX.bad};border-radius:12px;padding:10px 14px;margin-bottom:12px}
+`}</style>
+      <div className="hero">
+        <span style={{ fontSize: 36 }}>🪷</span>
+        <div><h2>Navodaya Mayek Workspace</h2><p>Write, save and edit in Bmei04 or Unicode Meetei Mayek — everything stays in the ERP.</p></div>
+        <div className="acts">
+          <Btn primary onClick={newDoc}>＋ New document</Btn>
+          <span style={{ position: 'relative' }}>
+            <Btn onClick={() => setTplOpen(o => !o)}>＋ From template ▾</Btn>
+            {tplOpen && (
+              <div style={{ position: 'absolute', right: 0, top: 44, zIndex: 5, background: '#fff', border: `1px solid ${PX.line2}`, borderRadius: 12, boxShadow: '0 10px 28px rgba(15,23,42,.22)', padding: 6, minWidth: 240 }}>
+                {TEMPLATES.map(t => <button key={t.id} type="button" className="wh-btn" style={{ border: 0, display: 'flex', width: '100%' }} onClick={() => newFromTemplate(t)}>{t.icon} {t.label}</button>)}
+              </div>
+            )}
+          </span>
+          <label className="wh-btn" style={{ cursor: 'pointer' }}>⬆ Upload Word file(s)<input type="file" accept=".docx" multiple hidden onChange={e => { upload(e.target.files); e.target.value = '' }} /></label>
+          <Btn onClick={newFolder}>📁 New folder</Btn>
+        </div>
+      </div>
+      {msg && <div className="alert">{msg}</div>}
+      <div className="search"><span>🔎</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search every document by name or text…" /></div>
+      {!q.trim() && (
+        <div className="crumbs">
+          <button type="button" onClick={() => setCwd(null)}>🏠 Workspace</button>
+          {crumbs.map(c => <span key={c.id}><i> › </i><button type="button" onClick={() => setCwd(c.id)}>{c.name}</button></span>)}
+        </div>
+      )}
+      {!q.trim() && subs.length > 0 && <>
+        <h4>Folders</h4>
+        <div className="grid">
+          {subs.map(f => (
+            <div key={f.id} className="card folder" role="button" tabIndex={0} onClick={() => setCwd(f.id)} onKeyDown={e => e.key === 'Enter' && setCwd(f.id)}>
+              <div className="ic">📁</div><div className="nm">{f.name}</div><div className="meta">{countIn(f.id)} item{countIn(f.id) === 1 ? '' : 's'}</div>
+              {isAdmin && <div className="tools" onClick={e => e.stopPropagation()}><Btn small onClick={() => renameFolder(f)}>Rename</Btn><Btn small danger onClick={() => delFolder(f)}>Delete</Btn></div>}
             </div>
-          )}
-        </span>
-        <button style={S.ghost} onClick={newFolder}>＋ New folder</button>
-      </div>
-      {msg && <div style={{ ...S.card, borderColor: '#f3c4bf', color: PX.bad }}>{msg}</div>}
-      <div style={S.card}>
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search every document by name or text…" style={{ width: '100%', boxSizing: 'border-box', border: `1px solid ${PX.line2}`, borderRadius: 9, padding: '8px 10px', font: 'inherit', marginBottom: 10 }} />
-        {!q.trim() && (
-          <div style={{ fontSize: 13, marginBottom: 6 }}>
-            <button style={{ ...S.ghost, padding: '3px 8px' }} onClick={() => setCwd(null)}>Workspace</button>
-            {crumbs.map(c => <span key={c.id}> › <button style={{ ...S.ghost, padding: '3px 8px' }} onClick={() => setCwd(c.id)}>{c.name}</button></span>)}
-          </div>
-        )}
-        {!q.trim() && subs.map(f => (
-          <div key={f.id} style={S.row}>
-            <span style={{ fontSize: 20 }}>📁</span>
-            <button onClick={() => setCwd(f.id)} style={{ ...S.ghost, border: 0, padding: 0, flex: 1, textAlign: 'left', fontWeight: 800 }}>{f.name}</button>
-            <button style={S.ghost} onClick={() => renameFolder(f)}>Rename</button>
-            {isAdmin && <button style={{ ...S.ghost, color: PX.bad }} onClick={() => delFolder(f)}>Delete</button>}
-          </div>
-        ))}
-        {here.map(d => (
-          <div key={d.id} style={S.row}>
-            <span style={{ fontSize: 20 }}>📄</span>
-            <button onClick={() => onOpen(d)} style={{ ...S.ghost, border: 0, padding: 0, flex: 1, textAlign: 'left', fontWeight: 800 }}>
-              {d.title}<div style={{ fontWeight: 500, fontSize: 12, color: PX.sub }}>{d.updated_by ? `${d.updated_by} · ` : ''}{when(d.updated_at)}</div>
-            </button>
-            <button style={S.ghost} onClick={() => renameDoc(d)}>Rename</button>
-            <button style={S.ghost} onClick={() => moveDoc(d)}>Move</button>
-            {(isAdmin || d.created_by === me) && <button style={{ ...S.ghost, color: PX.bad }} onClick={() => delDoc(d)}>Delete</button>}
-          </div>
-        ))}
-        {!busy && !here.length && !(subs.length && !q.trim()) && <div style={{ color: PX.sub, padding: 16, textAlign: 'center' }}>{q.trim() ? 'No document matches.' : 'Empty. Create a document or a folder.'}</div>}
-      </div>
+          ))}
+        </div>
+      </>}
+      {here.length > 0 && <>
+        <h4>{q.trim() ? 'Search results' : 'Documents'}</h4>
+        <div className="grid">
+          {here.map(d => (
+            <div key={d.id} className="card doc" role="button" tabIndex={0} onClick={() => onOpen(d)} onKeyDown={e => e.key === 'Enter' && onOpen(d)}>
+              <div className="ic">📄</div><div className="nm">{d.title}</div>
+              <div className="meta">{d.updated_by ? `${d.updated_by} · ` : ''}{when(d.updated_at)}</div>
+              <div className="tools" onClick={e => e.stopPropagation()}>
+                <Btn small onClick={() => onOpen(d)}>Open</Btn>
+                <Btn small onClick={() => renameDoc(d)}>Rename</Btn>
+                {isAdmin && <Btn small onClick={() => moveDoc(d)}>Move</Btn>}
+                {isAdmin && <Btn small danger onClick={() => delDoc(d)}>Delete</Btn>}
+              </div>
+            </div>
+          ))}
+        </div>
+      </>}
+      {!busy && !here.length && !(subs.length && !q.trim()) && (
+        <div className="empty"><b>{q.trim() ? 'No document matches' : 'This folder is empty'}</b>{q.trim() ? 'Try another word.' : 'Create a document, upload a Word file, or make a folder to organise your work.'}</div>
+      )}
     </div>
   )
 }

@@ -11,7 +11,7 @@ export const tocHtml = json => {
 }
 
 /** Full HTML document. fonts: { mayek, bmei } base64 strings. */
-export function buildPrintHtml({ title = 'Document', bodyHtml = '', json = null, settings = {}, inst = {}, logoSrc = '', margin = 20, landscape = false, fonts = {} }) {
+export function buildPrintHtml({ title = 'Document', bodyHtml = '', json = null, settings = {}, inst = {}, logoSrc = '', margin = 20, landscape = false, fonts = {}, size = [210, 297], columns = 1 }) {
   const s = settings
   const body = bodyHtml.replace(/<div data-toc[^>]*>\s*<\/div>/g, tocHtml(json))
   const top = margin + (s.headerOn ? 8 : 0), bottom = margin + (s.footerOn || s.pageNums ? 6 : 0)
@@ -20,7 +20,7 @@ export function buildPrintHtml({ title = 'Document', bodyHtml = '', json = null,
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
 ${fonts.mayek ? `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:font/ttf;base64,${fonts.mayek}) format('truetype')}` : ''}
 ${fonts.bmei ? `@font-face{font-family:'Bmei04';src:url(data:font/ttf;base64,${fonts.bmei}) format('truetype')}` : ''}
-@page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:${top}mm ${margin}mm ${bottom}mm ${margin}mm;${s.pageNums ? `@bottom-right{content:"Page " counter(page) " of " counter(pages);font:9pt Calibri,Arial,sans-serif;color:#555}` : ''}}
+@page{size:${landscape ? size[1] : size[0]}mm ${landscape ? size[0] : size[1]}mm;margin:${top}mm ${margin}mm ${bottom}mm ${margin}mm;${s.pageNums ? `@bottom-right{content:"Page " counter(page) " of " counter(pages);font:9pt Calibri,Arial,sans-serif;color:#555}` : ''}}
 *{box-sizing:border-box}body{margin:0;font-family:Calibri,Carlito,'Segoe UI','Noto Sans Meetei Mayek',sans-serif;font-size:12pt;line-height:1.5;color:#111}
 .hd{position:fixed;left:0;right:0;top:-${top - margin + 6}mm;height:${top - margin}mm;display:flex;gap:10px;align-items:center;border-bottom:1.5px solid #1e3a5f;padding-bottom:2mm;font-size:13pt}.hd img{height:13mm}.hd .sm{font-size:9pt;color:#444}
 .ft{position:fixed;left:0;width:75%;bottom:-${bottom - margin + 2}mm;font-size:9pt;color:#555}
@@ -29,7 +29,9 @@ img{max-width:100%}h1,h2,h3{break-after:avoid}p{margin:0 0 6px}blockquote{border
 ul[data-type=taskList]{list-style:none;padding-left:4px}ul[data-type=taskList] li{display:flex;gap:6px}
 [data-page-break],.pgbrk{break-after:page;height:0;border:0;margin:0}.toc{border:1px solid #ccc;padding:8px 12px;margin:8px 0}.toc-t{font-weight:700;margin-bottom:4px}
 tr{break-inside:avoid}
-</style></head><body>${head}${foot}${body}</body></html>`
+.content{column-count:${columns};column-gap:10mm}table,[data-page-break]{column-span:all}
+.wm{position:fixed;left:0;right:0;top:42%;text-align:center;font-size:96pt;font-weight:800;color:rgba(100,116,139,.15);transform:rotate(-30deg);z-index:-1}
+</style></head><body>${head}${foot}${s.watermark ? `<div class="wm">${esc(s.watermark)}</div>` : ''}<div class="content">${body}</div></body></html>`
 }
 
 export function printDocument(opts) {
