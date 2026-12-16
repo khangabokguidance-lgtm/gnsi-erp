@@ -535,7 +535,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
         wmLogoPng = c.toDataURL('image/png').split(',')[1]
       } catch { wmLogoPng = '' }
     }
-    await run(editor.getJSON(), cleanTitle(title), { settings: { ...cfg, watermark: guard.wm_text, wmLogo: guard.wm_logo }, inst: getInstitute(), logo: LOGO_BASE64, wmLogoPng })
+    await run(editor.getJSON(), cleanTitle(title), { settings: { ...cfg, watermark: guard.wm_text, wmLogo: guard.wm_logo }, inst: getInstitute(), logo: LOGO_BASE64, wmLogoPng, fonts: { bmei: BMEI04_BASE64, mayek: NotoSansMeeteiMayek } })
     logAudit('export word', { id: doc.id, title }, me)
   }
   const setLink = () => {

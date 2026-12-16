@@ -146,3 +146,20 @@ test('footnotes: numbered and listed in print, kept in the Word file', () => {
   const json = { type: 'doc', content: [{ type: 'paragraph', attrs: { spaceBefore: 6, spaceAfter: 12 }, content: [{ type: 'text', text: 'x' }, { type: 'footnote', attrs: { text: 'Note' } }] }] }
   assert.doesNotThrow(() => toDocxDocument(json, { settings: {} }))
 })
+
+import JSZip from 'jszip'
+import { Packer } from 'docx'
+import { BMEI04_BASE64 } from '../src/bmei04_font_base64.js'
+import { fixFontEmbedding } from '../src/lib/workspaceDocx.js'
+test('Word export embeds the Bmei04 font when the text uses it, with the key Word expects', async () => {
+  const json = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'pesej', marks: [{ type: 'textStyle', attrs: { fontFamily: 'Bmei04' } }] }] }] }
+  const blob = await fixFontEmbedding(await Packer.toBlob(toDocxDocument(json, { settings: {}, fonts: { bmei: BMEI04_BASE64 } })))
+  const zip = await JSZip.loadAsync(await blob.arrayBuffer())
+  assert.ok(Object.keys(zip.files).some(f => /word\/fonts\/.*\.odttf$/.test(f)), 'font file is in the docx')
+  const ft = await zip.file('word/fontTable.xml').async('string')
+  assert.match(ft, /Bmei04/)
+  assert.match(ft, /w:fontKey="\{[0-9A-F-]+\}"/)
+  assert.match(await zip.file('word/settings.xml').async('string'), /embedTrueTypeFonts/)
+  const plain = await Packer.toBlob(toDocxDocument({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] }, { settings: {}, fonts: { bmei: BMEI04_BASE64 } }))
+  assert.ok(!Object.keys((await JSZip.loadAsync(await plain.arrayBuffer())).files).some(f => /fonts\//.test(f)), 'no font embedded when unused')
+})
