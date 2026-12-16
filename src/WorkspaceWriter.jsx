@@ -35,7 +35,7 @@ import { BMEI04_BASE64 } from './bmei04_font_base64'
 import { convertBmeiLine, isBmeiText } from './lib/bmeiDetect'
 import { getAllCharacters } from './meetei_mayek'
 import { checkMayek, parseWordList } from './lib/mayekCheck'
-import { readPaper, setsHtml, headingsOf } from './lib/workspacePaper'
+import { readPaper, setsHtml } from './lib/workspacePaper'
 import { printDocument } from './lib/workspacePrint'
 import { templateHtml, LETTERHEAD } from './lib/workspaceTemplates'
 import { getInstitute } from './systemSettings'
@@ -212,7 +212,6 @@ const checkExt = ref => Extension.create({
   },
 })
 
-const PAGE_H = 1122.5   // A4 height in CSS px
 const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:font/ttf;base64,${NotoSansMeeteiMayek}) format('truetype')}
 @font-face{font-family:'Bmei04';src:url(data:font/ttf;base64,${BMEI04_BASE64}) format('truetype')}
 .wsw{display:flex;flex-direction:column;height:calc(100vh - 80px);min-height:300px;background:#e9edf3;border-radius:10px;overflow:hidden;border:1px solid #d3d9e4;font-family:'Segoe UI',Calibri,sans-serif}
@@ -295,6 +294,17 @@ const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:f
 const WML_BG = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 210 297'><image href='data:image/jpeg;base64,${LOGO_BASE64}' x='45' y='93' width='120' height='120' opacity='.08'/></svg>`)}")`
 // For staff: their name and the date, faint and repeated across the page, so a photo or screenshot can be traced back.
 const stampBg = text => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='260' height='170'><text x='130' y='85' text-anchor='middle' transform='rotate(-28 130 85)' font-family='Arial' font-size='15' fill='rgba(30,58,95,0.09)'>${text.replace(/[<>&'"]/g, '')}</text></svg>`)}")`
+// Ribbon pieces (module level, so they are not rebuilt on every keystroke)
+const B = ({ ic, gl, on, cmd, children, t, disabled, big }) => (
+  <button type="button" className={(on ? 'on ' : '') + (big ? 'big' : '') + (ic && !children ? ' ico' : '')} title={t} aria-label={t} disabled={disabled} onMouseDown={e => e.preventDefault()} onClick={cmd}>
+    {ic && <Ic n={ic} size={big ? 22 : 17} />}{gl && <b className="gl">{gl}</b>}{children != null && children !== false && <span>{children}</span>}
+  </button>
+)
+const CB = ({ ic, t, value, onChange }) => (
+  <label className="clrb" title={t}><Ic n={ic} size={16} /><i style={{ background: value }} /><input type="color" value={value} onChange={ev => onChange(ev.target.value)} aria-label={t} /></label>
+)
+const G = ({ name, children }) => <div className="grp"><div className="body">{children}</div><div className="nm">{name}</div></div>
+
 const TABS = ['Home', 'Insert', 'Page Layout', 'Review', 'Mayek', 'Paper', 'View']
 const FONTS = ['Bmei04', 'Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Verdana', 'Courier New', 'Noto Sans Meetei Mayek']
 const SIZES = ['9pt', '10pt', '11pt', '12pt', '14pt', '16pt', '18pt', '24pt', '32pt']
@@ -764,15 +774,6 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     ] : []),
   ] : []
 
-  const B = ({ ic, gl, on, cmd, children, t, disabled, big }) => (
-    <button type="button" className={(on ? 'on ' : '') + (big ? 'big' : '') + (ic && !children ? ' ico' : '')} title={t} aria-label={t} disabled={disabled} onMouseDown={e => e.preventDefault()} onClick={cmd}>
-      {ic && <Ic n={ic} size={big ? 22 : 17} />}{gl && <b className="gl">{gl}</b>}{children != null && children !== false && <span>{children}</span>}
-    </button>
-  )
-  const CB = ({ ic, t, value, onChange }) => (
-    <label className="clrb" title={t}><Ic n={ic} size={16} /><i style={{ background: value }} /><input type="color" value={value} onChange={ev => onChange(ev.target.value)} aria-label={t} /></label>
-  )
-  const G = ({ name, children }) => <div className="grp"><div className="body">{children}</div><div className="nm">{name}</div></div>
   const e = editor
   const ts = e?.getAttributes('textStyle') || {}
   const stLabel = { online: '● Saved & live', offline: '○ Offline — saved on this device', connecting: '… Connecting' }[status]
