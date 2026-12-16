@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, useRef } from 'react'
+import { useEffect, useMemo, useState, useRef, lazy, Suspense } from 'react'
+const ClassBuilding3D = lazy(() => import('./ClassBuilding3D'))
 import { supabase } from './supabase'
 import { sysOr, sysValue } from './systemSettings'
 import { staffDB } from './staffDB'
@@ -1393,6 +1394,7 @@ export default function Timetable({ currentUser, embedded = false }) {
     { id: 'substitute', label: 'Substitutes', badge: subsToday },
     { id: 'clashes', label: 'Clashes', badge: realClashes },
     { id: 'reports', label: 'Reports' },
+    { id: 'building', label: '3D Building' },
     ...(isAdmin ? [{ id: 'admin', label: 'Setup' }] : []),
   ]
   const pickTab = id => {
@@ -1429,7 +1431,7 @@ export default function Timetable({ currentUser, embedded = false }) {
         <div className="tt-card" style={{ padding: 60, textAlign: 'center', color: C.inkFaint }}>
           <div className="tt-h" style={{ fontSize: 16 }}>Loading timetable…</div>
         </div>
-      ) : !entries.length && tab !== 'admin' && tab !== 'substitute' && tab !== 'reports' ? (
+      ) : !entries.length && tab !== 'admin' && tab !== 'building' && tab !== 'substitute' && tab !== 'reports' ? (
         <div className="tt-card" style={{ padding: 60, textAlign: 'center', color: C.inkFaint }}>
           <div className="tt-h" style={{ fontSize: 18, marginBottom: 6 }}>No timetable loaded yet</div>
           <div style={{ fontSize: 13 }}>{isAdmin ? 'Open Setup to load the standard schedule.' : 'Ask an admin to set up the timetable.'}</div>
@@ -1445,6 +1447,8 @@ export default function Timetable({ currentUser, embedded = false }) {
         <SubstitutePanel entries={entries} staffList={staffList} allStaff={allStaff} subs={subs} onRefresh={loadData} showToast={showToast} isAdmin={isAdmin} />
       ) : tab === 'clashes' ? (
         <ClashBoard clashes={clashes} isAdmin={isAdmin} onEdit={setEditingEntry} />
+      ) : tab === 'building' ? (
+        <Suspense fallback={<div className="tt-card" style={{ padding: 40, textAlign: 'center' }}>Loading 3D building…</div>}><ClassBuilding3D /></Suspense>
       ) : tab === 'reports' ? (
         <ReportGenerator entries={entries} subs={subs} batches={batches.length ? batches : ['Achiever']} staffList={staffList} />
       ) : (

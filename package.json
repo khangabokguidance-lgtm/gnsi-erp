@@ -78,6 +78,7 @@
     "react-dom": "^19.2.5",
     "react-router-dom": "^7.15.0",
     "recharts": "^3.8.1",
+    "three": "^0.187.0",
     "web-push": "^3.6.7",
     "xlsx": "^0.18.5",
     "y-indexeddb": "^9.0.12",
