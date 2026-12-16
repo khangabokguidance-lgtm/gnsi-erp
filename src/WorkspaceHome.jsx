@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
 import { PX } from './premiumUI'
+import { TEMPLATES } from './lib/workspaceTemplates'
 import { breadcrumbs, childFolders, cleanTitle, descendantIds, filterDocs } from './lib/workspaceDocs'
 
 const S = {
@@ -23,7 +24,7 @@ export default function WorkspaceHome({ me, isAdmin, onOpen }) {
   const load = useCallback(async () => {
     const [f, d] = await Promise.all([
       supabase.from('workspace_folders').select('*').order('name'),
-      supabase.from('workspace_docs').select('id,folder_id,title,kind,updated_by,updated_at,created_by,body_text').order('updated_at', { ascending: false }).limit(2000),
+      supabase.from('workspace_docs').select('id,folder_id,title,kind,template,updated_by,updated_at,created_by,body_text').order('updated_at', { ascending: false }).limit(2000),
     ])
     if (f.error || d.error) setMsg((f.error || d.error).message + ' — the Workspace tables may not be set up yet (run migration 20270123_workspace.sql).')
     else setMsg('')
@@ -41,6 +42,13 @@ export default function WorkspaceHome({ me, isAdmin, onOpen }) {
   const newDoc = async () => {
     const { data, error } = await supabase.from('workspace_docs').insert({ folder_id: cwd, title: 'Untitled document', created_by: me, updated_by: me }).select('*').single()
     if (error) return setMsg(error.message)
+    onOpen(data)
+  }
+  const [tplOpen, setTplOpen] = useState(false)
+  const newFromTemplate = async t => {
+    setTplOpen(false)
+    const { data, error } = await supabase.from('workspace_docs').insert({ folder_id: cwd, title: t.title, template: t.id, created_by: me, updated_by: me }).select('*').single()
+    if (error) return setMsg(error.message + (/template/.test(error.message) ? ' — run migration 20270124_workspace_template.sql.' : ''))
     onOpen(data)
   }
   const newFolder = async () => {
@@ -81,8 +89,16 @@ export default function WorkspaceHome({ me, isAdmin, onOpen }) {
   return (
     <div style={{ fontFamily: PX.sans, color: PX.ink }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-        <h2 style={{ margin: 0, color: PX.navy, flex: 1 }}>🗂 Workspace — Writer</h2>
+        <h2 style={{ margin: 0, color: PX.navy, flex: 1 }}>🪷 Navodaya Mayek Workspace</h2>
         <button style={S.btn} onClick={newDoc}>＋ New document</button>
+        <span style={{ position: 'relative' }}>
+          <button style={S.ghost} onClick={() => setTplOpen(o => !o)}>＋ From template ▾</button>
+          {tplOpen && (
+            <div style={{ position: 'absolute', right: 0, top: 40, zIndex: 5, background: '#fff', border: `1px solid ${PX.line2}`, borderRadius: 12, boxShadow: '0 8px 24px rgba(15,23,42,.18)', padding: 6, minWidth: 230 }}>
+              {TEMPLATES.map(t => <button key={t.id} style={{ ...S.ghost, border: 0, display: 'block', width: '100%', textAlign: 'left' }} onClick={() => newFromTemplate(t)}>{t.icon} {t.label}</button>)}
+            </div>
+          )}
+        </span>
         <button style={S.ghost} onClick={newFolder}>＋ New folder</button>
       </div>
       {msg && <div style={{ ...S.card, borderColor: '#f3c4bf', color: PX.bad }}>{msg}</div>}

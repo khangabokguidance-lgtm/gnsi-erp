@@ -1,5 +1,5 @@
 // workspaceDocx.js — TipTap document JSON → a .docx file (headings, text styles, lists, tables, pictures, links).
-import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType, ExternalHyperlink, ImageRun, BorderStyle } from 'docx'
+import { Document, Packer, Header, Footer, PageNumber, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType, ExternalHyperlink, ImageRun, BorderStyle } from 'docx'
 
 const HEAD = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3, HeadingLevel.HEADING_4, HeadingLevel.HEADING_5, HeadingLevel.HEADING_6]
 const ALIGN = { left: AlignmentType.LEFT, center: AlignmentType.CENTER, right: AlignmentType.RIGHT, justify: AlignmentType.JUSTIFIED }
@@ -64,8 +64,17 @@ function block(n, ctx = {}) {
       return [new Paragraph({ children: [new ImageRun({ data: img.data, type: img.type, transformation: { width: 480, height: 270 } })] })]
     }
     case 'table': return [table(n)]
+    case 'pageBreak': return [new Paragraph({ pageBreakBefore: true, children: [] })]
+    case 'toc': return tocParas(ctx.json)
     default: return (n.content || []).flatMap(c => block(c, ctx))
   }
+}
+
+function tocParas(json) {
+  const hs = []
+  const walk = x => { if (x.type === 'heading') hs.push({ level: x.attrs?.level || 1, text: (x.content || []).map(c => c.text || '').join('') }); else (x.content || []).forEach(walk) }
+  walk(json || {})
+  return [new Paragraph({ children: [new TextRun({ text: 'Contents', bold: true })] }), ...hs.filter(h => h.text.trim()).map(h => new Paragraph({ indent: { left: (h.level - 1) * 360 }, children: [new TextRun({ text: h.text })] }))]
 }
 
 function list(n, level) {
@@ -97,13 +106,32 @@ function table(n) {
   return new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE } })
 }
 
-export function toDocxDocument(json) {
-  const children = (json?.content || []).flatMap(n => block(n))
-  return new Document({ sections: [{ properties: { page: { size: { width: 11906, height: 16838 } } }, children: children.length ? children : [new Paragraph('')] }] })
+const MARGIN_MM = { Normal: 20, Narrow: 12, Wide: 30 }
+const mm = v => Math.round(v * 56.7)
+
+export function toDocxDocument(json, { settings = {}, inst = {}, logo = '' } = {}) {
+  const children = (json?.content || []).flatMap(n => block(n, { json }))
+  const m = mm(MARGIN_MM[settings.margin] || 20)
+  const landscape = !!settings.landscape
+  const headKids = []
+  if (settings.headerOn) {
+    if (settings.logo && logo) { try { const b = atob(logo); const d = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) d[i] = b.charCodeAt(i); headKids.push(new Paragraph({ children: [new ImageRun({ data: d, type: 'jpg', transformation: { width: 50, height: 50 } })] })) } catch { /* no logo */ } }
+    if (settings.inst && inst.name) headKids.push(new Paragraph({ children: [new TextRun({ text: inst.name, bold: true, size: 26 })] }), new Paragraph({ children: [new TextRun({ text: inst.address || '', size: 18 })] }))
+    if (settings.headerText) headKids.push(new Paragraph({ children: [new TextRun({ text: settings.headerText, size: 18 })] }))
+  }
+  const footKids = []
+  if (settings.footerOn) footKids.push(new Paragraph({ children: [new TextRun({ text: settings.footerText || [inst.address, inst.phone].filter(Boolean).join(' · '), size: 18 })] }))
+  if (settings.pageNums) footKids.push(new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ children: ['Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES], size: 18 })] }))
+  return new Document({ sections: [{
+    properties: { page: { size: { width: 11906, height: 16838, orientation: landscape ? 'landscape' : 'portrait' }, margin: { top: m, bottom: m, left: m, right: m } } },
+    headers: headKids.length ? { default: new Header({ children: headKids }) } : undefined,
+    footers: footKids.length ? { default: new Footer({ children: footKids }) } : undefined,
+    children: children.length ? children : [new Paragraph('')],
+  }] })
 }
 
-export async function exportDocx(json, title) {
-  const blob = await Packer.toBlob(toDocxDocument(json))
+export async function exportDocx(json, title, extra) {
+  const blob = await Packer.toBlob(toDocxDocument(json, extra))
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob); a.download = `${title || 'document'}.docx`
   document.body.appendChild(a); a.click(); a.remove()

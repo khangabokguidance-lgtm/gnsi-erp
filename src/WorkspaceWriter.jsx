@@ -1,10 +1,13 @@
 // WorkspaceWriter.jsx — the word processor: TipTap editor on a Yjs document (offline copy + live co-editing through workspaceSync).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as Y from 'yjs'
-import { useEditor, EditorContent } from '@tiptap/react'
-import { Extension } from '@tiptap/core'
-import { Plugin } from '@tiptap/pm/state'
+import { useEditor, EditorContent, ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react'
+import { Extension, Node } from '@tiptap/core'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { Fragment, Slice } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
+import OrderedList from '@tiptap/extension-ordered-list'
 import Collaboration from '@tiptap/extension-collaboration'
 import Underline from '@tiptap/extension-underline'
 import TextAlign from '@tiptap/extension-text-align'
@@ -30,6 +33,16 @@ import { typeBmeiKey } from './meetei_mayek'
 import { BmeiKeyboardToggle } from './BmeiKeyboard'
 import { useBmeiKeyboard } from './useBmeiKeyboard'
 import { NotoSansMeeteiMayek } from './NotoSansMeeteiMayek-normal.js'
+import { BMEI04_BASE64 } from './bmei04_font_base64'
+import { convertBmeiLine, isBmeiText } from './lib/bmeiDetect'
+import { getAllCharacters } from './meetei_mayek'
+import { checkMayek, parseWordList } from './lib/mayekCheck'
+import { readPaper, setsHtml, headingsOf } from './lib/workspacePaper'
+import { printDocument } from './lib/workspacePrint'
+import { templateHtml, LETTERHEAD } from './lib/workspaceTemplates'
+import { getInstitute } from './systemSettings'
+import { LOGO_BASE64 } from './logo'
+import { translate } from './mayekTranslate'
 
 // FontSize as a TextStyle attribute.
 const FontSize = Extension.create({
@@ -49,14 +62,17 @@ const FontSize = Extension.create({
 })
 
 // BMEI04 typing: while the keyboard switch is on, each key becomes its Meetei Mayek letter.
-const bmeiExt = onRef => Extension.create({
+const bmeiExt = (onRef, numRef) => Extension.create({
   name: 'bmeiTyping',
   addProseMirrorPlugins() {
     return [new Plugin({
       props: {
         handleTextInput(view, from, to, text) {
+          if (numRef.current && /^[0-9]$/.test(text)) { view.dispatch(view.state.tr.insertText(String.fromCharCode(0xABF0 + +text), from, to)); return true }
           if (!onRef.current || text.length !== 1) return false
           const { state } = view
+          const marks = state.storedMarks || state.doc.resolve(from).marks()
+          if (marks.some(m => m.type.name === 'textStyle' && /bmei04/i.test(m.attrs.fontFamily || ''))) return false   // legacy font: keep the letters, the font shows Mayek
           const $from = state.doc.resolve(from)
           const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '￼')
           const next = typeBmeiKey(before, text)
@@ -72,15 +88,125 @@ const bmeiExt = onRef => Extension.create({
   },
 })
 
+// ---- Page break, table of contents -------------------------------------------------------------------------------------------------
+const PageBreak = Node.create({
+  name: 'pageBreak', group: 'block', atom: true, selectable: true,
+  parseHTML() { return [{ tag: 'div[data-page-break]' }] },
+  renderHTML() { return ['div', { 'data-page-break': '', class: 'pgbrk' }] },
+  addCommands() { return { setPageBreak: () => ({ chain }) => chain().insertContent({ type: 'pageBreak' }).run() } },
+  addKeyboardShortcuts() { return { 'Mod-Enter': () => this.editor.commands.setPageBreak() } },
+})
+
+function TocView({ editor }) {
+  const [, tick] = useState(0)
+  useEffect(() => { const f = () => tick(n => n + 1); editor.on('update', f); return () => editor.off('update', f) }, [editor])
+  const hs = []
+  editor.state.doc.descendants((n, pos) => { if (n.type.name === 'heading' && n.textContent.trim()) hs.push({ level: n.attrs.level, text: n.textContent, pos }) })
+  return (
+    <NodeViewWrapper contentEditable={false} style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 12px', margin: '8px 0', background: '#f8fafc', fontSize: '11pt' }}>
+      <b>Contents</b>
+      {hs.length ? hs.map((h, i) => <div key={i} style={{ marginLeft: (h.level - 1) * 14, cursor: 'pointer', color: '#1d4ed8' }} onClick={() => editor.chain().focus().setTextSelection(h.pos + 1).scrollIntoView().run()}>{h.text}</div>) : <div style={{ color: '#64748b' }}>Add headings (Home → Styles) and they appear here.</div>}
+    </NodeViewWrapper>
+  )
+}
+const Toc = Node.create({
+  name: 'toc', group: 'block', atom: true,
+  parseHTML() { return [{ tag: 'div[data-toc]' }] },
+  renderHTML() { return ['div', { 'data-toc': '' }] },
+  addNodeView() { return ReactNodeViewRenderer(TocView) },
+  addCommands() { return { insertToc: () => ({ chain }) => chain().insertContent({ type: 'toc' }).run() } },
+})
+
+// ---- Pasting from old Word/WPS files: text in the Bmei04 font → Unicode (or keep it, tagged with the Bmei04 font) --------------------------------
+const isBmeiFont = m => m.type.name === 'textStyle' && /bmei04/i.test(m.attrs.fontFamily || '')
+function fixPasted(fragment, mode) {
+  const nodes = []
+  fragment.forEach(n => {
+    if (!n.isText) { nodes.push(n.copy(fixPasted(n.content, mode))); return }
+    const tagged = n.marks.find(isBmeiFont)
+    if (tagged) {
+      if (mode === 'convert') {
+        const marks = n.marks.map(m => (m === tagged ? m.type.create({ ...m.attrs, fontFamily: null }) : m))
+        nodes.push(n.type.schema.text(convertBmeiLine(n.text), marks))
+      } else nodes.push(n)
+    } else if (isBmeiText(n.text)) {
+      if (mode === 'convert') nodes.push(n.type.schema.text(convertBmeiLine(n.text), n.marks))
+      else { const ts = n.type.schema.marks.textStyle; nodes.push(n.mark(n.marks.concat(ts.create({ fontFamily: 'Bmei04' })))) }
+    } else nodes.push(n)
+  })
+  return Fragment.fromArray(nodes)
+}
+const pasteExt = modeRef => Extension.create({
+  name: 'bmeiPaste',
+  addProseMirrorPlugins() {
+    return [new Plugin({ props: { transformPasted(slice) {
+      const mode = modeRef.current
+      if (mode === 'off') return slice
+      return new Slice(fixPasted(slice.content, mode), slice.openStart, slice.openEnd)
+    } } })]
+  },
+})
+
+// ---- Mayek letter-order check: wavy underline, and a list of the problems -----------------------------------------------------------------
+export function collectIssues(doc, list) {
+  const out = []
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return
+    const text = node.textBetween(0, node.content.size, undefined, '￼')
+    if (!/[\uABC0-\uABFF]/.test(text)) return
+    for (const r of checkMayek(text, list)) out.push({ ...r, from: pos + 1 + r.from, to: pos + 1 + r.to })
+  })
+  return out
+}
+const checkKey = new PluginKey('mayekCheck')
+const checkExt = ref => Extension.create({
+  name: 'mayekCheck',
+  addProseMirrorPlugins() {
+    return [new Plugin({ key: checkKey, props: { decorations(state) {
+      if (!ref.current.on) return DecorationSet.empty
+      return DecorationSet.create(state.doc, collectIssues(state.doc, ref.current.list).map(i => Decoration.inline(i.from, i.to, { class: 'mm-err', title: i.msg })))
+    } } })]
+  },
+})
+
+const PAGE_H = 1122.5   // A4 height in CSS px
 const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:font/ttf;base64,${NotoSansMeeteiMayek}) format('truetype')}
-.wsw{display:flex;flex-direction:column;height:calc(100vh - 90px);min-height:480px;background:#eef1f6;border-radius:12px;overflow:hidden;border:1px solid #d9dee8}
-.wsw .bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px 10px;background:#fff;border-bottom:1px solid #e3e7ef}
-.wsw .bar button,.wsw .bar select,.wsw .bar input[type=color]{font:inherit;font-size:13px;min-width:30px;height:30px;border:1px solid #d3d9e4;background:#fff;border-radius:6px;cursor:pointer;padding:0 8px}
-.wsw .bar button.on{background:#1e3a5f;color:#fff;border-color:#1e3a5f}.wsw .bar button:disabled{opacity:.4}.wsw .bar .sep{width:1px;height:22px;background:#e3e7ef;margin:0 2px}
-.wsw .bar input[type=color]{padding:0 2px;width:32px}
-.wsw .desk{flex:1;overflow:auto;padding:22px 10px 60px}
-.wsw .paper{width:210mm;max-width:100%;min-height:297mm;margin:0 auto;background:#fff;box-shadow:0 2px 14px rgba(15,23,42,.14);padding:22mm 20mm;box-sizing:border-box}
-.wsw .ProseMirror{outline:none;min-height:240mm;font-family:Calibri,Carlito,'Segoe UI','Noto Sans Meetei Mayek',sans-serif;font-size:12pt;line-height:1.5;color:#111}
+@font-face{font-family:'Bmei04';src:url(data:font/ttf;base64,${BMEI04_BASE64}) format('truetype')}
+.wsw{display:flex;flex-direction:column;height:calc(100vh - 80px);min-height:520px;background:#e9edf3;border-radius:10px;overflow:hidden;border:1px solid #d3d9e4;font-family:'Segoe UI',Calibri,sans-serif}
+.wsw .tabs{display:flex;align-items:center;gap:2px;background:#f3f5f9;padding:4px 10px 0;border-bottom:1px solid #dfe4ec;flex-wrap:wrap}
+.wsw .tabs .tab{border:0;background:transparent;font:inherit;font-size:14px;padding:7px 14px;cursor:pointer;color:#334155;border-bottom:3px solid transparent}
+.wsw .tabs .tab.on{color:#2563eb;font-weight:700;border-bottom-color:#2563eb}
+.wsw .tabs .file{font-weight:700;color:#1e3a5f}
+.wsw .ribbon{display:flex;gap:0;align-items:stretch;background:#fff;margin:6px 8px;border-radius:10px;box-shadow:0 1px 5px rgba(15,23,42,.12);overflow-x:auto;min-height:86px}
+.wsw .grp{display:flex;flex-direction:column;padding:6px 10px 2px;border-right:1px solid #e6eaf1;flex:none}.wsw .grp:last-child{border-right:0}
+.wsw .grp .body{display:flex;flex-wrap:wrap;gap:4px;align-items:center;align-content:center;flex:1;max-width:340px}
+.wsw .grp .nm{text-align:center;font-size:11.5px;color:#64748b;padding-top:2px}
+.wsw .ribbon button,.wsw .ribbon select,.wsw .ribbon input[type=color]{font:inherit;font-size:13px;min-width:30px;height:30px;border:1px solid transparent;background:transparent;border-radius:6px;cursor:pointer;padding:0 7px;color:#1f2937}
+.wsw .ribbon select{border-color:#d3d9e4;background:#fff}
+.wsw .ribbon button:hover{background:#eef3fb}.wsw .ribbon button.on{background:#dbe7ff;color:#1d4ed8}.wsw .ribbon button:disabled{opacity:.4}
+.wsw .ribbon button.big{height:62px;min-width:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;line-height:1.15}.wsw .ribbon button.big i{font-style:normal;font-size:24px}
+.wsw .ribbon input[type=color]{padding:0 2px;width:32px;border-color:#d3d9e4}
+.wsw .ruler{height:20px;margin:0 auto;position:relative;background:#f7f9fc;border-bottom:1px solid #dfe4ec;flex:none;width:100%;overflow:hidden}
+.wsw .ruler .in{position:absolute;top:3px;bottom:3px;left:50%;transform:translateX(-50%);background:#fff;border:1px solid #cbd5e1;background-image:repeating-linear-gradient(90deg,#94a3b8 0 1px,transparent 1px 37.8px)}
+.wsw .mainrow{flex:1;display:flex;min-height:0}
+.wsw .desk{flex:1;overflow:auto;padding:18px 10px 60px;position:relative}
+.wsw .dock{width:270px;flex:none;overflow:auto;background:#fff;border-left:1px solid #dfe4ec;padding:10px}
+.wsw .dock .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.wsw .dock .keys button,.wsw .dock .kbtn{border:1px solid #cbd5e1;background:#fff;border-radius:7px;cursor:pointer;padding:3px 2px;display:flex;flex-direction:column;align-items:center;font:inherit}
+.wsw .dock .ch{font-size:20px;font-family:'Noto Sans Meetei Mayek',sans-serif}.wsw .dock .kc{font-size:10.5px;color:#0f766e;font-weight:700;font-family:monospace}
+.wsw .dock .keys button:hover,.wsw .dock .kbtn:hover{background:#eef3fb}
+.mm-err{text-decoration:underline wavy #dc2626;text-underline-offset:3px;background:rgba(220,38,38,.07)}
+.pgbrk{border-top:2px dashed #94a3b8;margin:16px 0;height:0;position:relative}.pgbrk::after{content:'Page break';position:absolute;right:0;top:-9px;font-size:10px;color:#64748b;background:#fff;padding:0 6px}
+.wsw .hdprev{display:flex;gap:10px;align-items:center;border-bottom:1.5px solid #1e3a5f;padding-bottom:6px;margin-bottom:12px}.wsw .hdprev img{height:46px}.wsw .hdprev .sm{font-size:11px;color:#475569}
+.wsw .ftprev{border-top:1px solid #cbd5e1;margin-top:14px;padding-top:6px;font-size:11px;color:#64748b}
+.dlgbg{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;display:flex;align-items:center;justify-content:center;padding:14px}
+.dlg{background:#fff;border-radius:14px;padding:18px;width:min(460px,100%);max-height:90vh;overflow:auto;font-family:'Segoe UI',Calibri,sans-serif}
+.dlg h3{margin:0 0 10px;color:#1e3a5f}.dlg .chk{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:14px}.dlg .lb{display:block;font-size:12px;font-weight:700;color:#64748b;margin:10px 0 3px}
+.dlg .inp{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font:inherit}
+.dlg .act{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}.dlg .act button{border:1px solid #cbd5e1;background:#fff;border-radius:9px;padding:8px 16px;font:inherit;font-weight:700;cursor:pointer}.dlg .act .pri{background:#1e3a5f;color:#fff;border-color:#1e3a5f}
+@media(max-width:800px){.wsw .dock{display:none}}
+.wsw .paper{width:var(--pw);max-width:none;min-height:var(--ph);margin:0 auto;background:#fff;box-shadow:0 2px 14px rgba(15,23,42,.18);padding:var(--pm);box-sizing:border-box;zoom:var(--z);background-image:repeating-linear-gradient(to bottom,transparent 0 calc(var(--ph) - 2px),#c8d0dc calc(var(--ph) - 2px) var(--ph))}
+.wsw .ProseMirror{outline:none;min-height:200mm;font-family:Calibri,Carlito,'Segoe UI','Noto Sans Meetei Mayek',sans-serif;font-size:12pt;line-height:1.5;color:#111}
 .wsw .ProseMirror p.is-editor-empty:first-child::before{content:attr(data-placeholder);color:#9aa3b2;float:left;height:0;pointer-events:none}
 .wsw .ProseMirror table{border-collapse:collapse;width:100%;margin:8px 0}.wsw .ProseMirror td,.wsw .ProseMirror th{border:1px solid #888;padding:4px 7px;vertical-align:top;min-width:40px}
 .wsw .ProseMirror th{background:#f1f4f9}.wsw .ProseMirror .selectedCell{background:#dbe7ff}
@@ -88,12 +214,17 @@ const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:f
 .wsw .ProseMirror ul[data-type=taskList]{list-style:none;padding-left:4px}.wsw .ProseMirror ul[data-type=taskList] li{display:flex;gap:6px}
 .wsw .ProseMirror blockquote{border-left:3px solid #cbd5e1;margin:8px 0;padding-left:12px;color:#475569}
 .wsw .ProseMirror pre{background:#f1f4f9;padding:8px 10px;border-radius:6px;font-family:Consolas,monospace;font-size:11pt}
-.wsw .stat{font-size:12px;padding:4px 12px;background:#fff;border-top:1px solid #e3e7ef;display:flex;gap:14px;justify-content:space-between}
-@media(max-width:700px){.wsw .paper{padding:14px 12px;min-height:0}}
-@media print{body *{visibility:hidden}.wsw .paper,.wsw .paper *{visibility:visible}.wsw .paper{position:absolute;left:0;top:0;width:100%;box-shadow:none;padding:0}.wsw .desk{overflow:visible}}`
+.wsw .ProseMirror [data-page-break]{border-top:2px dashed #94a3b8;margin:16px 0}
+.wsw .stat{font-size:12.5px;padding:5px 14px;background:#f3f5f9;border-top:1px solid #dfe4ec;display:flex;gap:16px;align-items:center;color:#334155;flex-wrap:wrap}
+.wsw .stat input[type=range]{width:130px}
+.wsw .fmenu{position:absolute;z-index:5;background:#fff;border:1px solid #d3d9e4;border-radius:10px;box-shadow:0 6px 22px rgba(15,23,42,.18);padding:6px;display:flex;flex-direction:column;min-width:230px}
+.wsw .fmenu button{text-align:left;border:0;background:transparent;font:inherit;padding:9px 12px;border-radius:7px;cursor:pointer}.wsw .fmenu button:hover{background:#eef3fb}
+@media(max-width:700px){.wsw .paper{padding:14px 12px!important;width:100%!important;min-height:0}}
+@media print{@page{size:var(--pagesize);margin:0}body *{visibility:hidden}.wsw .paper,.wsw .paper *{visibility:visible}.wsw .paper{position:absolute;left:0;top:0;width:100%!important;box-shadow:none;zoom:1;background-image:none;min-height:0}.wsw .desk{overflow:visible}}`
 
-const FONTS = ['Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Verdana', 'Courier New', 'Noto Sans Meetei Mayek']
+const FONTS = ['Bmei04', 'Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Verdana', 'Courier New', 'Noto Sans Meetei Mayek']
 const SIZES = ['9pt', '10pt', '11pt', '12pt', '14pt', '16pt', '18pt', '24pt', '32pt']
+const MARGINS = { Normal: 20, Narrow: 12, Wide: 30 }
 
 export default function WorkspaceWriter({ doc, me, onBack, onTitle }) {
   const ydoc = useMemo(() => new Y.Doc(), [doc.id])
@@ -101,12 +232,38 @@ export default function WorkspaceWriter({ doc, me, onBack, onTitle }) {
   const [title, setTitle] = useState(doc.title)
   const [ready, setReady] = useState(false)
   const [words, setWords] = useState(0)
+  const [tab, setTab] = useState('Home')
+  const [menu, setMenu] = useState(false)
+  const [cfg, setCfg] = useState({})                 // page settings, shared through the document itself (Yjs map)
+  const [pasteMode, setPasteMode] = useState(() => { try { return localStorage.getItem('gnsi.ws.pasteMode') || 'convert' } catch { return 'convert' } })
+  const [numOn, setNumOn] = useState(false)
+  const [checkOn, setCheckOn] = useState(false)
+  const [wordsText, setWordsText] = useState(() => { try { return localStorage.getItem('gnsi.ws.mayekWords') || '' } catch { return '' } })
+  const [keysOpen, setKeysOpen] = useState(false)
+  const [dlg, setDlg] = useState(null)
+  const [paperOpts, setPaperOpts] = useState({ sets: 3, options: true, key: true })
+  const [tr, setTr] = useState('toMayek')
+  const [busy, setBusy] = useState('')
+  const pasteRef = useRef(pasteMode); pasteRef.current = pasteMode
+  const numRef = useRef(false); numRef.current = numOn
+  const chkRef = useRef({ on: false, list: parseWordList('') })
+  chkRef.current = { on: checkOn, list: parseWordList(wordsText) }
+  const margin = cfg.margin || 'Normal', landscape = !!cfg.landscape
+  const setCfgKey = (k, v) => ydoc.getMap('settings').set(k, v)
+  useEffect(() => {
+    const m = ydoc.getMap('settings'); const f = () => setCfg(m.toJSON()); m.observe(f); f()
+    return () => m.unobserve(f)
+  }, [ydoc])
+  const [zoom, setZoom] = useState(100)
+  const [pages, setPages] = useState(1)
+  const [rev, setRev] = useState(0)
   const { areaRef, kb } = useBmeiKeyboard()
   const bmeiOn = useRef(kb.on); bmeiOn.current = kb.on
   const syncRef = useRef(null)
   const saveText = useRef(null)
   const fileRef = useRef(null)
   const imgRef = useRef(null)
+  const paperRef = useRef(null)
 
   useEffect(() => {
     const sync = new WorkspaceSync(supabase, doc.id, ydoc)
@@ -118,7 +275,8 @@ export default function WorkspaceWriter({ doc, me, onBack, onTitle }) {
 
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ history: false }),
+      StarterKit.configure({ history: false, orderedList: false }),
+      OrderedList.extend({ addInputRules() { return [] } }),   // typing "1. " must stay text: question papers are written as numbered lines
       Collaboration.configure({ document: ydoc }),
       Underline, TextStyle, Color, Highlight.configure({ multicolor: true }), FontFamily, FontSize, Subscript, Superscript,
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
@@ -126,8 +284,9 @@ export default function WorkspaceWriter({ doc, me, onBack, onTitle }) {
       Image.configure({ inline: false }), Link.configure({ openOnClick: false, autolink: true }),
       TaskList, TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder: 'Start typing…' }),
-      bmeiExt(bmeiOn),
+      bmeiExt(bmeiOn, numRef), PageBreak, Toc, pasteExt(pasteRef), checkExt(chkRef),
     ],
+    onTransaction: () => setRev(r => r + 1),
     onUpdate: ({ editor: ed }) => {
       setWords(ed.getText().trim().split(/\s+/).filter(Boolean).length)
       clearTimeout(saveText.current)
@@ -137,13 +296,34 @@ export default function WorkspaceWriter({ doc, me, onBack, onTitle }) {
     },
   }, [ydoc])
 
+  const pw = landscape ? 297 : 210, ph = landscape ? 210 : 297
+  const phPx = landscape ? 793.7 : PAGE_H
+  useEffect(() => {
+    const el = paperRef.current; if (!el) return
+    const calc = () => setPages(Math.max(1, Math.ceil((el.scrollHeight - 2) / phPx)))
+    calc()
+    const ro = new ResizeObserver(calc); ro.observe(el)
+    return () => ro.disconnect()
+  }, [ready, phPx])
+
+  useEffect(() => { if (editor) editor.view.dispatch(editor.state.tr) }, [checkOn, wordsText, editor])
+  // A document made from a template: fill it in once, then forget the template.
+  useEffect(() => {
+    if (!ready || !editor || !doc.template) return
+    const m = ydoc.getMap('settings')
+    if (m.get('tplDone')) return
+    m.set('tplDone', true)
+    if (editor.isEmpty) editor.commands.setContent(templateHtml(doc.template))
+    Object.entries(LETTERHEAD).forEach(([k, v]) => m.set(k, v))
+    supabase.from('workspace_docs').update({ template: null }).eq('id', doc.id).then(() => {})
+  }, [ready, editor])
+
   const rename = async () => {
     const t = cleanTitle(title); setTitle(t)
     if (t === doc.title) return
     await supabase.from('workspace_docs').update({ title: t, updated_by: me, updated_at: new Date().toISOString() }).eq('id', doc.id)
     onTitle?.(t)
   }
-
   const importDocx = async f => {
     if (!f || !editor) return
     const mammoth = await import('mammoth/mammoth.browser')
@@ -159,7 +339,7 @@ export default function WorkspaceWriter({ doc, me, onBack, onTitle }) {
   }
   const exportDocx = async () => {
     const { exportDocx: run } = await import('./lib/workspaceDocx')
-    await run(editor.getJSON(), cleanTitle(title))
+    await run(editor.getJSON(), cleanTitle(title), { settings: cfg, inst: getInstitute(), logo: LOGO_BASE64 })
   }
   const setLink = () => {
     const prev = editor.getAttributes('link').href || ''
@@ -168,15 +348,86 @@ export default function WorkspaceWriter({ doc, me, onBack, onTitle }) {
     if (url === '') editor.chain().focus().extendMarkRange('link').unsetLink().run()
     else editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run()
   }
+  // Text typed in the legacy Bmei04 font → real Unicode Meetei Mayek (selection, or the whole document when nothing is selected).
+  const toUnicode = () => {
+    if (!editor) return
+    const { state, view } = editor
+    const sel = state.selection
+    const from = sel.empty ? 0 : sel.from, to = sel.empty ? state.doc.content.size : sel.to
+    const hits = []
+    state.doc.nodesBetween(from, to, (n, pos) => {
+      if (!n.isText) return
+      const m = n.marks.find(x => x.type.name === 'textStyle' && /bmei04/i.test(x.attrs.fontFamily || ''))
+      if (!m) return
+      const a = Math.max(pos, from), b = Math.min(pos + n.nodeSize, to)
+      hits.push({ a, b, m })
+    })
+    if (!hits.length) { alert('No text in the Bmei04 font to convert.'); return }
+    let tr = state.tr
+    for (const h of hits.reverse()) {
+      const txt = state.doc.textBetween(h.a, h.b)
+      const rest = h.m.type.create({ ...h.m.attrs, fontFamily: null })
+      tr = tr.replaceWith(h.a, h.b, state.schema.text(convertBmeiLine(txt), [rest]))
+    }
+    view.dispatch(tr)
+  }
 
-  const B = ({ on, cmd, children, t, disabled }) => (
-    <button type="button" className={on ? 'on' : ''} title={t} disabled={disabled} onMouseDown={e => e.preventDefault()} onClick={cmd}>{children}</button>
+  const printNow = () => printDocument({
+    title: cleanTitle(title), bodyHtml: editor.getHTML(), json: editor.getJSON(), settings: cfg, inst: getInstitute(),
+    logoSrc: `data:image/jpeg;base64,${LOGO_BASE64}`, margin: MARGINS[margin], landscape, fonts: { mayek: NotoSansMeeteiMayek, bmei: BMEI04_BASE64 },
+  })
+  const issues = useMemo(() => (checkOn && editor ? collectIssues(editor.state.doc, chkRef.current.list) : []), [checkOn, rev, wordsText, editor]) // eslint-disable-line
+  const gotoIssue = () => {
+    if (!issues.length) return
+    const sel = editor.state.selection.to
+    const i = issues.find(x => x.from >= sel) || issues[0]
+    editor.chain().focus().setTextSelection({ from: i.from, to: i.to }).scrollIntoView().run()
+  }
+  const fixIssue = () => {
+    const sel = editor.state.selection
+    const i = issues.find(x => x.fix && x.from === sel.from && x.to === sel.to)
+    if (i) editor.chain().focus().insertContentAt({ from: i.from, to: i.to }, i.fix).run()
+  }
+  const saveWords = t => { setWordsText(t); try { localStorage.setItem('gnsi.ws.mayekWords', t) } catch { /* this device only */ } }
+  const setPaste = v => { setPasteMode(v); try { localStorage.setItem('gnsi.ws.pasteMode', v) } catch { /* ignore */ } }
+  const docLines = () => { const out = []; editor.state.doc.descendants(n => { if (n.isTextblock) { out.push(n.textContent); return false } }); return out }
+  const paperInfo = () => readPaper(docLines())
+  const buildSets = () => {
+    const r = paperInfo()
+    if (!r.count) { alert('No numbered questions found. Write them as:\n1. Question\n(a) … (b) … (c) … (d) …\nAns: b'); return }
+    editor.chain().focus('end').insertContent(setsHtml(r.model, { ...paperOpts, title: cleanTitle(title) })).run()
+    setDlg(null)
+  }
+  const translateSel = async () => {
+    const { from, to, empty } = editor.state.selection
+    if (empty) { alert('Select the text to translate first.'); return }
+    const src = editor.state.doc.textBetween(from, to, '\n')
+    setBusy('Translating…')
+    try {
+      const r = await translate(src, tr === 'toMayek' ? 'en' : 'mni-Mtei', tr === 'toMayek' ? 'mni-Mtei' : 'en', null, { eachLine: true })
+      if (r.text) editor.chain().focus().insertContentAt({ from, to }, r.text).run()
+    } catch (err) { alert('Could not translate: ' + err.message) }
+    setBusy('')
+  }
+  const dockKey = c => {
+    const bmeiFont = /bmei04/i.test(ts.fontFamily || '')
+    editor.chain().focus().insertContent(bmeiFont ? c.key : c.char).run()
+  }
+  const allChars = useMemo(() => getAllCharacters(), [])
+
+  const B = ({ on, cmd, children, t, disabled, big }) => (
+    <button type="button" className={(on ? 'on ' : '') + (big ? 'big' : '')} title={t} disabled={disabled} onMouseDown={e => e.preventDefault()} onClick={cmd}>{children}</button>
   )
+  const G = ({ name, children }) => <div className="grp"><div className="body">{children}</div><div className="nm">{name}</div></div>
   const e = editor
+  const ts = e?.getAttributes('textStyle') || {}
   const stLabel = { online: '● Saved & live', offline: '○ Offline — saved on this device', connecting: '… Connecting' }[status]
+  const vars = { '--pw': pw + 'mm', '--ph': ph + 'mm', '--pm': MARGINS[margin] + 'mm', '--z': zoom / 100, '--pagesize': `A4 ${landscape ? 'landscape' : 'portrait'}` }
+  const curPage = 1
+  void rev, void curPage
 
   return (
-    <div ref={areaRef}>
+    <div ref={areaRef} style={{ position: 'relative' }}>
       <style>{PAGE_CSS}</style>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
         <button type="button" onClick={onBack} style={{ border: '1px solid #d3d9e4', background: '#fff', borderRadius: 8, padding: '6px 12px', fontWeight: 700, cursor: 'pointer' }}>← Files</button>
@@ -185,63 +436,184 @@ export default function WorkspaceWriter({ doc, me, onBack, onTitle }) {
         <span style={{ fontSize: 12, fontWeight: 700, color: status === 'online' ? '#15803d' : '#b45309' }}>{stLabel}</span>
         <BmeiKeyboardToggle kb={kb} />
       </div>
-      <div className="wsw">
-        {e && (
-          <div className="bar">
-            <B t="Undo" cmd={() => e.chain().focus().undo().run()} disabled={!e.can().undo?.()}>↶</B>
-            <B t="Redo" cmd={() => e.chain().focus().redo().run()} disabled={!e.can().redo?.()}>↷</B>
-            <span className="sep" />
-            <select value={e.getAttributes('textStyle').fontFamily || ''} onChange={ev => ev.target.value ? e.chain().focus().setFontFamily(ev.target.value).run() : e.chain().focus().unsetFontFamily().run()} title="Font">
-              <option value="">Font</option>{FONTS.map(f => <option key={f} value={f}>{f}</option>)}
-            </select>
-            <select value={e.getAttributes('textStyle').fontSize || ''} onChange={ev => ev.target.value ? e.chain().focus().setFontSize(ev.target.value).run() : e.chain().focus().unsetFontSize().run()} title="Size">
-              <option value="">Size</option>{SIZES.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <select value={[1, 2, 3].find(l => e.isActive('heading', { level: l })) || 0} onChange={ev => { const l = +ev.target.value; l ? e.chain().focus().toggleHeading({ level: l }).run() : e.chain().focus().setParagraph().run() }} title="Style">
-              <option value={0}>Normal</option><option value={1}>Heading 1</option><option value={2}>Heading 2</option><option value={3}>Heading 3</option>
-            </select>
-            <span className="sep" />
-            <B t="Bold" on={e.isActive('bold')} cmd={() => e.chain().focus().toggleBold().run()}><b>B</b></B>
-            <B t="Italic" on={e.isActive('italic')} cmd={() => e.chain().focus().toggleItalic().run()}><i>I</i></B>
-            <B t="Underline" on={e.isActive('underline')} cmd={() => e.chain().focus().toggleUnderline().run()}><u>U</u></B>
-            <B t="Strikethrough" on={e.isActive('strike')} cmd={() => e.chain().focus().toggleStrike().run()}><s>S</s></B>
-            <B t="Subscript" on={e.isActive('subscript')} cmd={() => e.chain().focus().toggleSubscript().run()}>x₂</B>
-            <B t="Superscript" on={e.isActive('superscript')} cmd={() => e.chain().focus().toggleSuperscript().run()}>x²</B>
-            <input type="color" title="Text colour" onChange={ev => e.chain().focus().setColor(ev.target.value).run()} defaultValue="#111111" />
-            <input type="color" title="Highlight" onChange={ev => e.chain().focus().toggleHighlight({ color: ev.target.value }).run()} defaultValue="#fff2a8" />
-            <span className="sep" />
-            {[['left', '⯇'], ['center', '≡'], ['right', '⯈'], ['justify', '☰']].map(([a, g]) => (
-              <B key={a} t={'Align ' + a} on={e.isActive({ textAlign: a })} cmd={() => e.chain().focus().setTextAlign(a).run()}>{g}</B>
-            ))}
-            <span className="sep" />
-            <B t="Bullets" on={e.isActive('bulletList')} cmd={() => e.chain().focus().toggleBulletList().run()}>• List</B>
-            <B t="Numbering" on={e.isActive('orderedList')} cmd={() => e.chain().focus().toggleOrderedList().run()}>1. List</B>
-            <B t="Checklist" on={e.isActive('taskList')} cmd={() => e.chain().focus().toggleTaskList().run()}>☑</B>
-            <B t="Quote" on={e.isActive('blockquote')} cmd={() => e.chain().focus().toggleBlockquote().run()}>❝</B>
-            <B t="Line" cmd={() => e.chain().focus().setHorizontalRule().run()}>―</B>
-            <span className="sep" />
-            <B t="Link" on={e.isActive('link')} cmd={setLink}>🔗</B>
-            <B t="Picture" cmd={() => imgRef.current?.click()}>🖼</B>
-            <B t="Table 3×3" cmd={() => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>▦ Table</B>
-            {e.isActive('table') && <>
-              <B t="Row below" cmd={() => e.chain().focus().addRowAfter().run()}>＋Row</B>
-              <B t="Column right" cmd={() => e.chain().focus().addColumnAfter().run()}>＋Col</B>
-              <B t="Delete row" cmd={() => e.chain().focus().deleteRow().run()}>−Row</B>
-              <B t="Delete column" cmd={() => e.chain().focus().deleteColumn().run()}>−Col</B>
-              <B t="Merge or split cells" cmd={() => e.chain().focus().mergeOrSplit().run()}>Merge</B>
-              <B t="Delete table" cmd={() => e.chain().focus().deleteTable().run()}>✕Table</B>
-            </>}
-            <span className="sep" />
-            <B t="Open a Word file (.docx) into this document" cmd={() => fileRef.current?.click()}>⬆ .docx</B>
-            <B t="Download as Word" cmd={exportDocx}>⬇ Word</B>
-            <B t="Print or save as PDF" cmd={() => window.print()}>🖨 PDF</B>
+      <div className="wsw" style={vars}>
+        <div className="tabs">
+          <button type="button" className="tab file" onClick={() => setMenu(m => !m)}>☰ File</button>
+          {['Home', 'Insert', 'Page Layout', 'Mayek', 'Paper', 'View'].map(t => <button key={t} type="button" className={'tab' + (tab === t ? ' on' : '')} onClick={() => { setTab(t); setMenu(false) }}>{t}</button>)}
+        </div>
+        {menu && (
+          <div className="fmenu" style={{ left: 10, top: 40 }} onMouseLeave={() => setMenu(false)}>
+            <button type="button" onClick={() => { setMenu(false); fileRef.current?.click() }}>⬆ Open a Word file (.docx) into this document</button>
+            <button type="button" onClick={() => { setMenu(false); exportDocx() }}>⬇ Download as Word (.docx)</button>
+            <button type="button" onClick={() => { setMenu(false); printNow() }}>🖨 Print / Save as PDF</button>
+            <button type="button" onClick={onBack}>📁 Close — back to files</button>
           </div>
         )}
+        {e && (
+          <div className="ribbon">
+            {tab === 'Home' && <>
+              <G name="History">
+                <B big t="Undo" cmd={() => e.chain().focus().undo().run()} disabled={!e.can().undo?.()}><i>↶</i>Undo</B>
+                <B big t="Redo" cmd={() => e.chain().focus().redo().run()} disabled={!e.can().redo?.()}><i>↷</i>Redo</B>
+              </G>
+              <G name="Font">
+                <select value={ts.fontFamily || ''} style={{ width: 150, fontFamily: ts.fontFamily || 'inherit' }} onChange={ev => ev.target.value ? e.chain().focus().setFontFamily(ev.target.value).run() : e.chain().focus().unsetFontFamily().run()} title="Font">
+                  <option value="">Font</option>{FONTS.map(f => <option key={f} value={f}>{f}</option>)}
+                </select>
+                <select value={ts.fontSize || ''} onChange={ev => ev.target.value ? e.chain().focus().setFontSize(ev.target.value).run() : e.chain().focus().unsetFontSize().run()} title="Size">
+                  <option value="">Size</option>{SIZES.map(z => <option key={z} value={z}>{z}</option>)}
+                </select>
+                <B t="Bold" on={e.isActive('bold')} cmd={() => e.chain().focus().toggleBold().run()}><b>B</b></B>
+                <B t="Italic" on={e.isActive('italic')} cmd={() => e.chain().focus().toggleItalic().run()}><i>I</i></B>
+                <B t="Underline" on={e.isActive('underline')} cmd={() => e.chain().focus().toggleUnderline().run()}><u>U</u></B>
+                <B t="Strikethrough" on={e.isActive('strike')} cmd={() => e.chain().focus().toggleStrike().run()}><s>S</s></B>
+                <B t="Subscript" on={e.isActive('subscript')} cmd={() => e.chain().focus().toggleSubscript().run()}>x₂</B>
+                <B t="Superscript" on={e.isActive('superscript')} cmd={() => e.chain().focus().toggleSuperscript().run()}>x²</B>
+                <input type="color" title="Text colour" onChange={ev => e.chain().focus().setColor(ev.target.value).run()} defaultValue="#111111" />
+                <input type="color" title="Highlight" onChange={ev => e.chain().focus().toggleHighlight({ color: ev.target.value }).run()} defaultValue="#fff2a8" />
+              </G>
+              <G name="Paragraph">
+                <B t="Bullets" on={e.isActive('bulletList')} cmd={() => e.chain().focus().toggleBulletList().run()}>• List</B>
+                <B t="Numbering" on={e.isActive('orderedList')} cmd={() => e.chain().focus().toggleOrderedList().run()}>1. List</B>
+                <B t="Checklist" on={e.isActive('taskList')} cmd={() => e.chain().focus().toggleTaskList().run()}>☑</B>
+                {[['left', '⯇'], ['center', '≡'], ['right', '⯈'], ['justify', '☰']].map(([a, g]) => (
+                  <B key={a} t={'Align ' + a} on={e.isActive({ textAlign: a })} cmd={() => e.chain().focus().setTextAlign(a).run()}>{g}</B>
+                ))}
+              </G>
+              <G name="Styles">
+                <select value={[1, 2, 3].find(l => e.isActive('heading', { level: l })) || 0} onChange={ev => { const l = +ev.target.value; l ? e.chain().focus().toggleHeading({ level: l }).run() : e.chain().focus().setParagraph().run() }} title="Style">
+                  <option value={0}>Normal</option><option value={1}>Heading 1</option><option value={2}>Heading 2</option><option value={3}>Heading 3</option>
+                </select>
+                <B t="Quote" on={e.isActive('blockquote')} cmd={() => e.chain().focus().toggleBlockquote().run()}>❝ Quote</B>
+              </G>
+              <G name="Meetei Mayek">
+                <B big t="Turn text typed in the Bmei04 font into real Unicode Meetei Mayek (selection, or everything)" cmd={toUnicode}><i>ꯃ</i>Bmei04 → Unicode</B>
+              </G>
+            </>}
+            {tab === 'Insert' && <>
+              <G name="Table">
+                <B big t="Table 3×3" cmd={() => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}><i>▦</i>Table</B>
+                {e.isActive('table') && <>
+                  <B t="Row below" cmd={() => e.chain().focus().addRowAfter().run()}>＋Row</B>
+                  <B t="Column right" cmd={() => e.chain().focus().addColumnAfter().run()}>＋Col</B>
+                  <B t="Delete row" cmd={() => e.chain().focus().deleteRow().run()}>−Row</B>
+                  <B t="Delete column" cmd={() => e.chain().focus().deleteColumn().run()}>−Col</B>
+                  <B t="Merge or split cells" cmd={() => e.chain().focus().mergeOrSplit().run()}>Merge</B>
+                  <B t="Delete table" cmd={() => e.chain().focus().deleteTable().run()}>✕Table</B>
+                </>}
+              </G>
+              <G name="Pages">
+                <B big t="Start a new page (Ctrl+Enter)" cmd={() => e.chain().focus().setPageBreak().run()}><i>⤓</i>Page break</B>
+                <B big t="Contents list from the headings" cmd={() => e.chain().focus().insertToc().run()}><i>☰</i>Contents</B>
+                <B big t="Header, footer and page numbers" cmd={() => setDlg('hf')}><i>▤</i>Header &amp; footer</B>
+              </G>
+              <G name="Illustrations"><B big t="Picture" cmd={() => imgRef.current?.click()}><i>🖼</i>Picture</B></G>
+              <G name="Links"><B big t="Link" on={e.isActive('link')} cmd={setLink}><i>🔗</i>Link</B></G>
+              <G name="Symbols"><B big t="Horizontal line" cmd={() => e.chain().focus().setHorizontalRule().run()}><i>―</i>Line</B>
+                <B big t="Code block" on={e.isActive('codeBlock')} cmd={() => e.chain().focus().toggleCodeBlock().run()}><i>{'</>'}</i>Code</B></G>
+            </>}
+            {tab === 'Page Layout' && <>
+              <G name="Margins">{Object.keys(MARGINS).map(k => <B key={k} on={margin === k} cmd={() => setCfgKey('margin', k)}>{k}</B>)}</G>
+              <G name="Orientation">
+                <B on={!landscape} cmd={() => setCfgKey('landscape', false)}>Portrait</B>
+                <B on={landscape} cmd={() => setCfgKey('landscape', true)}>Landscape</B>
+              </G>
+              <G name="Paper"><span style={{ fontSize: 13, padding: '0 8px' }}>A4 (210 × 297 mm)</span></G>
+              <G name="Header & footer"><B big t="Letterhead, footer and page numbers" cmd={() => setDlg('hf')}><i>▤</i>Header &amp; footer</B></G>
+            </>}
+            {tab === 'Mayek' && <>
+              <G name="Pasting">
+                <select value={pasteMode} onChange={ev => setPaste(ev.target.value)} title="What to do with Bmei04 text pasted from Word/WPS/Notepad">
+                  <option value="convert">Paste: convert Bmei04 → Unicode</option>
+                  <option value="tag">Paste: keep, tag as Bmei04 font</option>
+                  <option value="off">Paste: leave as it is</option>
+                </select>
+                <B big t="Turn text in the Bmei04 font into Unicode (selection, or everything)" cmd={toUnicode}><i>ꯃ</i>Bmei04 → Unicode</B>
+              </G>
+              <G name="Typing">
+                <B big t="Show the Mayek keys beside the page" on={keysOpen} cmd={() => setKeysOpen(o => !o)}><i>⌨</i>Keys panel</B>
+                <B big t="Type digits as Mayek numerals ꯱꯲꯳" on={numOn} cmd={() => setNumOn(o => !o)}><i>꯱</i>Numerals {numOn ? 'on' : 'off'}</B>
+              </G>
+              <G name="Check">
+                <B big t="Underline wrong letter order" on={checkOn} cmd={() => setCheckOn(o => !o)}><i>✔</i>Mayek check {checkOn ? 'on' : 'off'}</B>
+                <B t="Next problem" disabled={!checkOn || !issues.length} cmd={gotoIssue}>Next ▸ ({issues.length})</B>
+                <B t="Apply the suggested spelling to the selected word" disabled={!checkOn} cmd={fixIssue}>Fix</B>
+                <B t="Words you accept, and wrong=right pairs" cmd={() => setDlg('words')}>Word list</B>
+              </G>
+              <G name="Translate selection">
+                <select value={tr} onChange={ev => setTr(ev.target.value)}><option value="toMayek">English → Mayek</option><option value="toEnglish">Mayek → English</option></select>
+                <B big t="Translate the selected text" disabled={!!busy} cmd={translateSel}><i>🌐</i>{busy || 'Translate'}</B>
+              </G>
+            </>}
+            {tab === 'Paper' && <>
+              <G name="Questions">
+                <B big t="Check the numbered questions in this document" cmd={() => { const r = paperInfo(); alert(`${r.count} question(s) found.` + (r.problems.length ? '\n\n' + r.problems.slice(0, 15).join('\n') : '\nAll have options and an answer.')) }}><i>✔</i>Check</B>
+                <B big t="Make sets A–C and the answer key" cmd={() => setDlg('paper')}><i>🔀</i>Make sets</B>
+              </G>
+              <G name="Write like this"><span style={{ fontSize: 12.5, color: '#475569', maxWidth: 300 }}>1. Question<br />(a) … (b) … (c) … (d) …<br />Ans: b</span></G>
+            </>}
+            {tab === 'View' && <>
+              <G name="Zoom">{[75, 100, 125, 150].map(z => <B key={z} on={zoom === z} cmd={() => setZoom(z)}>{z}%</B>)}</G>
+              <G name="Output"><B big t="Print or save as PDF" cmd={() => printNow()}><i>🖨</i>Print / PDF</B><B big t="Download as Word" cmd={exportDocx}><i>⬇</i>Word</B></G>
+            </>}
+          </div>
+        )}
+        <div className="ruler"><div className="in" style={{ width: `calc(${pw}mm * ${zoom / 100})`, maxWidth: '100%' }} /></div>
+        <div className="mainrow">
         <div className="desk">
-          <div className="paper">{ready ? <EditorContent editor={editor} /> : <div style={{ color: '#64748b' }}>Opening…</div>}</div>
+          <div className="paper" ref={paperRef}>
+            {cfg.headerOn && (
+              <div className="hdprev">{cfg.logo && <img src={`data:image/jpeg;base64,${LOGO_BASE64}`} alt="" />}<div><b>{cfg.inst ? getInstitute().name : ''}</b>{cfg.inst && <div className="sm">{getInstitute().address}</div>}{cfg.headerText && <div className="sm">{cfg.headerText}</div>}</div></div>
+            )}
+            {ready ? <EditorContent editor={editor} /> : <div style={{ color: '#64748b' }}>Opening…</div>}
+            {(cfg.footerOn || cfg.pageNums) && <div className="ftprev">{cfg.footerOn ? (cfg.footerText || [getInstitute().address, getInstitute().phone].filter(Boolean).join(' · ')) : ''}{cfg.pageNums ? '  ·  page numbers print on every page' : ''}</div>}
+          </div>
         </div>
-        <div className="stat"><span>{words} words</span><span>Edits save automatically; others who open this file see your changes live.</span></div>
+        {keysOpen && e && (
+          <div className="dock">
+            <div style={{ fontSize: 11.5, color: '#475569', marginBottom: 6 }}>Click a key to type it at the cursor{/bmei04/i.test(ts.fontFamily || '') ? ' (Bmei04 letters, because the font is Bmei04)' : ''}.</div>
+            <div className="keys">{allChars.map(c => <button key={c.key} type="button" onMouseDown={ev => ev.preventDefault()} onClick={() => dockKey(c)} title={`${c.name} — key ${c.key}`}><span className="ch">{c.char}</span><span className="kc">{c.key}</span></button>)}</div>
+            <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>{['꯫', '꯭', '।'].map(x => <button key={x} type="button" className="kbtn" onMouseDown={ev => ev.preventDefault()} onClick={() => e.chain().focus().insertContent(x).run()}>{x}</button>)}</div>
+          </div>
+        )}
+        </div>
+        <div className="stat">
+          <span>Page: {pages === 1 ? '1/1' : `${pages} pages`}</span><span>Words: {words}</span>{checkOn && <span style={{ color: issues.length ? '#b45309' : '#15803d' }}>Mayek check: {issues.length ? `${issues.length} to look at` : 'no problems'}</span>}
+          <span style={{ flex: 1 }} />
+          <span>Edits save automatically; others who open this file see your changes live.</span>
+          <span>🔍 {zoom}%</span><input type="range" min={50} max={200} step={5} value={zoom} onChange={ev => setZoom(+ev.target.value)} />
+        </div>
       </div>
+      {dlg && (
+        <div className="dlgbg" onMouseDown={ev => ev.target === ev.currentTarget && setDlg(null)}>
+          <div className="dlg">
+            {dlg === 'hf' && <>
+              <h3>Header, footer and page numbers</h3>
+              {[['headerOn', 'Header on every printed page'], ['logo', 'Institute logo in the header'], ['inst', 'Institute name and address'], ['footerOn', 'Footer text'], ['pageNums', 'Page numbers (Page 1 of N)']].map(([k, l]) => (
+                <label key={k} className="chk"><input type="checkbox" checked={!!cfg[k]} onChange={ev => setCfgKey(k, ev.target.checked)} /> {l}</label>
+              ))}
+              <label className="lb">Extra header line</label><input className="inp" defaultValue={cfg.headerText || ''} onBlur={ev => setCfgKey('headerText', ev.target.value)} placeholder="e.g. Mission Foundation — Annual Exam" />
+              <label className="lb">Footer text (blank = address and phone)</label><input className="inp" defaultValue={cfg.footerText || ''} onBlur={ev => setCfgKey('footerText', ev.target.value)} />
+              <div className="act"><button type="button" onClick={() => setDlg(null)}>Done</button></div>
+            </>}
+            {dlg === 'words' && <>
+              <h3>Mayek word list</h3>
+              <div style={{ fontSize: 12.5, color: '#475569', marginBottom: 6 }}>One per line. A word on its own is accepted as correct. <code>wrong=right</code> always suggests the right spelling. Saved on this device.</div>
+              <textarea className="inp" rows={10} value={wordsText} onChange={ev => saveWords(ev.target.value)} style={{ fontFamily: "'Noto Sans Meetei Mayek',sans-serif" }} />
+              <div className="act"><button type="button" onClick={() => setDlg(null)}>Done</button></div>
+            </>}
+            {dlg === 'paper' && <>
+              <h3>Make question-paper sets</h3>
+              <div style={{ fontSize: 12.5, color: '#475569', marginBottom: 6 }}>Reads the numbered questions in this document and adds the sets (and the answer key) at the end. Set A is as written; the others shuffle questions within each section{paperOpts.options ? ' and the options' : ''}.</div>
+              <label className="lb">Sets</label>
+              <select className="inp" value={paperOpts.sets} onChange={ev => setPaperOpts(o => ({ ...o, sets: +ev.target.value }))}>{[1, 2, 3, 4].map(n => <option key={n} value={n}>{n} (A{n > 1 ? '–' + 'ABCD'[n - 1] : ''})</option>)}</select>
+              <label className="chk"><input type="checkbox" checked={paperOpts.options} onChange={ev => setPaperOpts(o => ({ ...o, options: ev.target.checked }))} /> Shuffle the options too</label>
+              <label className="chk"><input type="checkbox" checked={paperOpts.key} onChange={ev => setPaperOpts(o => ({ ...o, key: ev.target.checked }))} /> Answer key table at the end</label>
+              <div className="act"><button type="button" onClick={() => setDlg(null)}>Cancel</button><button type="button" className="pri" onClick={buildSets}>Add sets to the document</button></div>
+            </>}
+          </div>
+        </div>
+      )}
       <input ref={fileRef} type="file" accept=".docx" hidden onChange={ev => { importDocx(ev.target.files?.[0]); ev.target.value = '' }} />
       <input ref={imgRef} type="file" accept="image/*" hidden onChange={ev => { addImage(ev.target.files?.[0]); ev.target.value = '' }} />
     </div>
