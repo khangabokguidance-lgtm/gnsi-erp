@@ -226,7 +226,7 @@ const FONTS = ['Bmei04', 'Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Verd
 const SIZES = ['9pt', '10pt', '11pt', '12pt', '14pt', '16pt', '18pt', '24pt', '32pt']
 const MARGINS = { Normal: 20, Narrow: 12, Wide: 30 }
 
-export default function WorkspaceWriter({ doc, me, isAdmin = false, onBack, onSave, onTitle }) {
+export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile = null, onBack, onSave, onTitle }) {
   const ydoc = useMemo(() => new Y.Doc(), [doc.id])
   const [status, setStatus] = useState('connecting')
   const [title, setTitle] = useState(doc.title)
@@ -258,6 +258,8 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, onBack, onSa
   const [pages, setPages] = useState(1)
   const [rev, setRev] = useState(0)
   const [savedAt, setSavedAt] = useState('')
+  const [notice, setNotice] = useState('')
+  const importedRef = useRef(false)
   const { areaRef, kb } = useBmeiKeyboard()
   const bmeiOn = useRef(kb.on); bmeiOn.current = kb.on
   const syncRef = useRef(null)
@@ -346,12 +348,23 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, onBack, onSa
     await supabase.from('workspace_docs').update({ title: t, updated_by: me, updated_at: new Date().toISOString() }).eq('id', doc.id)
     onTitle?.(t)
   }
+  // Upload a Word file: Bmei04 text is found by its font (or its letters) and turned into Unicode, or kept tagged, as the Paste setting says.
   const importDocx = async f => {
-    if (!isAdmin || !f || !editor) return
-    const mammoth = await import('mammoth/mammoth.browser')
-    const { value } = await mammoth.convertToHtml({ arrayBuffer: await f.arrayBuffer() })
-    editor.chain().focus().insertContent(value).run()
+    if (!f || !editor) return
+    setNotice('Reading ' + f.name + '…')
+    try {
+      const mode = pasteRef.current === 'convert' ? 'convert' : 'tag'
+      const { docxToHtml, importSummary } = await import('./lib/workspaceDocxImport')
+      const { html, stats } = await docxToHtml(await f.arrayBuffer(), { mode })
+      editor.chain().focus().insertContent(html).run()
+      setNotice(importSummary(f.name, stats, mode))
+    } catch (err) { setNotice('Could not open this file: ' + err.message) }
   }
+  useEffect(() => {
+    if (!ready || !editor || !importFile || importedRef.current) return
+    importedRef.current = true
+    importDocx(importFile)
+  }, [ready, editor])
   const addImage = f => {
     if (!f || !editor) return
     if (f.size > 3 * 1024 * 1024) { alert('Pick an image under 3 MB.'); return }
@@ -461,6 +474,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, onBack, onSa
         <span style={{ fontSize: 12, fontWeight: 700, color: doc.folder_id ? '#15803d' : '#b45309' }}>{doc.folder_id ? (savedAt ? `📁 Saved ${savedAt}` : '📁 In a folder') : '⚠ Not in a folder yet — press Save'}</span>
         <BmeiKeyboardToggle kb={kb} />
       </div>
+      {notice && <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', borderRadius: 10, padding: '8px 12px', margin: '0 0 8px', fontSize: 13.5, display: 'flex', gap: 10, alignItems: 'flex-start' }}><span style={{ flex: 1 }}>{notice}</span><button type="button" onClick={() => setNotice('')} style={{ border: 0, background: 'transparent', cursor: 'pointer' }}>✕</button></div>}
       <div className="wsw" style={vars}>
         <div className="tabs">
           <button type="button" className="tab file" onClick={() => setMenu(m => !m)}>☰ File</button>
@@ -469,12 +483,12 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, onBack, onSa
         {menu && (
           <div className="fmenu" style={{ left: 10, top: 40 }} onMouseLeave={() => setMenu(false)}>
             <button type="button" onClick={() => { setMenu(false); saveNow() }}>💾 Save to a folder</button>
+            <button type="button" onClick={() => { setMenu(false); fileRef.current?.click() }}>⬆ Upload a Word file (.docx) into this document</button>
             {isAdmin && <>
-              <button type="button" onClick={() => { setMenu(false); fileRef.current?.click() }}>⬆ Open a Word file (.docx) into this document</button>
               <button type="button" onClick={() => { setMenu(false); exportDocx() }}>⬇ Download as Word (.docx)</button>
               <button type="button" onClick={() => { setMenu(false); printNow() }}>🖨 Print / Save as PDF</button>
             </>}
-            {!isAdmin && <div style={{ padding: '8px 12px', fontSize: 12.5, color: '#64748b', maxWidth: 260 }}>This document is saved in the ERP only. Export, print and import are for admins.</div>}
+            {!isAdmin && <div style={{ padding: '8px 12px', fontSize: 12.5, color: '#64748b', maxWidth: 260 }}>This document is saved in the ERP only. Export and print are for admins.</div>}
             <button type="button" onClick={onBack}>📁 Close — back to files</button>
           </div>
         )}
@@ -536,6 +550,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, onBack, onSa
                 <B big t="Contents list from the headings" cmd={() => e.chain().focus().insertToc().run()}><i>☰</i>Contents</B>
                 <B big t="Header, footer and page numbers" cmd={() => setDlg('hf')}><i>▤</i>Header &amp; footer</B>
               </G>
+              <G name="Word file"><B big t="Upload a .docx — Bmei04 text is found and converted" cmd={() => fileRef.current?.click()}><i>⬆</i>Upload .docx</B></G>
               <G name="Illustrations"><B big t="Picture" cmd={() => imgRef.current?.click()}><i>🖼</i>Picture</B></G>
               <G name="Links"><B big t="Link" on={e.isActive('link')} cmd={setLink}><i>🔗</i>Link</B></G>
               <G name="Symbols"><B big t="Horizontal line" cmd={() => e.chain().focus().setHorizontalRule().run()}><i>―</i>Line</B>

@@ -17,7 +17,7 @@ export default function Workspace({ currentUser }) {
   const me = currentUser?.name || currentUser?.username || ''
   if (!canUseWorkspace(currentUser)) return <div style={{ padding: 24, color: '#64748b' }}>This workspace is for admins and Computer Staffs.</div>
 
-  const open = d => { setTabs(t => (t.some(x => x.id === d.id) ? t : [...t, d])); setActive(d.id) }
+  const open = (d, extra) => { setTabs(t => (t.some(x => x.id === d.id) ? t : [...t, { ...d, ...extra }])); setActive(d.id) }
   const reallyClose = id => { setTabs(t => t.filter(x => x.id !== id)); setActive(a => (a === id ? 'files' : a)) }
   // A document that is not in a folder yet must be saved to one before it is closed.
   const close = id => {
@@ -52,7 +52,7 @@ export default function Workspace({ currentUser }) {
       {tabs.map(d => (
         <div key={d.id} style={{ display: active === d.id ? 'block' : 'none' }}>
           <Suspense fallback={<div style={{ padding: 24 }}>Opening…</div>}>
-            <WorkspaceWriter doc={d} me={me} isAdmin={isAdminRole(currentUser?.role)} onBack={() => (d.folder_id ? setActive('files') : setSaving({ doc: d, then: 'files' }))} onSave={() => setSaving({ doc: d })} onTitle={t => retitle(d.id, t)} />
+            <WorkspaceWriter doc={d} me={me} isAdmin={isAdminRole(currentUser?.role)} importFile={d.importFile} onBack={() => (d.folder_id ? setActive('files') : setSaving({ doc: d, then: 'files' }))} onSave={() => setSaving({ doc: d })} onTitle={t => retitle(d.id, t)} />
           </Suspense>
         </div>
       ))}

@@ -51,6 +51,16 @@ export default function WorkspaceHome({ me, isAdmin, onOpen, rev = 0 }) {
     if (error) return setMsg(error.message + (/template/.test(error.message) ? ' — run migration 20270124_workspace_template.sql.' : ''))
     onOpen(data)
   }
+  const upload = async files => {
+    const list = [...files].filter(f => /\.docx$/i.test(f.name)).slice(0, 5)
+    if (!list.length) { setMsg('Choose Word files (.docx).'); return }
+    if (files.length > 5) setMsg('Only the first 5 files were opened; upload the rest again.')
+    for (const f of list) {
+      const { data, error } = await supabase.from('workspace_docs').insert({ folder_id: cwd, title: cleanTitle(f.name.replace(/\.docx$/i, '')), created_by: me, updated_by: me }).select('*').single()
+      if (error) { setMsg(error.message); return }
+      onOpen(data, { importFile: f })
+    }
+  }
   const newFolder = async () => {
     const name = window.prompt('Folder name'); if (!name?.trim()) return
     const { error } = await supabase.from('workspace_folders').insert({ parent_id: cwd, name: name.trim().slice(0, 80), created_by: me })
@@ -99,6 +109,7 @@ export default function WorkspaceHome({ me, isAdmin, onOpen, rev = 0 }) {
             </div>
           )}
         </span>
+        <label style={{ ...S.ghost, cursor: 'pointer' }}>⬆ Upload Word file(s)<input type="file" accept=".docx" multiple hidden onChange={e => { upload(e.target.files); e.target.value = '' }} /></label>
         <button style={S.ghost} onClick={newFolder}>＋ New folder</button>
       </div>
       {msg && <div style={{ ...S.card, borderColor: '#f3c4bf', color: PX.bad }}>{msg}</div>}
