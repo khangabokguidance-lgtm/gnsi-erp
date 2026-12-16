@@ -114,7 +114,7 @@ export default function WorkspaceHome({ me, isAdmin, onOpen }) {
           <div key={f.id} style={S.row}>
             <span style={{ fontSize: 20 }}>📁</span>
             <button onClick={() => setCwd(f.id)} style={{ ...S.ghost, border: 0, padding: 0, flex: 1, textAlign: 'left', fontWeight: 800 }}>{f.name}</button>
-            <button style={S.ghost} onClick={() => renameFolder(f)}>Rename</button>
+            {isAdmin && <button style={S.ghost} onClick={() => renameFolder(f)}>Rename</button>}
             {isAdmin && <button style={{ ...S.ghost, color: PX.bad }} onClick={() => delFolder(f)}>Delete</button>}
           </div>
         ))}
@@ -125,8 +125,8 @@ export default function WorkspaceHome({ me, isAdmin, onOpen }) {
               {d.title}<div style={{ fontWeight: 500, fontSize: 12, color: PX.sub }}>{d.updated_by ? `${d.updated_by} · ` : ''}{when(d.updated_at)}</div>
             </button>
             <button style={S.ghost} onClick={() => renameDoc(d)}>Rename</button>
-            <button style={S.ghost} onClick={() => moveDoc(d)}>Move</button>
-            {(isAdmin || d.created_by === me) && <button style={{ ...S.ghost, color: PX.bad }} onClick={() => delDoc(d)}>Delete</button>}
+            {isAdmin && <button style={S.ghost} onClick={() => moveDoc(d)}>Move</button>}
+            {isAdmin && <button style={{ ...S.ghost, color: PX.bad }} onClick={() => delDoc(d)}>Delete</button>}
           </div>
         ))}
         {!busy && !here.length && !(subs.length && !q.trim()) && <div style={{ color: PX.sub, padding: 16, textAlign: 'center' }}>{q.trim() ? 'No document matches.' : 'Empty. Create a document or a folder.'}</div>}

@@ -226,7 +226,7 @@ const FONTS = ['Bmei04', 'Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Verd
 const SIZES = ['9pt', '10pt', '11pt', '12pt', '14pt', '16pt', '18pt', '24pt', '32pt']
 const MARGINS = { Normal: 20, Narrow: 12, Wide: 30 }
 
-export default function WorkspaceWriter({ doc, me, onBack, onTitle }) {
+export default function WorkspaceWriter({ doc, me, isAdmin = false, onBack, onTitle }) {
   const ydoc = useMemo(() => new Y.Doc(), [doc.id])
   const [status, setStatus] = useState('connecting')
   const [title, setTitle] = useState(doc.title)
@@ -266,7 +266,13 @@ export default function WorkspaceWriter({ doc, me, onBack, onTitle }) {
   const paperRef = useRef(null)
 
   useEffect(() => {
-    const sync = new WorkspaceSync(supabase, doc.id, ydoc)
+    if (isAdmin) return
+    const stop = ev => { if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'p' || ev.key === 'P' || ev.key === 's' || ev.key === 'S')) ev.preventDefault() }
+    window.addEventListener('keydown', stop)
+    return () => window.removeEventListener('keydown', stop)
+  }, [isAdmin])
+  useEffect(() => {
+    const sync = new WorkspaceSync(supabase, doc.id, ydoc, { compact: isAdmin })
     syncRef.current = sync
     const off = sync.on(setStatus)
     sync.start().then(() => setReady(true))
@@ -325,7 +331,7 @@ export default function WorkspaceWriter({ doc, me, onBack, onTitle }) {
     onTitle?.(t)
   }
   const importDocx = async f => {
-    if (!f || !editor) return
+    if (!isAdmin || !f || !editor) return
     const mammoth = await import('mammoth/mammoth.browser')
     const { value } = await mammoth.convertToHtml({ arrayBuffer: await f.arrayBuffer() })
     editor.chain().focus().insertContent(value).run()
@@ -338,6 +344,7 @@ export default function WorkspaceWriter({ doc, me, onBack, onTitle }) {
     r.readAsDataURL(f)
   }
   const exportDocx = async () => {
+    if (!isAdmin) return
     const { exportDocx: run } = await import('./lib/workspaceDocx')
     await run(editor.getJSON(), cleanTitle(title), { settings: cfg, inst: getInstitute(), logo: LOGO_BASE64 })
   }
@@ -372,7 +379,7 @@ export default function WorkspaceWriter({ doc, me, onBack, onTitle }) {
     view.dispatch(tr)
   }
 
-  const printNow = () => printDocument({
+  const printNow = () => isAdmin && printDocument({
     title: cleanTitle(title), bodyHtml: editor.getHTML(), json: editor.getJSON(), settings: cfg, inst: getInstitute(),
     logoSrc: `data:image/jpeg;base64,${LOGO_BASE64}`, margin: MARGINS[margin], landscape, fonts: { mayek: NotoSansMeeteiMayek, bmei: BMEI04_BASE64 },
   })
@@ -428,7 +435,7 @@ export default function WorkspaceWriter({ doc, me, onBack, onTitle }) {
 
   return (
     <div ref={areaRef} style={{ position: 'relative' }}>
-      <style>{PAGE_CSS}</style>
+      <style>{PAGE_CSS}{isAdmin ? '' : '@media print{body *{display:none!important}}'}</style>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
         <button type="button" onClick={onBack} style={{ border: '1px solid #d3d9e4', background: '#fff', borderRadius: 8, padding: '6px 12px', fontWeight: 700, cursor: 'pointer' }}>← Files</button>
         <input value={title} onChange={ev => setTitle(ev.target.value)} onBlur={rename} onKeyDown={ev => ev.key === 'Enter' && ev.currentTarget.blur()}
@@ -443,9 +450,12 @@ export default function WorkspaceWriter({ doc, me, onBack, onTitle }) {
         </div>
         {menu && (
           <div className="fmenu" style={{ left: 10, top: 40 }} onMouseLeave={() => setMenu(false)}>
-            <button type="button" onClick={() => { setMenu(false); fileRef.current?.click() }}>⬆ Open a Word file (.docx) into this document</button>
-            <button type="button" onClick={() => { setMenu(false); exportDocx() }}>⬇ Download as Word (.docx)</button>
-            <button type="button" onClick={() => { setMenu(false); printNow() }}>🖨 Print / Save as PDF</button>
+            {isAdmin && <>
+              <button type="button" onClick={() => { setMenu(false); fileRef.current?.click() }}>⬆ Open a Word file (.docx) into this document</button>
+              <button type="button" onClick={() => { setMenu(false); exportDocx() }}>⬇ Download as Word (.docx)</button>
+              <button type="button" onClick={() => { setMenu(false); printNow() }}>🖨 Print / Save as PDF</button>
+            </>}
+            {!isAdmin && <div style={{ padding: '8px 12px', fontSize: 12.5, color: '#64748b', maxWidth: 260 }}>This document is saved in the ERP only. Export, print and import are for admins.</div>}
             <button type="button" onClick={onBack}>📁 Close — back to files</button>
           </div>
         )}
@@ -554,7 +564,8 @@ export default function WorkspaceWriter({ doc, me, onBack, onTitle }) {
             </>}
             {tab === 'View' && <>
               <G name="Zoom">{[75, 100, 125, 150].map(z => <B key={z} on={zoom === z} cmd={() => setZoom(z)}>{z}%</B>)}</G>
-              <G name="Output"><B big t="Print or save as PDF" cmd={() => printNow()}><i>🖨</i>Print / PDF</B><B big t="Download as Word" cmd={exportDocx}><i>⬇</i>Word</B></G>
+              {isAdmin && <G name="Output"><B big t="Print or save as PDF" cmd={() => printNow()}><i>🖨</i>Print / PDF</B><B big t="Download as Word" cmd={exportDocx}><i>⬇</i>Word</B></G>}
+              {!isAdmin && <G name="Saving"><span style={{ fontSize: 12.5, color: '#475569', maxWidth: 260 }}>Saved automatically in the ERP. Export and print are for admins only.</span></G>}
             </>}
           </div>
         )}

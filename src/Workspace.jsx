@@ -35,7 +35,7 @@ export default function Workspace({ currentUser }) {
       {tabs.map(d => (
         <div key={d.id} style={{ display: active === d.id ? 'block' : 'none' }}>
           <Suspense fallback={<div style={{ padding: 24 }}>Opening…</div>}>
-            <WorkspaceWriter doc={d} me={me} onBack={() => setActive('files')} onTitle={t => retitle(d.id, t)} />
+            <WorkspaceWriter doc={d} me={me} isAdmin={isAdminRole(currentUser?.role)} onBack={() => setActive('files')} onTitle={t => retitle(d.id, t)} />
           </Suspense>
         </div>
       ))}

@@ -9,7 +9,8 @@ const REMOTE = 'remote'
 const COMPACT_AFTER = 300     // rows; then the log is folded into one snapshot row
 
 export class WorkspaceSync {
-  constructor(supabase, docId, ydoc = new Y.Doc()) {
+  constructor(supabase, docId, ydoc = new Y.Doc(), { compact = true } = {}) {
+    this.canCompact = compact          // only an admin may delete old log rows
     this.sb = supabase; this.docId = docId; this.ydoc = ydoc
     this.clientId = Math.random().toString(36).slice(2) + Date.now().toString(36)
     this.server = new Y.Doc()          // what the server is known to hold
@@ -54,7 +55,7 @@ export class WorkspaceSync {
         if (data.length < 500) break
       }
       this._set('online')
-      if (count > COMPACT_AFTER) this._compact()
+      if (count > COMPACT_AFTER && this.canCompact) this._compact()
       return true
     } catch { this._set('offline'); return false }
   }
