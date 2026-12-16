@@ -26,7 +26,7 @@ import Subscript from '@tiptap/extension-subscript'
 import Superscript from '@tiptap/extension-superscript'
 import { supabase } from './supabase'
 import { WorkspaceSync } from './lib/workspaceSync'
-import { cleanTitle } from './lib/workspaceDocs'
+import { cleanTitle, thumbOf } from './lib/workspaceDocs'
 import { typeBmeiKey } from './meetei_mayek'
 import { BmeiKeyboardToggle } from './BmeiKeyboard'
 import { useBmeiKeyboard } from './useBmeiKeyboard'
@@ -341,7 +341,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
       setWords(ed.getText().trim().split(/\s+/).filter(Boolean).length)
       clearTimeout(saveText.current)
       saveText.current = setTimeout(() => {
-        supabase.from('workspace_docs').update({ body_text: ed.getText().slice(0, 200000), updated_by: me, updated_at: new Date().toISOString() }).eq('id', doc.id).then(() => {})
+        supabase.from('workspace_docs').update({ body_text: ed.getText().slice(0, 200000), thumb: thumbOf(ed.getJSON()), updated_by: me, updated_at: new Date().toISOString() }).eq('id', doc.id).then(() => {})
       }, 2500)
     },
   }, [ydoc])
@@ -374,11 +374,17 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   const saveRef = useRef(null)
   const saveNow = async () => {
     await syncRef.current?._flush?.()
+    if (editor) await supabase.from('workspace_docs').update({ thumb: thumbOf(editor.getJSON()), updated_at: new Date().toISOString() }).eq('id', doc.id)
     if (!doc.folder_id || isAdmin) { onSave?.(); return }
     setSavedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }))
   }
 
   saveRef.current = saveNow
+
+  useEffect(() => {
+    if (!ready || !editor || doc.thumb || editor.isEmpty) return
+    supabase.from('workspace_docs').update({ thumb: thumbOf(editor.getJSON()) }).eq('id', doc.id).then(() => {})
+  }, [ready, editor]) // eslint-disable-line
 
   const rename = async () => {
     const t = cleanTitle(title); setTitle(t)

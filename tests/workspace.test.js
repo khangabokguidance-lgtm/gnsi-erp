@@ -82,3 +82,15 @@ test('print page: fixed header and footer, page numbers, contents list, page bre
 test('templates all produce content', () => {
   for (const t of TEMPLATES) assert.ok(templateHtml(t.id).length > 3)
 })
+
+import { thumbOf } from '../src/lib/workspaceDocs.js'
+test('thumbnail keeps the first blocks as plain text and flags Bmei04 text', () => {
+  const t = thumbOf({ type: 'doc', content: [
+    { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Title' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'pesej', marks: [{ type: 'textStyle', attrs: { fontFamily: 'Bmei04' } }] }] },
+    { type: 'paragraph', content: [{ type: 'text', text: '<script>x</script>' }] },
+    { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'one' }] }] }] },
+  ] })
+  assert.equal(t.b[0].k, 'h'); assert.equal(t.b[1].m, 1); assert.equal(t.b[3].k, 'li')
+  assert.equal(t.b[2].s, '<script>x</script>')   // kept as text; the page shows it as text, never as HTML
+})
