@@ -17,7 +17,7 @@ import Highlight from '@tiptap/extension-highlight'
 import FontFamily from '@tiptap/extension-font-family'
 import Table from '@tiptap/extension-table'
 import TableRow from '@tiptap/extension-table-row'
-import { Spacing, changeCase, findAll, findExt, ShadedCell, ShadedHeader, SizedImage, SYMBOLS, PAGE_SIZES } from './writerExt'
+import { Spacing, changeCase, findAll, findExt, ShadedCell, ShadedHeader, SizedImage, SYMBOLS, PAGE_SIZES, bilingualExt, applyScriptFonts, MAYEK_FONT } from './writerExt'
 import Link from '@tiptap/extension-link'
 import Placeholder from '@tiptap/extension-placeholder'
 import TaskList from '@tiptap/extension-task-list'
@@ -293,6 +293,13 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   const importedRef = useRef(false)
   const { areaRef, kb } = useBmeiKeyboard()
   const bmeiOn = useRef(kb.on); bmeiOn.current = kb.on
+  const [bi, setBi] = useState(() => { try { return localStorage.getItem('ws_bilingual') === '1' } catch { return false } })
+  const [enFont, setEnFont] = useState(() => { try { return localStorage.getItem('ws_en_font') || 'Calibri' } catch { return 'Calibri' } })
+  const biRef = useRef(bi); biRef.current = bi
+  const enRef = useRef(enFont); enRef.current = enFont
+  const kbFlipRef = useRef(null); kbFlipRef.current = () => kb.setOn(!kb.on)
+  const setBilingual = v => { setBi(v); try { localStorage.setItem('ws_bilingual', v ? '1' : '0') } catch { /* private mode */ } }
+  const pickEnFont = f => { setEnFont(f); try { localStorage.setItem('ws_en_font', f) } catch { /* private mode */ } }
   const syncRef = useRef(null)
   const saveText = useRef(null)
   const fileRef = useRef(null)
@@ -329,7 +336,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
       SizedImage.configure({ inline: false }), Link.configure({ openOnClick: false, autolink: true }),
       TaskList, TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder: 'Start typing…' }),
-      Spacing, findExt(findRef), bmeiExt(bmeiOn, numRef), PageBreak, Toc, pasteExt(pasteRef), checkExt(chkRef),
+      Spacing, findExt(findRef), bmeiExt(bmeiOn, numRef), bilingualExt(biRef, enRef, kbFlipRef), PageBreak, Toc, pasteExt(pasteRef), checkExt(chkRef),
     ],
     editorProps: { attributes: { spellcheck: 'false' } },
     onTransaction: () => setRev(r => r + 1),
@@ -598,6 +605,8 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     { group: 'Page', label: 'One column', keys: 'columns', run: () => setCfgKey('columns', 1) },
     { group: 'Page', label: 'Header, footer and page numbers', ic: 'header', keys: 'letterhead logo', run: () => setDlg('hf') },
     { group: 'Page', label: 'Watermark', ic: 'drop', keys: 'draft confidential', run: () => setDlg('wm') },
+    { group: 'Mayek', label: bi ? 'Bilingual typing off' : 'Bilingual typing on (English + Mayek fonts switch by themselves)', ic: 'globe', keys: 'english meitei font auto', run: () => setBilingual(!bi) },
+    { group: 'Mayek', label: 'Fix fonts of the whole document (English / Mayek)', ic: 'globe', keys: 'bilingual apply', run: () => { const { state, view } = editor; view.dispatch(applyScriptFonts(state.tr, 0, state.doc.content.size, enFont).setMeta('bilingual', true)) } },
     { group: 'Mayek', label: 'Convert Bmei04 text to Unicode', ic: 'hash', run: toUnicode },
     { group: 'Mayek', label: 'Mayek check on/off', ic: 'ok', keys: 'spelling letter order', run: () => setCheckOn(o => !o) },
     { group: 'Mayek', label: 'Mayek numerals on/off', keys: 'digits', run: () => setNumOn(o => !o) },
@@ -652,6 +661,10 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
         <PresenceBar people={people} />
         <button type="button" onClick={toggleFs} title={fs ? 'Leave full screen (Esc)' : 'Work in full screen'} style={{ border: '1px solid #d3d9e4', background: '#fff', borderRadius: 8, padding: '6px 10px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}><Ic n={fs ? 'exitfull' : 'full'} size={16} />{fs ? 'Exit full screen' : 'Full screen'}</button>
         <BmeiKeyboardToggle kb={kb} />
+        <button type="button" onClick={() => setBilingual(!bi)} aria-pressed={bi} title="Bilingual: English and Meetei Mayek. The font changes by itself for each language as you type. Alt+M switches the Mayek keyboard on and off."
+          style={{ border: '1px solid ' + (bi ? '#1d4ed8' : '#d3d9e4'), background: bi ? '#1d4ed8' : '#fff', color: bi ? '#fff' : '#334155', borderRadius: 8, padding: '6px 12px', fontWeight: 700, cursor: 'pointer' }}>🌐 Bilingual {bi ? 'on' : 'off'}</button>
+        {bi && <select value={enFont} onChange={ev => pickEnFont(ev.target.value)} title="Font used for English text" style={{ border: '1px solid #d3d9e4', borderRadius: 8, padding: '6px 8px', fontWeight: 600 }}>
+          {FONTS.filter(f => f !== 'Bmei04' && f !== MAYEK_FONT).map(f => <option key={f} value={f}>English: {f}</option>)}</select>}
       </div>
       {locked && <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412', borderRadius: 10, padding: '8px 12px', margin: '0 0 8px', fontSize: 13.5 }}>🔒 An admin has locked this document. You can read it but not edit it.</div>}
       {notice && <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', borderRadius: 10, padding: '8px 12px', margin: '0 0 8px', fontSize: 13.5, display: 'flex', gap: 10, alignItems: 'flex-start' }}><span style={{ flex: 1 }}>{notice}</span><button type="button" onClick={() => setNotice('')} style={{ border: 0, background: 'transparent', cursor: 'pointer' }}>✕</button></div>}
