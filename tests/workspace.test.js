@@ -44,3 +44,41 @@ test('docx export keeps text styles and builds a document', () => {
   ] })
   assert.ok(doc)
 })
+
+import { checkMayek, parseWordList, toMayekDigits } from '../src/lib/mayekCheck.js'
+import { readPaper, setsHtml, headingsOf } from '../src/lib/workspacePaper.js'
+import { buildPrintHtml } from '../src/lib/workspacePrint.js'
+import { TEMPLATES, templateHtml } from '../src/lib/workspaceTemplates.js'
+
+test('Mayek check flags wrong letter order and honours the word list', () => {
+  assert.equal(checkMayek('ꯐ꯭ꯌꯨꯇꯥꯏꯜ ꯃꯥꯇꯦꯛ').length, 0)
+  assert.equal(checkMayek('ꯥꯃ').length, 1)            // vowel sign starts the word
+  assert.equal(checkMayek('ꯃꯥꯥ').length, 1)           // two vowel signs
+  assert.equal(checkMayek('ꯃꯛꯥ').length, 1)           // word-final letter then a vowel sign
+  assert.equal(checkMayek('ꯃ꯭').length, 1)             // Apun Iyek with nothing to join
+  const list = parseWordList('ꯥꯃ\nꯃꯥꯥ=ꯃꯥ')
+  assert.equal(checkMayek('ꯥꯃ', list).length, 0)
+  assert.equal(checkMayek('ꯃꯥꯥ', list)[0].fix, 'ꯃꯥ')
+  assert.equal(toMayekDigits('2026'), '꯲꯰꯲꯶')
+})
+
+test('question-paper mode: sets keep each answer with its option, plus a key table', () => {
+  const lines = ['Section A', '1. Capital of India?', '(a) Mumbai', '(b) Delhi', '(c) Kolkata', '(d) Chennai', 'Ans: b', '2. Largest planet?', '(a) Mars', '(b) Venus', '(c) Jupiter', '(d) Earth', 'Ans: c', '3. No answer?', '(a) x', '(b) y']
+  const r = readPaper(lines)
+  assert.equal(r.count, 3)
+  assert.equal(r.problems.length, 1)
+  const html = setsHtml(r.model, { sets: 3, title: 'Test' })
+  assert.match(html, /Set A/); assert.match(html, /Set C/); assert.match(html, /Answer key/)
+  assert.equal((html.match(/data-page-break/g) || []).length, 3)
+})
+
+test('print page: fixed header and footer, page numbers, contents list, page breaks', () => {
+  const h = buildPrintHtml({ title: 'T', bodyHtml: '<h1>One</h1><div data-toc></div><div data-page-break></div>', json: { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'One' }] }] },
+    settings: { headerOn: true, logo: false, inst: true, footerOn: true, pageNums: true }, inst: { name: 'GNSI', address: 'Khangabok' } })
+  assert.match(h, /counter\(page\)/); assert.match(h, /class="hd"/); assert.match(h, /class="toc"/); assert.match(h, /GNSI/)
+  assert.deepEqual(headingsOf({ type: 'doc', content: [{ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'A' }] }] }), [{ level: 2, text: 'A' }])
+})
+
+test('templates all produce content', () => {
+  for (const t of TEMPLATES) assert.ok(templateHtml(t.id).length > 3)
+})
