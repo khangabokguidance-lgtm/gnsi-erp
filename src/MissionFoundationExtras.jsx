@@ -33,7 +33,7 @@ function Bar({ pct, tone = 'gold' }) {
 }
 
 // ─── Analyser ─────────────────────────────────────────────────────────────────
-export function AnalyserTab({ tests, papersByTest, allMarks: marks, today }) {
+export function AnalyserTab({ tests, papersByTest, allPapersByTest, allMarks: marks, today }) {
   const [view, setView] = useState(() => pickTest(tests, today)?.id || 'series')
   const [batch, setBatch] = useState('All')
   const inBatch = r => batch === 'All' || r.batch === batch
@@ -41,11 +41,11 @@ export function AnalyserTab({ tests, papersByTest, allMarks: marks, today }) {
   const test = tests.find(t => t.id === view)
   const papers = useMemo(() => papersByTest[view] || [], [papersByTest, view])
   const testRows = useMemo(() => (marks || []).filter(r => r.test_id === view && inBatch(r)), [marks, view, batch]) // eslint-disable-line react-hooks/exhaustive-deps
-  const ranked = useMemo(() => rankResults(testRows, papers), [testRows, papers])
-  const allRanked = useMemo(() => rankResults((marks || []).filter(r => r.test_id === view), papers), [marks, view, papers])
+  const ranked = useMemo(() => rankResults(testRows, papers, allPapersByTest?.[view]), [testRows, papers, allPapersByTest, view])
+  const allRanked = useMemo(() => rankResults((marks || []).filter(r => r.test_id === view), papers, allPapersByTest?.[view]), [marks, view, papers, allPapersByTest])
   const subj = useMemo(() => subjectStats(testRows, papers), [testRows, papers])
   const bands = useMemo(() => scoreBands(ranked), [ranked])
-  const series = useMemo(() => seriesRanking((marks || []).filter(inBatch), tests, papersByTest), [marks, tests, papersByTest, batch]) // eslint-disable-line react-hooks/exhaustive-deps
+  const series = useMemo(() => seriesRanking((marks || []).filter(inBatch), tests, papersByTest, allPapersByTest), [marks, tests, papersByTest, allPapersByTest, batch]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const picker = (
     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
@@ -62,7 +62,7 @@ export function AnalyserTab({ tests, papersByTest, allMarks: marks, today }) {
   if (view === 'series') {
     const sat = series.filter(s => s.pct != null)
     const testAvgs = tests.map(t => {
-      const r = rankResults((marks || []).filter(m => m.test_id === t.id && inBatch(m)), papersByTest[t.id] || []).filter(x => x.pct != null)
+      const r = rankResults((marks || []).filter(m => m.test_id === t.id && inBatch(m)), papersByTest[t.id] || [], allPapersByTest?.[t.id]).filter(x => x.pct != null)
       return { t, n: r.length, avg: r.length ? Math.round(r.reduce((a, x) => a + x.pct, 0) / r.length * 10) / 10 : null }
     })
     const exportCsv = () => downloadCsv(`Mission_Foundation_series_${batch}.csv`, [

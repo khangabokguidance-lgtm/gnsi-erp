@@ -108,7 +108,9 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   const keyOfWho = who => { const st = find(who); return (st && classKeyFor(st.batch)) || key }
   // marks per question: Pre Mock is one value for every section; Mega Mock and Daily tests carry their own marks per question in each section
   const marksCfg = useMemo(() => P.marks(kind, Number(mRight) || 0, Number(mWrong) || 0, test), [P, kind, test, mRight, mWrong])
-  const checkedAll = useMemo(() => parseBatch(respText, total).map(r => ({ who: r.who, resp: r.resp, result: scoreSheet(r.resp, keyOfWho(r.who), sections, marksCfg) })), [respText, key, classKeyArrs, find, total, sections, marksCfg])
+  // a class with its own paper (own marks per question) is marked with its own marks
+  const marksOfWho = who => { const st = find(who); return (st?.batch && P.id === 'foundation' && P.marks(kind, Number(mRight) || 0, Number(mWrong) || 0, test, st.batch)) || marksCfg }
+  const checkedAll = useMemo(() => parseBatch(respText, total).map(r => ({ who: r.who, resp: r.resp, result: scoreSheet(r.resp, keyOfWho(r.who), sections, marksOfWho(r.who)) })), [respText, key, classKeyArrs, find, total, sections, marksCfg, P, kind, test, mRight, mWrong])
   // the advanced filter: details on the sheet (from the scan), the student record, and the score. What is shown is what is printed, saved and downloaded.
   const maxBy = useMemo(() => Object.fromEntries(sectionMax(sections, marksCfg)), [sections, marksCfg])
   const factsOfChecked = row => { const st = find(row.who), roll = st ? rollFromGcc(st.gcc).roll : /^\d+$/.test(String(row.who)) ? rollFromGcc(row.who).roll : ''; return checkedFacts(row, st, scanMeta.get(roll), { maxBy }) }

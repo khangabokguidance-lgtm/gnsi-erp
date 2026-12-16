@@ -87,7 +87,7 @@ export function foundationProgram({ tests = [], papersByTest = {}, allPapersByTe
     groups: [...F_BATCHES], groupLabel: 'BATCH', groupWord: 'Batch', autoGroup: s => s.batch || '',
     tests: K.tests, sections: (kind, test) => K.sections(test),
     firstTest: (list, t) => list.find(x => x.date >= t) || list[list.length - 1] || list[0],
-    marks: (kind, right, wrong, test) => K.marks(right, wrong, test),
+    marks: (kind, right, wrong, test, cls) => K.marks(right, wrong, test, cls),
     planOf: () => null, keyLocked: lockedUntilDay, canSave: () => true, canTrend: () => true,
     async loadKey({ test, sections, set, cls }) {
       const { data, error } = await supabase.from('mission_foundation_questions').select('*').eq('test_id', test.tid).order('position').order('id')

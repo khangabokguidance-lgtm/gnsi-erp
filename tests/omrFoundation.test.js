@@ -72,3 +72,13 @@ test('marks become one result per student and test with the class paper maximum,
   assert.equal(res.length, 1); assert.equal(res[0].total, 14); assert.equal(res[0].max_total, 23)   // Udaan Maths 4×5 + English 3×1
   assert.deepEqual(Object.keys(res[0].marks), ['Maths', 'English'])
 })
+
+test('a class with its own paper is marked with its own marks per question', () => {
+  const tests = [{ id: 't1', test_no: 1 }]
+  const shared = [{ subject: 'EVS', questions: 25, marks_each: 2 }]
+  const kit = foundationKit({ tests, papersByTest: { t1: shared }, allPapersByTest: { t1: [...shared, { subject: 'EVS', questions: 25, marks_each: 4, class_name: 'Pragati' }] } })
+  const t = { tid: 't1' }
+  assert.equal(kit.marks(2, 0, t).by.EVS.right, 2)
+  assert.equal(kit.marks(2, 0, t, 'Udaan').by.EVS.right, 2)
+  assert.equal(kit.marks(2, 0, t, 'Pragati').by.EVS.right, 4)
+})

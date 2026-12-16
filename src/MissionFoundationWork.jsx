@@ -245,13 +245,13 @@ export function ConductTab({ tests, testId, setTestId, papersByTest, students, m
 }
 
 // ─── Prizes ───────────────────────────────────────────────────────────────────
-export function PrizesTab({ tests, papersByTest, allMarks, prizes, setPrizes, me, flash, today }) {
+export function PrizesTab({ tests, papersByTest, allPapersByTest, allMarks, prizes, setPrizes, me, flash, today }) {
   const [scope, setScope] = useState('series')
   const [topN, setTopN] = useState(3)
   const [busy, setBusy] = useState('')
   const scopeTests = scope === 'series' ? tests : tests.filter(t => t.id === scope)
   const label = scope === 'series' ? `${MISSION_NAME} (all tests)` : `${scopeTests[0]?.title || 'Test'} of ${MISSION_NAME}, held on ${fmtLong(scopeTests[0]?.test_date)}`
-  const list = useMemo(() => (allMarks ? prizeList({ marks: allMarks, tests: scopeTests, papersByTest, series: scope === 'series', topN: Number(topN) }) : []), [allMarks, scope, topN, tests, papersByTest]) // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useMemo(() => (allMarks ? prizeList({ marks: allMarks, tests: scopeTests, papersByTest, allPapersByTest, series: scope === 'series', topN: Number(topN) }) : []), [allMarks, scope, topN, tests, papersByTest, allPapersByTest]) // eslint-disable-line react-hooks/exhaustive-deps
   const given = (a) => prizes.find(p => p.scope === scope && p.award_key === a.award_key && p.student_id === a.student_id)
   const groups = [...new Set(list.map(a => a.group))]
 

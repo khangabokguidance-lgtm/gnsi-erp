@@ -94,3 +94,18 @@ test('disc mean: a filled bubble is much darker than the paper', () => {
   const filled = discMean(red, w, h, T, layout.bubbles[0].x, layout.bubbles[0].y), empty = discMean(red, w, h, T, layout.bubbles[1].x, layout.bubbles[1].y)
   assert.ok(filled < 60 && empty > 230, `${filled} ${empty}`)
 })
+
+test('a dim photo (marks only mid-grey) is still aligned and read', () => {
+  const { rgba, w, h } = render({ T: upright(0.01, 2, 2), marked: new Set(['a1B', 'a2D']) })
+  for (let i = 0; i < rgba.length; i += 4) for (let c = 0; c < 3; c++) rgba[i + c] = 90 + rgba[i + c] * 0.45     // black becomes ~90–135 grey
+  const r = scanPage(rgba, w, h, layout)
+  assert.equal(r.ok, true, r.error); assert.deepEqual(r.answers.slice(0, 2), ['B', 'D'])
+})
+
+test('a timing mark lost in the middle does not shift the others', () => {
+  const T = upright(0.01, 2, 2), { rgba, w, h } = render({ T, marked: new Set(['a1B', 'a2D']) })
+  const [u, v] = apply(T, MARK.xl + 1.5, markY(20))
+  for (let y = Math.round(v - 8); y <= v + 8; y++) for (let x = Math.round(u - 10); x <= u + 10; x++) { const p = (y * w + x) * 4; rgba[p] = rgba[p + 1] = rgba[p + 2] = 255 }
+  const r = scanPage(rgba, w, h, layout)
+  assert.equal(r.ok, true, r.error); assert.ok(r.fitError < 0.3, 'fit ' + r.fitError); assert.deepEqual(r.answers.slice(0, 2), ['B', 'D'])
+})
