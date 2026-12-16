@@ -1,5 +1,5 @@
 // workspaceDocx.js — TipTap document JSON → a .docx file (headings, text styles, lists, tables, pictures, links).
-import { Document, Packer, Header, Footer, PageNumber, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType, ExternalHyperlink, ImageRun, BorderStyle } from 'docx'
+import { Document, Packer, Header, Footer, PageNumber, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType, ExternalHyperlink, ImageRun, BorderStyle, HorizontalPositionRelativeFrom, HorizontalPositionAlign, VerticalPositionRelativeFrom, VerticalPositionAlign } from 'docx'
 
 const HEAD = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3, HeadingLevel.HEADING_4, HeadingLevel.HEADING_5, HeadingLevel.HEADING_6]
 const ALIGN = { left: AlignmentType.LEFT, center: AlignmentType.CENTER, right: AlignmentType.RIGHT, justify: AlignmentType.JUSTIFIED }
@@ -111,7 +111,8 @@ const MARGIN_MM = { Normal: 20, Narrow: 12, Wide: 30 }
 const mm = v => Math.round(v * 56.7)
 const SIZES_MM = { A4: [210, 297], A3: [297, 420], A5: [148, 210], Letter: [216, 279], Legal: [216, 356] }
 
-export function toDocxDocument(json, { settings = {}, inst = {}, logo = '' } = {}) {
+export function toDocxDocument(json, extra = {}) {
+  const { settings = {}, inst = {}, logo = '' } = extra
   const children = (json?.content || []).flatMap(n => block(n, { json }))
   const m = mm(MARGIN_MM[settings.margin] || 20)
   const landscape = !!settings.landscape
@@ -124,6 +125,13 @@ export function toDocxDocument(json, { settings = {}, inst = {}, logo = '' } = {
   const footKids = []
   if (settings.footerOn) footKids.push(new Paragraph({ children: [new TextRun({ text: settings.footerText || [inst.address, inst.phone].filter(Boolean).join(' · '), size: 18 })] }))
   if (settings.pageNums) footKids.push(new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ children: ['Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES], size: 18 })] }))
+  if (extra.wmLogoPng) {
+    try {
+      const b = atob(extra.wmLogoPng), d = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) d[i] = b.charCodeAt(i)
+      headKids.push(new Paragraph({ children: [new ImageRun({ type: 'png', data: d, transformation: { width: 380, height: 380 },
+        floating: { horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, align: HorizontalPositionAlign.CENTER }, verticalPosition: { relative: VerticalPositionRelativeFrom.PAGE, align: VerticalPositionAlign.CENTER }, behindDocument: true, allowOverlap: true } })] }))
+    } catch { /* picture could not be read: skip the watermark */ }
+  }
   return new Document({ sections: [{
     properties: { page: { size: { width: mm((SIZES_MM[settings.size] || SIZES_MM.A4)[0]), height: mm((SIZES_MM[settings.size] || SIZES_MM.A4)[1]), orientation: landscape ? 'landscape' : 'portrait' }, margin: { top: m, bottom: m, left: m, right: m } }, column: settings.columns > 1 ? { count: settings.columns, space: 567 } : undefined },
     headers: headKids.length ? { default: new Header({ children: headKids }) } : undefined,

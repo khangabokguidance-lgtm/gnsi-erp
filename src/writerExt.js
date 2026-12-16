@@ -84,3 +84,59 @@ export const SizedImage = Image.extend({
 
 export const SYMBOLS = '© ® ™ ° ± × ÷ ≈ ≠ ≤ ≥ ∞ π √ ∑ ∆ Ω α β γ θ λ μ σ φ ω → ← ↑ ↓ ↔ ✓ ✗ ★ ☆ • … – — ‘ ’ “ ” ‹ › « » ₹ € £ $ ¢ ¹ ² ³ ½ ¼ ¾ ⅓ ⅔ ∴ ∵ ∠ ⊥ ∥ ∈ ∉ ⊂ ∪ ∩ ∅ ℕ ℤ ℚ ℝ № § ¶ † ‡'.split(' ')
 export const PAGE_SIZES = { A4: [210, 297], A3: [297, 420], A5: [148, 210], Letter: [216, 279], Legal: [216, 356] }
+
+// ---- Bilingual: English + Meetei Mayek, the font follows the script of what is typed ------------------------------------------------
+export const MAYEK_FONT = 'Noto Sans Meetei Mayek'
+const isMayekCh = c => { const n = c.codePointAt(0); return (n >= 0xABC0 && n <= 0xABFF) || (n >= 0xAAE0 && n <= 0xAAFF) }
+const isLatinCh = c => /[A-Za-z0-9À-ɏ]/.test(c)
+const legacyFont = m => /bmei04/i.test(m.attrs.fontFamily || '')
+
+/** Give every Mayek letter in [from,to] the Mayek font and every English letter/digit the English font. Spaces and punctuation are left alone. */
+export function applyScriptFonts(tr, from, to, englishFont) {
+  const ts = tr.doc.type.schema.marks.textStyle
+  if (!ts) return tr
+  tr.doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isText) return
+    const text = node.text
+    const base = Math.max(from - pos, 0), end = Math.min(to - pos, text.length)
+    if (node.marks.some(m => m.type === ts && legacyFont(m))) return
+    const cur = node.marks.find(m => m.type === ts)
+    let i = base
+    while (i < end) {
+      const ch = String.fromCodePoint(text.codePointAt(i)), len = ch.length
+      const want = isMayekCh(ch) ? MAYEK_FONT : isLatinCh(ch) ? (englishFont || null) : undefined
+      if (want !== undefined && (cur?.attrs.fontFamily || null) !== want) {
+        const a = pos + i
+        tr.addMark(a, a + len, ts.create({ ...(cur?.attrs || {}), fontFamily: want }))
+      }
+      i += len
+    }
+  })
+  return tr
+}
+
+export const bilingualExt = (onRef, fontRef, keyRef) => Extension.create({
+  name: 'bilingual',
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      key: new PluginKey('bilingual'),
+      props: { handleKeyDown(view, ev) { if (onRef.current && ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.key.toLowerCase() === 'm') { ev.preventDefault(); keyRef.current?.(); return true } return false } },
+      appendTransaction(trs, _old, state) {
+        if (!onRef.current || !trs.some(t => t.docChanged) || trs.some(t => t.getMeta('bilingual') || t.getMeta('y-sync$'))) return null
+        let from = Infinity, to = -Infinity
+        trs.forEach((t, i) => {
+          t.mapping.maps.forEach((m, mi) => m.forEach((_a, _b, st, en) => {
+            let lo = st, hi = en
+            for (let k = i; k < trs.length; k++) { const mp = k === i ? t.mapping.slice(mi + 1) : trs[k].mapping; lo = mp.map(lo, -1); hi = mp.map(hi, 1) }
+            from = Math.min(from, lo); to = Math.max(to, hi)
+          }))
+        })
+        if (from > to) return null
+        const tr = applyScriptFonts(state.tr, Math.max(from, 0), Math.min(to, state.doc.content.size), fontRef.current)
+        if (!tr.steps.length) return null
+        tr.setMeta('bilingual', true).setMeta('addToHistory', false)
+        return tr
+      },
+    })]
+  },
+})

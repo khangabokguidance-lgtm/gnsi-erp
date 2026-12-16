@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
 import { PX } from './premiumUI'
 import { TEMPLATES } from './lib/workspaceTemplates'
+import { BMEI04_BASE64 } from './bmei04_font_base64'
+import { NotoSansMeeteiMayek } from './NotoSansMeeteiMayek-normal.js'
 import { breadcrumbs, childFolders, cleanTitle, descendantIds, filterDocs } from './lib/workspaceDocs'
 
 const S = {
@@ -12,6 +14,21 @@ const S = {
   row: { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 6px', borderTop: `1px solid ${PX.line}` },
 }
 const when = t => new Date(t).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+// A miniature of the first page: plain-text blocks drawn small (never raw HTML).
+function Thumb({ thumb }) {
+  const b = thumb?.b
+  return (
+    <div className="th">
+      {b?.length ? b.map((x, i) => x.k === 'pb' ? <hr key={i} /> : (
+        <div key={i} className={'tb ' + x.k + (x.m ? ' bm' : '')} style={{ textAlign: x.a || undefined, fontSize: x.k === 'h' ? (x.l === 1 ? 10 : 8.5) : undefined }}>
+          {x.k === 'li' ? '• ' : ''}{x.s}
+        </div>
+      )) : <div className="thx"><span /><span /><span /><span /></div>}
+      <div className="fade" />
+    </div>
+  )
+}
 
 export default function WorkspaceHome({ me, isAdmin, onOpen, rev = 0 }) {
   const [folders, setFolders] = useState([])
@@ -24,7 +41,7 @@ export default function WorkspaceHome({ me, isAdmin, onOpen, rev = 0 }) {
   const load = useCallback(async () => {
     const [f, d] = await Promise.all([
       supabase.from('workspace_folders').select('*').order('name'),
-      supabase.from('workspace_docs').select('id,folder_id,title,kind,template,updated_by,updated_at,created_by,body_text').order('updated_at', { ascending: false }).limit(2000),
+      supabase.from('workspace_docs').select('id,folder_id,title,kind,template,thumb,updated_by,updated_at,created_by,body_text').order('updated_at', { ascending: false }).limit(2000),
     ])
     if (f.error || d.error) setMsg((f.error || d.error).message + ' — the Workspace tables may not be set up yet (run migration 20270123_workspace.sql).')
     else setMsg('')
@@ -104,6 +121,13 @@ export default function WorkspaceHome({ me, isAdmin, onOpen, rev = 0 }) {
   return (
     <div className="wh" style={{ fontFamily: PX.sans, color: PX.ink }}>
       <style>{`
+@font-face{font-family:'Bmei04';src:url(data:font/ttf;base64,${BMEI04_BASE64}) format('truetype')}
+@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:font/ttf;base64,${NotoSansMeeteiMayek}) format('truetype')}
+.wh .th{position:relative;height:128px;background:#fff;border:1px solid ${PX.line};border-radius:6px;padding:8px 9px;overflow:hidden;margin-bottom:8px;box-shadow:inset 0 0 0 1px #fff;font-family:Calibri,Carlito,'Segoe UI','Noto Sans Meetei Mayek',sans-serif}
+.wh .th .tb{font-size:6.6px;line-height:1.35;color:#222;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.wh .th .tb.h{font-weight:700;color:#111;margin-bottom:2px}.wh .th .tb.bm{font-family:'Bmei04'}.wh .th .tb.tr{border-bottom:1px solid #ccc}
+.wh .th hr{border:0;border-top:1px dashed #94a3b8;margin:4px 0}
+.wh .th .fade{position:absolute;left:0;right:0;bottom:0;height:34px;background:linear-gradient(transparent,#fff)}
+.wh .th .thx{display:flex;flex-direction:column;gap:7px;padding-top:6px}.wh .th .thx span{height:5px;border-radius:3px;background:#e8edf4}.wh .th .thx span:nth-child(1){width:55%;height:8px}.wh .th .thx span:nth-child(3){width:80%}.wh .th .thx span:nth-child(4){width:65%}
 .wh .hero{background:linear-gradient(135deg,${PX.navy} 0%,#274b78 60%,#3b6aa3 100%);color:#fff;border-radius:18px;padding:20px 22px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:14px;box-shadow:0 8px 24px rgba(30,58,95,.25)}
 .wh .hero h2{margin:0;font-size:22px;letter-spacing:.2px}.wh .hero p{margin:2px 0 0;opacity:.8;font-size:13px}
 .wh .hero .acts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
@@ -164,7 +188,7 @@ export default function WorkspaceHome({ me, isAdmin, onOpen, rev = 0 }) {
         <div className="grid">
           {here.map(d => (
             <div key={d.id} className="card doc" role="button" tabIndex={0} onClick={() => onOpen(d)} onKeyDown={e => e.key === 'Enter' && onOpen(d)}>
-              <div className="ic">📄</div><div className="nm">{d.title}</div>
+              <Thumb thumb={d.thumb} /><div className="nm">📄 {d.title}</div>
               <div className="meta">{d.updated_by ? `${d.updated_by} · ` : ''}{when(d.updated_at)}</div>
               <div className="tools" onClick={e => e.stopPropagation()}>
                 <Btn small onClick={() => onOpen(d)}>Open</Btn>

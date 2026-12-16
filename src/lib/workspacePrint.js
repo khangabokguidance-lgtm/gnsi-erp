@@ -30,8 +30,9 @@ ul[data-type=taskList]{list-style:none;padding-left:4px}ul[data-type=taskList] l
 [data-page-break],.pgbrk{break-after:page;height:0;border:0;margin:0}.toc{border:1px solid #ccc;padding:8px 12px;margin:8px 0}.toc-t{font-weight:700;margin-bottom:4px}
 tr{break-inside:avoid}
 .content{column-count:${columns};column-gap:10mm}table,[data-page-break]{column-span:all}
+.wml{position:fixed;left:50%;top:50%;width:120mm;height:auto;transform:translate(-50%,-50%);opacity:.08;z-index:-2;max-width:none}
 .wm{position:fixed;left:0;right:0;top:42%;text-align:center;font-size:96pt;font-weight:800;color:rgba(100,116,139,.15);transform:rotate(-30deg);z-index:-1}
-</style></head><body>${head}${foot}${s.watermark ? `<div class="wm">${esc(s.watermark)}</div>` : ''}<div class="content">${body}</div></body></html>`
+</style></head><body>${head}${foot}${s.wmLogo !== false && logoSrc ? `<img class="wml" src="${logoSrc}" alt="">` : ''}${s.watermark ? `<div class="wm">${esc(s.watermark)}</div>` : ''}<div class="content">${body}</div></body></html>`
 }
 
 export function printDocument(opts) {

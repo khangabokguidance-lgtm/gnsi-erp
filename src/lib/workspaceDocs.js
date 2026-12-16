@@ -47,3 +47,27 @@ export function filterDocs(docs, q) {
 }
 
 export const cleanTitle = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled document'
+
+// A small, safe preview of a document for its thumbnail: the first blocks as plain text (never raw HTML).
+const textOf = n => (n.type === 'text' ? n.text || '' : n.type === 'hardBreak' ? ' ' : (n.content || []).map(textOf).join(''))
+const hasBmei = n => (n.marks || []).some(m => m.type === 'textStyle' && /bmei04/i.test(m.attrs?.fontFamily || '')) || (n.content || []).some(hasBmei)
+export function thumbOf(json, { blocks = 14, chars = 90 } = {}) {
+  const out = []
+  const push = (k, node, extra = {}) => {
+    const s = textOf(node).replace(/\s+/g, ' ').trim().slice(0, chars)
+    if (s) out.push({ k, s, ...(node.attrs?.textAlign ? { a: node.attrs.textAlign } : {}), ...(hasBmei(node) ? { m: 1 } : {}), ...extra })
+  }
+  const walk = nodes => {
+    for (const n of nodes || []) {
+      if (out.length >= blocks) return
+      if (n.type === 'heading') push('h', n, { l: n.attrs?.level || 1 })
+      else if (n.type === 'paragraph') push('p', n)
+      else if (n.type === 'bulletList' || n.type === 'orderedList' || n.type === 'taskList') for (const li of n.content || []) push('li', { content: li.content?.[0] ? [li.content[0]] : [] })
+      else if (n.type === 'table') for (const tr of (n.content || []).slice(0, 4)) push('tr', { content: (tr.content || []).flatMap((c, i) => (i ? [{ type: 'text', text: '  |  ' }, ...(c.content || [])] : c.content || [])) })
+      else if (n.type === 'blockquote') walk(n.content)
+      else if (n.type === 'pageBreak') { out.push({ k: 'pb' }); return }
+    }
+  }
+  walk(json?.content)
+  return { v: 1, b: out.slice(0, blocks) }
+}
