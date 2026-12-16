@@ -1,4 +1,5 @@
 // workspaceDocx.js — TipTap document JSON → a .docx file (headings, text styles, lists, tables, pictures, links).
+import JSZip from 'jszip'
 import { Document, Packer, Header, Footer, PageNumber, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType, ExternalHyperlink, ImageRun, FootnoteReferenceRun, BorderStyle, HorizontalPositionRelativeFrom, HorizontalPositionAlign, VerticalPositionRelativeFrom, VerticalPositionAlign } from 'docx'
 
 const HEAD = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3, HeadingLevel.HEADING_4, HeadingLevel.HEADING_5, HeadingLevel.HEADING_6]
@@ -143,7 +144,13 @@ export function toDocxDocument(json, extra = {}) {
     } catch { /* picture could not be read: skip the watermark */ }
   }
   const footnotes = Object.fromEntries(FOOT.map((t, i) => [i + 1, { children: [new Paragraph({ children: [new TextRun({ text: t, size: 18 })] })] }]))
-  return new Document({ ...(FOOT.length ? { footnotes } : {}), sections: [{
+  // Embed the Meetei Mayek fonts the text uses, so it still looks right on a computer that does not have them (Word and LibreOffice).
+  const used = JSON.stringify(json || {})
+  const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0))
+  const fonts = []
+  if (extra.fonts?.bmei && /bmei04/i.test(used)) fonts.push({ name: 'Bmei04', data: bytes(extra.fonts.bmei) })
+  if (extra.fonts?.mayek && /noto sans meetei mayek/i.test(used)) fonts.push({ name: 'Noto Sans Meetei Mayek', data: bytes(extra.fonts.mayek) })
+  return new Document({ ...(fonts.length ? { fonts } : {}), ...(FOOT.length ? { footnotes } : {}), sections: [{
     properties: { page: { size: { width: mm((SIZES_MM[settings.size] || SIZES_MM.A4)[0]), height: mm((SIZES_MM[settings.size] || SIZES_MM.A4)[1]), orientation: landscape ? 'landscape' : 'portrait' }, margin: { top: m, bottom: m, left: m, right: m }, ...pageBorder(settings.border) }, column: settings.columns > 1 ? { count: settings.columns, space: 567 } : undefined },
     headers: headKids.length ? { default: new Header({ children: headKids }) } : undefined,
     footers: footKids.length ? { default: new Footer({ children: footKids }) } : undefined,
@@ -151,8 +158,22 @@ export function toDocxDocument(json, extra = {}) {
   }] })
 }
 
+// The docx library writes the embedded font's key in lowercase; Word writes it in uppercase and LibreOffice only reads it that way.
+// "Embed fonts" is switched on so the fonts stay in the file when it is saved again.
+export async function fixFontEmbedding(blob) {
+  const zip = await JSZip.loadAsync(blob.arrayBuffer ? await blob.arrayBuffer() : blob)
+  const ft = zip.file('word/fontTable.xml'), st = zip.file('word/settings.xml')
+  if (!ft) return blob
+  zip.file('word/fontTable.xml', (await ft.async('string')).replace(/w:fontKey="(\{[^"]+\})"/g, (_, k) => `w:fontKey="${k.toUpperCase()}"`))
+  if (st) {
+    const xml = await st.async('string')
+    if (!xml.includes('embedTrueTypeFonts')) zip.file('word/settings.xml', xml.replace(/(<w:settings\b[^>]*>)/, '$1<w:embedTrueTypeFonts/>'))
+  }
+  return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', compression: 'DEFLATE' })
+}
+
 export async function exportDocx(json, title, extra) {
-  const blob = await Packer.toBlob(toDocxDocument(json, extra))
+  const blob = await fixFontEmbedding(await Packer.toBlob(toDocxDocument(json, extra)))
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob); a.download = `${title || 'document'}.docx`
   document.body.appendChild(a); a.click(); a.remove()
