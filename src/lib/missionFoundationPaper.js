@@ -152,7 +152,7 @@ body{font-family:${SERIF};font-variant-numeric:lining-nums;color:#141a24;font-si
 .sc td{padding:3px 6px;border-bottom:1px solid #e3e7ee}.sc td:first-child{font-weight:700;color:${A}}.sc th:nth-child(n+3),.sc td:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
 .sc tfoot td{font-weight:800;color:${A};background:#f4f6fa;border-top:1.5px solid ${A};border-bottom:0}
 .dn{text-align:center;font:800 ${size - 3}px ${SANS};letter-spacing:.2em;text-transform:uppercase;color:#fff;background:${A};padding:4px 0;margin:0 0 10px;border-radius:3px}
-.cols{column-count:${cols};column-gap:22px;${cols === 2 ? `column-rule:.75px solid #b9c2d2;` : ''}column-fill:balance}
+.cols{column-count:${cols};column-gap:22px;${cols === 2 ? `column-rule:.75px solid #b9c2d2;` : ''}column-fill:balance}@media print{.cols{column-fill:auto}}
 .sec{margin:0 0 6px}
 .sh{break-after:avoid;break-inside:avoid;display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:2px solid ${A};margin:8px 0 9px;padding:0 0 0 0}
 .sh .sl{display:flex;align-items:center;font:800 ${size - 1}px ${SANS};letter-spacing:.08em;text-transform:uppercase;color:${A}}

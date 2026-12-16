@@ -15,6 +15,8 @@ export function bookCss(pc, F, runHead) {
 .badge b{font:800 18pt ${F};line-height:1}.badge i{font:700 5.5pt ${F};font-style:normal;letter-spacing:.06em;margin-top:1pt}
 .banner h1{margin:0;font:800 23pt ${F};letter-spacing:.005em;line-height:1.12;color:var(--ac,#132a4f)}.banner h1::first-line{font:700 10pt ${F};color:#4a5366;letter-spacing:.16em;text-transform:uppercase}.banner div.s{font:600 10.5pt ${F};margin-top:2mm;color:#333}
 .cols{column-count:${pc.columns};column-gap:7mm;column-rule:${pc.rule && pc.columns > 1 ? '.5pt solid #c5ccdb' : 'none'}}
+/* Print: fill each page's columns in turn. The default (balance) makes Chrome shorten both columns to even them out across the pages, which left gaps at the bottom and pushed questions into an extra column off the edge of the page. */
+@media print{.cols{column-fill:auto}}
 .sec{break-inside:avoid;break-after:avoid;border:none;border-bottom:1.2pt solid var(--ac,#132a4f);background:none;color:var(--ac,#132a4f);text-align:left;font-weight:800;font-size:10.2pt;letter-spacing:.1em;text-transform:uppercase;width:auto;max-width:100%;margin:3mm 0 2mm;padding:0 0 .8mm}
 .q{break-inside:avoid;margin:0 0 1.7mm;padding-left:8.6mm;text-indent:-8.6mm;hyphens:none}
 .q>b{display:inline-block;min-width:8.6mm;padding-right:1.2mm;box-sizing:border-box;text-indent:0;color:var(--ac,#132a4f)}.q .t{display:inline}.o{display:block;margin:.3mm 0 0 0;text-indent:0;padding-left:8.6mm;font-style:normal}.o>span{padding-left:5.5mm;text-indent:-5.5mm}.o>span i{font-style:normal;font-weight:700;color:var(--ac,#132a4f)}
