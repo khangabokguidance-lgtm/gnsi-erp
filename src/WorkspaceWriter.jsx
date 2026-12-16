@@ -17,9 +17,7 @@ import Highlight from '@tiptap/extension-highlight'
 import FontFamily from '@tiptap/extension-font-family'
 import Table from '@tiptap/extension-table'
 import TableRow from '@tiptap/extension-table-row'
-import TableCell from '@tiptap/extension-table-cell'
-import TableHeader from '@tiptap/extension-table-header'
-import Image from '@tiptap/extension-image'
+import { Spacing, changeCase, findAll, findExt, ShadedCell, ShadedHeader, SizedImage, SYMBOLS, PAGE_SIZES } from './writerExt'
 import Link from '@tiptap/extension-link'
 import Placeholder from '@tiptap/extension-placeholder'
 import TaskList from '@tiptap/extension-task-list'
@@ -195,6 +193,17 @@ const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:f
 .wsw .dock .keys button,.wsw .dock .kbtn{border:1px solid #cbd5e1;background:#fff;border-radius:7px;cursor:pointer;padding:3px 2px;display:flex;flex-direction:column;align-items:center;font:inherit}
 .wsw .dock .ch{font-size:20px;font-family:'Noto Sans Meetei Mayek',sans-serif}.wsw .dock .kc{font-size:10.5px;color:#0f766e;font-weight:700;font-family:monospace}
 .wsw .dock .keys button:hover,.wsw .dock .kbtn:hover{background:#eef3fb}
+.wsw .ProseMirror{column-count:var(--cols,1);column-gap:10mm}
+.wsw .ProseMirror table,.wsw .ProseMirror .pgbrk,.wsw .ProseMirror [data-page-break]{column-span:all}
+.find-hit{background:#fde68a;border-radius:2px}.find-cur{background:#fb923c;border-radius:2px}
+.wsw .findbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px 12px;background:#fffbea;border-bottom:1px solid #f1e3a6;font-size:13px}
+.wsw .findbar input[type=text],.wsw .findbar input:not([type]){border:1px solid #d3d9e4;border-radius:6px;padding:5px 8px;font:inherit;width:170px}
+.wsw .findbar button{border:1px solid #d3d9e4;background:#fff;border-radius:6px;padding:4px 10px;font:inherit;cursor:pointer}.wsw .findbar button:disabled{opacity:.45}.wsw .findbar .cnt{min-width:64px;color:#64748b}
+.wsw .navp{width:210px;flex:none;overflow:auto;background:#fff;border-right:1px solid #dfe4ec;padding:10px;font-size:13px}.wsw .navp div{padding:4px 6px;border-radius:6px;cursor:pointer}.wsw .navp div:hover{background:#eef3fb}
+.wsw .wm{position:absolute;left:0;right:0;top:40%;text-align:center;font-size:90px;font-weight:800;color:rgba(100,116,139,.13);transform:rotate(-30deg);pointer-events:none;user-select:none;z-index:0;white-space:nowrap;overflow:hidden}
+.wsw .paper{position:relative}.wsw .ProseMirror{position:relative;z-index:1}
+.symgrid{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}.symgrid button{border:1px solid #d3d9e4;background:#fff;border-radius:6px;height:34px;font-size:17px;cursor:pointer}.symgrid button:hover{background:#eef3fb}
+.chipb{border:1px solid #cbd5e1;background:#fff;border-radius:99px;padding:5px 12px;cursor:pointer;font:inherit;font-weight:700}
 .mm-err{text-decoration:underline wavy #dc2626;text-underline-offset:3px;background:rgba(220,38,38,.07)}
 .pgbrk{border-top:2px dashed #94a3b8;margin:16px 0;height:0;position:relative}.pgbrk::after{content:'Page break';position:absolute;right:0;top:-9px;font-size:10px;color:#64748b;background:#fff;padding:0 6px}
 .wsw .hdprev{display:flex;gap:10px;align-items:center;border-bottom:1.5px solid #1e3a5f;padding-bottom:6px;margin-bottom:12px}.wsw .hdprev img{height:46px}.wsw .hdprev .sm{font-size:11px;color:#475569}
@@ -259,6 +268,15 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   const [rev, setRev] = useState(0)
   const [savedAt, setSavedAt] = useState('')
   const [notice, setNotice] = useState('')
+  const [find, setFind] = useState({ open: false, term: '', repl: '', cs: false, cur: 0 })
+  const findRef = useRef(find); findRef.current = find
+  const [readMode, setReadMode] = useState(false)
+  const [navOpen, setNavOpen] = useState(false)
+  const [spell, setSpell] = useState(false)
+  const [painter, setPainter] = useState(null)
+  const painterRef = useRef(null); painterRef.current = painter
+  const [fs, setFs] = useState(false)
+  const wswRef = useRef(null)
   const importedRef = useRef(false)
   const { areaRef, kb } = useBmeiKeyboard()
   const bmeiOn = useRef(kb.on); bmeiOn.current = kb.on
@@ -294,13 +312,23 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
       Collaboration.configure({ document: ydoc }),
       Underline, TextStyle, Color, Highlight.configure({ multicolor: true }), FontFamily, FontSize, Subscript, Superscript,
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      Table.configure({ resizable: true, HTMLAttributes: { 'data-rt-skip': '' } }), TableRow, TableHeader, TableCell,
-      Image.configure({ inline: false }), Link.configure({ openOnClick: false, autolink: true }),
+      Table.configure({ resizable: true, HTMLAttributes: { 'data-rt-skip': '' } }), TableRow, ShadedHeader, ShadedCell,
+      SizedImage.configure({ inline: false }), Link.configure({ openOnClick: false, autolink: true }),
       TaskList, TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder: 'Start typing…' }),
-      bmeiExt(bmeiOn, numRef), PageBreak, Toc, pasteExt(pasteRef), checkExt(chkRef),
+      Spacing, findExt(findRef), bmeiExt(bmeiOn, numRef), PageBreak, Toc, pasteExt(pasteRef), checkExt(chkRef),
     ],
+    editorProps: { attributes: { spellcheck: 'false' } },
     onTransaction: () => setRev(r => r + 1),
+    onSelectionUpdate: ({ editor: ed }) => {
+      const m = painterRef.current
+      if (!m || ed.state.selection.empty) return
+      const { from, to } = ed.state.selection
+      let tr = ed.state.tr
+      ed.state.doc.nodesBetween(from, to, n => { if (n.isText) n.marks.forEach(x => { tr = tr.removeMark(from, to, x.type) }) })
+      m.forEach(x => { tr = tr.addMark(from, to, x) })
+      ed.view.dispatch(tr); setPainter(null)
+    },
     onUpdate: ({ editor: ed }) => {
       setWords(ed.getText().trim().split(/\s+/).filter(Boolean).length)
       clearTimeout(saveText.current)
@@ -310,8 +338,10 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     },
   }, [ydoc])
 
-  const pw = landscape ? 297 : 210, ph = landscape ? 210 : 297
-  const phPx = landscape ? 793.7 : PAGE_H
+  const [sw, sh] = PAGE_SIZES[cfg.size] || PAGE_SIZES.A4
+  const pw = landscape ? sh : sw, ph = landscape ? sw : sh
+  const phPx = ph * 3.7795
+  const cols = cfg.columns || 1
   useEffect(() => {
     const el = paperRef.current; if (!el) return
     const calc = () => setPages(Math.max(1, Math.ceil((el.scrollHeight - 2) / phPx)))
@@ -410,7 +440,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
 
   const printNow = () => isAdmin && printDocument({
     title: cleanTitle(title), bodyHtml: editor.getHTML(), json: editor.getJSON(), settings: cfg, inst: getInstitute(),
-    logoSrc: `data:image/jpeg;base64,${LOGO_BASE64}`, margin: MARGINS[margin], landscape, fonts: { mayek: NotoSansMeeteiMayek, bmei: BMEI04_BASE64 },
+    logoSrc: `data:image/jpeg;base64,${LOGO_BASE64}`, margin: MARGINS[margin], landscape, size: PAGE_SIZES[cfg.size] || PAGE_SIZES.A4, columns: cfg.columns || 1, fonts: { mayek: NotoSansMeeteiMayek, bmei: BMEI04_BASE64 },
   })
   const issues = useMemo(() => (checkOn && editor ? collectIssues(editor.state.doc, chkRef.current.list) : []), [checkOn, rev, wordsText, editor]) // eslint-disable-line
   const gotoIssue = () => {
@@ -451,6 +481,60 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   }
   const allChars = useMemo(() => getAllCharacters(), [])
 
+  // --- find & replace, painter, case, sizes, symbols, counts, view modes
+  useEffect(() => { if (editor) editor.view.dispatch(editor.state.tr) }, [find.term, find.cs, find.cur, editor])
+  useEffect(() => { editor?.setEditable(!readMode) }, [readMode, editor])
+  useEffect(() => { editor?.setOptions({ editorProps: { attributes: { spellcheck: spell ? 'true' : 'false' } } }) }, [spell, editor])
+  useEffect(() => {
+    const onKey = ev => {
+      if (!(ev.ctrlKey || ev.metaKey) || !wswRef.current?.parentElement?.contains(document.activeElement)) return
+      const k = ev.key.toLowerCase()
+      if (k === 'f' || k === 'h') { ev.preventDefault(); setFind(f => ({ ...f, open: true })) }
+    }
+    const onFs = () => setFs(!!document.fullscreenElement)
+    window.addEventListener('keydown', onKey); document.addEventListener('fullscreenchange', onFs)
+    return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('fullscreenchange', onFs) }
+  }, [])
+  const matches = useMemo(() => (editor && find.term ? findAll(editor.state.doc, find.term, find.cs) : []), [editor, find.term, find.cs, rev]) // eslint-disable-line
+  const goMatch = d => {
+    if (!matches.length) return
+    const n = (find.cur + d + matches.length) % matches.length
+    setFind(f => ({ ...f, cur: n }))
+    editor.chain().setTextSelection({ from: matches[n].from, to: matches[n].to }).scrollIntoView().run()
+  }
+  const replaceOne = () => {
+    const m = matches[Math.min(find.cur, matches.length - 1)]; if (!m) return
+    editor.chain().insertContentAt({ from: m.from, to: m.to }, find.repl).run()
+  }
+  const replaceAll = () => {
+    if (!matches.length) return
+    let tr = editor.state.tr
+    for (const m of [...matches].reverse()) tr = find.repl ? tr.insertText(find.repl, m.from, m.to) : tr.delete(m.from, m.to)
+    editor.view.dispatch(tr); setNotice(`Replaced ${matches.length} place${matches.length > 1 ? 's' : ''}.`)
+  }
+  const STEPS = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72]
+  const bump = d => {
+    const cur = parseFloat(ts.fontSize) || 12
+    const next = d > 0 ? STEPS.find(x => x > cur) || cur : [...STEPS].reverse().find(x => x < cur) || cur
+    editor.chain().focus().setFontSize(next + 'pt').run()
+  }
+  const copyFmt = () => { const st = editor.state; setPainter(st.storedMarks || st.selection.$from.marks()) }
+  const doClip = async kind => {
+    editor.commands.focus()
+    if (kind === 'paste') {
+      try { const t = await navigator.clipboard.readText(); if (t) editor.chain().focus().insertContent(t.replace(/\r?\n/g, '<br>')).run() } catch { alert('Allow clipboard access, or press Ctrl+V.') }
+    } else document.execCommand(kind)
+  }
+  const stats = () => {
+    const sel = editor.state.selection
+    const txt = sel.empty ? editor.getText() : editor.state.doc.textBetween(sel.from, sel.to, ' ')
+    let paras = 0; editor.state.doc.descendants(n => { if (n.isTextblock && n.textContent.trim()) paras++ })
+    return { scope: sel.empty ? 'Whole document' : 'Selection', words: txt.trim().split(/\s+/).filter(Boolean).length, chars: txt.replace(/\n/g, '').length, charsNoSp: txt.replace(/\s/g, '').length, paras, pages }
+  }
+  const toggleFs = () => { if (document.fullscreenElement) document.exitFullscreen(); else wswRef.current?.requestFullscreen?.() }
+  const navHeads = []
+  if (navOpen && editor) editor.state.doc.descendants((n, pos) => { if (n.type.name === 'heading' && n.textContent.trim()) navHeads.push({ level: n.attrs.level, text: n.textContent, pos }) })
+
   const B = ({ on, cmd, children, t, disabled, big }) => (
     <button type="button" className={(on ? 'on ' : '') + (big ? 'big' : '')} title={t} disabled={disabled} onMouseDown={e => e.preventDefault()} onClick={cmd}>{children}</button>
   )
@@ -458,7 +542,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   const e = editor
   const ts = e?.getAttributes('textStyle') || {}
   const stLabel = { online: '● Saved & live', offline: '○ Offline — saved on this device', connecting: '… Connecting' }[status]
-  const vars = { '--pw': pw + 'mm', '--ph': ph + 'mm', '--pm': MARGINS[margin] + 'mm', '--z': zoom / 100, '--pagesize': `A4 ${landscape ? 'landscape' : 'portrait'}` }
+  const vars = { '--pw': pw + 'mm', '--ph': ph + 'mm', '--pm': MARGINS[margin] + 'mm', '--z': zoom / 100, '--pagesize': `${pw}mm ${ph}mm`, '--cols': cols }
   const curPage = 1
   void rev, void curPage
 
@@ -475,10 +559,10 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
         <BmeiKeyboardToggle kb={kb} />
       </div>
       {notice && <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', borderRadius: 10, padding: '8px 12px', margin: '0 0 8px', fontSize: 13.5, display: 'flex', gap: 10, alignItems: 'flex-start' }}><span style={{ flex: 1 }}>{notice}</span><button type="button" onClick={() => setNotice('')} style={{ border: 0, background: 'transparent', cursor: 'pointer' }}>✕</button></div>}
-      <div className="wsw" style={vars}>
+      <div className="wsw" style={vars} ref={wswRef}>
         <div className="tabs">
           <button type="button" className="tab file" onClick={() => setMenu(m => !m)}>☰ File</button>
-          {['Home', 'Insert', 'Page Layout', 'Mayek', 'Paper', 'View'].map(t => <button key={t} type="button" className={'tab' + (tab === t ? ' on' : '')} onClick={() => { setTab(t); setMenu(false) }}>{t}</button>)}
+          {['Home', 'Insert', 'Page Layout', 'Review', 'Mayek', 'Paper', 'View'].map(t => <button key={t} type="button" className={'tab' + (tab === t ? ' on' : '')} onClick={() => { setTab(t); setMenu(false) }}>{t}</button>)}
         </div>
         {menu && (
           <div className="fmenu" style={{ left: 10, top: 40 }} onMouseLeave={() => setMenu(false)}>
@@ -499,6 +583,12 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
                 <B big t="Undo" cmd={() => e.chain().focus().undo().run()} disabled={!e.can().undo?.()}><i>↶</i>Undo</B>
                 <B big t="Redo" cmd={() => e.chain().focus().redo().run()} disabled={!e.can().redo?.()}><i>↷</i>Redo</B>
               </G>
+              <G name="Clipboard">
+                <B big t="Paste text from the clipboard" cmd={() => doClip('paste')}><i>📋</i>Paste</B>
+                <B t="Cut" cmd={() => doClip('cut')}>✂ Cut</B>
+                <B t="Copy" cmd={() => doClip('copy')}>⧉ Copy</B>
+                <B t="Format painter: copy the look of the text, then select other text" on={!!painter} cmd={copyFmt}>🖌 Painter</B>
+              </G>
               <G name="Font">
                 <select value={ts.fontFamily || ''} style={{ width: 150, fontFamily: ts.fontFamily || 'inherit' }} onChange={ev => ev.target.value ? e.chain().focus().setFontFamily(ev.target.value).run() : e.chain().focus().unsetFontFamily().run()} title="Font">
                   <option value="">Font</option>{FONTS.map(f => <option key={f} value={f}>{f}</option>)}
@@ -506,9 +596,15 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
                 <select value={ts.fontSize || ''} onChange={ev => ev.target.value ? e.chain().focus().setFontSize(ev.target.value).run() : e.chain().focus().unsetFontSize().run()} title="Size">
                   <option value="">Size</option>{SIZES.map(z => <option key={z} value={z}>{z}</option>)}
                 </select>
-                <B t="Bold" on={e.isActive('bold')} cmd={() => e.chain().focus().toggleBold().run()}><b>B</b></B>
-                <B t="Italic" on={e.isActive('italic')} cmd={() => e.chain().focus().toggleItalic().run()}><i>I</i></B>
-                <B t="Underline" on={e.isActive('underline')} cmd={() => e.chain().focus().toggleUnderline().run()}><u>U</u></B>
+                <B t="Bigger text" cmd={() => bump(1)}>A⁺</B>
+                <B t="Smaller text" cmd={() => bump(-1)}>A⁻</B>
+                <select value="" onChange={ev => { if (ev.target.value) changeCase(e, ev.target.value) }} title="Change case of the selected text">
+                  <option value="">Aa case</option><option value="upper">UPPERCASE</option><option value="lower">lowercase</option><option value="title">Title Case</option><option value="sentence">Sentence case</option>
+                </select>
+                <B t="Clear formatting" cmd={() => e.chain().focus().unsetAllMarks().unsetTextAlign().run()}>⌫ Clear</B>
+                <B t="Bold (Ctrl+B)" on={e.isActive('bold')} cmd={() => e.chain().focus().toggleBold().run()}><b>B</b></B>
+                <B t="Italic (Ctrl+I)" on={e.isActive('italic')} cmd={() => e.chain().focus().toggleItalic().run()}><i>I</i></B>
+                <B t="Underline (Ctrl+U)" on={e.isActive('underline')} cmd={() => e.chain().focus().toggleUnderline().run()}><u>U</u></B>
                 <B t="Strikethrough" on={e.isActive('strike')} cmd={() => e.chain().focus().toggleStrike().run()}><s>S</s></B>
                 <B t="Subscript" on={e.isActive('subscript')} cmd={() => e.chain().focus().toggleSubscript().run()}>x₂</B>
                 <B t="Superscript" on={e.isActive('superscript')} cmd={() => e.chain().focus().toggleSuperscript().run()}>x²</B>
@@ -519,42 +615,64 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
                 <B t="Bullets" on={e.isActive('bulletList')} cmd={() => e.chain().focus().toggleBulletList().run()}>• List</B>
                 <B t="Numbering" on={e.isActive('orderedList')} cmd={() => e.chain().focus().toggleOrderedList().run()}>1. List</B>
                 <B t="Checklist" on={e.isActive('taskList')} cmd={() => e.chain().focus().toggleTaskList().run()}>☑</B>
+                <B t="Decrease indent" cmd={() => (e.isActive('listItem') ? e.chain().focus().liftListItem('listItem').run() : e.chain().focus().changeIndent(-1).run())}>⇤</B>
+                <B t="Increase indent" cmd={() => (e.isActive('listItem') ? e.chain().focus().sinkListItem('listItem').run() : e.chain().focus().changeIndent(1).run())}>⇥</B>
                 {[['left', '⯇'], ['center', '≡'], ['right', '⯈'], ['justify', '☰']].map(([a, g]) => (
                   <B key={a} t={'Align ' + a} on={e.isActive({ textAlign: a })} cmd={() => e.chain().focus().setTextAlign(a).run()}>{g}</B>
                 ))}
+                <select value={e.getAttributes('paragraph').lineHeight || ''} onChange={ev => e.chain().focus().setLineHeight(ev.target.value || null).run()} title="Line spacing">
+                  <option value="">Line spacing</option>{['1', '1.15', '1.5', '2', '2.5', '3'].map(v => <option key={v} value={v}>{v}</option>)}
+                </select>
               </G>
               <G name="Styles">
-                <select value={[1, 2, 3].find(l => e.isActive('heading', { level: l })) || 0} onChange={ev => { const l = +ev.target.value; l ? e.chain().focus().toggleHeading({ level: l }).run() : e.chain().focus().setParagraph().run() }} title="Style">
-                  <option value={0}>Normal</option><option value={1}>Heading 1</option><option value={2}>Heading 2</option><option value={3}>Heading 3</option>
+                <select value={[1, 2, 3, 4].find(l => e.isActive('heading', { level: l })) || 0} onChange={ev => { const l = +ev.target.value; l ? e.chain().focus().toggleHeading({ level: l }).run() : e.chain().focus().setParagraph().run() }} title="Style">
+                  <option value={0}>Normal</option><option value={1}>Heading 1</option><option value={2}>Heading 2</option><option value={3}>Heading 3</option><option value={4}>Heading 4</option>
                 </select>
                 <B t="Quote" on={e.isActive('blockquote')} cmd={() => e.chain().focus().toggleBlockquote().run()}>❝ Quote</B>
+              </G>
+              <G name="Editing">
+                <B big t="Find and replace (Ctrl+F)" on={find.open} cmd={() => setFind(f => ({ ...f, open: !f.open }))}><i>🔍</i>Find &amp; Replace</B>
+                <B t="Select all (Ctrl+A)" cmd={() => e.chain().focus().selectAll().run()}>Select all</B>
               </G>
               <G name="Meetei Mayek">
                 <B big t="Turn text typed in the Bmei04 font into real Unicode Meetei Mayek (selection, or everything)" cmd={toUnicode}><i>ꯃ</i>Bmei04 → Unicode</B>
               </G>
             </>}
             {tab === 'Insert' && <>
-              <G name="Table">
-                <B big t="Table 3×3" cmd={() => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}><i>▦</i>Table</B>
-                {e.isActive('table') && <>
-                  <B t="Row below" cmd={() => e.chain().focus().addRowAfter().run()}>＋Row</B>
-                  <B t="Column right" cmd={() => e.chain().focus().addColumnAfter().run()}>＋Col</B>
-                  <B t="Delete row" cmd={() => e.chain().focus().deleteRow().run()}>−Row</B>
-                  <B t="Delete column" cmd={() => e.chain().focus().deleteColumn().run()}>−Col</B>
-                  <B t="Merge or split cells" cmd={() => e.chain().focus().mergeOrSplit().run()}>Merge</B>
-                  <B t="Delete table" cmd={() => e.chain().focus().deleteTable().run()}>✕Table</B>
-                </>}
-              </G>
               <G name="Pages">
                 <B big t="Start a new page (Ctrl+Enter)" cmd={() => e.chain().focus().setPageBreak().run()}><i>⤓</i>Page break</B>
+                <B big t="Blank page" cmd={() => e.chain().focus().setPageBreak().insertContent('<p></p>').setPageBreak().run()}><i>▢</i>Blank page</B>
                 <B big t="Contents list from the headings" cmd={() => e.chain().focus().insertToc().run()}><i>☰</i>Contents</B>
                 <B big t="Header, footer and page numbers" cmd={() => setDlg('hf')}><i>▤</i>Header &amp; footer</B>
               </G>
+              <G name="Table">
+                <B big t="Table 3×3" cmd={() => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}><i>▦</i>Table</B>
+                {e.isActive('table') && <>
+                  <B t="Row above" cmd={() => e.chain().focus().addRowBefore().run()}>＋Row↑</B>
+                  <B t="Row below" cmd={() => e.chain().focus().addRowAfter().run()}>＋Row↓</B>
+                  <B t="Column left" cmd={() => e.chain().focus().addColumnBefore().run()}>＋Col←</B>
+                  <B t="Column right" cmd={() => e.chain().focus().addColumnAfter().run()}>＋Col→</B>
+                  <B t="Delete row" cmd={() => e.chain().focus().deleteRow().run()}>−Row</B>
+                  <B t="Delete column" cmd={() => e.chain().focus().deleteColumn().run()}>−Col</B>
+                  <B t="Merge or split cells" cmd={() => e.chain().focus().mergeOrSplit().run()}>Merge</B>
+                  <B t="Turn the first row into a heading row" cmd={() => e.chain().focus().toggleHeaderRow().run()}>Header row</B>
+                  <input type="color" title="Cell shading" defaultValue="#dbe7ff" onChange={ev => e.chain().focus().setCellAttribute('backgroundColor', ev.target.value).run()} />
+                  <B t="Delete table" cmd={() => e.chain().focus().deleteTable().run()}>✕Table</B>
+                </>}
+              </G>
+              <G name="Illustrations">
+                <B big t="Picture" cmd={() => imgRef.current?.click()}><i>🖼</i>Picture</B>
+                {e.isActive('image') && ['25%', '50%', '75%', '100%'].map(w => <B key={w} t={'Picture width ' + w} on={e.getAttributes('image').width === w} cmd={() => e.chain().focus().updateAttributes('image', { width: w }).run()}>{w}</B>)}
+              </G>
+              <G name="Text">
+                <B big t="Insert today's date" cmd={() => e.chain().focus().insertContent(new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })).run()}><i>📅</i>Date</B>
+                <B big t="Insert the time" cmd={() => e.chain().focus().insertContent(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })).run()}><i>🕒</i>Time</B>
+                <B big t="Symbols and special characters" cmd={() => setDlg('sym')}><i>Ω</i>Symbol</B>
+                <B big t="Link" on={e.isActive('link')} cmd={setLink}><i>🔗</i>Link</B>
+                <B big t="Horizontal line" cmd={() => e.chain().focus().setHorizontalRule().run()}><i>―</i>Line</B>
+                <B big t="Code block" on={e.isActive('codeBlock')} cmd={() => e.chain().focus().toggleCodeBlock().run()}><i>{'</>'}</i>Code</B>
+              </G>
               <G name="Word file"><B big t="Upload a .docx — Bmei04 text is found and converted" cmd={() => fileRef.current?.click()}><i>⬆</i>Upload .docx</B></G>
-              <G name="Illustrations"><B big t="Picture" cmd={() => imgRef.current?.click()}><i>🖼</i>Picture</B></G>
-              <G name="Links"><B big t="Link" on={e.isActive('link')} cmd={setLink}><i>🔗</i>Link</B></G>
-              <G name="Symbols"><B big t="Horizontal line" cmd={() => e.chain().focus().setHorizontalRule().run()}><i>―</i>Line</B>
-                <B big t="Code block" on={e.isActive('codeBlock')} cmd={() => e.chain().focus().toggleCodeBlock().run()}><i>{'</>'}</i>Code</B></G>
             </>}
             {tab === 'Page Layout' && <>
               <G name="Margins">{Object.keys(MARGINS).map(k => <B key={k} on={margin === k} cmd={() => setCfgKey('margin', k)}>{k}</B>)}</G>
@@ -562,8 +680,22 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
                 <B on={!landscape} cmd={() => setCfgKey('landscape', false)}>Portrait</B>
                 <B on={landscape} cmd={() => setCfgKey('landscape', true)}>Landscape</B>
               </G>
-              <G name="Paper"><span style={{ fontSize: 13, padding: '0 8px' }}>A4 (210 × 297 mm)</span></G>
-              <G name="Header & footer"><B big t="Letterhead, footer and page numbers" cmd={() => setDlg('hf')}><i>▤</i>Header &amp; footer</B></G>
+              <G name="Paper size">
+                <select value={cfg.size || 'A4'} onChange={ev => setCfgKey('size', ev.target.value)}>{Object.entries(PAGE_SIZES).map(([k, [w, h]]) => <option key={k} value={k}>{k} ({w}×{h} mm)</option>)}</select>
+              </G>
+              <G name="Columns">{[1, 2, 3].map(n => <B key={n} on={cols === n} cmd={() => setCfgKey('columns', n)}>{n}</B>)}</G>
+              <G name="Page background">
+                <B big t="Watermark text on every page" on={!!cfg.watermark} cmd={() => setDlg('wm')}><i>◪</i>Watermark</B>
+                <B big t="Letterhead, footer and page numbers" cmd={() => setDlg('hf')}><i>▤</i>Header &amp; footer</B>
+              </G>
+            </>}
+            {tab === 'Review' && <>
+              <G name="Proofing">
+                <B big t="Words, characters, paragraphs, pages" cmd={() => setDlg('count')}><i>123</i>Word count</B>
+                <B big t="English spell-check (red underline in the page)" on={spell} cmd={() => setSpell(x => !x)}><i>ABC</i>Spelling {spell ? 'on' : 'off'}</B>
+                <B big t="Mayek letter-order check" on={checkOn} cmd={() => { setCheckOn(o => !o); setTab('Mayek') }}><i>✔</i>Mayek check</B>
+              </G>
+              <G name="Find"><B big t="Find and replace (Ctrl+F)" cmd={() => setFind(f => ({ ...f, open: true }))}><i>🔍</i>Find &amp; Replace</B></G>
             </>}
             {tab === 'Mayek' && <>
               <G name="Pasting">
@@ -597,6 +729,11 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
               <G name="Write like this"><span style={{ fontSize: 12.5, color: '#475569', maxWidth: 300 }}>1. Question<br />(a) … (b) … (c) … (d) …<br />Ans: b</span></G>
             </>}
             {tab === 'View' && <>
+              <G name="Views">
+                <B big t="Read mode: no typing, just reading" on={readMode} cmd={() => setReadMode(r => !r)}><i>📖</i>Read mode</B>
+                <B big t="Headings of this document" on={navOpen} cmd={() => setNavOpen(o => !o)}><i>☷</i>Navigation</B>
+                <B big t="Full screen" on={fs} cmd={toggleFs}><i>⛶</i>Full screen</B>
+              </G>
               <G name="Zoom">{[75, 100, 125, 150].map(z => <B key={z} on={zoom === z} cmd={() => setZoom(z)}>{z}%</B>)}</G>
               {isAdmin && <G name="Output"><B big t="Print or save as PDF" cmd={() => printNow()}><i>🖨</i>Print / PDF</B><B big t="Download as Word" cmd={exportDocx}><i>⬇</i>Word</B></G>}
               {!isAdmin && <G name="Saving"><span style={{ fontSize: 12.5, color: '#475569', maxWidth: 260 }}>Saved automatically in the ERP. Export and print are for admins only.</span></G>}
@@ -604,12 +741,32 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
           </div>
         )}
         <div className="ruler"><div className="in" style={{ width: `calc(${pw}mm * ${zoom / 100})`, maxWidth: '100%' }} /></div>
+        {find.open && (
+          <div className="findbar">
+            <input autoFocus placeholder="Find" value={find.term} onChange={ev => setFind(f => ({ ...f, term: ev.target.value, cur: 0 }))} onKeyDown={ev => ev.key === 'Enter' && goMatch(ev.shiftKey ? -1 : 1)} />
+            <input placeholder="Replace with" value={find.repl} onChange={ev => setFind(f => ({ ...f, repl: ev.target.value }))} />
+            <span className="cnt">{find.term ? (matches.length ? `${Math.min(find.cur, matches.length - 1) + 1} of ${matches.length}` : 'No match') : ''}</span>
+            <button type="button" onClick={() => goMatch(-1)} title="Previous">▲</button>
+            <button type="button" onClick={() => goMatch(1)} title="Next (Enter)">▼</button>
+            <button type="button" onClick={replaceOne} disabled={!matches.length || readMode}>Replace</button>
+            <button type="button" onClick={replaceAll} disabled={!matches.length || readMode}>Replace all</button>
+            <label><input type="checkbox" checked={find.cs} onChange={ev => setFind(f => ({ ...f, cs: ev.target.checked, cur: 0 }))} /> Match case</label>
+            <button type="button" onClick={() => setFind(f => ({ ...f, open: false, term: '' }))} title="Close">✕</button>
+          </div>
+        )}
         <div className="mainrow">
+        {navOpen && (
+          <div className="navp">
+            <b>Navigation</b>
+            {navHeads.length ? navHeads.map((h, i) => <div key={i} style={{ paddingLeft: (h.level - 1) * 12 }} onClick={() => e?.chain().focus().setTextSelection(h.pos + 1).scrollIntoView().run()}>{h.text}</div>) : <div style={{ color: '#64748b', fontSize: 12 }}>Headings (Home → Styles) appear here.</div>}
+          </div>
+        )}
         <div className="desk">
           <div className="paper" ref={paperRef}>
             {cfg.headerOn && (
               <div className="hdprev">{cfg.logo && <img src={`data:image/jpeg;base64,${LOGO_BASE64}`} alt="" />}<div><b>{cfg.inst ? getInstitute().name : ''}</b>{cfg.inst && <div className="sm">{getInstitute().address}</div>}{cfg.headerText && <div className="sm">{cfg.headerText}</div>}</div></div>
             )}
+            {cfg.watermark && <div className="wm">{cfg.watermark}</div>}
             {ready ? <EditorContent editor={editor} /> : <div style={{ color: '#64748b' }}>Opening…</div>}
             {(cfg.footerOn || cfg.pageNums) && <div className="ftprev">{cfg.footerOn ? (cfg.footerText || [getInstitute().address, getInstitute().phone].filter(Boolean).join(' · ')) : ''}{cfg.pageNums ? '  ·  page numbers print on every page' : ''}</div>}
           </div>
@@ -641,6 +798,23 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
               <label className="lb">Footer text (blank = address and phone)</label><input className="inp" defaultValue={cfg.footerText || ''} onBlur={ev => setCfgKey('footerText', ev.target.value)} />
               <div className="act"><button type="button" onClick={() => setDlg(null)}>Done</button></div>
             </>}
+            {dlg === 'sym' && <>
+              <h3>Symbols</h3>
+              <div className="symgrid">{SYMBOLS.map(x => <button key={x} type="button" onMouseDown={ev => ev.preventDefault()} onClick={() => e.chain().focus().insertContent(x).run()}>{x}</button>)}</div>
+              <div className="act"><button type="button" onClick={() => setDlg(null)}>Close</button></div>
+            </>}
+            {dlg === 'wm' && <>
+              <h3>Watermark</h3>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>{['DRAFT', 'CONFIDENTIAL', 'COPY', 'SAMPLE'].map(w => <button key={w} type="button" className="chipb" onClick={() => setCfgKey('watermark', w)}>{w}</button>)}</div>
+              <label className="lb">Watermark text (any language)</label>
+              <input className="inp" defaultValue={cfg.watermark || ''} onBlur={ev => setCfgKey('watermark', ev.target.value)} />
+              <div className="act"><button type="button" onClick={() => { setCfgKey('watermark', ''); setDlg(null) }}>Remove</button><button type="button" className="pri" onClick={() => setDlg(null)}>Done</button></div>
+            </>}
+            {dlg === 'count' && (() => { const c = stats(); return <>
+              <h3>Word count — {c.scope}</h3>
+              {[['Words', c.words], ['Characters (with spaces)', c.chars], ['Characters (no spaces)', c.charsNoSp], ['Paragraphs', c.paras], ['Pages', c.pages]].map(([k, v]) => <div key={k} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eef1f6' }}><span>{k}</span><b>{v}</b></div>)}
+              <div className="act"><button type="button" onClick={() => setDlg(null)}>Close</button></div>
+            </> })()}
             {dlg === 'words' && <>
               <h3>Mayek word list</h3>
               <div style={{ fontSize: 12.5, color: '#475569', marginBottom: 6 }}>One per line. A word on its own is accepted as correct. <code>wrong=right</code> always suggests the right spelling. Saved on this device.</div>
