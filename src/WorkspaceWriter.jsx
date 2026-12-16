@@ -41,6 +41,7 @@ import { templateHtml, LETTERHEAD } from './lib/workspaceTemplates'
 import { getInstitute } from './systemSettings'
 import { LOGO_BASE64 } from './logo'
 import { translate } from './mayekTranslate'
+import { Ic } from './writerIcons'
 
 // FontSize as a TextStyle attribute.
 const FontSize = Extension.create({
@@ -175,15 +176,20 @@ const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:f
 .wsw .tabs .tab{border:0;background:transparent;font:inherit;font-size:14px;padding:7px 14px;cursor:pointer;color:#334155;border-bottom:3px solid transparent}
 .wsw .tabs .tab.on{color:#2563eb;font-weight:700;border-bottom-color:#2563eb}
 .wsw .tabs .file{font-weight:700;color:#1e3a5f}
-.wsw .ribbon{display:flex;gap:0;align-items:stretch;background:#fff;margin:6px 8px;border-radius:10px;box-shadow:0 1px 5px rgba(15,23,42,.12);overflow-x:auto;min-height:86px}
-.wsw .grp{display:flex;flex-direction:column;padding:6px 10px 2px;border-right:1px solid #e6eaf1;flex:none}.wsw .grp:last-child{border-right:0}
-.wsw .grp .body{display:flex;flex-wrap:wrap;gap:4px;align-items:center;align-content:center;flex:1;max-width:340px}
-.wsw .grp .nm{text-align:center;font-size:11.5px;color:#64748b;padding-top:2px}
-.wsw .ribbon button,.wsw .ribbon select,.wsw .ribbon input[type=color]{font:inherit;font-size:13px;min-width:30px;height:30px;border:1px solid transparent;background:transparent;border-radius:6px;cursor:pointer;padding:0 7px;color:#1f2937}
-.wsw .ribbon select{border-color:#d3d9e4;background:#fff}
-.wsw .ribbon button:hover{background:#eef3fb}.wsw .ribbon button.on{background:#dbe7ff;color:#1d4ed8}.wsw .ribbon button:disabled{opacity:.4}
-.wsw .ribbon button.big{height:62px;min-width:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;line-height:1.15}.wsw .ribbon button.big i{font-style:normal;font-size:24px}
-.wsw .ribbon input[type=color]{padding:0 2px;width:32px;border-color:#d3d9e4}
+.wsw .ribbon{display:flex;flex-wrap:wrap;gap:0;align-items:stretch;background:#fff;margin:4px 8px;border-radius:10px;box-shadow:0 1px 5px rgba(15,23,42,.12)}
+.wsw .grp{display:flex;flex-direction:column;padding:4px 8px 1px;border-right:1px solid #e6eaf1}.wsw .grp:last-child{border-right:0}
+.wsw .grp .body{display:flex;flex-wrap:wrap;gap:2px;align-items:center;align-content:center;flex:1;min-height:56px}
+.wsw .grp .nm{text-align:center;font-size:10.5px;color:#7b8798;padding:1px 0 2px;letter-spacing:.3px}
+.wsw .ribbon .row{display:flex;gap:2px;align-items:center;flex-wrap:nowrap}.wsw .ribbon .col{display:flex;flex-direction:column;gap:1px}
+.wsw .ribbon button,.wsw .ribbon select{font:inherit;font-size:12.5px;min-width:27px;height:27px;border:1px solid transparent;background:transparent;border-radius:6px;cursor:pointer;padding:0 6px;color:#1f2937;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+.wsw .ribbon button.ico{padding:0;width:27px}
+.wsw .ribbon select{border-color:#d3d9e4;background:#fff;padding:0 4px}
+.wsw .ribbon button:hover{background:#eef3fb}.wsw .ribbon button.on{background:#dbe7ff;color:#1d4ed8}.wsw .ribbon button:disabled{opacity:.35;cursor:default}
+.wsw .ribbon button.big{height:54px;min-width:52px;flex-direction:column;gap:3px;font-size:11px;line-height:1.1;padding:2px 5px;text-align:center}
+.wsw .ribbon .gl{font-size:20px;line-height:22px;font-family:'Noto Sans Meetei Mayek','Segoe UI',sans-serif}
+.wsw .ribbon .clrb{position:relative;width:27px;height:27px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;cursor:pointer;color:#1f2937}.wsw .ribbon .clrb:hover{background:#eef3fb}
+.wsw .ribbon .clrb i{position:absolute;left:5px;right:5px;bottom:2px;height:3px;border-radius:2px;border:1px solid rgba(0,0,0,.15)}
+.wsw .ribbon .clrb input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;padding:0;border:0}
 .wsw .ruler{height:20px;margin:0 auto;position:relative;background:#f7f9fc;border-bottom:1px solid #dfe4ec;flex:none;width:100%;overflow:hidden}
 .wsw .ruler .in{position:absolute;top:3px;bottom:3px;left:50%;transform:translateX(-50%);background:#fff;border:1px solid #cbd5e1;background-image:repeating-linear-gradient(90deg,#94a3b8 0 1px,transparent 1px 37.8px)}
 .wsw .mainrow{flex:1;display:flex;min-height:0}
@@ -196,6 +202,7 @@ const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:f
 .wsw .ProseMirror{column-count:var(--cols,1);column-gap:10mm}
 .wsw .ProseMirror table,.wsw .ProseMirror .pgbrk,.wsw .ProseMirror [data-page-break]{column-span:all}
 .find-hit{background:#fde68a;border-radius:2px}.find-cur{background:#fb923c;border-radius:2px}
+.wsroot:fullscreen{background:#eef1f6;padding:8px 12px;overflow:auto;box-sizing:border-box}.wsroot:fullscreen .wsw{height:calc(100vh - 64px)}
 .wsw .findbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px 12px;background:#fffbea;border-bottom:1px solid #f1e3a6;font-size:13px}
 .wsw .findbar input[type=text],.wsw .findbar input:not([type]){border:1px solid #d3d9e4;border-radius:6px;padding:5px 8px;font:inherit;width:170px}
 .wsw .findbar button{border:1px solid #d3d9e4;background:#fff;border-radius:6px;padding:4px 10px;font:inherit;cursor:pointer}.wsw .findbar button:disabled{opacity:.45}.wsw .findbar .cnt{min-width:64px;color:#64748b}
@@ -277,6 +284,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   const painterRef = useRef(null); painterRef.current = painter
   const [fs, setFs] = useState(false)
   const wswRef = useRef(null)
+  const rootRef = useRef(null)
   const importedRef = useRef(false)
   const { areaRef, kb } = useBmeiKeyboard()
   const bmeiOn = useRef(kb.on); bmeiOn.current = kb.on
@@ -487,7 +495,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   useEffect(() => { editor?.setOptions({ editorProps: { attributes: { spellcheck: spell ? 'true' : 'false' } } }) }, [spell, editor])
   useEffect(() => {
     const onKey = ev => {
-      if (!(ev.ctrlKey || ev.metaKey) || !wswRef.current?.parentElement?.contains(document.activeElement)) return
+      if (!(ev.ctrlKey || ev.metaKey) || !rootRef.current?.contains(document.activeElement)) return
       const k = ev.key.toLowerCase()
       if (k === 'f' || k === 'h') { ev.preventDefault(); setFind(f => ({ ...f, open: true })) }
     }
@@ -531,12 +539,17 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
     let paras = 0; editor.state.doc.descendants(n => { if (n.isTextblock && n.textContent.trim()) paras++ })
     return { scope: sel.empty ? 'Whole document' : 'Selection', words: txt.trim().split(/\s+/).filter(Boolean).length, chars: txt.replace(/\n/g, '').length, charsNoSp: txt.replace(/\s/g, '').length, paras, pages }
   }
-  const toggleFs = () => { if (document.fullscreenElement) document.exitFullscreen(); else wswRef.current?.requestFullscreen?.() }
+  const toggleFs = () => { if (document.fullscreenElement) document.exitFullscreen(); else rootRef.current?.requestFullscreen?.() }
   const navHeads = []
   if (navOpen && editor) editor.state.doc.descendants((n, pos) => { if (n.type.name === 'heading' && n.textContent.trim()) navHeads.push({ level: n.attrs.level, text: n.textContent, pos }) })
 
-  const B = ({ on, cmd, children, t, disabled, big }) => (
-    <button type="button" className={(on ? 'on ' : '') + (big ? 'big' : '')} title={t} disabled={disabled} onMouseDown={e => e.preventDefault()} onClick={cmd}>{children}</button>
+  const B = ({ ic, gl, on, cmd, children, t, disabled, big }) => (
+    <button type="button" className={(on ? 'on ' : '') + (big ? 'big' : '') + (ic && !children ? ' ico' : '')} title={t} aria-label={t} disabled={disabled} onMouseDown={e => e.preventDefault()} onClick={cmd}>
+      {ic && <Ic n={ic} size={big ? 22 : 17} />}{gl && <b className="gl">{gl}</b>}{children != null && children !== false && <span>{children}</span>}
+    </button>
+  )
+  const CB = ({ ic, t, value, onChange }) => (
+    <label className="clrb" title={t}><Ic n={ic} size={16} /><i style={{ background: value }} /><input type="color" value={value} onChange={ev => onChange(ev.target.value)} aria-label={t} /></label>
   )
   const G = ({ name, children }) => <div className="grp"><div className="body">{children}</div><div className="nm">{name}</div></div>
   const e = editor
@@ -547,7 +560,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   void rev, void curPage
 
   return (
-    <div ref={areaRef} style={{ position: 'relative' }}>
+    <div ref={el => { areaRef.current = el; rootRef.current = el }} className="wsroot" style={{ position: 'relative' }}>
       <style>{PAGE_CSS}{isAdmin ? '' : '@media print{body *{display:none!important}}'}</style>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
         <button type="button" onClick={onBack} style={{ border: '1px solid #d3d9e4', background: '#fff', borderRadius: 8, padding: '6px 12px', fontWeight: 700, cursor: 'pointer' }}>← Files</button>
@@ -556,6 +569,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
         <span style={{ fontSize: 12, fontWeight: 700, color: status === 'online' ? '#15803d' : '#b45309' }}>{stLabel}</span>
         <button type="button" onClick={saveNow} style={{ border: 0, background: '#1e3a5f', color: '#fff', borderRadius: 8, padding: '7px 16px', fontWeight: 800, cursor: 'pointer' }}>💾 Save</button>
         <span style={{ fontSize: 12, fontWeight: 700, color: doc.folder_id ? '#15803d' : '#b45309' }}>{doc.folder_id ? (savedAt ? `📁 Saved ${savedAt}` : '📁 In a folder') : '⚠ Not in a folder yet — press Save'}</span>
+        <button type="button" onClick={toggleFs} title={fs ? 'Leave full screen (Esc)' : 'Work in full screen'} style={{ border: '1px solid #d3d9e4', background: '#fff', borderRadius: 8, padding: '6px 10px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}><Ic n={fs ? 'exitfull' : 'full'} size={16} />{fs ? 'Exit full screen' : 'Full screen'}</button>
         <BmeiKeyboardToggle kb={kb} />
       </div>
       {notice && <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', borderRadius: 10, padding: '8px 12px', margin: '0 0 8px', fontSize: 13.5, display: 'flex', gap: 10, alignItems: 'flex-start' }}><span style={{ flex: 1 }}>{notice}</span><button type="button" onClick={() => setNotice('')} style={{ border: 0, background: 'transparent', cursor: 'pointer' }}>✕</button></div>}
@@ -579,123 +593,132 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
         {e && (
           <div className="ribbon">
             {tab === 'Home' && <>
-              <G name="History">
-                <B big t="Undo" cmd={() => e.chain().focus().undo().run()} disabled={!e.can().undo?.()}><i>↶</i>Undo</B>
-                <B big t="Redo" cmd={() => e.chain().focus().redo().run()} disabled={!e.can().redo?.()}><i>↷</i>Redo</B>
+              <G name="Undo">
+                <B ic="undo" t="Undo (Ctrl+Z)" cmd={() => e.chain().focus().undo().run()} disabled={!e.can().undo?.()} />
+                <B ic="redo" t="Redo (Ctrl+Y)" cmd={() => e.chain().focus().redo().run()} disabled={!e.can().redo?.()} />
               </G>
               <G name="Clipboard">
-                <B big t="Paste text from the clipboard" cmd={() => doClip('paste')}><i>📋</i>Paste</B>
-                <B t="Cut" cmd={() => doClip('cut')}>✂ Cut</B>
-                <B t="Copy" cmd={() => doClip('copy')}>⧉ Copy</B>
-                <B t="Format painter: copy the look of the text, then select other text" on={!!painter} cmd={copyFmt}>🖌 Painter</B>
+                <B big ic="paste" t="Paste text from the clipboard" cmd={() => doClip('paste')}>Paste</B>
+                <div className="col"><B ic="cut" t="Cut" cmd={() => doClip('cut')}>Cut</B><B ic="copy" t="Copy" cmd={() => doClip('copy')}>Copy</B></div>
+                <B ic="painter" t="Format painter: copy the look of the text, then select other text to paint it" on={!!painter} cmd={copyFmt}>Painter</B>
               </G>
               <G name="Font">
-                <select value={ts.fontFamily || ''} style={{ width: 150, fontFamily: ts.fontFamily || 'inherit' }} onChange={ev => ev.target.value ? e.chain().focus().setFontFamily(ev.target.value).run() : e.chain().focus().unsetFontFamily().run()} title="Font">
-                  <option value="">Font</option>{FONTS.map(f => <option key={f} value={f}>{f}</option>)}
-                </select>
-                <select value={ts.fontSize || ''} onChange={ev => ev.target.value ? e.chain().focus().setFontSize(ev.target.value).run() : e.chain().focus().unsetFontSize().run()} title="Size">
-                  <option value="">Size</option>{SIZES.map(z => <option key={z} value={z}>{z}</option>)}
-                </select>
-                <B t="Bigger text" cmd={() => bump(1)}>A⁺</B>
-                <B t="Smaller text" cmd={() => bump(-1)}>A⁻</B>
-                <select value="" onChange={ev => { if (ev.target.value) changeCase(e, ev.target.value) }} title="Change case of the selected text">
-                  <option value="">Aa case</option><option value="upper">UPPERCASE</option><option value="lower">lowercase</option><option value="title">Title Case</option><option value="sentence">Sentence case</option>
-                </select>
-                <B t="Clear formatting" cmd={() => e.chain().focus().unsetAllMarks().unsetTextAlign().run()}>⌫ Clear</B>
-                <B t="Bold (Ctrl+B)" on={e.isActive('bold')} cmd={() => e.chain().focus().toggleBold().run()}><b>B</b></B>
-                <B t="Italic (Ctrl+I)" on={e.isActive('italic')} cmd={() => e.chain().focus().toggleItalic().run()}><i>I</i></B>
-                <B t="Underline (Ctrl+U)" on={e.isActive('underline')} cmd={() => e.chain().focus().toggleUnderline().run()}><u>U</u></B>
-                <B t="Strikethrough" on={e.isActive('strike')} cmd={() => e.chain().focus().toggleStrike().run()}><s>S</s></B>
-                <B t="Subscript" on={e.isActive('subscript')} cmd={() => e.chain().focus().toggleSubscript().run()}>x₂</B>
-                <B t="Superscript" on={e.isActive('superscript')} cmd={() => e.chain().focus().toggleSuperscript().run()}>x²</B>
-                <input type="color" title="Text colour" onChange={ev => e.chain().focus().setColor(ev.target.value).run()} defaultValue="#111111" />
-                <input type="color" title="Highlight" onChange={ev => e.chain().focus().toggleHighlight({ color: ev.target.value }).run()} defaultValue="#fff2a8" />
+                <div className="row">
+                  <select value={ts.fontFamily || ''} style={{ width: 128, fontFamily: ts.fontFamily || 'inherit' }} onChange={ev => ev.target.value ? e.chain().focus().setFontFamily(ev.target.value).run() : e.chain().focus().unsetFontFamily().run()} title="Font">
+                    <option value="">Font</option>{FONTS.map(f => <option key={f} value={f}>{f}</option>)}
+                  </select>
+                  <select value={ts.fontSize || ''} style={{ width: 66 }} onChange={ev => ev.target.value ? e.chain().focus().setFontSize(ev.target.value).run() : e.chain().focus().unsetFontSize().run()} title="Size">
+                    <option value="">Size</option>{SIZES.map(z => <option key={z} value={z}>{z}</option>)}
+                  </select>
+                  <B ic="grow" t="Bigger text" cmd={() => bump(1)} />
+                  <B ic="shrink" t="Smaller text" cmd={() => bump(-1)} />
+                  <select value="" style={{ width: 62 }} onChange={ev => { if (ev.target.value) changeCase(e, ev.target.value) }} title="Change case of the selected text">
+                    <option value="">Aa</option><option value="upper">UPPERCASE</option><option value="lower">lowercase</option><option value="title">Title Case</option><option value="sentence">Sentence case</option>
+                  </select>
+                </div>
+                <div className="row">
+                  <B t="Bold (Ctrl+B)" on={e.isActive('bold')} cmd={() => e.chain().focus().toggleBold().run()}><b>B</b></B>
+                  <B t="Italic (Ctrl+I)" on={e.isActive('italic')} cmd={() => e.chain().focus().toggleItalic().run()}><i>I</i></B>
+                  <B t="Underline (Ctrl+U)" on={e.isActive('underline')} cmd={() => e.chain().focus().toggleUnderline().run()}><u>U</u></B>
+                  <B t="Strikethrough" on={e.isActive('strike')} cmd={() => e.chain().focus().toggleStrike().run()}><s>S</s></B>
+                  <B t="Subscript (x₂)" on={e.isActive('subscript')} cmd={() => e.chain().focus().toggleSubscript().run()}>x<sub>2</sub></B>
+                  <B t="Superscript (x²)" on={e.isActive('superscript')} cmd={() => e.chain().focus().toggleSuperscript().run()}>x<sup>2</sup></B>
+                  <CB ic="grow" t="Text colour" value={ts.color || '#111111'} onChange={v => e.chain().focus().setColor(v).run()} />
+                  <CB ic="drop" t="Highlight colour" value="#fff2a8" onChange={v => e.chain().focus().toggleHighlight({ color: v }).run()} />
+                  <B ic="eraser" t="Clear formatting" cmd={() => e.chain().focus().unsetAllMarks().unsetTextAlign().run()} />
+                </div>
               </G>
               <G name="Paragraph">
-                <B t="Bullets" on={e.isActive('bulletList')} cmd={() => e.chain().focus().toggleBulletList().run()}>• List</B>
-                <B t="Numbering" on={e.isActive('orderedList')} cmd={() => e.chain().focus().toggleOrderedList().run()}>1. List</B>
-                <B t="Checklist" on={e.isActive('taskList')} cmd={() => e.chain().focus().toggleTaskList().run()}>☑</B>
-                <B t="Decrease indent" cmd={() => (e.isActive('listItem') ? e.chain().focus().liftListItem('listItem').run() : e.chain().focus().changeIndent(-1).run())}>⇤</B>
-                <B t="Increase indent" cmd={() => (e.isActive('listItem') ? e.chain().focus().sinkListItem('listItem').run() : e.chain().focus().changeIndent(1).run())}>⇥</B>
-                {[['left', '⯇'], ['center', '≡'], ['right', '⯈'], ['justify', '☰']].map(([a, g]) => (
-                  <B key={a} t={'Align ' + a} on={e.isActive({ textAlign: a })} cmd={() => e.chain().focus().setTextAlign(a).run()}>{g}</B>
-                ))}
-                <select value={e.getAttributes('paragraph').lineHeight || ''} onChange={ev => e.chain().focus().setLineHeight(ev.target.value || null).run()} title="Line spacing">
-                  <option value="">Line spacing</option>{['1', '1.15', '1.5', '2', '2.5', '3'].map(v => <option key={v} value={v}>{v}</option>)}
-                </select>
+                <div className="row">
+                  <B ic="bullets" t="Bulleted list" on={e.isActive('bulletList')} cmd={() => e.chain().focus().toggleBulletList().run()} />
+                  <B ic="numbers" t="Numbered list" on={e.isActive('orderedList')} cmd={() => e.chain().focus().toggleOrderedList().run()} />
+                  <B ic="check" t="Checklist" on={e.isActive('taskList')} cmd={() => e.chain().focus().toggleTaskList().run()} />
+                  <B ic="outdent" t="Decrease indent" cmd={() => (e.isActive('listItem') ? e.chain().focus().liftListItem('listItem').run() : e.chain().focus().changeIndent(-1).run())} />
+                  <B ic="indent" t="Increase indent" cmd={() => (e.isActive('listItem') ? e.chain().focus().sinkListItem('listItem').run() : e.chain().focus().changeIndent(1).run())} />
+                </div>
+                <div className="row">
+                  {[['left', 'Align left'], ['center', 'Centre'], ['right', 'Align right'], ['justify', 'Justify']].map(([a, l]) => (
+                    <B key={a} ic={a} t={l} on={e.isActive({ textAlign: a })} cmd={() => e.chain().focus().setTextAlign(a).run()} />
+                  ))}
+                  <select value={e.getAttributes('paragraph').lineHeight || ''} style={{ width: 88 }} onChange={ev => e.chain().focus().setLineHeight(ev.target.value || null).run()} title="Line spacing">
+                    <option value="">Spacing</option>{['1', '1.15', '1.5', '2', '2.5', '3'].map(v => <option key={v} value={v}>{v}</option>)}
+                  </select>
+                </div>
               </G>
               <G name="Styles">
-                <select value={[1, 2, 3, 4].find(l => e.isActive('heading', { level: l })) || 0} onChange={ev => { const l = +ev.target.value; l ? e.chain().focus().toggleHeading({ level: l }).run() : e.chain().focus().setParagraph().run() }} title="Style">
-                  <option value={0}>Normal</option><option value={1}>Heading 1</option><option value={2}>Heading 2</option><option value={3}>Heading 3</option><option value={4}>Heading 4</option>
-                </select>
-                <B t="Quote" on={e.isActive('blockquote')} cmd={() => e.chain().focus().toggleBlockquote().run()}>❝ Quote</B>
+                <div className="row">
+                  <select value={[1, 2, 3, 4].find(l => e.isActive('heading', { level: l })) || 0} onChange={ev => { const l = +ev.target.value; l ? e.chain().focus().toggleHeading({ level: l }).run() : e.chain().focus().setParagraph().run() }} title="Paragraph style">
+                    <option value={0}>Normal</option><option value={1}>Heading 1</option><option value={2}>Heading 2</option><option value={3}>Heading 3</option><option value={4}>Heading 4</option>
+                  </select>
+                  <B ic="quote" t="Quote" on={e.isActive('blockquote')} cmd={() => e.chain().focus().toggleBlockquote().run()} />
+                </div>
               </G>
               <G name="Editing">
-                <B big t="Find and replace (Ctrl+F)" on={find.open} cmd={() => setFind(f => ({ ...f, open: !f.open }))}><i>🔍</i>Find &amp; Replace</B>
-                <B t="Select all (Ctrl+A)" cmd={() => e.chain().focus().selectAll().run()}>Select all</B>
+                <B big ic="find" t="Find and replace (Ctrl+F)" on={find.open} cmd={() => setFind(f => ({ ...f, open: !f.open }))}>Find</B>
+                <B ic="select" t="Select all (Ctrl+A)" cmd={() => e.chain().focus().selectAll().run()} />
               </G>
-              <G name="Meetei Mayek">
-                <B big t="Turn text typed in the Bmei04 font into real Unicode Meetei Mayek (selection, or everything)" cmd={toUnicode}><i>ꯃ</i>Bmei04 → Unicode</B>
+              <G name="Mayek">
+                <B big ic="hash" t="Turn text typed in the Bmei04 font into real Unicode Meetei Mayek (selection, or everything)" cmd={toUnicode}>Bmei04→Unicode</B>
               </G>
             </>}
             {tab === 'Insert' && <>
               <G name="Pages">
-                <B big t="Start a new page (Ctrl+Enter)" cmd={() => e.chain().focus().setPageBreak().run()}><i>⤓</i>Page break</B>
-                <B big t="Blank page" cmd={() => e.chain().focus().setPageBreak().insertContent('<p></p>').setPageBreak().run()}><i>▢</i>Blank page</B>
-                <B big t="Contents list from the headings" cmd={() => e.chain().focus().insertToc().run()}><i>☰</i>Contents</B>
-                <B big t="Header, footer and page numbers" cmd={() => setDlg('hf')}><i>▤</i>Header &amp; footer</B>
+                <B big ic="pagebreak" t="Start a new page (Ctrl+Enter)" cmd={() => e.chain().focus().setPageBreak().run()}>Page break</B>
+                <B big ic="blank" t="Blank page" cmd={() => e.chain().focus().setPageBreak().insertContent('<p></p>').setPageBreak().run()}>Blank page</B>
+                <B big ic="toc" t="Contents list from the headings" cmd={() => e.chain().focus().insertToc().run()}>Contents</B>
+                <B big ic="header" t="Header, footer and page numbers" cmd={() => setDlg('hf')}>Header/Footer</B>
               </G>
               <G name="Table">
-                <B big t="Table 3×3" cmd={() => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}><i>▦</i>Table</B>
-                {e.isActive('table') && <>
-                  <B t="Row above" cmd={() => e.chain().focus().addRowBefore().run()}>＋Row↑</B>
-                  <B t="Row below" cmd={() => e.chain().focus().addRowAfter().run()}>＋Row↓</B>
-                  <B t="Column left" cmd={() => e.chain().focus().addColumnBefore().run()}>＋Col←</B>
-                  <B t="Column right" cmd={() => e.chain().focus().addColumnAfter().run()}>＋Col→</B>
-                  <B t="Delete row" cmd={() => e.chain().focus().deleteRow().run()}>−Row</B>
-                  <B t="Delete column" cmd={() => e.chain().focus().deleteColumn().run()}>−Col</B>
-                  <B t="Merge or split cells" cmd={() => e.chain().focus().mergeOrSplit().run()}>Merge</B>
-                  <B t="Turn the first row into a heading row" cmd={() => e.chain().focus().toggleHeaderRow().run()}>Header row</B>
-                  <input type="color" title="Cell shading" defaultValue="#dbe7ff" onChange={ev => e.chain().focus().setCellAttribute('backgroundColor', ev.target.value).run()} />
-                  <B t="Delete table" cmd={() => e.chain().focus().deleteTable().run()}>✕Table</B>
-                </>}
+                <B big ic="table" t="Insert a 3×3 table" cmd={() => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>Table</B>
+                {e.isActive('table') && <div className="col">
+                  <div className="row">
+                    <B t="Row above" cmd={() => e.chain().focus().addRowBefore().run()}>＋Row↑</B><B t="Row below" cmd={() => e.chain().focus().addRowAfter().run()}>＋Row↓</B>
+                    <B t="Column left" cmd={() => e.chain().focus().addColumnBefore().run()}>＋Col←</B><B t="Column right" cmd={() => e.chain().focus().addColumnAfter().run()}>＋Col→</B>
+                  </div>
+                  <div className="row">
+                    <B t="Delete row" cmd={() => e.chain().focus().deleteRow().run()}>−Row</B><B t="Delete column" cmd={() => e.chain().focus().deleteColumn().run()}>−Col</B>
+                    <B t="Merge or split cells" cmd={() => e.chain().focus().mergeOrSplit().run()}>Merge</B><B t="Turn the first row into a heading row" cmd={() => e.chain().focus().toggleHeaderRow().run()}>Heading row</B>
+                    <CB ic="drop" t="Cell shading" value="#dbe7ff" onChange={v => e.chain().focus().setCellAttribute('backgroundColor', v).run()} />
+                    <B t="Delete table" cmd={() => e.chain().focus().deleteTable().run()}>✕ Table</B>
+                  </div>
+                </div>}
               </G>
-              <G name="Illustrations">
-                <B big t="Picture" cmd={() => imgRef.current?.click()}><i>🖼</i>Picture</B>
-                {e.isActive('image') && ['25%', '50%', '75%', '100%'].map(w => <B key={w} t={'Picture width ' + w} on={e.getAttributes('image').width === w} cmd={() => e.chain().focus().updateAttributes('image', { width: w }).run()}>{w}</B>)}
+              <G name="Picture">
+                <B big ic="image" t="Insert a picture" cmd={() => imgRef.current?.click()}>Picture</B>
+                {e.isActive('image') && <div className="col">{['25%', '50%', '75%', '100%'].map(w => <B key={w} t={'Picture width ' + w} on={e.getAttributes('image').width === w} cmd={() => e.chain().focus().updateAttributes('image', { width: w }).run()}>{w}</B>)}</div>}
               </G>
               <G name="Text">
-                <B big t="Insert today's date" cmd={() => e.chain().focus().insertContent(new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })).run()}><i>📅</i>Date</B>
-                <B big t="Insert the time" cmd={() => e.chain().focus().insertContent(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })).run()}><i>🕒</i>Time</B>
-                <B big t="Symbols and special characters" cmd={() => setDlg('sym')}><i>Ω</i>Symbol</B>
-                <B big t="Link" on={e.isActive('link')} cmd={setLink}><i>🔗</i>Link</B>
-                <B big t="Horizontal line" cmd={() => e.chain().focus().setHorizontalRule().run()}><i>―</i>Line</B>
-                <B big t="Code block" on={e.isActive('codeBlock')} cmd={() => e.chain().focus().toggleCodeBlock().run()}><i>{'</>'}</i>Code</B>
+                <B big ic="calendar" t="Insert today's date" cmd={() => e.chain().focus().insertContent(new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })).run()}>Date</B>
+                <B big ic="clock" t="Insert the time" cmd={() => e.chain().focus().insertContent(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })).run()}>Time</B>
+                <B big gl="Ω" t="Symbols and special characters" cmd={() => setDlg('sym')}>Symbol</B>
+                <B big ic="link" t="Link" on={e.isActive('link')} cmd={setLink}>Link</B>
+                <B big ic="line" t="Horizontal line" cmd={() => e.chain().focus().setHorizontalRule().run()}>Line</B>
+                <B big ic="code" t="Code block" on={e.isActive('codeBlock')} cmd={() => e.chain().focus().toggleCodeBlock().run()}>Code</B>
               </G>
-              <G name="Word file"><B big t="Upload a .docx — Bmei04 text is found and converted" cmd={() => fileRef.current?.click()}><i>⬆</i>Upload .docx</B></G>
+              <G name="Word file"><B big ic="upload" t="Upload a .docx — Bmei04 text is found and converted" cmd={() => fileRef.current?.click()}>Upload .docx</B></G>
             </>}
             {tab === 'Page Layout' && <>
-              <G name="Margins">{Object.keys(MARGINS).map(k => <B key={k} on={margin === k} cmd={() => setCfgKey('margin', k)}>{k}</B>)}</G>
-              <G name="Orientation">
+              <G name="Margins"><div className="row">{Object.keys(MARGINS).map(k => <B key={k} on={margin === k} cmd={() => setCfgKey('margin', k)}>{k}</B>)}</div></G>
+              <G name="Orientation"><div className="row">
                 <B on={!landscape} cmd={() => setCfgKey('landscape', false)}>Portrait</B>
                 <B on={landscape} cmd={() => setCfgKey('landscape', true)}>Landscape</B>
-              </G>
+              </div></G>
               <G name="Paper size">
                 <select value={cfg.size || 'A4'} onChange={ev => setCfgKey('size', ev.target.value)}>{Object.entries(PAGE_SIZES).map(([k, [w, h]]) => <option key={k} value={k}>{k} ({w}×{h} mm)</option>)}</select>
               </G>
-              <G name="Columns">{[1, 2, 3].map(n => <B key={n} on={cols === n} cmd={() => setCfgKey('columns', n)}>{n}</B>)}</G>
-              <G name="Page background">
-                <B big t="Watermark text on every page" on={!!cfg.watermark} cmd={() => setDlg('wm')}><i>◪</i>Watermark</B>
-                <B big t="Letterhead, footer and page numbers" cmd={() => setDlg('hf')}><i>▤</i>Header &amp; footer</B>
+              <G name="Columns"><div className="row">{[1, 2, 3].map(n => <B key={n} on={cols === n} cmd={() => setCfgKey('columns', n)}>{n}</B>)}</div></G>
+              <G name="Page">
+                <B big ic="drop" t="Watermark text on every page" on={!!cfg.watermark} cmd={() => setDlg('wm')}>Watermark</B>
+                <B big ic="header" t="Letterhead, footer and page numbers" cmd={() => setDlg('hf')}>Header/Footer</B>
               </G>
             </>}
             {tab === 'Review' && <>
               <G name="Proofing">
-                <B big t="Words, characters, paragraphs, pages" cmd={() => setDlg('count')}><i>123</i>Word count</B>
-                <B big t="English spell-check (red underline in the page)" on={spell} cmd={() => setSpell(x => !x)}><i>ABC</i>Spelling {spell ? 'on' : 'off'}</B>
-                <B big t="Mayek letter-order check" on={checkOn} cmd={() => { setCheckOn(o => !o); setTab('Mayek') }}><i>✔</i>Mayek check</B>
+                <B big ic="words" t="Words, characters, paragraphs, pages" cmd={() => setDlg('count')}>Word count</B>
+                <B big ic="abc" t="English spell-check (red underline in the page)" on={spell} cmd={() => setSpell(x => !x)}>Spelling {spell ? 'on' : 'off'}</B>
+                <B big ic="ok" t="Mayek letter-order check" on={checkOn} cmd={() => { setCheckOn(o => !o); setTab('Mayek') }}>Mayek check</B>
               </G>
-              <G name="Find"><B big t="Find and replace (Ctrl+F)" cmd={() => setFind(f => ({ ...f, open: true }))}><i>🔍</i>Find &amp; Replace</B></G>
+              <G name="Find"><B big ic="find" t="Find and replace (Ctrl+F)" cmd={() => setFind(f => ({ ...f, open: true }))}>Find</B></G>
             </>}
             {tab === 'Mayek' && <>
               <G name="Pasting">
@@ -704,38 +727,38 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
                   <option value="tag">Paste: keep, tag as Bmei04 font</option>
                   <option value="off">Paste: leave as it is</option>
                 </select>
-                <B big t="Turn text in the Bmei04 font into Unicode (selection, or everything)" cmd={toUnicode}><i>ꯃ</i>Bmei04 → Unicode</B>
+                <B big ic="hash" t="Turn text in the Bmei04 font into Unicode (selection, or everything)" cmd={toUnicode}>Bmei04→Unicode</B>
               </G>
               <G name="Typing">
-                <B big t="Show the Mayek keys beside the page" on={keysOpen} cmd={() => setKeysOpen(o => !o)}><i>⌨</i>Keys panel</B>
-                <B big t="Type digits as Mayek numerals ꯱꯲꯳" on={numOn} cmd={() => setNumOn(o => !o)}><i>꯱</i>Numerals {numOn ? 'on' : 'off'}</B>
+                <B big ic="keyboard" t="Show the Mayek keys beside the page" on={keysOpen} cmd={() => setKeysOpen(o => !o)}>Keys panel</B>
+                <B big gl="꯱" t="Type digits as Mayek numerals ꯱꯲꯳" on={numOn} cmd={() => setNumOn(o => !o)}>Numerals {numOn ? 'on' : 'off'}</B>
               </G>
               <G name="Check">
-                <B big t="Underline wrong letter order" on={checkOn} cmd={() => setCheckOn(o => !o)}><i>✔</i>Mayek check {checkOn ? 'on' : 'off'}</B>
+                <B big ic="ok" t="Underline wrong letter order" on={checkOn} cmd={() => setCheckOn(o => !o)}>Mayek check {checkOn ? 'on' : 'off'}</B>
                 <B t="Next problem" disabled={!checkOn || !issues.length} cmd={gotoIssue}>Next ▸ ({issues.length})</B>
                 <B t="Apply the suggested spelling to the selected word" disabled={!checkOn} cmd={fixIssue}>Fix</B>
                 <B t="Words you accept, and wrong=right pairs" cmd={() => setDlg('words')}>Word list</B>
               </G>
               <G name="Translate selection">
                 <select value={tr} onChange={ev => setTr(ev.target.value)}><option value="toMayek">English → Mayek</option><option value="toEnglish">Mayek → English</option></select>
-                <B big t="Translate the selected text" disabled={!!busy} cmd={translateSel}><i>🌐</i>{busy || 'Translate'}</B>
+                <B big ic="globe" t="Translate the selected text" disabled={!!busy} cmd={translateSel}>{busy || 'Translate'}</B>
               </G>
             </>}
             {tab === 'Paper' && <>
               <G name="Questions">
-                <B big t="Check the numbered questions in this document" cmd={() => { const r = paperInfo(); alert(`${r.count} question(s) found.` + (r.problems.length ? '\n\n' + r.problems.slice(0, 15).join('\n') : '\nAll have options and an answer.')) }}><i>✔</i>Check</B>
-                <B big t="Make sets A–C and the answer key" cmd={() => setDlg('paper')}><i>🔀</i>Make sets</B>
+                <B big ic="ok" t="Check the numbered questions in this document" cmd={() => { const r = paperInfo(); alert(`${r.count} question(s) found.` + (r.problems.length ? '\n\n' + r.problems.slice(0, 15).join('\n') : '\nAll have options and an answer.')) }}>Check</B>
+                <B big ic="shuffle" t="Make sets A–C and the answer key" cmd={() => setDlg('paper')}>Make sets</B>
               </G>
               <G name="Write like this"><span style={{ fontSize: 12.5, color: '#475569', maxWidth: 300 }}>1. Question<br />(a) … (b) … (c) … (d) …<br />Ans: b</span></G>
             </>}
             {tab === 'View' && <>
               <G name="Views">
-                <B big t="Read mode: no typing, just reading" on={readMode} cmd={() => setReadMode(r => !r)}><i>📖</i>Read mode</B>
-                <B big t="Headings of this document" on={navOpen} cmd={() => setNavOpen(o => !o)}><i>☷</i>Navigation</B>
-                <B big t="Full screen" on={fs} cmd={toggleFs}><i>⛶</i>Full screen</B>
+                <B big ic="book" t="Read mode: no typing, just reading" on={readMode} cmd={() => setReadMode(r => !r)}>Read mode</B>
+                <B big ic="nav" t="Headings of this document" on={navOpen} cmd={() => setNavOpen(o => !o)}>Navigation</B>
+                <B big ic={fs ? 'exitfull' : 'full'} t="Full screen (Esc to leave)" on={fs} cmd={toggleFs}>Full screen</B>
               </G>
-              <G name="Zoom">{[75, 100, 125, 150].map(z => <B key={z} on={zoom === z} cmd={() => setZoom(z)}>{z}%</B>)}</G>
-              {isAdmin && <G name="Output"><B big t="Print or save as PDF" cmd={() => printNow()}><i>🖨</i>Print / PDF</B><B big t="Download as Word" cmd={exportDocx}><i>⬇</i>Word</B></G>}
+              <G name="Zoom"><div className="row">{[75, 100, 125, 150].map(z => <B key={z} on={zoom === z} cmd={() => setZoom(z)}>{z}%</B>)}</div></G>
+              {isAdmin && <G name="Output"><B big ic="print" t="Print or save as PDF" cmd={() => printNow()}>Print/PDF</B><B big ic="download" t="Download as Word" cmd={exportDocx}>Word</B></G>}
               {!isAdmin && <G name="Saving"><span style={{ fontSize: 12.5, color: '#475569', maxWidth: 260 }}>Saved automatically in the ERP. Export and print are for admins only.</span></G>}
             </>}
           </div>
