@@ -81,7 +81,7 @@ export default function WorkspaceHome({ me, isAdmin, onOpen }) {
   return (
     <div style={{ fontFamily: PX.sans, color: PX.ink }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-        <h2 style={{ margin: 0, color: PX.navy, flex: 1 }}>🗂 Workspace — Writer</h2>
+        <h2 style={{ margin: 0, color: PX.navy, flex: 1 }}>🪷 Navodaya Mayek Workspace</h2>
         <button style={S.btn} onClick={newDoc}>＋ New document</button>
         <button style={S.ghost} onClick={newFolder}>＋ New folder</button>
       </div>
