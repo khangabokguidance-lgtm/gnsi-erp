@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { Ic } from './writerIcons'
+import { logAudit } from './workspaceGuard'
 import { paragraphsOf, diffParagraphs, wordCount, colorOf, initials } from './lib/workspaceVersions'
 
 // ---- who is here -------------------------------------------------------------------------------------------------------------------
@@ -62,7 +63,7 @@ export function VersionsDialog({ doc, me, isAdmin, editor, onClose, onRestored }
   const restore = async () => {
     if (!full || !window.confirm('Replace the document with this version? The current text is kept as a version first.')) return
     await saveVersion(doc.id, editor, me, { label: 'Before restore', auto: false })
-    editor.commands.setContent(full); onRestored?.(); onClose()
+    editor.commands.setContent(full); logAudit('restore version', doc, me, 'version #' + sel); onRestored?.(); onClose()
   }
   const del = async id => { if (!isAdmin || !window.confirm('Delete this version?')) return; await supabase.from('workspace_doc_versions').delete().eq('id', id); if (sel === id) setSel(null); load() }
   const paras = full ? paragraphsOf(full).slice(0, 60) : []

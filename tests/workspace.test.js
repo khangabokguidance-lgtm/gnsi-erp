@@ -104,3 +104,11 @@ test('version helpers: paragraphs, diff, words, names', () => {
   assert.equal(wordCount(doc('hello world', 'x')), 3)
   assert.equal(colorOf('Johnson'), colorOf('Johnson')); assert.equal(initials('Ningthoujam Johnson'), 'NJ')
 })
+
+test('print: the logo watermark is on every page unless an admin turned it off', () => {
+  const on = buildPrintHtml({ title: 'T', bodyHtml: '<p>x</p>', settings: {}, logoSrc: 'data:image/jpeg;base64,AAAA' })
+  assert.match(on, /class="wml"/)
+  const off = buildPrintHtml({ title: 'T', bodyHtml: '<p>x</p>', settings: { wmLogo: false }, logoSrc: 'data:image/jpeg;base64,AAAA' })
+  assert.doesNotMatch(off, /class="wml"/)
+  assert.match(buildPrintHtml({ title: 'T', bodyHtml: '<p>x</p>', settings: { watermark: 'DRAFT' }, logoSrc: '' }), /class="wm">DRAFT/)
+})

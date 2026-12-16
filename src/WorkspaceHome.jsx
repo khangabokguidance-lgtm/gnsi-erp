@@ -5,6 +5,7 @@ import { PX } from './premiumUI'
 import { TEMPLATES } from './lib/workspaceTemplates'
 import { BMEI04_BASE64 } from './bmei04_font_base64'
 import { NotoSansMeeteiMayek } from './NotoSansMeeteiMayek-normal.js'
+import { logAudit } from './workspaceGuard'
 import { breadcrumbs, childFolders, cleanTitle, descendantIds, filterDocs } from './lib/workspaceDocs'
 
 const S = {
@@ -37,15 +38,22 @@ export default function WorkspaceHome({ me, isAdmin, onOpen, rev = 0 }) {
   const [q, setQ] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(true)
+  const [binned, setBinned] = useState([])     // recycle bin (admins only see these)
+  const [panel, setPanel] = useState('')         // '' | 'bin' | 'log'
+  const [log, setLog] = useState([])
 
   const load = useCallback(async () => {
-    const [f, d] = await Promise.all([
+    const cols = 'id,folder_id,title,kind,template,thumb,updated_by,updated_at,created_by,body_text'
+    const [f, d0] = await Promise.all([
       supabase.from('workspace_folders').select('*').order('name'),
-      supabase.from('workspace_docs').select('id,folder_id,title,kind,template,thumb,updated_by,updated_at,created_by,body_text').order('updated_at', { ascending: false }).limit(2000),
+      supabase.from('workspace_docs').select(cols + ',deleted_at,deleted_by,locked').order('updated_at', { ascending: false }).limit(2000),
     ])
+    let d = d0   // before migration 20270128 the extra columns do not exist: read without them
+    if (d.error && /deleted_at|locked/.test(d.error.message)) d = await supabase.from('workspace_docs').select(cols).order('updated_at', { ascending: false }).limit(2000)
     if (f.error || d.error) setMsg((f.error || d.error).message + ' — the Workspace tables may not be set up yet (run migration 20270123_workspace.sql).')
     else setMsg('')
-    setFolders(f.data || []); setDocs(d.data || []); setBusy(false)
+    const all = d.data || []
+    setFolders(f.data || []); setDocs(all.filter(x => !x.deleted_at)); setBinned(all.filter(x => x.deleted_at)); setBusy(false)
   }, [])
   useEffect(() => { load() }, [load, rev])
 
@@ -102,9 +110,37 @@ export default function WorkspaceHome({ me, isAdmin, onOpen, rev = 0 }) {
     if (error) setMsg(error.message); else load()
   }
   const delDoc = async d => {
-    if (!window.confirm(`Delete "${d.title}"? This cannot be undone.`)) return
+    if (!window.confirm(`Move "${d.title}" to the recycle bin? You can restore it from there.`)) return
+    const { error } = await supabase.from('workspace_docs').update({ deleted_at: new Date().toISOString(), deleted_by: me, updated_by: me }).eq('id', d.id)
+    if (error) setMsg(/deleted_at|column/.test(error.message) ? 'Run migration 20270128_workspace_hardening.sql in Supabase to use the recycle bin.' : error.message); else load()
+  }
+  const restoreDoc = async d => {
+    const { error } = await supabase.from('workspace_docs').update({ deleted_at: null, deleted_by: null, updated_by: me }).eq('id', d.id)
+    if (error) setMsg(error.message); else load()
+  }
+  const purgeDoc = async d => {
+    if (!window.confirm(`Delete "${d.title}" forever, with all its versions? This cannot be undone.`)) return
     const { error } = await supabase.from('workspace_docs').delete().eq('id', d.id)
     if (error) setMsg(error.message); else load()
+  }
+  const dupDoc = async d => {
+    setMsg('Copying…')
+    const { data: nd, error } = await supabase.from('workspace_docs').insert({ folder_id: d.folder_id, title: cleanTitle('Copy of ' + d.title), body_text: d.body_text || '', thumb: d.thumb || null, created_by: me, updated_by: me }).select('*').single()
+    if (error) return setMsg(error.message)
+    const { data: rows, error: e2 } = await supabase.from('workspace_doc_updates').select('client_id,data').eq('doc_id', d.id).order('id')
+    if (e2) return setMsg(e2.message)
+    for (let i = 0; i < (rows || []).length; i += 100) {
+      const { error: e3 } = await supabase.from('workspace_doc_updates').insert(rows.slice(i, i + 100).map(x => ({ doc_id: nd.id, client_id: x.client_id, data: x.data })))
+      if (e3) return setMsg(e3.message)
+    }
+    logAudit('duplicate', d, me, 'copy: ' + nd.id)
+    setMsg(''); load()
+  }
+  const showLog = async () => {
+    setPanel(p => (p === 'log' ? '' : 'log'))
+    const { data, error } = await supabase.from('workspace_audit').select('*').order('id', { ascending: false }).limit(200)
+    if (error) setMsg(/workspace_audit|relation/.test(error.message) ? 'Run migration 20270128_workspace_hardening.sql in Supabase to see the activity log.' : error.message)
+    else setLog(data || [])
   }
   const delFolder = async f => {
     const n = descendantIds(folders, f.id).size - 1
@@ -123,7 +159,7 @@ export default function WorkspaceHome({ me, isAdmin, onOpen, rev = 0 }) {
       <style>{`
 @font-face{font-family:'Bmei04';src:url(data:font/ttf;base64,${BMEI04_BASE64}) format('truetype')}
 @font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:font/ttf;base64,${NotoSansMeeteiMayek}) format('truetype')}
-.wh .th{position:relative;height:128px;background:#fff;border:1px solid ${PX.line};border-radius:6px;padding:8px 9px;overflow:hidden;margin-bottom:8px;box-shadow:inset 0 0 0 1px #fff;font-family:Calibri,Carlito,'Segoe UI','Noto Sans Meetei Mayek',sans-serif}
+.wh .th{user-select:none;position:relative;height:128px;background:#fff;border:1px solid ${PX.line};border-radius:6px;padding:8px 9px;overflow:hidden;margin-bottom:8px;box-shadow:inset 0 0 0 1px #fff;font-family:Calibri,Carlito,'Segoe UI','Noto Sans Meetei Mayek',sans-serif}
 .wh .th .tb{font-size:6.6px;line-height:1.35;color:#222;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.wh .th .tb.h{font-weight:700;color:#111;margin-bottom:2px}.wh .th .tb.bm{font-family:'Bmei04'}.wh .th .tb.tr{border-bottom:1px solid #ccc}
 .wh .th hr{border:0;border-top:1px dashed #94a3b8;margin:4px 0}
 .wh .th .fade{position:absolute;left:0;right:0;bottom:0;height:34px;background:linear-gradient(transparent,#fff)}
@@ -162,9 +198,30 @@ export default function WorkspaceHome({ me, isAdmin, onOpen, rev = 0 }) {
           </span>
           <label className="wh-btn" style={{ cursor: 'pointer' }}>⬆ Upload Word file(s)<input type="file" accept=".docx" multiple hidden onChange={e => { upload(e.target.files); e.target.value = '' }} /></label>
           <Btn onClick={newFolder}>📁 New folder</Btn>
+          {isAdmin && <Btn onClick={() => setPanel(p => (p === 'bin' ? '' : 'bin'))}>🗑 Recycle bin{binned.length ? ` (${binned.length})` : ''}</Btn>}
+          {isAdmin && <Btn onClick={showLog}>📜 Activity</Btn>}
         </div>
       </div>
       {msg && <div className="alert">{msg}</div>}
+      {isAdmin && panel === 'bin' && (
+        <div className="card" style={{ cursor: 'default' }}>
+          <b>🗑 Recycle bin</b>
+          {!binned.length && <div className="meta" style={{ marginTop: 6 }}>Nothing here.</div>}
+          {binned.map(d => (
+            <div key={d.id} style={S.row}><span style={{ flex: 1 }}>📄 <b>{d.title}</b> <span className="meta">deleted by {d.deleted_by || '?'} · {when(d.deleted_at)}</span></span>
+              <Btn small onClick={() => restoreDoc(d)}>Restore</Btn><Btn small danger onClick={() => purgeDoc(d)}>Delete forever</Btn></div>
+          ))}
+        </div>
+      )}
+      {isAdmin && panel === 'log' && (
+        <div className="card" style={{ cursor: 'default', maxHeight: 340, overflow: 'auto' }}>
+          <b>📜 Activity (latest 200)</b>
+          {!log.length && <div className="meta" style={{ marginTop: 6 }}>No activity recorded yet.</div>}
+          {log.map(l => (
+            <div key={l.id} style={{ ...S.row, padding: '6px 4px', fontSize: 13 }}><span style={{ width: 120, color: PX.sub }}>{when(l.at)}</span><b style={{ width: 130 }}>{l.action}</b><span style={{ width: 130 }}>{l.actor || '—'}</span><span style={{ flex: 1 }}>{l.doc_title}{l.detail ? ` — ${l.detail}` : ''}</span></div>
+          ))}
+        </div>
+      )}
       <div className="search"><span>🔎</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search every document by name or text…" /></div>
       {!q.trim() && (
         <div className="crumbs">
@@ -193,6 +250,8 @@ export default function WorkspaceHome({ me, isAdmin, onOpen, rev = 0 }) {
               <div className="tools" onClick={e => e.stopPropagation()}>
                 <Btn small onClick={() => onOpen(d)}>Open</Btn>
                 <Btn small onClick={() => renameDoc(d)}>Rename</Btn>
+                <Btn small onClick={() => dupDoc(d)}>Duplicate</Btn>
+                {d.locked && <span title="Locked by an admin" style={{ fontSize: 15 }}>🔒</span>}
                 {isAdmin && <Btn small onClick={() => moveDoc(d)}>Move</Btn>}
                 {isAdmin && <Btn small danger onClick={() => delDoc(d)}>Delete</Btn>}
               </div>
