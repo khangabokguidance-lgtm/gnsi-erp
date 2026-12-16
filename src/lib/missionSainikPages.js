@@ -11,6 +11,9 @@ export const PAGE_SIZES = [8, 12]
 export const pickTarget = (pages, sizes = PAGE_SIZES) => sizes.find(n => pages <= n) ?? null
 
 const PAGE_CSS = `@page{size:A4;margin:0}
+/* Same glyph widths on screen and in print: on Windows Chrome the screen rounds each letter's width while print does not, so a page measured as full
+   on screen came out taller in print and its last blocks slid into a clipped 3rd column. */
+html,body,.pg,.pg *{text-rendering:geometricPrecision!important;-webkit-font-smoothing:auto}
 .pg{box-sizing:border-box;width:210mm;height:296.5mm;padding:11mm 10mm 0;position:relative;overflow:hidden;display:flex;flex-direction:column;break-after:page;page-break-after:always;background:#fff}
 .pg:last-child{break-after:auto;page-break-after:auto}
 .pgh{flex:none}.pgc{flex:1;min-height:0;column-fill:auto}.pg.front .pgc{column-count:1!important;column-rule:none!important}
