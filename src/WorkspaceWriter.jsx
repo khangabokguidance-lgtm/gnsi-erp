@@ -173,12 +173,13 @@ const checkExt = ref => Extension.create({
 const PAGE_H = 1122.5   // A4 height in CSS px
 const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:font/ttf;base64,${NotoSansMeeteiMayek}) format('truetype')}
 @font-face{font-family:'Bmei04';src:url(data:font/ttf;base64,${BMEI04_BASE64}) format('truetype')}
-.wsw{display:flex;flex-direction:column;height:calc(100vh - 80px);min-height:520px;background:#e9edf3;border-radius:10px;overflow:hidden;border:1px solid #d3d9e4;font-family:'Segoe UI',Calibri,sans-serif}
-.wsw .tabs{display:flex;align-items:center;gap:2px;background:#f3f5f9;padding:4px 10px 0;border-bottom:1px solid #dfe4ec;flex-wrap:wrap}
-.wsw .tabs .tab{border:0;background:transparent;font:inherit;font-size:14px;padding:7px 14px;cursor:pointer;color:#334155;border-bottom:3px solid transparent}
+.wsw{display:flex;flex-direction:column;height:calc(100vh - 80px);min-height:300px;background:#e9edf3;border-radius:10px;overflow:hidden;border:1px solid #d3d9e4;font-family:'Segoe UI',Calibri,sans-serif}
+.wtop button,.wtop select{padding:4px 9px!important;font-size:12.5px!important;border-radius:7px!important;line-height:1.2!important}.wtop input{font-size:15px!important;padding:3px 8px!important}
+.wsw .tabs{display:flex;align-items:center;gap:2px;background:#f3f5f9;padding:2px 10px 0;border-bottom:1px solid #dfe4ec;flex-wrap:nowrap;overflow-x:auto}
+.wsw .tabs .tab{border:0;background:transparent;font:inherit;font-size:13.5px;padding:5px 12px;cursor:pointer;color:#334155;white-space:nowrap;border-bottom:3px solid transparent}
 .wsw .tabs .tab.on{color:#2563eb;font-weight:700;border-bottom-color:#2563eb}
 .wsw .tabs .file{font-weight:700;color:#1e3a5f}
-.wsw .ribbon{display:flex;flex-wrap:wrap;gap:0;align-items:stretch;background:#fff;margin:4px 8px;border-radius:10px;box-shadow:0 1px 5px rgba(15,23,42,.12)}
+.wsw .ribbon{display:flex;flex-wrap:nowrap;overflow-x:auto;flex:none;gap:0;align-items:stretch;background:#fff;margin:4px 8px;border-radius:10px;box-shadow:0 1px 5px rgba(15,23,42,.12)}
 .wsw .grp{display:flex;flex-direction:column;padding:4px 8px 1px;border-right:1px solid #e6eaf1}.wsw .grp:last-child{border-right:0}
 .wsw .grp .body{display:flex;flex-wrap:wrap;gap:2px;align-items:center;align-content:center;flex:1;min-height:56px}
 .wsw .grp .nm{text-align:center;font-size:10.5px;color:#7b8798;padding:1px 0 2px;letter-spacing:.3px}
@@ -188,6 +189,7 @@ const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:f
 .wsw .ribbon select{border-color:#d3d9e4;background:#fff;padding:0 4px}
 .wsw .ribbon button:hover{background:#eef3fb}.wsw .ribbon button.on{background:#dbe7ff;color:#1d4ed8}.wsw .ribbon button:disabled{opacity:.35;cursor:default}
 .wsw .ribbon button.big{height:54px;min-width:52px;flex-direction:column;gap:3px;font-size:11px;line-height:1.1;padding:2px 5px;text-align:center}
+@media(max-height:780px){.wsw .grp .nm{display:none}.wsw .grp .body{min-height:40px}.wsw .ribbon button.big{height:40px}.wsw .ribbon{margin:2px 6px}}
 .wsw .ribbon .gl{font-size:20px;line-height:22px;font-family:'Noto Sans Meetei Mayek','Segoe UI',sans-serif}
 .wsw .ribbon .clrb{position:relative;width:27px;height:27px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;cursor:pointer;color:#1f2937}.wsw .ribbon .clrb:hover{background:#eef3fb}
 .wsw .ribbon .clrb i{position:absolute;left:5px;right:5px;bottom:2px;height:3px;border-radius:2px;border:1px solid rgba(0,0,0,.15)}
@@ -290,6 +292,10 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   const painterRef = useRef(null); painterRef.current = painter
   const [fs, setFs] = useState(false)
   const [palette, setPalette] = useState(false)
+  // The ribbon can be folded away to give the page the room: remembered, and folded by default on short screens.
+  const [ribbonOpen, setRibbonOpen] = useState(() => { try { const v = localStorage.getItem('ws_ribbon'); return v == null ? window.innerHeight >= 780 : v === '1' } catch { return true } })
+  const [ribbonPop, setRibbonPop] = useState(false)
+  const foldRibbon = v => { setRibbonOpen(v); setRibbonPop(false); try { localStorage.setItem('ws_ribbon', v ? '1' : '0') } catch { /* private mode */ } }
   const dirtyRef = useRef(false)
   const people = usePresence(doc.id, me)
   const wswRef = useRef(null)
@@ -665,7 +671,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   return (
     <div ref={el => { areaRef.current = el; rootRef.current = el }} className="wsroot" style={{ position: 'relative' }}>
       <style>{PAGE_CSS}{isAdmin ? '' : '@media print{body *{display:none!important}}'}</style>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
+      <div className="wtop" style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4, flexWrap: 'wrap' }}>
         <button type="button" onClick={onBack} style={{ border: '1px solid #d3d9e4', background: '#fff', borderRadius: 8, padding: '6px 12px', fontWeight: 700, cursor: 'pointer' }}>← Files</button>
         <input value={title} onChange={ev => setTitle(ev.target.value)} onBlur={rename} onKeyDown={ev => ev.key === 'Enter' && ev.currentTarget.blur()}
           style={{ flex: 1, minWidth: 180, fontSize: 17, fontWeight: 800, border: '1px solid transparent', borderRadius: 8, padding: '6px 8px', background: 'transparent' }} />
@@ -686,7 +692,9 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
       <div className="wsw" style={vars} ref={wswRef}>
         <div className="tabs">
           <button type="button" className="tab file" onClick={() => setMenu(m => !m)}>☰ File</button>
-          {TABS.map(t => <button key={t} type="button" className={'tab' + (tab === t ? ' on' : '')} onClick={() => { setTab(t); setMenu(false) }}>{t}</button>)}
+          {TABS.map(t => <button key={t} type="button" className={'tab' + (tab === t && (ribbonOpen || ribbonPop) ? ' on' : '')} onClick={() => { setTab(t); setMenu(false); if (!ribbonOpen) setRibbonPop(true) }}>{t}</button>)}
+          <span style={{ flex: 1 }} />
+          <button type="button" className="tab" onClick={() => foldRibbon(!ribbonOpen)} title={ribbonOpen ? 'Fold the ribbon away for more room' : 'Keep the ribbon open'}>{ribbonOpen ? '▲ Fold' : '▼ Ribbon'}</button>
         </div>
         {menu && (
           <div className="fmenu" style={{ left: 10, top: 40 }} onMouseLeave={() => setMenu(false)}>
@@ -703,7 +711,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
             <button type="button" onClick={onBack}>📁 Close — back to files</button>
           </div>
         )}
-        {e && (
+        {e && (ribbonOpen || ribbonPop) && (
           <div className="ribbon">
             {tab === 'Home' && <>
               <G name="Undo">
@@ -909,7 +917,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
             )}
             {cfg.wmLogo !== false && <div className="wml" style={{ backgroundImage: WML_BG }} />}
             {cfg.watermark && <div className="wm">{cfg.watermark}</div>}
-            {ready ? <EditorContent editor={editor} /> : <div style={{ color: '#64748b' }}>Opening…</div>}
+            {ready ? <div onFocusCapture={() => setRibbonPop(false)}><EditorContent editor={editor} /></div> : <div style={{ color: '#64748b' }}>Opening…</div>}
             {(cfg.footerOn || cfg.pageNums) && <div className="ftprev">{cfg.footerOn ? (cfg.footerText || [getInstitute().address, getInstitute().phone].filter(Boolean).join(' · ')) : ''}{cfg.pageNums ? '  ·  page numbers print on every page' : ''}</div>}
           </div>
         </div>
