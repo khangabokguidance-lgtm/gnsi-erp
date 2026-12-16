@@ -1448,7 +1448,7 @@ export default function Timetable({ currentUser, embedded = false }) {
       ) : tab === 'clashes' ? (
         <ClashBoard clashes={clashes} isAdmin={isAdmin} onEdit={setEditingEntry} />
       ) : tab === 'building' ? (
-        <Suspense fallback={<div className="tt-card" style={{ padding: 40, textAlign: 'center' }}>Loading 3D building…</div>}><ClassBuilding3D /></Suspense>
+        <Suspense fallback={<div className="tt-card" style={{ padding: 40, textAlign: 'center' }}>Loading 3D building…</div>}><ClassBuilding3D entries={entries} now={now} /></Suspense>
       ) : tab === 'reports' ? (
         <ReportGenerator entries={entries} subs={subs} batches={batches.length ? batches : ['Achiever']} staffList={staffList} />
       ) : (

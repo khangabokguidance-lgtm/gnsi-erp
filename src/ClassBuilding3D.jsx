@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { getActiveStudents } from './studentQueries'
+import { nowAndNext } from './timetableTools'
 
 // ─── GNSI Class Building (3D) ───────────────────────────────────────────────
 // The older class system as a building: three wings.
@@ -25,21 +27,34 @@ const BUILDING_WINGS = [
 
 const FLOOR_H = 2.2, W = 6, D = 5
 
-function labelSprite(text, sub) {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 160
-  const g = c.getContext('2d')
+function drawLabel(c, text, sub) {
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height)
   g.fillStyle = 'rgba(255,255,255,.92)'; g.beginPath(); g.roundRect(4, 4, 504, 152, 28); g.fill()
   g.fillStyle = '#132a4f'; g.font = 'bold 64px sans-serif'; g.textAlign = 'center'; g.fillText(text, 256, 78)
   g.fillStyle = '#555'; g.font = '34px sans-serif'; g.fillText(sub, 256, 128)
+}
+function labelSprite(text, sub) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 160
+  drawLabel(c, text, sub)
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }))
+  s.userData.canvas = c
   s.scale.set(3.4, 1.06, 1); s.renderOrder = 10
   return s
 }
 
-export default function ClassBuilding3D() {
+// Which students belong on a floor: `batch` is the Achiever/Leader/Champion/Umeed/Lakshya split
+// (sometimes saved as "Lakshya B"); Udaan/Pragati can sit in `batch` or `class_name`.
+const onFloor = (st, name) => {
+  const n = name.toLowerCase()
+  return [st.batch, st.class_name].some(v => String(v || '').trim().toLowerCase().split(/\s+/)[0] === n)
+}
+
+// entries/now come from the Timetable page (now = { day, minutes }); both are optional.
+export default function ClassBuilding3D({ entries = [], now = null }) {
   const mount = useRef(null)
   const api = useRef({})
   const [picked, setPicked] = useState(null)
+  const [counts, setCounts] = useState(null)   // { Achiever: 31, ... } or null while loading / unavailable
 
   useEffect(() => {
     const el = mount.current
@@ -58,7 +73,7 @@ export default function ClassBuilding3D() {
     const yard = new THREE.Mesh(new THREE.PlaneGeometry(16, D + 1), new THREE.MeshStandardMaterial({ color: '#d8cfb8' }))
     yard.rotation.x = -Math.PI / 2; yard.position.y = 0.01; scene.add(yard)
 
-    const floors = []
+    const floors = [], sprites = {}, glass = {}
     BUILDING_WINGS.forEach(w => {
       const g = new THREE.Group(); g.position.x = w.x; scene.add(g)
       w.floors.forEach((f, i) => {
@@ -72,12 +87,12 @@ export default function ClassBuilding3D() {
         const slab = new THREE.Mesh(new THREE.BoxGeometry(W + .3, .12, D + .3), new THREE.MeshStandardMaterial({ color: '#f1efe9' }))
         slab.position.y = y + FLOOR_H - .05; g.add(slab)
         // windows on the front and back
-        const wm = new THREE.MeshStandardMaterial({ color: '#cfe8ff', emissive: '#7fb2e5', emissiveIntensity: .35 })
+        const wm = glass[f.name] = new THREE.MeshStandardMaterial({ color: '#cfe8ff', emissive: '#7fb2e5', emissiveIntensity: .35 })
         for (let k = 0; k < 4; k++) for (const s of [1, -1]) {
           const win = new THREE.Mesh(new THREE.BoxGeometry(.9, .8, .06), wm)
           win.position.set(-2.25 + k * 1.5, y + 1.25, s * (D / 2 + .02)); g.add(win)
         }
-        const lab = labelSprite(f.name, f.level); lab.position.set(0, y + FLOOR_H / 2, D / 2 + .7); g.add(lab)
+        const lab = sprites[f.name] = labelSprite(f.name, f.level); lab.position.set(0, y + FLOOR_H / 2, D / 2 + .7); g.add(lab)
       })
       const top = w.floors.length * FLOOR_H
       const roof = new THREE.Mesh(new THREE.BoxGeometry(W + .5, .25, D + .5), new THREE.MeshStandardMaterial({ color: '#4a4f57' }))
@@ -119,6 +134,7 @@ export default function ClassBuilding3D() {
       const p = new THREE.Vector3(); obj.getWorldPosition(p); goal.tgt.copy(p); goal.r = 13
       mark(obj); setPicked(obj.userData)
     }
+    api.current.sprites = sprites; api.current.glass = glass
     api.current.focusByName = n => { const m = floors.find(f => f.userData.name === n); if (m) focus(m) }
     dom.addEventListener('pointerdown', down); addEventListener('pointermove', move); addEventListener('pointerup', up)
     dom.addEventListener('wheel', wheel, { passive: false })
@@ -136,6 +152,42 @@ export default function ClassBuilding3D() {
   }, [])
   useEffect(() => { api.current.picked = picked }, [picked])
 
+  // live student counts (refresh every 2 min)
+  useEffect(() => {
+    let dead = false
+    const load = () => getActiveStudents('batch,class_name,status,deleted_at').then(rows => {
+      if (dead) return
+      const out = {}
+      BUILDING_WINGS.forEach(w => w.floors.forEach(f => { out[f.name] = rows.filter(r => onFloor(r, f.name)).length }))
+      setCounts(out)
+    }).catch(() => { if (!dead) setCounts(null) })
+    load(); const t = setInterval(load, 120000)
+    return () => { dead = true; clearInterval(t) }
+  }, [])
+
+  // what is on now / next per floor (timetable batches Udaan and Pragati)
+  const live = {}
+  BUILDING_WINGS.forEach(w => w.floors.forEach(f => {
+    const has = entries.some(e => e.class_name === f.name)
+    live[f.name] = has && now ? nowAndNext(entries, { day: now.day, batch: f.name, minutes: now.minutes }) : null
+  }))
+  const liveKey = JSON.stringify(Object.entries(live).map(([k, v]) => [k, v?.now?.subject_name || '', counts?.[k] ?? '']))
+
+  // push live data into the 3D labels and window glow
+  useEffect(() => {
+    const { sprites, glass } = api.current
+    if (!sprites) return
+    BUILDING_WINGS.forEach(w => w.floors.forEach(f => {
+      const sp = sprites[f.name]; if (!sp) return
+      const n = counts?.[f.name], cur = live[f.name]?.now
+      const sub = [n != null ? `${n} students` : f.level, cur ? cur.subject_name : null].filter(Boolean).join(' · ')
+      drawLabel(sp.userData.canvas, f.name, sub); sp.material.map.needsUpdate = true
+      glass[f.name].emissiveIntensity = cur ? 1.1 : .35
+      glass[f.name].emissive.set(cur ? '#ffe27a' : '#7fb2e5')
+    }))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveKey])
+
   return (
     <div style={{ position: 'relative', borderRadius: 14, overflow: 'hidden', border: '1px solid #d6dde6' }}>
       <div ref={mount} style={{ width: '100%', height: 'min(70vh, 560px)', minHeight: 360 }} />
@@ -148,7 +200,12 @@ export default function ClassBuilding3D() {
       {picked && (
         <div style={{ position: 'absolute', bottom: 10, left: 10, right: 10, background: 'rgba(255,255,255,.95)', borderLeft: `6px solid ${picked.color}`, borderRadius: 10, padding: '10px 14px', fontSize: 13 }}>
           <b style={{ fontSize: 16 }}>{picked.name}</b> · {picked.level}<br />
-          {picked.wing} · {picked.floor}
+          {picked.wing} · {picked.floor}<br />
+          <b>Students:</b> {counts ? (counts[picked.name] ?? 0) : 'not available'}
+          {live[picked.name] && (<>
+            <br /><b>Now:</b> {live[picked.name].now ? `${live[picked.name].now.subject_name || 'Class'}${live[picked.name].now.teacher_name ? ' · ' + live[picked.name].now.teacher_name : ''}` : 'No class right now'}
+            {live[picked.name].next && <><br /><b>Next:</b> {live[picked.name].next.period_name} · {live[picked.name].next.subject_name}</>}
+          </>)}
         </div>
       )}
       <div style={{ position: 'absolute', top: 10, right: 12, fontSize: 11, color: '#4a5a6a' }}>Drag to rotate · scroll to zoom · click a floor</div>
