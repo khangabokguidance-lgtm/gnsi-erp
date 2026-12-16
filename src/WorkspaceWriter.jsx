@@ -209,6 +209,7 @@ const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:f
 .wsw .findbar input[type=text],.wsw .findbar input:not([type]){border:1px solid #d3d9e4;border-radius:6px;padding:5px 8px;font:inherit;width:170px}
 .wsw .findbar button{border:1px solid #d3d9e4;background:#fff;border-radius:6px;padding:4px 10px;font:inherit;cursor:pointer}.wsw .findbar button:disabled{opacity:.45}.wsw .findbar .cnt{min-width:64px;color:#64748b}
 .wsw .navp{width:210px;flex:none;overflow:auto;background:#fff;border-right:1px solid #dfe4ec;padding:10px;font-size:13px}.wsw .navp div{padding:4px 6px;border-radius:6px;cursor:pointer}.wsw .navp div:hover{background:#eef3fb}
+.wsw .wml{position:absolute;inset:0;pointer-events:none;background-repeat:repeat-y;background-size:100% var(--ph);background-position:center top}
 .wsw .wm{position:absolute;left:0;right:0;top:40%;text-align:center;font-size:90px;font-weight:800;color:rgba(100,116,139,.13);transform:rotate(-30deg);pointer-events:none;user-select:none;z-index:0;white-space:nowrap;overflow:hidden}
 .wsw .paper{position:relative}.wsw .ProseMirror{position:relative;z-index:1}
 .symgrid{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}.symgrid button{border:1px solid #d3d9e4;background:#fff;border-radius:6px;height:34px;font-size:17px;cursor:pointer}.symgrid button:hover{background:#eef3fb}
@@ -240,6 +241,8 @@ const PAGE_CSS = `@font-face{font-family:'Noto Sans Meetei Mayek';src:url(data:f
 @media(max-width:700px){.wsw .paper{padding:14px 12px!important;width:100%!important;min-height:0}}
 @media print{@page{size:var(--pagesize);margin:0}body *{visibility:hidden}.wsw .paper,.wsw .paper *{visibility:visible}.wsw .paper{position:absolute;left:0;top:0;width:100%!important;box-shadow:none;zoom:1;background-image:none;min-height:0}.wsw .desk{overflow:visible}}`
 
+// The logo, faint and centred, as one page-sized picture that repeats down the sheet: one watermark on every page.
+const WML_BG = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 210 297'><image href='data:image/jpeg;base64,${LOGO_BASE64}' x='45' y='93' width='120' height='120' opacity='.08'/></svg>`)}")`
 const TABS = ['Home', 'Insert', 'Page Layout', 'Review', 'Mayek', 'Paper', 'View']
 const FONTS = ['Bmei04', 'Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Verdana', 'Courier New', 'Noto Sans Meetei Mayek']
 const SIZES = ['9pt', '10pt', '11pt', '12pt', '14pt', '16pt', '18pt', '24pt', '32pt']
@@ -440,7 +443,16 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
   const exportDocx = async () => {
     if (!isAdmin) return
     const { exportDocx: run } = await import('./lib/workspaceDocx')
-    await run(editor.getJSON(), cleanTitle(title), { settings: cfg, inst: getInstitute(), logo: LOGO_BASE64 })
+    let wmLogoPng = ''
+    if (cfg.wmLogo !== false) {
+      try {   // the logo drawn faintly on a square transparent picture, so Word shows it behind the text on every page
+        const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = `data:image/jpeg;base64,${LOGO_BASE64}` })
+        const c = document.createElement('canvas'); c.width = c.height = 800; const g = c.getContext('2d')
+        g.globalAlpha = 0.09; const k = Math.min(800 / img.width, 800 / img.height); g.drawImage(img, (800 - img.width * k) / 2, (800 - img.height * k) / 2, img.width * k, img.height * k)
+        wmLogoPng = c.toDataURL('image/png').split(',')[1]
+      } catch { wmLogoPng = '' }
+    }
+    await run(editor.getJSON(), cleanTitle(title), { settings: cfg, inst: getInstitute(), logo: LOGO_BASE64, wmLogoPng })
   }
   const setLink = () => {
     const prev = editor.getAttributes('link').href || ''
@@ -895,6 +907,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
             {cfg.headerOn && (
               <div className="hdprev">{cfg.logo && <img src={`data:image/jpeg;base64,${LOGO_BASE64}`} alt="" />}<div><b>{cfg.inst ? getInstitute().name : ''}</b>{cfg.inst && <div className="sm">{getInstitute().address}</div>}{cfg.headerText && <div className="sm">{cfg.headerText}</div>}</div></div>
             )}
+            {cfg.wmLogo !== false && <div className="wml" style={{ backgroundImage: WML_BG }} />}
             {cfg.watermark && <div className="wm">{cfg.watermark}</div>}
             {ready ? <EditorContent editor={editor} /> : <div style={{ color: '#64748b' }}>Opening…</div>}
             {(cfg.footerOn || cfg.pageNums) && <div className="ftprev">{cfg.footerOn ? (cfg.footerText || [getInstitute().address, getInstitute().phone].filter(Boolean).join(' · ')) : ''}{cfg.pageNums ? '  ·  page numbers print on every page' : ''}</div>}
@@ -938,6 +951,7 @@ export default function WorkspaceWriter({ doc, me, isAdmin = false, importFile =
             {dlg === 'wm' && <>
               <h3>Watermark</h3>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>{['DRAFT', 'CONFIDENTIAL', 'COPY', 'SAMPLE'].map(w => <button key={w} type="button" className="chipb" onClick={() => setCfgKey('watermark', w)}>{w}</button>)}</div>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700, marginBottom: 10 }}><input type="checkbox" checked={cfg.wmLogo !== false} onChange={ev => setCfgKey('wmLogo', ev.target.checked)} /> Guidance logo on every page</label>
               <label className="lb">Watermark text (any language)</label>
               <input className="inp" defaultValue={cfg.watermark || ''} onBlur={ev => setCfgKey('watermark', ev.target.value)} />
               <div className="act"><button type="button" onClick={() => { setCfgKey('watermark', ''); setDlg(null) }}>Remove</button><button type="button" className="pri" onClick={() => setDlg(null)}>Done</button></div>
