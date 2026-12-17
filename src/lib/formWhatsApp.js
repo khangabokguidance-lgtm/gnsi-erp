@@ -112,6 +112,18 @@ export function reminderMessage(form, { links, exam, roll } = {}) {
   return lines.join('\n')
 }
 
+// Sent to a parent who took a form but has not brought it back yet (Form Collection → Remind not-back parents).
+export function notBackMessage(form, { lastDate } = {}) {
+  const lines = ['Dear Parent,', '', `This is a gentle reminder: the entrance test form of ${who(form)} was taken from our office on ${fmtDay(form?.taken_on) || 'an earlier date'} and has not been submitted back yet.`]
+  const last = fmtDay(lastDate)
+  if (last) lines.push('', `Please submit the filled form with the photocopies before ${last}.`)
+  else lines.push('', 'Please submit the filled form with the photocopies at the office soon.')
+  lines.push('', SIGN)
+  return lines.join('\n')
+}
+// Taken but not back, with a number to send to (cancelled and online rows never).
+export const canRemindNotBack = form => !!form && !form.online && form.status === 'Taken' && !!waNumber(form)
+
 // Which WhatsApp buttons a row shows, by its step: "received" from submitted until the test; "reminder" too once
 // the form is back, until the test is taken.
 const BEFORE_TEST = ['submitted', 'verified', 'roll', 'admit']

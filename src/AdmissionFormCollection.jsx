@@ -23,8 +23,9 @@ import {
   stageOf, stepCounts, candidateFromForm, today, onlineForms,
   FORM_GENDERS, FORM_CATEGORIES, HEARD_OPTIONS, FORM_DOCS, detailsForEdit, detailsDone, missingFields,
   paymentDone, FREE_MODE, isSubmitted,
+  parseFormImport, IMPORT_TEMPLATE, receiptHtml, canReceipt, auditLines,
 } from './lib/formCollection'
-import { FORM_LINKS_KEY, LINK_FIELDS, resolveLinks, cleanLinks, getsStudyLinks, submittedMessage, reminderMessage, waUrl, canMessage, STUDY_COURSES } from './lib/formWhatsApp'
+import { FORM_LINKS_KEY, LINK_FIELDS, resolveLinks, cleanLinks, getsStudyLinks, submittedMessage, reminderMessage, waUrl, canMessage, STUDY_COURSES, notBackMessage, canRemindNotBack } from './lib/formWhatsApp'
 
 const NAVY = '#0E3266', NAVY2 = '#081F45', GOLD_LT = '#F2C14E', LINE = '#D9DEE8'
 const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN')
@@ -37,7 +38,7 @@ const btn = (kind = 'ghost') => ({
 const STAGE_LABEL = Object.fromEntries([...STEPS.map(s => [s.id, s.label]), ['cancelled', 'Cancelled']])
 const STAGE_COLOR = { taken: '#A16207', submitted: '#1D4F91', verified: '#15803D', roll: '#0E7490', admit: '#6D28D9', appeared: '#9333EA', marks: '#B45309', result: '#0F766E', admitted: '#15803D', cancelled: '#8A94A6' }
 
-const EMPTY = { form_no: '', student_name: '', course: '', current_class: '', school: '', phone: '', taken_on: '', received_on: '', fee_paid: '', pay_mode: '', receipt_no: '', status: 'Taken', remarks: '' }
+const EMPTY = { form_no: '', student_name: '', course: '', current_class: '', school: '', phone: '', taken_on: '', received_on: '', fee_paid: '', pay_mode: '', receipt_no: '', status: 'Taken', remarks: '', refund_amount: '', refund_on: '', refund_reason: '' }
 
 // Any staff member may open this page and view it. Entering data (add, edit, roll numbers, export) is for admins and the
 // staff named in admission_form_editors (Jemsh, Ranbir, Praveen) — the database decides, through
@@ -65,6 +66,9 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const [links, setLinks] = useState(() => resolveLinks(null))
   const [linksOpen, setLinksOpen] = useState(false)
   const [waPrompt, setWaPrompt] = useState(null)   // the form just marked submitted: offer the "form received" message
+  const [reminders, setReminders] = useState([])    // admission_form_reminders: who was sent which WhatsApp, when
+  const [importOpen, setImportOpen] = useState(false)
+  const [remindOpen, setRemindOpen] = useState(false)
   const isMobile = useIsMobile()
   const reload = () => setTick(t => t + 1)
   const flash = (ok, text) => { setMsg({ ok, text }); setTimeout(() => setMsg(m => (m?.text === text ? null : m)), 5000) }
@@ -97,6 +101,20 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     if (!url) return flash(false, `${r.form_no}: no WhatsApp or mobile number on this form.`)
     window.open(url, '_blank', 'noopener')
     if (waPrompt && waPrompt.id === r.id) setWaPrompt(null)
+    logReminder(r, kind)
+  }
+  // Remember that this parent was messaged (best effort: the message is already open in WhatsApp).
+  const logReminder = async (r, kind) => {
+    if (!r?.id || r.online || !canWrite) return
+    const { error } = await supabase.from('admission_form_reminders').insert({ form_id: r.id, form_no: r.form_no, kind })
+    if (!error) setReminders(a => [{ form_id: r.id, kind, sent_at: new Date().toISOString() }, ...a])
+  }
+  // The "form not back yet" WhatsApp message.
+  const sendNotBack = r => {
+    const url = waUrl(r, notBackMessage(r, { lastDate: FORM_SALE.to }))
+    if (!url) return flash(false, `${r.form_no}: no WhatsApp or mobile number on this form.`)
+    window.open(url, '_blank', 'noopener')
+    logReminder(r, 'not_back')
   }
 
   useEffect(() => {
@@ -120,6 +138,8 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
         setForms([])
       } else { setMissingTable(false); setForms(fr.data || []) }
       setExams(ex.data || [])
+      supabase.from('admission_form_reminders').select('form_id, kind, sent_at').order('sent_at', { ascending: false }).limit(5000)
+        .then(({ data, error }) => { if (live) setReminders(error ? [] : data || []) })
       const ids = [...new Set([examId, ooptId, ...(fr.data || []).map(r => r.exam_id)].filter(Boolean).map(String))]
       if (!ids.length) { setCands([]); setResults([]); setCandsReady(true); return }
       const [cd, rs] = await Promise.all([
@@ -165,11 +185,12 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
       ? supabase.from('admission_forms').update(payload).eq('id', input.id)
       : supabase.from('admission_forms').insert({ ...payload, received_by: user })
     let { error } = await q
-    // The details column comes from a later SQL file: until it is run, save the basic form and say so.
-    let noDetails = false
-    if (error && /details/i.test(error.message || '')) {
-      noDetails = true
-      const basic = { ...payload }; delete basic.details
+    // Columns from later SQL files (details, refund): until the file is run, save the basic form and say so.
+    let noDetails = false, noRefund = false
+    if (error && /details|refund_/i.test(error.message || '')) {
+      const basic = { ...payload }
+      if (/details/i.test(error.message)) { noDetails = true; delete basic.details }
+      if (/refund_/i.test(error.message)) { noRefund = true; delete basic.refund_amount; delete basic.refund_on; delete basic.refund_reason }
       const r2 = input.id ? await supabase.from('admission_forms').update(basic).eq('id', input.id) : await supabase.from('admission_forms').insert({ ...basic, received_by: user })
       error = r2.error
     }
@@ -178,7 +199,8 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     setEditing(null); reload()
     const prev = input.id ? rows.find(x => x.id === input.id) : null
     if (isSubmitted(v.row) && v.row.status !== 'Verified' && (!prev || !isSubmitted(prev))) setWaPrompt({ ...v.row, id: input.id || null })
-    if (noDetails) flash(false, `Form ${v.row.form_no} saved, but the full details were NOT saved: an admin must run supabase/migrations/20270119_admission_forms_details.sql once.`)
+    if (noRefund) flash(false, `Form ${v.row.form_no} saved, but the refund was NOT saved: an admin must run supabase/migrations/20270129_admission_forms_safeguards.sql once.`)
+    else if (noDetails) flash(false, `Form ${v.row.form_no} saved, but the full details were NOT saved: an admin must run supabase/migrations/20270119_admission_forms_details.sql once.`)
     else flash(true, `Form ${v.row.form_no} saved.`)
     return ''
   }
@@ -263,6 +285,10 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     printAdmitCard({ candidate: { ...c, status: c.status === 'Registered' ? 'Hall Ticket Issued' : c.status }, exam: ex, photo: '', signature: '' })
   }
 
+  const printReceipt = r => {
+    if (!canReceipt(r)) return flash(false, `${r.form_no}: no payment recorded to print a receipt for.`)
+    openPrint(`Receipt ${r.form_no}`, receiptHtml(r, { by: user }))
+  }
   const printRegister = () => {
     const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]))
     const body = `<h2 style="margin:0 0 4px">Form Collection Register · Session ${esc(session)}</h2>
@@ -287,6 +313,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   )
   const saleOpen = inSaleWindow(today())
   const saleState = saleOpen ? 'Form sale on now' : today() < FORM_SALE.from ? 'Form sale not started' : 'Form sale closed'
+  const notBackList = paperRows.filter(canRemindNotBack)
   const waitingRoll = paperRows.filter(r => r.status === 'Verified' && !hasRoll(r)).length
   const filtersOn = ['course', 'status', 'stage', 'paid'].some(k => f[k] !== 'All') || f.from || f.to || f.q
   const setStage = id => setF(x => ({ ...x, stage: x.stage === id ? 'All' : id }))
@@ -308,6 +335,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
           <button type="button" className="fc-ico wa" title={getsStudyLinks(r) ? 'WhatsApp: form received + syllabus & study material' : 'WhatsApp: form received'} aria-label={`WhatsApp form received ${r.form_no}`} onClick={() => sendWa(r, 'received')}>💬</button>
           <button type="button" className="fc-ico wa" title={getsStudyLinks(r) ? 'WhatsApp reminder: test + syllabus & study material' : 'WhatsApp reminder: test'} aria-label={`WhatsApp reminder ${r.form_no}`} onClick={() => sendWa(r, 'reminder')}>⏰</button>
         </>}
+        {canReceipt(r) && <button type="button" className="fc-ico" title="Print fee receipt" aria-label={`Receipt ${r.form_no}`} onClick={() => printReceipt(r)}>🧾</button>}
         {canWrite && !r.online && <button type="button" className="fc-ico" title="Edit" aria-label={`Edit ${r.form_no}`} onClick={() => openForm(r)}>✎</button>}
         {canDelete && !r.online && !hasRoll(r) && <button type="button" className="fc-ico bad" title="Delete" aria-label={`Delete ${r.form_no}`} onClick={() => remove(r)}>🗑</button>}
       </div>
@@ -344,7 +372,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
             { label: 'Not back yet', value: counts.pending, sub: 'taken, not returned', tone: counts.pending ? '#fcd38d' : undefined, onClick: () => setStage('taken'), active: f.stage === 'taken' },
             { label: 'Checked', value: counts.verified, sub: 'complete forms', onClick: () => setStage('verified'), active: f.stage === 'verified' },
             { label: 'Online', value: exam ? onlineCount : '—', sub: exam ? 'from the website' : 'choose the test' },
-            { label: 'Fee recorded', value: inr(counts.fee), sub: counts.cancelled ? `${counts.cancelled} cancelled` : 'paper forms' },
+            { label: 'Fee recorded', value: inr(counts.fee), sub: counts.cancelled ? `${counts.cancelled} cancelled${counts.refunded ? ` · ${inr(counts.refunded)} refunded` : ''}${counts.feeHeld ? ` · ${inr(counts.feeHeld)} held` : ''}` : 'paper forms' },
           ]}
         />
 
@@ -434,6 +462,8 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
           {filtersOn && <button type="button" className="fc-clear" onClick={() => setF({ q: '', course: 'All', status: 'All', stage: 'All', paid: 'All', from: '', to: '' })}>✕ Clear</button>}
           <div style={{ flex: 1 }} />
           {canWrite && waitingRoll > 0 && <button type="button" disabled={!!busy} className="px-btn fc-green" onClick={() => giveRoll(paperRows)}>{busy === 'roll' ? 'Giving…' : `Give roll numbers (${waitingRoll})`}</button>}
+          {canWrite && <button type="button" className="px-btn ghost" onClick={() => setImportOpen(true)}>⬆ Import</button>}
+          {canWrite && notBackList.length > 0 && <button type="button" className="px-btn ghost" onClick={() => setRemindOpen(true)}>⏰ Not back ({notBackList.length})</button>}
           {canExport && <button type="button" className="px-btn ghost" onClick={doExport} disabled={!list.length}>⬇ CSV</button>}
           <button type="button" className="px-btn ghost" onClick={printRegister} disabled={!list.length}>🖨 Print</button>
           {more && (
@@ -510,7 +540,9 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
         </p>
       </div>
 
-      {editing && <FormEditor row={editing} busy={busy === 'save'} onSave={save} onClose={() => setEditing(null)} />}
+      {editing && <FormEditor row={editing} busy={busy === 'save'} onSave={save} onClose={() => setEditing(null)} canWrite={canWrite} />}
+      {importOpen && <ImportDialog existing={rows} session={session} user={user} onClose={() => setImportOpen(false)} onDone={n => { setImportOpen(false); flash(true, `${n} form${n === 1 ? '' : 's'} imported.`); reload() }} />}
+      {remindOpen && <RemindPanel forms={notBackList} reminders={reminders} onSend={sendNotBack} onClose={() => setRemindOpen(false)} lastDate={FORM_SALE.to} />}
     </div>
   )
 }
@@ -533,6 +565,192 @@ function LinksEditor({ links, canEdit, onSave }) {
       {err && <div className="fc-note bad">⚠ {err}</div>}
       {canEdit && <div><button type="submit" className="fc-act navy" disabled={busy}>{busy ? 'Saving…' : 'Save links'}</button></div>}
     </form>
+  )
+}
+
+
+// ── Bulk import: paste or open a CSV / Excel-saved text file, check every row, then add the good ones ──────
+function ImportDialog({ existing, session, user, onClose, onDone }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const res = useMemo(() => (text.trim() ? parseFormImport(text, existing, { session }) : null), [text, existing, session])
+  const openFile = e => {
+    const f = e.target.files?.[0]; if (!f) return
+    if (f.size > 2 * 1024 * 1024) { setErr('That file is too big (2 MB limit). Split it into smaller files.'); return }
+    const rd = new FileReader(); rd.onload = () => { setErr(''); setText(String(rd.result || '')) }; rd.readAsText(f)
+  }
+  const template = () => {
+    const url = URL.createObjectURL(new Blob([IMPORT_TEMPLATE], { type: 'text/csv' }))
+    const a = document.createElement('a'); a.href = url; a.download = 'form-import-template.csv'; a.click(); URL.revokeObjectURL(url)
+  }
+  const run = async () => {
+    const good = res.rows.filter(r => r.ok).map(r => ({ ...r.row, received_by: user + ' (import)', updated_at: new Date().toISOString() }))
+    if (!good.length) return
+    if (!window.confirm(`Add ${good.length} form${good.length === 1 ? '' : 's'}${res.bad ? ` (${res.bad} row${res.bad === 1 ? '' : 's'} with problems will be left out)` : ''}?`)) return
+    setBusy(true); setErr('')
+    let done = 0
+    try {
+      for (let i = 0; i < good.length; i += 100) {
+        let chunk = good.slice(i, i + 100)
+        let { error } = await supabase.from('admission_forms').insert(chunk)
+        if (error && /refund_|details/i.test(error.message || '')) {
+          chunk = chunk.map(c => { const b = { ...c }; if (/refund_/i.test(error.message)) { delete b.refund_amount; delete b.refund_on; delete b.refund_reason } if (/details/i.test(error.message)) delete b.details; return b })
+          ;({ error } = await supabase.from('admission_forms').insert(chunk))
+        }
+        if (error) throw new Error(error.message)
+        done += chunk.length
+      }
+      onDone(done)
+    } catch (e) { setErr(`${done} added, then stopped: ${e.message}`); if (done) setText(''); setBusy(false) }
+  }
+  return createPortal(
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(8,20,45,.55)', backdropFilter: 'blur(4px)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
+      <div onClick={e => e.stopPropagation()} style={{ fontFamily: PX.sans, background: '#fff', borderRadius: 20, width: 'min(900px, 100%)', maxHeight: '94vh', overflowY: 'auto', padding: 22, boxShadow: '0 30px 80px -20px rgba(8,20,45,.6)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
+          <div style={{ fontFamily: PX.serif, fontSize: 21, fontWeight: 600, color: PX.ink }}>⬆ Import paper forms</div>
+          <button type="button" onClick={onClose} aria-label="Close" style={{ ...btn(), height: 38, width: 38, borderRadius: 12 }}>✕</button>
+        </div>
+        <p style={{ fontSize: 13, color: PX.sub, lineHeight: 1.6 }}>For forms already written in a register or Excel. First line = column names (Form No, Student Name, Course, Phone, Date Taken, Fee, Mode, Receipt No …). Every row is checked like a form typed by hand: it needs a name, a course and its payment. The long details list is not needed here: those forms show “N fields missing” until typed in. Dates may be 14/12/2026.</p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+          <label style={{ ...btn('navy'), display: 'inline-flex', alignItems: 'center' }}>Open CSV / text file<input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onChange={openFile} style={{ display: 'none' }} /></label>
+          <button type="button" style={btn()} onClick={template}>⬇ Template</button>
+        </div>
+        <textarea value={text} onChange={e => setText(e.target.value)} rows={6} aria-label="Forms to import" placeholder="…or paste the rows here (copy from Excel works)" style={{ width: '100%', boxSizing: 'border-box', padding: 12, borderRadius: 12, border: `1px solid ${PX.line2}`, fontFamily: 'monospace', fontSize: 12.5 }} />
+        {res?.empty && <div style={{ color: PX.warn, fontSize: 13, marginTop: 8 }}>Only a header line was found: add one row per form below it.</div>}
+        {res && !res.empty && (
+          <>
+            <div style={{ margin: '10px 0 6px', fontWeight: 700, fontSize: 13.5 }}>
+              <span style={{ color: PX.ok }}>✓ {res.ok} ready</span>{res.bad ? <span style={{ color: PX.bad }}> · ✕ {res.bad} with problems (left out)</span> : null}
+              {res.unknown.length ? <span style={{ color: PX.sub, fontWeight: 500 }}> · columns not used: {res.unknown.join(', ')}</span> : null}
+            </div>
+            <div style={{ overflowX: 'auto', border: `1px solid ${PX.line}`, borderRadius: 12, maxHeight: 280, overflowY: 'auto' }}>
+              <table className="px-table" style={{ fontSize: 12.5 }}>
+                <thead><tr>{['Line', 'Form', 'Student', 'Course', 'Status', 'Fee', 'Check'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+                <tbody>{res.rows.map(r => (
+                  <tr key={r.line} style={{ background: r.ok ? undefined : PX.badBg }}>
+                    <td>{r.line}</td><td>{r.row.form_no}</td><td>{r.row.student_name}</td><td>{r.row.course}</td><td>{r.row.status}</td><td>{r.row.fee_paid ?? '—'}</td>
+                    <td style={{ color: r.ok ? PX.ok : PX.bad, fontWeight: 600 }}>{r.ok ? '✓ ok' : r.errors.join(' ')}{r.ok && r.warnings.length ? <div style={{ color: PX.warn, fontWeight: 500 }}>{r.warnings.join(' ')}</div> : null}</td>
+                  </tr>))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        {err && <div style={{ marginTop: 10, padding: '10px 14px', background: PX.badBg, color: PX.bad, borderRadius: 12, fontSize: 13, fontWeight: 600 }}>⚠ {err}</div>}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
+          <button type="button" style={{ ...btn(), height: 44, padding: '0 20px', borderRadius: 12 }} onClick={onClose}>Close</button>
+          <button type="button" disabled={busy || !res?.ok} style={{ ...btn('navy'), height: 44, padding: '0 24px', borderRadius: 12, opacity: busy || !res?.ok ? .6 : 1 }} onClick={run}>{busy ? 'Adding…' : `Add ${res?.ok || 0} form${res?.ok === 1 ? '' : 's'}`}</button>
+        </div>
+      </div>
+    </div>, document.body)
+}
+
+// ── Parents who took a form and have not brought it back: one WhatsApp each, remembered ─────────────────────
+function RemindPanel({ forms, reminders, onSend, onClose, lastDate }) {
+  const [hideRecent, setHideRecent] = useState(true)
+  const lastBy = useMemo(() => {
+    const m = {}
+    reminders.forEach(x => { if (x.kind === 'not_back' && (!m[x.form_id] || x.sent_at > m[x.form_id])) m[x.form_id] = x.sent_at })
+    return m
+  }, [reminders])
+  const recent = id => lastBy[id] && Date.now() - new Date(lastBy[id]).getTime() < 2 * 86400000
+  const list = [...forms].filter(r => !hideRecent || !recent(r.id)).sort((a, b) => String(a.taken_on).localeCompare(String(b.taken_on)) || String(a.form_no).localeCompare(String(b.form_no), undefined, { numeric: true }))
+  return createPortal(
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(8,20,45,.55)', backdropFilter: 'blur(4px)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
+      <div onClick={e => e.stopPropagation()} style={{ fontFamily: PX.sans, background: '#fff', borderRadius: 20, width: 'min(680px, 100%)', maxHeight: '94vh', overflowY: 'auto', padding: 22, boxShadow: '0 30px 80px -20px rgba(8,20,45,.6)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
+          <div style={{ fontFamily: PX.serif, fontSize: 21, fontWeight: 600, color: PX.ink }}>⏰ Form not back yet</div>
+          <button type="button" onClick={onClose} aria-label="Close" style={{ ...btn(), height: 38, width: 38, borderRadius: 12 }}>✕</button>
+        </div>
+        <p style={{ fontSize: 13, color: PX.sub, lineHeight: 1.6 }}>{forms.length} parent{forms.length === 1 ? '' : 's'} took a form and has not returned it. Press Remind to open WhatsApp with the message (last date {fmtDate(lastDate)}); each reminder is written down so nobody is messaged twice by mistake.</p>
+        <label style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}><input type="checkbox" checked={hideRecent} onChange={e => setHideRecent(e.target.checked)} /> Hide parents reminded in the last 2 days</label>
+        {!list.length ? <div style={{ padding: 20, textAlign: 'center', color: PX.sub }}>Nobody to remind right now.</div> : list.map(r => (
+          <div key={r.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 0', borderTop: `1px solid ${PX.line}` }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>{r.student_name} <span style={{ color: PX.faint, fontWeight: 600, fontSize: 12 }}>{r.form_no} · {r.course}</span></div>
+              <div className="fc-sub" style={{ fontSize: 12, color: PX.sub }}>Taken {fmtDate(r.taken_on)}{lastBy[r.id] ? ` · last reminded ${fmtDate(String(lastBy[r.id]).slice(0, 10))}` : ' · never reminded'}</div>
+            </div>
+            <button type="button" className="fc-act green" style={{ flexShrink: 0 }} onClick={() => onSend(r)}>{lastBy[r.id] ? 'Remind again' : '💬 Remind'}</button>
+          </div>
+        ))}
+      </div>
+    </div>, document.body)
+}
+
+// ── Scans / photos kept in the private admission-docs bucket ────────────────────────────────────────────────
+function DocFiles({ files, formId, canEdit, onChange }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const upload = async e => {
+    const file = e.target.files?.[0]; e.target.value = ''
+    if (!file) return
+    setErr('')
+    if (!formId) return setErr('Save the form first, then attach the scans.')
+    if (files.length >= 12) return setErr('Up to 12 files per form.')
+    if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(file.type)) return setErr('Only JPG, PNG, WebP or PDF files.')
+    if (file.size > 5 * 1024 * 1024) return setErr('That file is over 5 MB.')
+    setBusy(true)
+    const safe = file.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60)
+    const path = `${formId}/${Date.now()}-${safe}`
+    const { error } = await supabase.storage.from('admission-docs').upload(path, file, { contentType: file.type, upsert: false })
+    setBusy(false)
+    if (error) return setErr(/bucket/i.test(error.message) ? 'Not ready: an admin must run supabase/migrations/20270129_admission_forms_safeguards.sql once.' : error.message)
+    onChange([...files, { path, name: file.name, at: today() }])
+  }
+  const view = async f => {
+    const { data, error } = await supabase.storage.from('admission-docs').createSignedUrl(f.path, 300)
+    if (error || !data?.signedUrl) return setErr(error?.message || 'Could not open the file.')
+    window.open(data.signedUrl, '_blank', 'noopener')
+  }
+  const remove = async f => {
+    if (!window.confirm(`Remove ${f.name}? The file is deleted.`)) return
+    const { error } = await supabase.storage.from('admission-docs').remove([f.path])
+    if (error) return setErr(error.message)
+    onChange(files.filter(x => x.path !== f.path))
+  }
+  return (
+    <div style={{ gridColumn: '1 / -1' }}>
+      {files.map(f => (
+        <div key={f.path} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', fontSize: 13 }}>
+          <span>📄</span><span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}{f.at ? <span style={{ color: PX.faint }}> · {f.at}</span> : null}</span>
+          <button type="button" style={btn()} onClick={() => view(f)}>Open</button>
+          {canEdit && <button type="button" style={{ ...btn(), color: PX.bad }} onClick={() => remove(f)}>Remove</button>}
+        </div>
+      ))}
+      {!files.length && <div style={{ fontSize: 12.5, color: PX.faint }}>No files attached.</div>}
+      {canEdit && <label style={{ ...btn('navy'), display: 'inline-flex', alignItems: 'center', marginTop: 8, opacity: busy ? .6 : 1 }}>{busy ? 'Uploading…' : '＋ Attach a scan / photo'}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={upload} disabled={busy} style={{ display: 'none' }} /></label>}
+      {err && <div style={{ marginTop: 8, color: PX.bad, fontSize: 12.5, fontWeight: 600 }}>⚠ {err}</div>}
+    </div>
+  )
+}
+
+// ── Who changed what on this form (written by the database, cannot be edited) ──────────────────────────────
+function HistoryBox({ formId }) {
+  const [open, setOpen] = useState(false)
+  const [rows, setRows] = useState(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    if (!open || rows) return
+    let live = true
+    supabase.from('admission_form_audit').select('*').eq('form_id', formId).order('at', { ascending: false }).limit(60)
+      .then(({ data, error }) => { if (!live) return; if (error) setErr(/audit|does not exist|schema cache/i.test(error.message) ? 'History is not set up yet: an admin must run supabase/migrations/20270129_admission_forms_safeguards.sql once.' : error.message); else setRows(data || []) })
+    return () => { live = false }
+  }, [open, rows, formId])
+  return (
+    <div style={{ margin: '0 22px 12px', border: `1px solid ${PX.line}`, borderRadius: 12, background: PX.tint }}>
+      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} style={{ all: 'unset', boxSizing: 'border-box', width: '100%', padding: '10px 14px', cursor: 'pointer', fontWeight: 700, fontSize: 13, color: NAVY }}>🕘 Edit history {open ? '▲' : '▼'}</button>
+      {open && (
+        <div style={{ padding: '0 14px 12px', fontSize: 12.5, maxHeight: 220, overflowY: 'auto' }}>
+          {err ? <div style={{ color: PX.bad }}>{err}</div> : !rows ? <div style={{ color: PX.sub }}>Loading…</div> : !rows.length ? <div style={{ color: PX.sub }}>No changes recorded yet.</div> : rows.map(r => (
+            <div key={r.id} style={{ padding: '6px 0', borderTop: `1px solid ${PX.line}` }}>
+              <div style={{ color: PX.sub }}>{new Date(r.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })} · <b style={{ color: PX.ink }}>{r.actor || 'unknown'}</b></div>
+              {auditLines(r).map((l, i) => <div key={i}>{l}</div>)}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -682,7 +900,7 @@ const Choice = ({ options, value, onChange, multi }) => (
   </div>
 )
 
-function FormEditor({ row, busy, onSave, onClose }) {
+function FormEditor({ row, busy, onSave, onClose, canWrite = false }) {
   const ro = !!row.readOnly
   const [v, setV] = useState(() => ({ ...row, details: detailsForEdit(row.details) }))
   const [err, setErr] = useState('')
@@ -725,6 +943,13 @@ function FormEditor({ row, busy, onSave, onClose }) {
             {!(v.pay_mode === FREE_MODE) && <L t={v.pay_mode === 'UPI' ? 'UPI transaction ID (UTR) *' : 'Receipt No. *'}><input style={inp} value={v.receipt_no || ''} onChange={set('receipt_no')} required={!ro} /></L>}
             {v.pay_mode === FREE_MODE && <L t="Reason / receipt (optional)"><input style={inp} value={v.receipt_no || ''} onChange={set('receipt_no')} placeholder="e.g. staff ward" /></L>}
           </Sec>
+          {(v.status === 'Cancelled' || Number(v.refund_amount) > 0) && (
+            <Sec n="↩" title="Refund" sub="Only for a cancelled form. Leave empty if nothing is returned.">
+              <L t="Refund amount (₹)"><input type="number" min="0" style={inp} value={v.refund_amount ?? ''} onChange={set('refund_amount')} /></L>
+              <L t="Refund date"><input type="date" style={inp} value={v.refund_on || ''} onChange={set('refund_on')} /></L>
+              <L t="Reason *" wide><input style={inp} value={v.refund_reason || ''} onChange={set('refund_reason')} placeholder="e.g. Student joined another institute" /></L>
+            </Sec>
+          )}
           <Sec n="2" title="Student details">
             <L t="Full name of student *" wide><input style={{ ...inp, textTransform: 'uppercase' }} value={v.student_name} onChange={set('student_name')} required /></L>
             <L t="Date of birth *"><input type="date" style={inp} value={d.dob || ''} max={today()} onChange={inD('dob')} /></L>
@@ -772,11 +997,15 @@ function FormEditor({ row, busy, onSave, onClose }) {
             <L t="Declaration signed by student and parent?"><Choice options={['Yes']} value={d.declaration ? 'Yes' : ''} onChange={val => setD('declaration', val === 'Yes')} /></L>
             <L t="Photocopies attached" wide><Choice multi options={FORM_DOCS} value={d.docs} onChange={val => setD('docs', val)} /></L>
           </Sec>
+          <Sec n="📎" title="Scans / photos of attached papers" sub="Aadhaar copy, photo, IDP proof … (JPG, PNG or PDF, up to 5 MB each)">
+            <DocFiles files={d.files || []} formId={row.id} canEdit={canWrite && !ro} onChange={files => setD('files', files)} />
+          </Sec>
           <Sec n="8" title="For office use only">
             <L t={v.status === "Verified" ? "Verified by *" : "Verified by"}><input style={inp} value={d.verified_by || ''} onChange={inD('verified_by')} /></L>
             <L t="Remarks" wide hint="Roll No. and marks / rank fill in by themselves from the Entrance Exam tab."><textarea style={{ ...inp, minHeight: 58 }} value={v.remarks || ''} onChange={set('remarks')} placeholder="e.g. Aadhaar copy missing" /></L>
           </Sec>
         </fieldset>
+        {row.id && <HistoryBox formId={row.id} />}
         {err && <div style={{ margin: '0 22px 12px', padding: '10px 14px', background: PX.badBg, color: PX.bad, borderRadius: 12, fontSize: 13, fontWeight: 600 }}>⚠ {err}</div>}
         <div style={{ padding: '14px 22px', display: 'flex', gap: 10, justifyContent: 'flex-end', borderTop: `1px solid ${PX.line}`, background: PX.tint, borderRadius: '0 0 20px 20px', position: 'sticky', bottom: 0, zIndex: 2 }}>
           <button type="button" style={{ ...btn(), height: 44, padding: '0 20px', borderRadius: 12 }} onClick={onClose}>Close</button>

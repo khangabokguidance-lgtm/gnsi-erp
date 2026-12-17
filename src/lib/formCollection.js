@@ -83,6 +83,9 @@ export function cleanDetails(input = {}) {
   if (docs.length) d.docs = [...new Set(docs)]
   if (input.photo === true) d.photo = true
   if (input.declaration === true) d.declaration = true
+  const files = (Array.isArray(input.files) ? input.files : []).slice(0, 12)
+    .map(x => ({ path: clean(x?.path), name: clean(x?.name).slice(0, 80), at: clean(x?.at).slice(0, 10) })).filter(x => x.path)
+  if (files.length) d.files = files
   return { details: d, errors }
 }
 // The details of a saved form, ready for the form window (two academic-record rows always present).
@@ -151,7 +154,7 @@ export function inSaleWindow(date, win = FORM_SALE) {
 }
 
 // Check one form before it is saved. Returns { ok, errors, row } — row is the cleaned record to write.
-export function validateForm(input, existing = []) {
+export function validateForm(input, existing = [], { lenient = false } = {}) {
   const errors = []
   const row = {
     session: clean(input.session) || FORM_SESSION,
@@ -168,6 +171,9 @@ export function validateForm(input, existing = []) {
     receipt_no: clean(input.receipt_no) || null,
     status: clean(input.status) || 'Taken',
     remarks: clean(input.remarks) || null,
+    refund_amount: input.refund_amount === '' || input.refund_amount == null ? null : Number(input.refund_amount),
+    refund_on: clean(input.refund_on) || null,
+    refund_reason: clean(input.refund_reason) || null,
   }
   const det = cleanDetails(input.details || {})
   row.details = Object.keys(det.details).length ? det.details : null
@@ -192,7 +198,8 @@ export function validateForm(input, existing = []) {
   }
   if (row.phone && row.phone.replace(/\D/g, '').length < 10) errors.push('Phone number looks too short.')
   // Fields Himan picked as compulsory (12 Dec 2026). The rest stay optional; missingFields() shows staff what is still empty.
-  if (row.status !== 'Cancelled') {
+  // `lenient` (bulk import of old paper forms) skips only this block: the form then shows "N fields missing" until typed in.
+  if (row.status !== 'Cancelled' && !lenient) {
     const dd = row.details || {}, miss = []
     const need = (v, label) => { if (!clean(v)) miss.push(label) }
     need(dd.dob, 'date of birth'); need(dd.gender, 'gender'); need(row.current_class, 'class now studying'); need(row.school, 'present school')
@@ -212,7 +219,52 @@ export function validateForm(input, existing = []) {
     && clean(r.student_name).toLowerCase() === row.student_name.toLowerCase() && r.course === row.course
     && (!row.phone || !r.phone || r.phone === row.phone))
   const warnings = twin ? [`${row.student_name} already has a ${row.course} form (${twin.form_no}). Saved anyway if you continue.`] : []
+  const live = (existing || []).filter(r => r.id !== input.id && clean(r.session) === row.session && r.status !== 'Cancelled')
+  // The same phone number on a form of another child: a sibling, or the same child entered twice under a spelling.
+  const p10 = last10(row.phone)
+  if (p10) {
+    const same = live.find(r => last10(r.phone) === p10 && (!twin || r.id !== twin.id) && clean(r.student_name).toLowerCase() !== row.student_name.toLowerCase())
+    if (same) warnings.push(`This phone number is also on form ${same.form_no} (${same.student_name}). Brothers / sisters are fine; check it is not the same child twice.`)
+  }
+  // A UPI / bank reference is unique to one payment; a cash receipt number should be too (one book receipt may cover two children).
+  if (row.receipt_no && row.status !== 'Cancelled' && row.pay_mode !== FREE_MODE) {
+    const rcpt = row.receipt_no.toLowerCase()
+    const used = live.find(r => r.pay_mode !== FREE_MODE && clean(r.receipt_no).toLowerCase() === rcpt)
+    if (used) {
+      const msg = `${row.pay_mode === 'UPI' ? 'UPI transaction ID' : row.pay_mode === 'Bank' ? 'Bank reference' : 'Receipt number'} ${row.receipt_no} is already on form ${used.form_no} (${used.student_name}).`
+      if (['UPI', 'Bank'].includes(row.pay_mode)) errors.push(msg + ' A payment can be used for one form only.')
+      else warnings.push(msg + ' Two children on one receipt?')
+    }
+  }
+  // The usual fee of this course (what most paid forms paid): flag a different amount.
+  if (row.status !== 'Cancelled' && row.pay_mode !== FREE_MODE && row.fee_paid > 0) {
+    const u = usualFee(live, row.course)
+    if (u && u.amount !== row.fee_paid) warnings.push(`Fee ₹${row.fee_paid} is different from the usual ₹${u.amount} for ${row.course} (${u.count} of ${u.of} paid forms).`)
+  }
+  // Refund: only on a cancelled form, never more than was paid, with a reason.
+  if (row.refund_amount != null) {
+    if (!Number.isFinite(row.refund_amount) || row.refund_amount < 0) errors.push('Refund must be a number (0 or more).')
+    else if (row.refund_amount === 0) { row.refund_amount = null; row.refund_on = null; row.refund_reason = null }
+    else {
+      if (row.status !== 'Cancelled') errors.push('A refund can only be recorded on a Cancelled form.')
+      if (row.refund_amount > (Number(row.fee_paid) || 0)) errors.push(`Refund cannot be more than the fee paid (₹${Number(row.fee_paid) || 0}).`)
+      if (!row.refund_reason) errors.push('Refund: type the reason.')
+      if (!row.refund_on) row.refund_on = today()
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(row.refund_on)) errors.push('Refund date is not a valid date.')
+    }
+  } else { row.refund_on = null; row.refund_reason = null }
   return { ok: errors.length === 0, errors, warnings, row }
+}
+
+const last10 = v => { const d = String(v ?? '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : '' }
+// The fee most paid paper forms of a course paid: the amount must be on at least 3 forms and on half of them. Else null.
+export function usualFee(rows, course) {
+  const paid = (rows || []).filter(r => !r.online && r.status !== 'Cancelled' && r.course === course && r.pay_mode !== FREE_MODE && Number(r.fee_paid) > 0)
+  if (paid.length < 3) return null
+  const tally = {}
+  paid.forEach(r => { const a = Number(r.fee_paid); tally[a] = (tally[a] || 0) + 1 })
+  const [amount, count] = Object.entries(tally).sort((a, b) => b[1] - a[1] || Number(b[0]) - Number(a[0]))[0]
+  return count >= 3 && count * 2 >= paid.length ? { amount: Number(amount), count, of: paid.length } : null
 }
 
 // Search + filters used by the list. q matches name, form no., school, receipt no. or phone digits.
@@ -260,6 +312,9 @@ export function formCounts(rows) {
     pending: live.filter(r => r.status === 'Taken').length,
     verified: live.filter(r => r.status === 'Verified').length,
     cancelled: byStatus.Cancelled,
+    refunded: (rows || []).filter(r => r.status === 'Cancelled').reduce((t, r) => t + (Number(r.refund_amount) || 0), 0),
+    // fee taken on forms that were cancelled and not (fully) refunded: money still held by the institute
+    feeHeld: (rows || []).filter(r => r.status === 'Cancelled' && !r.online).reduce((t, r) => t + Math.max(0, (Number(r.fee_paid) || 0) - (Number(r.refund_amount) || 0)), 0),
     fee: live.reduce((t, r) => t + (Number(r.fee_paid) || 0), 0),
     todayTaken: days[today()]?.taken || 0,
     todaySubmitted: days[today()]?.submitted || 0,
@@ -270,7 +325,7 @@ export function formCounts(rows) {
 
 // Rows for the CSV export (staff-only file; the screen is behind log-in).
 export const EXPORT_COLUMNS = ['Form No', 'Session', 'Student Name', 'Course', 'Present Class', 'School', 'Phone', 'Date of Birth', 'Gender', 'Category', 'IDP', 'Aadhaar (last 4)',
-  'Father', 'Father Occupation', 'Mother', 'Mother Occupation', 'Guardian', 'WhatsApp', 'Other Mobile', 'Address', 'District', 'PIN', 'Previous School / Marks', 'Heard From', 'Documents', 'Date Taken', 'Date Submitted', 'Fee Paid', 'Pay Mode', 'Receipt No', 'Form Status', 'Stage', 'Application No', 'Roll No', 'Marks', 'Rank', 'Result', 'Remarks', 'Entered By']
+  'Father', 'Father Occupation', 'Mother', 'Mother Occupation', 'Guardian', 'WhatsApp', 'Other Mobile', 'Address', 'District', 'PIN', 'Previous School / Marks', 'Heard From', 'Documents', 'Date Taken', 'Date Submitted', 'Fee Paid', 'Pay Mode', 'Receipt No', 'Refund', 'Refund Date', 'Refund Reason', 'Form Status', 'Stage', 'Application No', 'Roll No', 'Marks', 'Rank', 'Result', 'Remarks', 'Entered By']
 export function exportRows(rows, info = () => ({})) {
   return (rows || []).map(r => {
     const x = info(r) || {}
@@ -285,7 +340,7 @@ export function exportRows(rows, info = () => ({})) {
       'Previous School / Marks': (d.records || []).map(x => [x.class, x.school, x.year, x.marks].filter(Boolean).join(' · ')).join(' | '),
       'Heard From': (d.heard || []).join(', '), Documents: (d.docs || []).join(', '),
       'Date Taken': r.taken_on || '', 'Date Submitted': r.received_on || '', 'Fee Paid': r.fee_paid ?? '', 'Pay Mode': r.pay_mode || '',
-      'Receipt No': r.receipt_no || '', 'Form Status': r.status, Stage: x.stage || '', 'Application No': x.application_no || '',
+      'Receipt No': r.receipt_no || '', Refund: r.refund_amount ?? '', 'Refund Date': r.refund_on || '', 'Refund Reason': r.refund_reason || '', 'Form Status': r.status, Stage: x.stage || '', 'Application No': x.application_no || '',
       'Roll No': x.roll ?? '', Marks: x.marks ?? '', Rank: x.rank ?? '', Result: x.result || '', Remarks: r.remarks || '', 'Entered By': r.received_by || '',
     }
   })
@@ -409,4 +464,169 @@ export function onlineForms(cands, exam, forms, session = FORM_SESSION) {
         exam_id: String(exam.id), candidate_id: String(c.id), received_by: 'Website',
       }
     })
+}
+
+// ── Bulk import of paper forms (CSV / tab-separated text pasted or opened from Excel) ───────────────────────
+// First line = column names. Names are matched loosely ("Form No", "form number", "Student Name", "Mobile" ...).
+// Forms are checked one by one with the same rules as the form window, except the long compulsory-details list
+// (old paper forms are rarely complete: they show "N fields missing" until someone types the rest in).
+const IMPORT_COLS = {
+  form_no: ['form no', 'form number', 'form', 'formno', 'sl no'],
+  student_name: ['student name', 'name', 'student', 'name of student', 'candidate'],
+  course: ['course', 'entrance test for'],
+  current_class: ['class', 'present class', 'class now studying', 'current class'],
+  school: ['school', 'present school', 'name of school'],
+  phone: ['phone', 'mobile', 'mobile no', 'mobile number', 'contact', 'phone no'],
+  taken_on: ['taken', 'date taken', 'date form taken', 'taken on', 'date'],
+  received_on: ['submitted', 'date submitted', 'received', 'received on', 'returned'],
+  fee_paid: ['fee', 'fee paid', 'amount', 'amount paid'],
+  pay_mode: ['mode', 'pay mode', 'paid by', 'payment mode', 'payment'],
+  receipt_no: ['receipt', 'receipt no', 'receipt number', 'utr', 'transaction id', 'reference'],
+  status: ['status', 'form status'],
+  remarks: ['remarks', 'remark', 'note', 'notes'],
+  dob: ['dob', 'date of birth', 'birth date'],
+  gender: ['gender', 'sex'],
+  category: ['category', 'caste'],
+  idp: ['idp'],
+  aadhaar: ['aadhaar', 'aadhar', 'aadhaar no'],
+  father_name: ['father', 'father name', "father's name"],
+  mother_name: ['mother', 'mother name', "mother's name"],
+  whatsapp: ['whatsapp', 'whatsapp no'],
+  addr_village: ['village', 'town', 'village town', 'address'],
+  addr_district: ['district'],
+  addr_pin: ['pin', 'pin code', 'pincode'],
+}
+const DETAIL_IMPORT = ['dob', 'gender', 'category', 'idp', 'aadhaar', 'father_name', 'mother_name', 'whatsapp', 'addr_village', 'addr_district', 'addr_pin']
+const normHead = h => clean(h).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
+const HEAD_TO_KEY = Object.fromEntries(Object.entries(IMPORT_COLS).flatMap(([k, names]) => names.map(n => [normHead(n), k])))
+
+// Split CSV / TSV text into rows of cells (quotes and doubled quotes honoured).
+export function parseTable(text) {
+  const src = String(text ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+  const first = src.split('\n').find(l => l.trim()) || ''
+  const delim = first.includes('\t') ? '\t' : ','
+  const rows = []
+  let cell = '', row = [], q = false
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i]
+    if (q) {
+      if (ch === '"') { if (src[i + 1] === '"') { cell += '"'; i++ } else q = false } else cell += ch
+    } else if (ch === '"' && !cell) q = true
+    else if (ch === delim) { row.push(cell); cell = '' }
+    else if (ch === '\n') { row.push(cell); cell = ''; if (row.some(c => clean(c))) rows.push(row); row = [] }
+    else cell += ch
+  }
+  row.push(cell); if (row.some(c => clean(c))) rows.push(row)
+  return rows
+}
+// 2026-12-14, 14/12/2026, 14-12-26 or 14.12.2026 → 2026-12-14. Anything else is returned as typed (and then rejected).
+export function importDate(v) {
+  const s = clean(v)
+  if (!s) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
+  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(s)
+  if (!m) return s
+  const y = m[3].length === 2 ? '20' + m[3] : m[3]
+  const iso = `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`
+  return Number.isNaN(new Date(iso + 'T00:00:00').getTime()) || new Date(iso + 'T00:00:00').getDate() !== Number(m[1]) ? s : iso
+}
+const normMode = v => {
+  const s = clean(v).toLowerCase()
+  if (!s) return ''
+  if (/free|waiv/.test(s)) return FREE_MODE
+  if (/upi|gpay|google|phone ?pe|paytm/.test(s)) return 'UPI'
+  if (/bank|neft|imps|cheque|transfer/.test(s)) return 'Bank'
+  if (/cash/.test(s)) return 'Cash'
+  return clean(v)
+}
+const normStatus = (v, received) => {
+  const s = clean(v).toLowerCase()
+  const hit = FORM_STATUSES.find(x => x.toLowerCase() === s)
+  if (hit) return hit
+  if (/verif|check/.test(s)) return 'Verified'
+  if (/submit|receiv|return|back/.test(s)) return 'Submitted'
+  if (/incomplete|pending doc/.test(s)) return 'Incomplete'
+  if (/cancel|withdr/.test(s)) return 'Cancelled'
+  return received ? 'Submitted' : 'Taken'
+}
+// → { rows: [{ line, ok, errors, warnings, row }], ok, bad, unknown: [unrecognised column names] }
+export function parseFormImport(text, existing = [], { session = FORM_SESSION } = {}) {
+  const table = parseTable(text)
+  if (table.length < 2) return { rows: [], ok: 0, bad: 0, unknown: [], empty: true }
+  const keys = table[0].map(h => HEAD_TO_KEY[normHead(h)] || '')
+  const unknown = table[0].filter((h, i) => clean(h) && !keys[i]).map(clean)
+  const seen = [...(existing || [])]
+  const out = []
+  let nextNo = nextFormNo(existing)
+  table.slice(1).forEach((cells, idx) => {
+    const raw = {}
+    keys.forEach((k, i) => { if (k && clean(cells[i])) raw[k] = clean(cells[i]) })
+    const details = {}
+    DETAIL_IMPORT.forEach(k => { if (raw[k]) details[k] = raw[k] })
+    if (details.dob) details.dob = importDate(details.dob)
+    if (details.gender) details.gender = /^(g|f)/i.test(details.gender) ? 'Girl' : /^(b|m)/i.test(details.gender) ? 'Boy' : details.gender
+    if (details.category) details.category = FORM_CATEGORIES.find(c => c.toLowerCase() === details.category.toLowerCase()) || details.category
+    if (details.idp) details.idp = /^y/i.test(details.idp) ? 'Yes' : /^n/i.test(details.idp) ? 'No' : details.idp
+    const received = importDate(raw.received_on)
+    const input = {
+      session, form_no: raw.form_no || nextNo, student_name: raw.student_name, course: raw.course, current_class: raw.current_class, school: raw.school,
+      phone: raw.phone, taken_on: importDate(raw.taken_on) || today(), received_on: received,
+      fee_paid: raw.fee_paid ? Number(String(raw.fee_paid).replace(/[₹,\s]|rs\.?/gi, '')) : '', pay_mode: normMode(raw.pay_mode), receipt_no: raw.receipt_no,
+      status: normStatus(raw.status, received), remarks: raw.remarks, details,
+    }
+    const v = validateForm(input, seen, { lenient: true })
+    if (v.ok) { seen.push({ ...v.row, id: 'import-' + idx }); nextNo = nextFormNo(seen) }
+    out.push({ line: idx + 2, ok: v.ok, errors: v.errors, warnings: v.warnings, row: v.row })
+  })
+  const ok = out.filter(r => r.ok).length
+  return { rows: out, ok, bad: out.length - ok, unknown }
+}
+// A downloadable header + example line for the import.
+export const IMPORT_TEMPLATE = 'Form No,Student Name,Course,Class,School,Phone,Date Taken,Date Submitted,Fee Paid,Mode,Receipt No,Status,Father,Mother,Village,District\n'
+  + 'F-0001,RAVI KUMAR,Sainik,Class 4,Sample School,9862012345,10/12/2026,14/12/2026,100,Cash,R-101,Submitted,Kumar Singh,Devi,Khangabok,Thoubal\n'
+
+// ── The fee receipt for the parent (printed from the row) ────────────────────────────────────────────────
+const escH = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))
+const dmy = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? `${m[3]}/${m[2]}/${m[1]}` : '' }
+const rupees = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN')
+// Is there a payment worth a receipt? (paid or free, not an online row, not cancelled)
+export const canReceipt = r => !!r && !r.online && r.status !== 'Cancelled' && paymentDone(r)
+export function receiptHtml(r, { institute = 'Guidance Navodaya & Sainik Institute, Khangabok', printedOn = today(), by = '' } = {}) {
+  const free = r.pay_mode === FREE_MODE
+  const rows = [
+    ['Form No.', r.form_no], ['Student', r.student_name], ['Course', r.course], ['Session', r.session],
+    ['Amount', free ? 'Free / waived' : rupees(r.fee_paid)], ['Paid by', r.pay_mode || '—'],
+    [r.pay_mode === 'UPI' ? 'UPI transaction ID' : r.pay_mode === 'Bank' ? 'Bank reference' : 'Receipt No.', r.receipt_no || '—'],
+    ['Date form taken', dmy(r.taken_on)],
+  ]
+  return `<div style="max-width:560px;margin:0 auto;border:2px solid #0E3266;border-radius:10px;padding:18px 22px;font-family:Arial,sans-serif">
+    <div style="text-align:center;border-bottom:2px solid #B8923A;padding-bottom:8px;margin-bottom:12px">
+      <div style="font-size:17px;font-weight:700;color:#0E3266">${escH(institute)}</div>
+      <div style="font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#555;margin-top:2px">Entrance test form fee receipt</div>
+    </div>
+    <table style="width:100%;border-collapse:collapse;font-size:14px">${rows.map(([k, v]) => `<tr><td style="padding:6px 4px;color:#555;width:42%;border-bottom:1px solid #eee">${escH(k)}</td><td style="padding:6px 4px;font-weight:700;border-bottom:1px solid #eee">${escH(v)}</td></tr>`).join('')}</table>
+    <div style="display:flex;justify-content:space-between;margin-top:34px;font-size:12px;color:#555">
+      <span>Printed ${escH(dmy(printedOn))}${by ? ' by ' + escH(by) : ''}</span><span style="border-top:1px solid #333;padding-top:4px;min-width:140px;text-align:center">Authorised signature</span>
+    </div>
+    <div style="margin-top:10px;font-size:11px;color:#777">The form fee is not refundable once the form is submitted, except as the institute decides.</div>
+  </div>`
+}
+
+// ── Edit history lines (admission_form_audit rows → readable text) ───────────────────────────────────────
+const AUDIT_LABEL = { status: 'Status', fee_paid: 'Fee', pay_mode: 'Paid by', receipt_no: 'Receipt / UTR', refund_amount: 'Refund', refund_on: 'Refund date', refund_reason: 'Refund reason',
+  student_name: 'Name', course: 'Course', phone: 'Mobile', current_class: 'Class', school: 'School', taken_on: 'Date taken', received_on: 'Date submitted', remarks: 'Remarks',
+  exam_id: 'Test', candidate_id: 'Roll number given', form_no: 'Form No.', received_by: 'Entered by', session: 'Session' }
+const auditVal = v => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+export function auditLines(entry) {
+  const e = entry || {}
+  if (e.action === 'insert') return ['Form added' + (e.changes ? ` — ${[e.changes.course, e.changes.fee_paid != null ? '₹' + e.changes.fee_paid : '', e.changes.pay_mode].filter(Boolean).join(' · ')}` : '')]
+  if (e.action === 'delete') return ['Form deleted']
+  return Object.entries(e.changes || {}).map(([k, pair]) => {
+    const [from, to] = Array.isArray(pair) ? pair : [null, pair]
+    const name = k.startsWith('details.') ? `Detail “${k.slice(8)}”` : AUDIT_LABEL[k] || k
+    // never print an Aadhaar number or a file path into the history list
+    if (k === 'details.aadhaar_last4') return `${name} changed`
+    if (k === 'details.files') return 'Attached documents changed'
+    return `${name}: ${auditVal(from)} → ${auditVal(to)}`
+  })
 }
