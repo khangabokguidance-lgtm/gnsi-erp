@@ -68,6 +68,12 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const [waPrompt, setWaPrompt] = useState(null)   // the form just marked submitted: offer the "form received" message
   const [reminders, setReminders] = useState([])    // admission_form_reminders: who was sent which WhatsApp, when
   const [importOpen, setImportOpen] = useState(false)
+  // The setup and the overview fold away so the forms list sits right under the title (choice remembered on this device).
+  const pref = (k, dflt) => { try { const v = localStorage.getItem(k); return v === null ? dflt : v === '1' } catch { return dflt } }
+  const [setupOpen, setSetupOpenS] = useState(() => pref('gnsi_fc_setup', !(localStorage.getItem?.(EXAM_KEY) || localStorage.getItem?.(OOPT_KEY))))
+  const [overviewOpen, setOverviewOpenS] = useState(() => pref('gnsi_fc_overview', false))
+  const keep = (k, set) => v => { set(v); try { localStorage.setItem(k, v ? '1' : '0') } catch { /* private mode */ } }
+  const setSetupOpen = keep('gnsi_fc_setup', setSetupOpenS), setOverviewOpen = keep('gnsi_fc_overview', setOverviewOpenS)
   const [remindOpen, setRemindOpen] = useState(false)
   const isMobile = useIsMobile()
   const reload = () => setTick(t => t + 1)
@@ -314,6 +320,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const saleOpen = inSaleWindow(today())
   const saleState = saleOpen ? 'Form sale on now' : today() < FORM_SALE.from ? 'Form sale not started' : 'Form sale closed'
   const notBackList = paperRows.filter(canRemindNotBack)
+  const anyRoll = list.some(r => linkOf(r).c)
   const waitingRoll = paperRows.filter(r => r.status === 'Verified' && !hasRoll(r)).length
   const filtersOn = ['course', 'status', 'stage', 'paid'].some(k => f[k] !== 'All') || f.from || f.to || f.q
   const setStage = id => setF(x => ({ ...x, stage: x.stage === id ? 'All' : id }))
@@ -331,13 +338,15 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     return (
       <div className="fc-acts">
         {main}
-        {canMessage(r, stage(r)) && <>
-          <button type="button" className="fc-ico wa" title={getsStudyLinks(r) ? 'WhatsApp: form received + syllabus & study material' : 'WhatsApp: form received'} aria-label={`WhatsApp form received ${r.form_no}`} onClick={() => sendWa(r, 'received')}>💬</button>
-          <button type="button" className="fc-ico wa" title={getsStudyLinks(r) ? 'WhatsApp reminder: test + syllabus & study material' : 'WhatsApp reminder: test'} aria-label={`WhatsApp reminder ${r.form_no}`} onClick={() => sendWa(r, 'reminder')}>⏰</button>
-        </>}
-        {canReceipt(r) && <button type="button" className="fc-ico" title="Print fee receipt" aria-label={`Receipt ${r.form_no}`} onClick={() => printReceipt(r)}>🧾</button>}
         {canWrite && !r.online && <button type="button" className="fc-ico" title="Edit" aria-label={`Edit ${r.form_no}`} onClick={() => openForm(r)}>✎</button>}
-        {canDelete && !r.online && !hasRoll(r) && <button type="button" className="fc-ico bad" title="Delete" aria-label={`Delete ${r.form_no}`} onClick={() => remove(r)}>🗑</button>}
+        {!canWrite && !r.online && <button type="button" className="fc-ico" title="Open" aria-label={`Open ${r.form_no}`} onClick={() => openForm(r, true)}>👁</button>}
+        <RowMenu label={r.form_no} items={[
+          canMessage(r, stage(r)) && { icon: '💬', text: 'WhatsApp: form received' + (getsStudyLinks(r) ? ' + study links' : ''), run: () => sendWa(r, 'received') },
+          canMessage(r, stage(r)) && { icon: '⏰', text: 'WhatsApp: test reminder', run: () => sendWa(r, 'reminder') },
+          canRemindNotBack(r) && { icon: '📨', text: 'WhatsApp: form not back yet', run: () => sendNotBack(r) },
+          canReceipt(r) && { icon: '🧾', text: 'Print fee receipt', run: () => printReceipt(r) },
+          canDelete && !r.online && !hasRoll(r) && { icon: '🗑', text: 'Delete form', danger: true, run: () => remove(r) },
+        ].filter(Boolean)} />
       </div>
     )
   }
@@ -345,7 +354,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   // "Details 7/10": how much of the paper form is typed in; tap to open the full form.
   const detBadge = r => {
     if (r.online) return null
-    if (r.status === 'Taken' || r.status === 'Cancelled') { const { filled, of } = detailsDone(r); return filled > 2 ? <button type="button" className="fc-det" onClick={() => openForm(r, !canWrite)} title="Open the full form">{`Details ${filled}/${of}`}</button> : null }
+    if (r.status === 'Taken' || r.status === 'Cancelled') { const { filled, of } = detailsDone(r); return filled > 2 ? <button type="button" className={'fc-det' + (filled === of ? ' full' : '')} onClick={() => openForm(r, !canWrite)} title="Open the full form">{filled === of ? '✓ Main details typed' : `Details ${filled}/${of}`}</button> : null }
     const miss = missingFields(r), full = !miss.length
     return <button type="button" className={'fc-det' + (full ? ' full' : '')} onClick={() => openForm(r, !canWrite)} title={full ? 'Open the full form' : 'Missing: ' + miss.join(', ')}>{full ? '✓ All fields filled' : `${miss.length} field${miss.length > 1 ? 's' : ''} missing`}</button>
   }
@@ -387,6 +396,15 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
             </span>
           </div>
         )}
+        <button type="button" className="fc-fold" aria-expanded={setupOpen} onClick={() => setSetupOpen(!setupOpen)}>
+          <span className="fc-fold-t">⚙ Tests &amp; WhatsApp setup</span>
+          <span className="fc-fold-s">
+            <span className={'fc-chip' + (exam ? ' ok' : ' warn')}>{exam ? '✓ Common test: ' + exam.exam_name : 'Common test not chosen'}</span>
+            <span className={'fc-chip' + (oopt ? ' ok' : ' warn')}>{oopt ? '✓ Foundation: ' + oopt.exam_name : 'Foundation test not chosen'}</span>
+          </span>
+          <span className="fc-fold-a">{setupOpen ? 'Hide ▲' : 'Show ▼'}</span>
+        </button>
+        {setupOpen && <>
         <div className="fc-wa-links">
           <button type="button" className="fc-wa-links-h" onClick={() => setLinksOpen(o => !o)} aria-expanded={linksOpen}>
             <span>📎 WhatsApp links for {STUDY_COURSES.join(', ')} (Class 5 group)</span>
@@ -420,8 +438,13 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
             {onNavigate && t.key === 'cet' && <button type="button" className="px-btn ghost" onClick={() => onNavigate('entrance')}>Open Entrance Exam →</button>}
           </div>
         ))}
-        <div style={{ height: 8 }} />
-
+        </>}
+        <button type="button" className="fc-fold" aria-expanded={overviewOpen} onClick={() => setOverviewOpen(!overviewOpen)}>
+          <span className="fc-fold-t">📊 Overview</span>
+          <span className="fc-fold-s"><span className="fc-chip">{counts.submitted} submitted</span><span className="fc-chip">{counts.verified} checked</span><span className="fc-chip">{steps[3]?.n || 0} roll numbers</span><span className="fc-chip">{steps[8]?.n || 0} admitted</span></span>
+          <span className="fc-fold-a">{overviewOpen ? 'Hide ▲' : 'Show ▼'}</span>
+        </button>
+        {overviewOpen && <>
         {/* The journey: every step with how many forms reached it */}
         <div className="px-section"><span className="px-eyebrow">Step by step</span><span className="px-h2">From form to admission</span></div>
         <div className="fc-steps" role="list">
@@ -452,20 +475,23 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
             )
           })}
         </div>
+        </>}
 
         {/* Toolbar */}
         <div className="fc-tools">
           <div className="fc-search"><span>🔍</span><input placeholder="Search name, form no., school, phone…" value={f.q} onChange={e => setF({ ...f, q: e.target.value })} aria-label="Search forms" /></div>
           <select className="px-input fc-f" value={f.course} onChange={e => setF({ ...f, course: e.target.value })} aria-label="Course"><option value="All">All courses</option>{FORM_COURSES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
           <select className="px-input fc-f" value={f.stage} onChange={e => setF({ ...f, stage: e.target.value })} aria-label="Step"><option value="All">All steps</option>{STEPS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}<option value="cancelled">Cancelled</option></select>
-          <button type="button" className={'px-btn ghost' + (more ? ' on' : '')} onClick={() => setMore(m => !m)}>⚙ More filters</button>
+          <button type="button" className={'px-btn ghost' + (more ? ' on' : '')} onClick={() => setMore(m => !m)}>⚙ Filters</button>
           {filtersOn && <button type="button" className="fc-clear" onClick={() => setF({ q: '', course: 'All', status: 'All', stage: 'All', paid: 'All', from: '', to: '' })}>✕ Clear</button>}
           <div style={{ flex: 1 }} />
-          {canWrite && waitingRoll > 0 && <button type="button" disabled={!!busy} className="px-btn fc-green" onClick={() => giveRoll(paperRows)}>{busy === 'roll' ? 'Giving…' : `Give roll numbers (${waitingRoll})`}</button>}
-          {canWrite && <button type="button" className="px-btn ghost" onClick={() => setImportOpen(true)}>⬆ Import</button>}
+          {canWrite && waitingRoll > 0 && <button type="button" disabled={!!busy} className="px-btn fc-green" onClick={() => giveRoll(paperRows)}>{busy === 'roll' ? 'Giving…' : `Roll numbers (${waitingRoll})`}</button>}
+          <RowMenu label="the list" trigger="⋯ More" items={[
+            canWrite && { icon: '⬆', text: 'Import old paper forms (CSV / Excel)', run: () => setImportOpen(true) },
+            canExport && list.length > 0 && { icon: '⬇', text: `Download ${list.length} form${list.length === 1 ? '' : 's'} as CSV`, run: doExport },
+            list.length > 0 && { icon: '🖨', text: 'Print the register', run: printRegister },
+          ].filter(Boolean)} />
           {canWrite && notBackList.length > 0 && <button type="button" className="px-btn ghost" onClick={() => setRemindOpen(true)}>⏰ Not back ({notBackList.length})</button>}
-          {canExport && <button type="button" className="px-btn ghost" onClick={doExport} disabled={!list.length}>⬇ CSV</button>}
-          <button type="button" className="px-btn ghost" onClick={printRegister} disabled={!list.length}>🖨 Print</button>
           {more && (
             <div className="fc-more">
               <label>Status<select className="px-input" value={f.status} onChange={e => setF({ ...f, status: e.target.value })}><option value="All">All statuses</option>{FORM_STATUSES.map(x => <option key={x}>{x}</option>)}</select></label>
@@ -511,7 +537,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
           ) : (
             <div style={{ overflowX: 'auto' }}>
               <table className="px-table fc-table">
-                <thead><tr>{['Form', 'Student', 'Course', 'Taken', 'Back', 'Fee', 'Step', 'Roll / result', ''].map(h => <th key={h}>{h}</th>)}</tr></thead>
+                <thead><tr>{['Form', 'Student', 'Course', 'Taken', 'Back', 'Fee', 'Step', ...(anyRoll ? ['Roll / result'] : []), ''].map((h, i) => <th key={h + i}>{h}</th>)}</tr></thead>
                 <tbody>
                   {list.map(r => {
                     const { c, res } = linkOf(r), st = stage(r)
@@ -523,8 +549,8 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
                         <td className="nw">{fmtDate(r.taken_on)}</td>
                         <td className="nw">{r.received_on ? fmtDate(r.received_on) : <span className="fc-wait">not yet</span>}</td>
                         <td className="nw">{!paymentDone(r) ? <span className="fc-nopay">Payment missing</span> : r.pay_mode === FREE_MODE ? 'Free' : r.fee_paid != null ? inr(r.fee_paid) : <span className="fc-faint">—</span>}{r.pay_mode ? <div className="fc-sub">{r.pay_mode}{r.receipt_no ? ` · ${r.receipt_no}` : ''}</div> : null}</td>
-                        <td>{pill(st)}<div className="fc-sub" style={{ color: FORM_STATUS_COLOR[r.status] }}>● {r.status}</div></td>
-                        <td className="nw">{rollText(c, res)}</td>
+                        <td>{pill(st)}{['Incomplete', 'Cancelled'].includes(r.status) && st !== 'cancelled' ? <div className="fc-sub" style={{ color: FORM_STATUS_COLOR[r.status], fontWeight: 700 }}>● {r.status}</div> : null}</td>
+                        {anyRoll && <td className="nw">{rollText(c, res)}</td>}
                         <td className="nw">{rowActions(r, c)}</td>
                       </tr>
                     )
@@ -568,6 +594,35 @@ function LinksEditor({ links, canEdit, onSave }) {
   )
 }
 
+
+// "⋯" menu with a plain-words list of the less common actions of a row. Drawn in the page body so a table never clips it.
+function RowMenu({ items, label, trigger = null }) {
+  const [pos, setPos] = useState(null)
+  useEffect(() => {
+    if (!pos) return
+    const close = () => setPos(null)
+    const key = e => { if (e.key === 'Escape') close() }
+    window.addEventListener('scroll', close, true); window.addEventListener('resize', close); window.addEventListener('keydown', key)
+    return () => { window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); window.removeEventListener('keydown', key) }
+  }, [pos])
+  if (!items.length) return null
+  const open = e => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const below = window.innerHeight - r.bottom > items.length * 42 + 20
+    setPos({ right: Math.max(8, window.innerWidth - r.right), ...(below ? { top: r.bottom + 4 } : { bottom: window.innerHeight - r.top + 4 }) })
+  }
+  return (
+    <>
+      <button type="button" className={trigger ? 'px-btn ghost' : 'fc-ico'} title="More actions" aria-label={`More actions for ${label}`} aria-haspopup="menu" aria-expanded={!!pos} onClick={e => (pos ? setPos(null) : open(e))}>{trigger || '⋯'}</button>
+      {pos && createPortal(
+        <div className="fc fc-menu-bg" onClick={() => setPos(null)}>
+          <div className="fc-menu" role="menu" style={{ position: 'fixed', ...pos }} onClick={e => e.stopPropagation()}>
+            {items.map(it => <button key={it.text} type="button" role="menuitem" className={it.danger ? 'bad' : ''} onClick={() => { setPos(null); it.run() }}><span aria-hidden="true">{it.icon}</span>{it.text}</button>)}
+          </div>
+        </div>, document.body)}
+    </>
+  )
+}
 
 // ── Bulk import: paste or open a CSV / Excel-saved text file, check every row, then add the good ones ──────
 function ImportDialog({ existing, session, user, onClose, onDone }) {
@@ -654,7 +709,8 @@ function RemindPanel({ forms, reminders, onSend, onClose, lastDate }) {
     reminders.forEach(x => { if (x.kind === 'not_back' && (!m[x.form_id] || x.sent_at > m[x.form_id])) m[x.form_id] = x.sent_at })
     return m
   }, [reminders])
-  const recent = id => lastBy[id] && Date.now() - new Date(lastBy[id]).getTime() < 2 * 86400000
+  const [now] = useState(() => Date.now())   // fixed when the panel opens
+  const recent = id => lastBy[id] && now - new Date(lastBy[id]).getTime() < 2 * 86400000
   const list = [...forms].filter(r => !hideRecent || !recent(r.id)).sort((a, b) => String(a.taken_on).localeCompare(String(b.taken_on)) || String(a.form_no).localeCompare(String(b.form_no), undefined, { numeric: true }))
   return createPortal(
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(8,20,45,.55)', backdropFilter: 'blur(4px)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
@@ -755,6 +811,31 @@ function HistoryBox({ formId }) {
 }
 
 const FC_CSS = `
+.fc .fc-fold{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border:1px solid ${LINE};border-radius:14px;padding:11px 16px;margin-bottom:10px;cursor:pointer;box-shadow:0 8px 22px -20px rgba(19,42,79,.5)}
+.fc .fc-fold:hover{border-color:${PX.goldLine};background:${PX.goldBg}}
+.fc .fc-fold:focus-visible{outline:3px solid rgba(184,146,58,.45);outline-offset:2px}
+.fc .fc-fold-t{font-weight:800;font-size:13.5px;color:${NAVY};white-space:nowrap}
+.fc .fc-fold-s{display:flex;gap:6px;flex-wrap:wrap;flex:1 1 220px;min-width:0}
+.fc .fc-fold-a{font-size:12px;font-weight:700;color:${PX.sub};white-space:nowrap;margin-left:auto}
+.fc .fc-chip{display:inline-block;padding:3px 10px;border-radius:99px;font-size:11.5px;font-weight:700;background:${PX.tint};color:${PX.ink2};border:1px solid ${LINE};max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fc .fc-chip.ok{background:${PX.okBg};color:${PX.ok};border-color:#bfe3cf}
+.fc .fc-chip.warn{background:${PX.warnBg};color:${PX.warn};border-color:#f3dcae}
+.fc-menu-bg{position:fixed;inset:0;z-index:450}
+.fc-menu{font-family:${PX.sans};min-width:250px;background:#fff;border:1px solid ${LINE};border-radius:12px;padding:6px;box-shadow:0 18px 40px -12px rgba(8,20,45,.35);display:flex;flex-direction:column}
+.fc-menu button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13.5px;line-height:1.2;font-family:inherit;color:${NAVY};min-height:20px}
+.fc-menu button:hover,.fc-menu button:focus-visible{background:${PX.goldBg}}
+.fc-menu button.bad{color:${PX.bad}}
+.fc-menu button.bad:hover{background:${PX.badBg}}
+.fc .fc-no{white-space:nowrap}
+.fc .fc-table th{white-space:nowrap}
+.fc .fc-table td{vertical-align:middle}
+.fc .fc-table .fc-acts{flex-wrap:nowrap}
+.fc .fc-table tbody tr:hover{background:${PX.tint}}
+.fc-todo{font-family:${PX.sans};margin:0;padding:10px 22px;font-size:12.5px;border-bottom:1px solid ${LINE};display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.fc-todo.ok{background:${PX.okBg};color:${PX.ok};font-weight:700}
+.fc-todo.warn{background:${PX.warnBg};color:${PX.warn}}
+.fc-todo b{margin-right:4px}
+.fc-todo .fc-chip{display:inline-block;padding:3px 10px;border-radius:99px;font-size:11.5px;font-weight:700;border:1px solid #f3dcae;background:#fff;color:${PX.warn};max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fc .fc-wa-prompt{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .fc .fc-ico.wa{color:#15803D}
 .fc .fc-wa-links{background:#fff;border:1px solid ${LINE};border-radius:14px;margin-bottom:12px;overflow:hidden}
@@ -812,7 +893,7 @@ const FC_CSS = `
 .fc .fc-search{display:flex;align-items:center;gap:8px;flex:1 1 240px;min-width:0;height:42px;padding:0 13px;border:1px solid ${PX.line};border-radius:12px;background:${PX.tint}}
 .fc .fc-search input{flex:1;min-width:0;border:0;background:none;font-size:14px;color:${PX.ink};outline:none}
 .fc .fc-search:focus-within{border-color:${PX.gold};box-shadow:0 0 0 4px rgba(184,146,58,.16);background:#fff}
-.fc .fc-f{width:auto;height:42px;padding:0 12px}
+.fc .fc-f{width:auto;max-width:148px;height:42px;padding:0 10px}
 .fc .px-btn{height:42px}
 .fc .px-btn.ghost.on{border-color:${PX.gold};background:${PX.goldBg}}
 .fc .fc-green{background:linear-gradient(180deg,#16955f,${PX.ok})}
@@ -829,8 +910,8 @@ const FC_CSS = `
 .fc .fc-faint{color:${PX.faint}}
 .fc .fc-nopay{color:${PX.bad};font-weight:800;font-size:12px}
 .fc .fc-wait{color:${PX.warn};font-weight:700}
-.fc .fc-det{margin-top:5px;display:inline-block;padding:3px 9px;border-radius:8px;border:1px dashed ${PX.gold};background:${PX.goldBg};color:#7a5a12;font:700 11px/1.3 ${PX.sans};cursor:pointer}
-.fc .fc-det.full{border:1px solid #bfe3cf;background:${PX.okBg};color:${PX.ok}}
+.fc .fc-det{margin-top:3px;display:inline-block;padding:0;border:0;background:none;color:${PX.warn};font:700 11.5px/1.3 ${PX.sans};cursor:pointer;text-decoration:underline dotted}
+.fc .fc-det.full{color:${PX.ok};text-decoration:none}
 .fc .fc-pill{display:inline-block;padding:4px 10px;border-radius:99px;font-weight:700;font-size:11.5px;white-space:nowrap;border:1px solid}
 .fc .fc-acts{display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:wrap}
 .fc .fc-act{height:36px;padding:0 14px;border-radius:10px;border:0;font:700 13px/1 ${PX.sans};cursor:pointer;color:#fff;white-space:nowrap;transition:transform .1s,filter .1s}
@@ -918,6 +999,8 @@ function FormEditor({ row, busy, onSave, onClose, canWrite = false }) {
     const m = await onSave({ ...v, details: det }); if (m) setErr(m)
   }
   const done = detailsDone({ ...v, details: d })
+  // What is still needed before this form can be saved (the same rules as Save), updated as you type.
+  const todo = validateForm({ ...v, session: v.session || FORM_SESSION }, []).errors.flatMap(e => (/^Please fill: /.test(e) ? e.replace(/^Please fill: /, '').replace(/\.$/, '').split(', ') : [e]))
   return createPortal(
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(8,20,45,.55)', backdropFilter: 'blur(4px)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
       <form onSubmit={submit} onClick={e => e.stopPropagation()} style={{ fontFamily: PX.sans, background: '#fff', borderRadius: 20, width: 'min(760px, 100%)', maxHeight: '94vh', overflowY: 'auto', boxShadow: '0 30px 80px -20px rgba(8,20,45,.6)' }}>
@@ -925,10 +1008,13 @@ function FormEditor({ row, busy, onSave, onClose, canWrite = false }) {
           <div>
             <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.16em', textTransform: 'uppercase', color: PX.goldLt }}>Entrance test application form · 2027-28</div>
             <div style={{ fontFamily: PX.serif, fontSize: 22, fontWeight: 600, marginTop: 2 }}>{row.id ? `Form ${row.form_no}` : 'Form taken'}{ro ? ' · view only' : ''}</div>
-            <div style={{ fontSize: 12, color: 'rgba(255,255,255,.7)', marginTop: 3 }}>Main details filled: {done.filled} of {done.of}</div>
+            <div style={{ fontSize: 12, color: 'rgba(255,255,255,.7)', marginTop: 3 }}>Main details filled: {done.filled} of {done.of}{!ro && <> · <b style={{ color: todo.length ? PX.goldLt : '#86efac' }}>{todo.length ? `${todo.length} still needed` : 'ready to save'}</b></>}</div>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" style={{ width: 38, height: 38, borderRadius: 12, background: 'rgba(255,255,255,.1)', border: '1px solid rgba(255,255,255,.25)', color: '#fff', fontSize: 16, cursor: 'pointer', flexShrink: 0 }}>✕</button>
         </div>
+        {!ro && (todo.length
+          ? <div className="fc-todo warn" role="status"><b>Still needed to save ({todo.length}):</b>{todo.map(t => <span key={t} className="fc-chip warn" title={t}>{t}</span>)}</div>
+          : <div className="fc-todo ok" role="status">✓ Everything needed is filled. Press Save form.</div>)}
         <fieldset disabled={ro} style={{ border: 0, margin: 0, padding: '0 0 10px', minWidth: 0 }}>
           <Sec n="1" title="Form & course" sub="Course ticked on page 1 of the form">
             <L t="Form number *"><input style={inp} value={v.form_no} onChange={set('form_no')} required /></L>
