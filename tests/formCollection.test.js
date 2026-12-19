@@ -276,3 +276,48 @@ test('update bar: a new deploy is noticed from the entry file name in index.html
   assert.equal(isNewVersion('/assets/index-AbC123.js', '/assets/index-AbC123.js'), false)
   assert.equal(isNewVersion('/assets/index-AbC123.js', ''), false)
 })
+
+// ── After submission: the form and its entrance application stay in step (Dec 12 2026 audit) ──────────────────
+test('a Free / waived form is waived on the entrance test too, and the WhatsApp no. stands in for a missing mobile', async () => {
+  const c = candidateFromForm(f({ status: 'Verified', phone: '', pay_mode: 'Free / waived', fee_paid: 0, details: { whatsapp: '98620 11111' } }), { exam: { id: 'e1' }, roll: 1, applicationNo: 'CE270001', feeSettled: false })
+  assert.equal(c.fee_status, 'Waived')
+  assert.equal(c.phone, '9862011111')
+})
+
+test('a form with a roll number cannot move between the Common Entrance Test and the Foundation OOPT', async () => {
+  const { testSwitchBlocked } = await import('../src/lib/formCollection.js')
+  assert.match(testSwitchBlocked(f({ course: 'Sainik' }), f({ course: 'Foundation' }), true), /Common Entrance Test/)
+  assert.equal(testSwitchBlocked(f({ course: 'Sainik' }), f({ course: 'Navodaya' }), true), '')
+  assert.equal(testSwitchBlocked(f({ course: 'Sainik' }), f({ course: 'Foundation' }), false), '')
+})
+
+test('editing a form updates only what changed on its entrance application', async () => {
+  const { candidateSync } = await import('../src/lib/formCollection.js')
+  const cand = { id: 9, student_name: 'A Singh', phone: '9862012345', school: 'Sample School', class_studying: 'Class 5', status: 'Hall Ticket Issued', reg_details: { form_no: 'F-0001', form_session: '2027-28', course: 'Sainik' } }
+  const form = f({ phone: '9862012345', school: 'Sample School', current_class: 'Class 5' })
+  assert.deepEqual(candidateSync(form, cand), {})
+  const p = candidateSync({ ...form, student_name: 'A Kumar Singh', course: 'Navodaya', details: { dob: '2016-01-02' } }, cand)
+  assert.equal(p.student_name, 'A Kumar Singh')
+  assert.equal(p.dob, '2016-01-02')
+  assert.equal(p.reg_details.course, 'Navodaya')
+  assert.equal(p.status, undefined)
+})
+
+test('a paper form finds the online application of the same child, but not one already tied to another form', async () => {
+  const { findTwinCandidate } = await import('../src/lib/formCollection.js')
+  const cands = [{ id: 5, exam_id: 1, student_name: 'a  singh', phone: '+91 98620 12345', source: 'online' }, { id: 6, exam_id: 2, student_name: 'A Singh', phone: '9862012345' }]
+  const form = f({ id: 1, phone: '9862012345' })
+  assert.equal(findTwinCandidate(form, cands, 1, [form])?.id, 5)
+  assert.equal(findTwinCandidate(form, cands, 1, [form, f({ id: 2, candidate_id: '5' })]), null)
+  assert.equal(findTwinCandidate(f({ phone: '9000000000' }), cands, 1), null)
+})
+
+test('cancelling a form withdraws its candidate; un-cancelling brings back only what the form withdrew', async () => {
+  const { cancelPatch } = await import('../src/lib/formCollection.js')
+  const out = cancelPatch(f({ status: 'Verified' }), f({ status: 'Cancelled' }), { status: 'Hall Ticket Issued', remarks: '' })
+  assert.equal(out.status, 'Disqualified')
+  assert.match(out.remarks, /^Form cancelled \(F-0001\)/)
+  assert.deepEqual(cancelPatch(f({ status: 'Cancelled' }), f({ status: 'Verified' }), { status: 'Disqualified', remarks: out.remarks }), { status: 'Registered', remarks: null })
+  assert.equal(cancelPatch(f({ status: 'Cancelled' }), f({ status: 'Verified' }), { status: 'Disqualified', remarks: 'UFM: copying' }), null)
+  assert.equal(cancelPatch(f({ status: 'Verified' }), f({ status: 'Verified' }), { status: 'Registered' }), null)
+})
