@@ -4,7 +4,7 @@ import { STMT_LINE } from './statementQuestions.js'
 
 // "Match List-I with List-II" — its rows are lettered A. B. C. D. just like options. They belong to the stem when a second A–D set (the real options) follows.
 export const MATCH_CUE = /\bmatch\b|list[\s-]*(?:i|1)\b/i
-export const isMatchRow = l => /^[A-D]\s*[.):]\s*\S/.test(l)
+export const isMatchRow = l => /^\(?[A-Da-d]\s*[.):]\s*\S/.test(l)   // "A. …", "(a) …" — a Word table's cells come out as "(a) 12.5%" then "(i) 3/4"
 
 // One pasted question (question text, then options A–D, optional "Ans: B") → card fields, or null if it has no options.
 export function splitPastedQuestion(text) {
