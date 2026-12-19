@@ -134,3 +134,34 @@ Answer: A. 1-D, 2-C, 3-B, 4-A
   assert.equal(questions[2].answer, 'A')
   assert.equal(questions[3].option_b, 'Mumbai Port')
 })
+
+test('Match the following from a Word table: "(a) …" / "(i) …" cell lines stay in the question, not in the options', () => {
+  // a Word table comes out one cell per line: header cells, then (a) row, (i) row, (b) row, (ii) row …
+  const text = `19. Match List-I with List-II:
+List-I
+List-II
+(a) 12.5%
+(i) 3/4
+(b) 75%
+(ii) 1/8
+(c) 60%
+(iii) 1/20
+(d) 5%
+(iv) 3/5
+A) (a)-(i), (b)-(ii), (c)-(iii), (d)-(iv)
+B) (a)-(ii), (b)-(iv), (c)-(i), (d)-(iii)
+C) (a)-(iii), (b)-(i), (c)-(iv), (d)-(ii)
+D) (a)-(ii), (b)-(i), (c)-(iv), (d)-(iii)
+Answer: D`
+  const { questions, errors } = parseQuestions(text)
+  assert.deepEqual(errors, [])
+  assert.match(questions[0].question, /\(a\) 12\.5%\n\(i\) 3\/4\n\(b\) 75%\n\(ii\) 1\/8\n\(c\) 60%\n\(iii\) 1\/20\n\(d\) 5%\n\(iv\) 3\/5$/)
+  assert.equal(questions[0].option_a, '(a)-(i), (b)-(ii), (c)-(iii), (d)-(iv)')
+  assert.equal(questions[0].option_d, '(a)-(ii), (b)-(i), (c)-(iv), (d)-(iii)')
+  const f = splitPastedQuestion(text.replace('19. ', ''))
+  assert.match(f.question, /\(d\) 5%\n\(iv\) 3\/5$/)
+  assert.equal(f.a, '(a)-(i), (b)-(ii), (c)-(iii), (d)-(iv)')
+  // ordinary lowercase (a)–(d) options on a question that merely says "match" are still options
+  const o = parseQuestions(`2. Which pair is a correct match?\n(a) Sun - Star\n(b) Moon - Planet\n(c) Earth - Star\n(d) Mars - Star\nAns: A`)
+  assert.equal(o.questions[0].option_a, 'Sun - Star')
+})
