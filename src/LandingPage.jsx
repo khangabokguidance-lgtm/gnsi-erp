@@ -22,6 +22,9 @@ import { QuickServices, AdmissionsBanner, CbtFlashBar, HostelTab, AlumniTab, Car
 import { BrochureBand, BROCHURE_PDF } from './LandingBrochure';
 // The CBT "Live now" pop-up (CbtOpenNote) is no longer shown here; the admission ad takes its place.
 import AdmissionAdPopup from './AdmissionAdPopup';
+// Admission bar on top of every public page (its pop-up opens from the bar's buttons).
+import AdmissionAd from './AdmissionAd';
+import { buildAd } from './lib/admissionAd';
 import { CreativeFX, LegacySection, JourneySection, BackToTop } from './LandingCreative';
 import MegaMenu, { MenuButton } from './LandingMenu';
 import MajesticFooter from './LandingFooter';
@@ -870,16 +873,23 @@ export default function LandingPage({ onLogin }) {
   // Website Manager settings (see buildSite above). Shares the 'stats'
   // cache entry, so this adds no extra request.
   const [siteCfg, setSiteCfg] = useState({});
+  const [siteCfgReady, setSiteCfgReady] = useState(false);
   useEffect(() => {
     let alive = true;
     cachedFetch('stats', getStats)
       .then((cfg) => { if (alive && cfg) setSiteCfg(cfg); })
-      .catch(() => {});
-    return () => { alive = false; };
+      .catch(() => {})
+      .finally(() => { if (alive) setSiteCfgReady(true); });
+    // A slow network must not hold the admission ad back: show it with the
+    // built-in content after 3 s, and let the saved settings replace it when they arrive.
+    const t = setTimeout(() => { if (alive) setSiteCfgReady(true); }, 3000);
+    return () => { alive = false; clearTimeout(t); };
   }, []);
   const [fontStep, setFontStep] = useState(0);
   const [hiContrast, setHiContrast] = useState(false);
   const site = useMemo(() => buildSite(siteCfg), [siteCfg]);
+  // Admission bar (AdmissionAd.jsx). While it is on, the older admissions strip is not shown.
+  const adOn = useMemo(() => buildAd(siteCfg).on, [siteCfg]);
 
   // Government-portal style theme (set Website → Settings → "Site Theme" to `classic` to turn off).
   useEffect(() => {
@@ -1206,8 +1216,8 @@ export default function LandingPage({ onLogin }) {
     if (alreadyShown) return;
     let timer;
     const show = () => {
-      // Don't stack on top of the admission ad: wait until it is closed.
-      if (document.querySelector('.ad27-ov')) { timer = setTimeout(show, 4000); return; }
+      // Don't stack on top of an admission ad pop-up: wait until it is closed.
+      if (document.querySelector('.ad27-ov, .aad-ov')) { timer = setTimeout(show, 4000); return; }
       setPosterState('popup');
       try { sessionStorage.setItem('gnsi_poster_shown', '1'); } catch (err) { /* ignore */ }
     };
@@ -1317,7 +1327,7 @@ export default function LandingPage({ onLogin }) {
       if (e.target.closest(
         '.sec-grid-wrap, .hero, .lx-services, .lx-search-ov, nav, .mob-menu, .lb-overlay, ' +
         '.pd-overlay, .poster-overlay, .poster-badge, footer, .cta-block, ' +
-        '#stickyBar, [role="dialog"], [aria-modal="true"]'
+        '#stickyBar, .aad-bar, .aad-ov, [role="dialog"], [aria-modal="true"]'
       )) return;
       goToTab('home');
     };
@@ -2163,6 +2173,9 @@ window.submitGrievance = async () => {
     rel="stylesheet"
   />
   <div id="sp" />
+  {/* ADMISSION ADVERTISEMENT — top bar; its poster & video pop-up opens from the bar.
+      The automatic pop-up on this page is AdmissionAdPopup (below the nav). */}
+  <AdmissionAd cfg={siteCfgReady ? siteCfg : null} />
   {/* LANGUAGE BAR */}
   <UtilityBar site={site} fontStep={fontStep} setFontStep={setFontStep} hiContrast={hiContrast} setHiContrast={setHiContrast} />
   {/* STICKY APPLY BAR */}
@@ -2238,7 +2251,7 @@ window.submitGrievance = async () => {
   <StaffFlashCard onLogin={onLogin} />
   <CbtFlashBar flash={site.cbtFlash} />
   <AdmissionAdPopup brochure={site.brochure} suppress={isPortalOpen || isFeeOpen || receiptCheckOpen} />
-  <AdmissionsBanner site={site} />
+  {!adOn && <AdmissionsBanner site={site} />}
   {/* TICKER */}
   <div className="ticker-wrap">
     <div className="ticker-inner">
