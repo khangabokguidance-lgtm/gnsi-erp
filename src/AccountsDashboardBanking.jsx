@@ -41,6 +41,7 @@ export const AccountsDashboardBanking = ({
   const canEdit = canEditExpenditure !== null ? canEditExpenditure : canWrite
   const [selectedTxn, setSelectedTxn] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const [flow, setFlow] = useState('All') // Income / Expenditure switcher: 'All' | 'Income' | 'Expense'
   const [incomePage, setIncomePage] = useState(1)
   const [expensePage, setExpensePage] = useState(1)
   const PAGE_SIZE = isMobile ? 10 : 15
@@ -1489,15 +1490,25 @@ export const AccountsDashboardBanking = ({
         )}
       </div>
 
+      {/* Income / Expenditure switcher — All shows both tables side by side, otherwise one full-width table */}
+      <div role="group" aria-label="Show income or expenditure" style={{ display: 'inline-flex', background: '#fff', border: '1px solid #E3E8F2', borderRadius: 999, padding: 4, margin: '0 0 16px', boxShadow: '0 1px 3px rgba(0,0,0,.05)' }}>
+        {[['All', 'All', '#1d3a78', sortedIncomeEntries.length + sortedExpenseEntries.length], ['Income', '↑ Income', '#0E7A4C', sortedIncomeEntries.length], ['Expense', '↓ Expenditure', '#AF1830', sortedExpenseEntries.length]].map(([k, l, c, n]) => (
+          <button key={k} type="button" aria-pressed={flow === k} onClick={() => setFlow(k)}
+            style={{ border: 0, cursor: 'pointer', borderRadius: 999, padding: isMobile ? '8px 12px' : '8px 20px', fontWeight: 700, fontSize: 13, background: flow === k ? c : 'transparent', color: flow === k ? '#fff' : '#55607f' }}>
+            {l} <span style={{ opacity: 0.75, fontWeight: 600 }}>{n}</span>
+          </button>
+        ))}
+      </div>
+
       {/* Transaction Ledgers — Income and Expenditure kept in separate tables */}
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
+          gridTemplateColumns: isMobile || flow !== 'All' ? '1fr' : '1fr 1fr',
           gap: '20px',
         }}
       >
-        {renderLedgerCard(sortedIncomeEntries, {
+        {flow !== 'Expense' && renderLedgerCard(sortedIncomeEntries, {
           title: '↑ Income',
           subtitle: `${sortedIncomeEntries.length} total · sorted by date`,
           accent: '#0E7A4C',
@@ -1508,7 +1519,7 @@ export const AccountsDashboardBanking = ({
           page: incomePage,
           setPage: setIncomePage,
         })}
-        {renderLedgerCard(sortedExpenseEntries, {
+        {flow !== 'Income' && renderLedgerCard(sortedExpenseEntries, {
           title: '↓ Expenditure',
           subtitle: `${sortedExpenseEntries.length} total · sorted by date`,
           accent: '#AF1830',
