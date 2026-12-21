@@ -226,6 +226,7 @@ const COURSES      = ['All','Sainik','Navodaya','Foundation','Combined Course']
 const HOSTEL_TYPES = ['All','Boarder','Day Scholar','Day Boarder']
 const STATUSES     = ['All','Active','Inactive','Passed Out','Withdrawn','Dropout']
 const GENDERS      = ['All','Male','Female']
+const shortSession = back => { const y = Number(String(getSessionYear()).slice(0, 4)) + back; return `${y}-${String(y + 1).slice(2)}` }
 const SESSIONS     = ['2024-25','2025-26','2026-27']
 const SUBJECTS     = ['Mathematics','Science','English','Social Studies','Hindi','GK','Reasoning']
 const BATCH_CAPACITY = 80
@@ -1884,8 +1885,8 @@ function BulkOperationsModal({ students, selectedIds, can, onClose, onRefresh, s
 // ─── Session Rollover Wizard ──────────────────────────────────────────────────
 function SessionRolloverWizard({ students, can, onClose, onRefresh, showToast }) {
   const [step,setStep]=useState(1)
-  const [sourceSession,setSourceSession]=useState('2024-25')
-  const [targetSession,setTargetSession]=useState('2025-26')
+  const [sourceSession,setSourceSession]=useState(shortSession(-1))   // last session → this session, not a fixed year
+  const [targetSession,setTargetSession]=useState(shortSession(0))
   const [processing,setProcessing]=useState(false)
   const eligible=students.filter(s=>sameSession(s.session,sourceSession)&&s.status==='Active'&&!sameSession(s.session,targetSession))
   const preview=eligible.map(s=>({...s,newBatch:PROMOTION_MAP[s.batch]||s.batch,newSession:targetSession}))
