@@ -20,7 +20,7 @@ import TodayIncomeBreakdown from './TodayIncomeBreakdown'
 import TodayExpenseBreakdown from './TodayExpenseBreakdown'
 import IncomeExpenditureRegister from './IncomeExpenditureRegister'
 import ExpenditureControls from './ExpenditureControls'
-import { CONTROL_DEFAULTS, EXPENSE_HEADS, isDigitalMode, validateExpenseRow, natureOf, NATURES, entryCategoryChoices, reasonProblems, isGenericText, isPlaceholderName, suggestHead, categoryKey } from './lib/expenditureRules'
+import { CONTROL_DEFAULTS, EXPENSE_HEADS, isDigitalMode, validateExpenseRow, entryCategoryChoices, isGenericText, isPlaceholderName, suggestHead, categoryKey } from './lib/expenditureRules'
 // ── Report Generator dependencies ───────────────────────────────────────────
 // npm install jspdf jspdf-autotable docx xlsx
 import jsPDF from 'jspdf'
@@ -38,7 +38,6 @@ const PAYMENT_MODES      = ['Cash', 'Bank', 'UPI', 'Card']
 const ACCOUNT_TYPES      = ['Cash A/c', '2026-27 A/c', '2025-26 A/c']
 const CHART_COLORS       = ['#1e3a6e','#16a34a','#dc2626','#f59e0b','#a7771f','#0891b2','#8a6118','#047857']
 const STATUS_OPTIONS     = ['Confirmed', 'Pending']
-const PAGE_SIZES         = [25, 50, 100]
 const RECEIPT_BUCKET     = 'account-receipts'
 
 // ── Expenditure v2: multi-level category ────────────────────────────────
@@ -292,7 +291,6 @@ const tdS        = {padding:'15px 16px',color:'#3f4a5e',fontSize:'13.5px',fontWe
 const chartCard  = {background:'linear-gradient(180deg,#ffffff,#fdfbf6)',borderRadius:20,padding:26,boxShadow:'0 1px 2px rgba(19,42,79,.05), 0 2px 4px rgba(19,42,79,.04), 0 20px 44px -24px rgba(19,42,79,.28)',border:`1px solid ${AC.line}`,borderTop:`2px solid ${AC.gold}66`,transition:'box-shadow .2s'}
 const chartTitle = {fontSize:21,fontWeight:600,color:AC.navy,marginBottom:20,marginTop:0,letterSpacing:'-0.02em',fontFamily:AC.serif}
 const smallBtn   = (bg,color)=>({backgroundColor:bg,color,border:`1px solid ${color}33`,borderRadius:999,padding:'7px 14px',fontSize:12,fontWeight:700,cursor:'pointer',transition:'transform .12s, filter .12s',fontFamily:'inherit'})
-const pgBtn      = (disabled)=>({padding:'7px 13px',borderRadius:9,border:`1px solid ${AC.line}`,cursor:disabled?'not-allowed':'pointer',fontSize:13,fontWeight:600,backgroundColor:'white',color:disabled?'#d9d2c2':AC.navy2,transition:'all .15s ease',fontFamily:'inherit'})
 
 const AC_CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&display=swap');
@@ -602,11 +600,11 @@ function Accounts({role,userId}){
 
   // ── Expenditure v2: vendor/payee tracking ────────────────────────────────
   const [vendors,       setVendors]       = useState([])
-  const [vendorsLoaded, setVendorsLoaded] = useState(false)
+  const [, setVendorsLoaded] = useState(false)
 
   // ── Accounts v3: payers / income sources ─────────────────────────────────
   const [payers,       setPayers]       = useState([])
-  const [expPayerFilter, setExpPayerFilter] = useState('All') // reused naming convention; filters the Income-side daily view if added later
+// reused naming convention; filters the Income-side daily view if added later
   const [payerDrilldown, setPayerDrilldown] = useState(null)
   // Rows for the Expenditure Day Book / Income & Expenditure tabs (rows:null while loading).
   const bookSource = useMemo(()=>({rows:loading&&!entries.length?null:entries,vendors,payers}),[loading,entries,vendors,payers])
@@ -648,7 +646,7 @@ function Accounts({role,userId}){
   // ── Expenditure v2: approval workflow ────────────────────────────────────
   const [approvalSettings, setApprovalSettings] = useState({threshold_amount:DEFAULT_APPROVAL_THRESHOLD, lower_trust_roles:DEFAULT_LOWER_TRUST_ROLES})
   const [pendingApprovals, setPendingApprovals] = useState([])   // rows from expenditure_approvals, status='pending', joined with their accounts row
-  const [approvalsLoaded,  setApprovalsLoaded]  = useState(false)
+  const [, setApprovalsLoaded]  = useState(false)
   const [approvalBusyId,   setApprovalBusyId]   = useState(null)
   const [showApprovalQueue, setShowApprovalQueue] = useState(false) // collapsed/expanded state of the always-visible header widget
 
@@ -993,23 +991,6 @@ function Accounts({role,userId}){
     window.scrollTo({top:0,behavior:'smooth'})
   }
 
-  const openDuplicate=(item)=>{
-    // A manual copy of fee income would count the same money twice.
-    if(isLinkedEntry(item)){alert(linkedEntryMsg(item)+'\n\nDuplicating it would record the same fee twice.');return}
-    if(item.type==='Income'&&!canAddIncome){alert(INCOME_ONLY_AUTOMATIC);return}
-    setEditEntry(null)
-    setRows([{
-      entry_date:today,payment_date:today,type:item.type,category:item.category,
-      sub_category:item.sub_category||'',vendor_id:item.vendor_id||'',payer_id:item.payer_id||'',
-      amount:String(item.amount),payment_mode:item.payment_mode,
-      account_type:item.account_type||'Cash A/c',
-      voucher_head:item.voucher_head||'',
-      note:item.note||'',is_recurring:false,receipt_url:'',status:'Confirmed',
-      txn_ref:'',expense_nature:item.expense_nature||'',
-    }])
-    setReceiptFile(null);setShowForm(true);setActiveTab('transactions')
-    window.scrollTo({top:0,behavior:'smooth'})
-  }
 
   const uploadReceipt=async(entryId)=>{
     if(!receiptFile)return rows[0]?.receipt_url||null
@@ -1021,17 +1002,6 @@ function Accounts({role,userId}){
     setUploadingReceipt(false);return data.publicUrl
   }
 
-  const deleteReceipt=async(item)=>{
-    if(!item.receipt_url)return
-    const path=item.receipt_url.split('/').pop()
-    await supabase.storage.from(RECEIPT_BUCKET).remove([path])
-    const ok=await mutateAccountsTable(
-      ()=>supabase.from('accounts').update({receipt_url:null}).eq('id',item.id),
-      {errorContext:'Remove receipt'}
-    )
-    if(!ok)return
-    fetchEntries()
-  }
 
   const handleSubmit=async(e)=>{
     e.preventDefault()
@@ -1161,7 +1131,6 @@ function Accounts({role,userId}){
       if(!canAddIncome&&rows.some(r=>r.type!=='Expense')){alert(INCOME_ONLY_AUTOMATIC);setSaving(false);return}
       const rowMeta=rows.filter(r=>canAddIncome||r.type==='Expense').map(r=>{
         const amt=Number(r.amount)||0
-        const isExpense=r.type==='Expense'
         const overThreshold=amt>=(Number(approvalSettings.threshold_amount)||DEFAULT_APPROVAL_THRESHOLD)
         const lowerTrust=!canWrite
         // Admin-approval gate disabled: every Expense entry saves straight
@@ -1280,41 +1249,6 @@ function Accounts({role,userId}){
     fetchDeletedRows()
   }
 
-  const handleBulkDelete=async()=>{
-    if(!isAdmin){alert('Only admin can delete transactions.');return}
-    if(!selected.size)return
-    const linkedSel=[...selected].map(id=>entries.find(e=>e.id===id)).filter(isLinkedEntry)
-    if(linkedSel.length){
-      alert(`${linkedSel.length} of the selected entries were created by Fees and can't be deleted here.\n\nUntick them (or revert them from Fees → Student Ledger) and try again.`)
-      return
-    }
-    if(!window.confirm(`Delete ${selected.size} selected transaction(s)?`))return
-    let bulkReason=''
-    if(controlsReady&&controls.require_delete_reason){
-      bulkReason=(window.prompt(`Reason for deleting these ${selected.size} entries (required):`,'')||'').trim()
-      if(bulkReason.length<4){alert('A reason of at least 4 characters is required to delete entries.');return}
-    }
-    // PHASE 6 FIX: previously no error check per-row — one failed row in the
-    // loop would silently continue to the next, and the audit log could end
-    // up recording a 'bulk_delete' for a row that was never actually updated
-    // in the database. Now each row's result is tracked and failures are
-    // reported to the user by id, without aborting the rest of the batch.
-    const failedIds=[]
-    for(const id of[...selected]){
-      const original=entries.find(e=>e.id===id)
-      const{error}=await supabase.from('accounts').update({is_soft_deleted:true,deleted_by:role,deleted_at:new Date().toISOString(),...(controlsReady&&bulkReason?{delete_reason:bulkReason}:{})}).eq('id',id)
-      if(error){
-        console.error(`Bulk delete failed for id ${id}:`,error)
-        failedIds.push(id)
-        continue
-      }
-      await writeAuditLog({action:'bulk_delete',role,targetId:id,oldValues:original})
-    }
-    if(failedIds.length){
-      alert(`${failedIds.length} of ${selected.size} deletion(s) failed (id: ${failedIds.join(', ')}). The rest were deleted successfully.`)
-    }
-    setSelected(new Set());fetchEntries();fetchDeletedRows()
-  }
 
   // ── Expenditure v2: approval queue actions ───────────────────────────────
   // Admin-only. Approving flips the underlying accounts row to Confirmed (so
@@ -1355,7 +1289,6 @@ function Accounts({role,userId}){
     setApprovalBusyId(null)
   }
 
-  const toggleSelect=(id)=>setSelected(prev=>{const n=new Set(prev);n.has(id)?n.delete(id):n.add(id);return n})
 
   const updateRow=(i,key,val)=>setRows(prev=>prev.map((r,idx)=>{
     if(idx!==i)return r
@@ -2172,8 +2105,6 @@ function Accounts({role,userId}){
     setLoadingAI(false)
   }
 
-  const toggleSort=(field)=>{if(sortField===field)setSortDir(d=>d==='asc'?'desc':'asc');else{setSortField(field);setSortDir('asc')};setPage(1)}
-  const sortArrow=(field)=>sortField===field?(sortDir==='asc'?' ▲':' ▼'):''
 
   // ── memos ─────────────────────────────────────────────────────────────
   const filteredEntries=useMemo(()=>{
@@ -2271,15 +2202,6 @@ function Accounts({role,userId}){
     else generateReportExcel(opts)
   }
 
-  const reportByAccount = useMemo(()=>{
-    const map={}
-    reportEntries.forEach(e=>{
-      const k=e.account_type||'Cash A/c'
-      if(!map[k])map[k]={account:k,income:0,expense:0}
-      if(e.type==='Income')map[k].income+=Number(e.amount);else map[k].expense+=Number(e.amount)
-    })
-    return Object.values(map)
-  },[reportEntries])
 
   // ── Weekly Income & Expenditure Report (for Admin's PA) ──────────────────
   // Independent of the manual Reports-tab filters above — always "last 7 days
@@ -2619,14 +2541,7 @@ function Accounts({role,userId}){
   // BUGFIX: excludes Pending — same reasoning as totalIncome/totalExpense
   // above; an uncleared entry hasn't actually moved money yet, so it
   // shouldn't shift a running account balance.
-  const runningBalanceMap=useMemo(()=>{
-    const sorted=[...entries].filter(e=>(e.status||'Confirmed')==='Confirmed').sort((a,b)=>a.entry_date<b.entry_date?-1:a.entry_date>b.entry_date?1:0)
-    let balance=0;const map={}
-    sorted.forEach(e=>{balance+=e.type==='Income'?Number(e.amount):-Number(e.amount);map[e.id]=balance})
-    return map
-  },[entries])
 
-  const totalPages   = Math.max(1,Math.ceil(filteredEntries.length/pageSize))
   const pagedEntries = filteredEntries.slice((page-1)*pageSize,page*pageSize)
 
   // BUGFIX: this used to compare selected.size===pagedEntries.length to
@@ -2642,8 +2557,6 @@ function Accounts({role,userId}){
   // 'pagedEntries' before initialization" at runtime once the file grew
   // large enough for the production minifier's variable-name mangling to
   // surface it as the cryptic single-letter TDZ error.)
-  const isPageFullySelected = pagedEntries.length>0 && pagedEntries.every(e=>selected.has(e.id))
-  const toggleSelectAll=()=>isPageFullySelected?setSelected(new Set()):setSelected(new Set(pagedEntries.map(e=>e.id)))
 
   // BUGFIX (audit): these six lines still used the raw inline
   // `(e.status||'Confirmed')==='Confirmed'` check rather than the shared
@@ -3036,7 +2949,6 @@ function Accounts({role,userId}){
     }
   },[fraudFlags,entries,deletedRows,isAdmin,today])
 
-  const totalFraudAlerts=isAdmin?(fraudSummary.high||0)+(fraudSummary.medium||0):0
   const pendingSuperintendentCount=isAdmin?superintendentFlags.filter(f=>!f.verified).length:0
   const superintendentFlaggedIds=useMemo(
     ()=>new Set(superintendentFlags.filter(f=>!f.verified).map(f=>f.entry_id)),
@@ -3136,18 +3048,10 @@ function Accounts({role,userId}){
   },[isAdmin,pendingSuperintendentCount,fraudSummary,recentDeletesToday,overBudgetCategories,pendingCount,unrecognizedStatusEntries,spendVelocityAlerts])
 
   const dailyGroups=useMemo(()=>groupByDate(dailyFilteredEntries,getDailyDate),[dailyFilteredEntries,getDailyDate])
-  const dailyTotalAmt=dailyFilteredEntries.reduce((s,e)=>s+Number(e.amount),0)
   const dailyCashAmt=dailyFilteredEntries.filter(e=>e.payment_mode==='Cash').reduce((s,e)=>s+Number(e.amount),0)
   const dailyBankAmt=dailyFilteredEntries.filter(e=>e.payment_mode!=='Cash').reduce((s,e)=>s+Number(e.amount),0) // all non-cash
 
   // ── responsive style helpers ───────────────────────────────────────────
-  const tabStyle=(t)=>({
-    padding: isMobile ? '7px 12px' : '8px 18px',
-    borderRadius:8, border:'none', cursor:'pointer', fontWeight:600,
-    fontSize: isMobile ? 12 : 13,
-    backgroundColor:activeTab===t?'#1e3a6e':'#f3f0e8',
-    color:activeTab===t?'white':'#5d6b82', transition:'all .15s',
-  })
   const qBtn=(key)=>({padding: isMobile ? '7px 12px' : '7px 14px',borderRadius:999,border:'none',cursor:'pointer',fontSize:isMobile?11:12,fontWeight:600,transition:'all .15s',backgroundColor:activeQuick===key?'#1e3a6e':'#f3f0e8',color:activeQuick===key?'white':'#5d6b82'})
 
   // ── responsive grid columns ────────────────────────────────────────────
@@ -3156,7 +3060,6 @@ function Accounts({role,userId}){
   const formCols        = isMobile ? '1fr' : isTablet ? 'repeat(2,minmax(0,1fr))' : 'repeat(4,1fr)'
   // roomier fields on phone/tablet: 16px text (stops iOS zoom-on-focus) and taller tap targets
   const formInput       = (isMobile||isTablet) ? {...iStyle,fontSize:16,padding:'14px 16px',minHeight:52} : iStyle
-  const filterCols      = isMobile ? '1fr' : isTablet ? 'repeat(2,1fr)' : '2fr 1fr 1fr 1fr 1fr 1fr 1fr'
   const chartGridCols   = isMobile ? '1fr' : '1fr 1fr'
   const budgetGridCols  = isMobile ? '1fr' : 'repeat(2,1fr)'
   const fraudGridCols   = isMobile ? 'repeat(2,1fr)' : 'repeat(4,1fr)'
