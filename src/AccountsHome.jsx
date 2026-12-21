@@ -138,11 +138,23 @@ function TodayDashboard({ entries, today, isConfirmed, go }) {
 }
 
 // go(tab, flow?, search?) opens a screen, optionally pre-setting the Income/Expense switch and search text.
-export default function AccountsHome({ entries = [], today, isConfirmed = () => true, go, isAdmin, canWrite, canAddEntry, onAdd, alertCount = 0 }) {
+export default function AccountsHome({ entries = [], digestItems = [], today, isConfirmed = () => true, go, isAdmin, canWrite, canAddEntry, onAdd, alertCount = 0 }) {
   return (
     <div className="ac-home">
       <style>{CSS}</style>
       {today && <TodayDashboard entries={entries} today={today} isConfirmed={isConfirmed} go={go} />}
+      {isAdmin && digestItems.length > 0 && (
+        <section className="ah-card ah-today" aria-label="Needs attention">
+          <h2 className="ah-h">📌 Needs your attention <span style={{ fontSize: 13, fontWeight: 600, color: C.muted }}>{digestItems.length} item{digestItems.length > 1 ? 's' : ''}</span></h2>
+          {digestItems.slice(0, 4).map((it, i) => (
+            <button key={i} type="button" className="ah-tile" style={{ width: '100%', flexDirection: 'row', alignItems: 'center', minHeight: 0, marginBottom: 8, borderLeft: `4px solid ${{ high: '#dc2626', medium: '#d97706' }[it.severity] || '#8a93a6'}` }} onClick={() => go(it.tab)}>
+              <span className="i">{it.icon}</span>
+              <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}><span className="t">{it.title}</span><span className="s">{it.detail}</span></span>
+            </button>
+          ))}
+          {digestItems.length > 4 && <button type="button" className="ah-adv" onClick={() => go('fraud')}>See all {digestItems.length} ›</button>}
+        </section>
+      )}
       <div className="ah-cols">
         <section className="ah-card" aria-label="Income">
           <h2 className="ah-h">💰 Income</h2>

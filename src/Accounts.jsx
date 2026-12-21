@@ -3521,7 +3521,7 @@ body:has(.ac-bottom){padding-bottom:76px}
     })()}
 
     {activeTab==='home'&&<AccountsHome
-      entries={entries} today={today} isConfirmed={isConfirmed}
+      entries={entries} digestItems={digestItems} today={today} isConfirmed={isConfirmed}
       go={(tab,f,preset)=>{ if(f) setFlow(f); setTxnPreset(preset?{...preset,_k:Date.now()}:null); setActiveTab(tab); window.scrollTo({top:0}) }}
       isAdmin={isAdmin} canWrite={canWrite} canAddEntry={canAddEntry}
       onAdd={()=>{ setActiveTab('transactions'); openAdd() }}
