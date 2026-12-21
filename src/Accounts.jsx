@@ -549,6 +549,7 @@ function Accounts({role,userId}){
   // PAYMENT-DATE FILTER FIX: Daily register can now show Income (payments) or Expense
   // Shared Income / Expenditure switcher: Transactions and Daily Book follow the same choice.
   // Daily Book shows one type at a time, so 'All' displays as Expense there.
+  const [txnPreset, setTxnPreset] = useState(null) // filters handed over from the Home search
   const [flow, setFlow] = useState('All') // 'All' | 'Income' | 'Expense'
   const rptType = flow, setRptType = setFlow // Reports 'Type' select follows the shared switcher
   const dailyTypeFilter = flow==='All'?'Expense':flow
@@ -965,6 +966,8 @@ function Accounts({role,userId}){
     setExpSubCategory('All');setExpVendorFilter('All')
     setExpDateFrom('');setExpDateTo('');setExpQuick('')
   }
+
+  useEffect(()=>{ if(activeTab!=='transactions'&&txnPreset) setTxnPreset(null) },[activeTab,txnPreset])
 
   // ── CRUD ──────────────────────────────────────────────────────────────
   const openAdd=()=>{
@@ -3518,7 +3521,8 @@ body:has(.ac-bottom){padding-bottom:76px}
     })()}
 
     {activeTab==='home'&&<AccountsHome
-      go={(tab,f,q)=>{ if(f) setFlow(f); if(q!==undefined) setSearch(q); setActiveTab(tab); window.scrollTo({top:0}) }}
+      entries={entries}
+      go={(tab,f,preset)=>{ if(f) setFlow(f); setTxnPreset(preset?{...preset,_k:Date.now()}:null); setActiveTab(tab); window.scrollTo({top:0}) }}
       isAdmin={isAdmin} canWrite={canWrite} canAddEntry={canAddEntry}
       onAdd={()=>{ setActiveTab('transactions'); openAdd() }}
       alertCount={digestItems.length}/>}
@@ -3528,6 +3532,8 @@ body:has(.ac-bottom){padding-bottom:76px}
     {/* ══ TAB: TRANSACTIONS ══ */}
 {activeTab==='transactions'&&(
   <AccountsDashboardBanking
+    key={txnPreset?._k||0}
+    initialFilters={txnPreset}
     entries={entries}
     fraudFlags={fraudFlags}
     budgets={budgets}
