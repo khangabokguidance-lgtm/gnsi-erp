@@ -16,6 +16,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { sameSession } from './lib/sessionMove'
 import { NavIcon } from './navIcons'
 import { PremiumStyles, PremiumHero } from './premiumUI'
 import { createPortal } from 'react-dom'
@@ -3873,7 +3874,7 @@ function SessionManager({ onChanged, darkMode, apps = [] }) {
     setErr('')
     const name = newName.trim()
     if (!validateSessionName(name)) { setErr('Session name must be in the form YYYY-YYYY, e.g. 2027-2028'); return }
-    if (sessions.some(s => s.session_name === name)) { setErr(`Session "${name}" already exists`); return }
+    if (sessions.some(s => sameSession(s.session_name, name))) { setErr(`Session "${name}" already exists`); return }
     setBusyId('new')
     const { error } = await supabase.from('admission_sessions').insert({
       session_name: name,
@@ -4470,7 +4471,7 @@ export default function Admissions({ onNavigate } = {}) {
     const q = search.toLowerCase()
     let list = apps.filter(a => {
       const matchStatus  = filterStatus  === 'All' || a.status      === filterStatus
-      const matchSession = filterSession === 'All' || a.session     === filterSession
+      const matchSession = filterSession === 'All' || sameSession(a.session, filterSession)
       const matchCourse  = filterCourse  === 'All' || a.course      === filterCourse
       const matchSubtype = filterSubtype === 'All' || canonicalBatch(a.subtype) === filterSubtype
       const matchHostel  = filterHostel  === 'All' || a.hostel_type === filterHostel
@@ -5003,7 +5004,7 @@ export default function Admissions({ onNavigate } = {}) {
 
   // Header card + KPI strip count the session being viewed, so their numbers match the list under them
   // (they used to count every session while the list was already filtered to one).
-  const scopedApps = filterSession === 'All' ? apps : apps.filter(a => a.session === filterSession)
+  const scopedApps = filterSession === 'All' ? apps : apps.filter(a => sameSession(a.session, filterSession))
   const byStatus = {}
   ADM_STATUSES.forEach(s => byStatus[s]=0)
   scopedApps.forEach(a => byStatus[a.status] = (byStatus[a.status]||0)+1)

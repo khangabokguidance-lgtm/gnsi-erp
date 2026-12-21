@@ -2,6 +2,7 @@
 //  GNSI Portal — Course Management Module (Mobile-Responsive)
 // ============================================================
 
+import { getSessionYear } from './feeEngine'
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { supabase } from "./supabase";
 import { isAdminRole } from "./roles";
@@ -342,7 +343,7 @@ function BatchesSection({ courseData, isMobile, isAdmin }) {
   const [courseFilter,  setCourseFilter]  = useState("All");
 
   const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const emptyForm = { batch_name: "", course: "", subtype: "", class_name: "", hostel_type: "", session_year: "2025-2026", start_time: "", end_time: "", days: [], start_date: "", end_date: "", teacher_name: "", room: "", capacity: "", status: "Active" };
+  const emptyForm = { batch_name: "", course: "", subtype: "", class_name: "", hostel_type: "", session_year: getSessionYear(), start_time: "", end_time: "", days: [], start_date: "", end_date: "", teacher_name: "", room: "", capacity: "", status: "Active" };
   const [form, setForm] = useState(emptyForm);
 
   const openAdd  = () => { setEditing(null); setForm(emptyForm); setErr(null); setShowModal(true); };
