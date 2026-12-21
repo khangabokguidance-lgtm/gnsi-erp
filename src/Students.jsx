@@ -3,6 +3,7 @@
 // Preserves all logic, security fixes, and mobile patches from original
 // Only the visual layer is replaced.
 
+import { sameSession } from './lib/sessionMove'
 import { printFeeReceipt } from './premiumReceipt'
 import { DISTRICT_OPTIONS, CASTES } from './lib/studentFields'
 import { CertificateDialog } from './certificateKit'
@@ -1886,9 +1887,9 @@ function SessionRolloverWizard({ students, can, onClose, onRefresh, showToast })
   const [sourceSession,setSourceSession]=useState('2024-25')
   const [targetSession,setTargetSession]=useState('2025-26')
   const [processing,setProcessing]=useState(false)
-  const eligible=students.filter(s=>s.session===sourceSession&&s.status==='Active'&&s.session!==targetSession)
+  const eligible=students.filter(s=>sameSession(s.session,sourceSession)&&s.status==='Active'&&!sameSession(s.session,targetSession))
   const preview=eligible.map(s=>({...s,newBatch:PROMOTION_MAP[s.batch]||s.batch,newSession:targetSession}))
-  const alreadyRolled=students.filter(s=>s.session===targetSession).length
+  const alreadyRolled=students.filter(s=>sameSession(s.session,targetSession)).length
 
   const runRollover=async()=>{
     if(!can.write){showToast('No permission',T.red);return}
@@ -2462,7 +2463,7 @@ function ReportGeneratorModal({ students, feeData, attData, examData, houseOptio
     if (rf.hostel.length  && !rf.hostel.includes(s.hostel_type)) return false
     if (rf.status.length  && !rf.status.includes(s.status))      return false
     if (rf.gender.length  && !rf.gender.includes(s.gender))       return false
-    if (rf.session.length && !rf.session.includes(s.session))     return false
+    if (rf.session.length && !rf.session.some(x=>sameSession(x,s.session)))     return false
     if (rf.gccMin && Number(s.gcc_no) < Number(rf.gccMin)) return false
     if (rf.gccMax && Number(s.gcc_no) > Number(rf.gccMax)) return false
     if (rf.ageMin) { const a=getAge(s.dob); if (a==null||a<Number(rf.ageMin)) return false }
@@ -4877,7 +4878,7 @@ function CourseDatabase({ students, attData, examData, feeData, can, isMobile, o
       if (hostelF !== 'All' && (s.hostel_type || 'Day Scholar') !== hostelF) return false
       if (genderF !== 'All' && s.gender !== genderF) return false
       if (houseF !== 'All' && s.house !== houseF) return false
-      if (sessionF !== 'All' && s.session !== sessionF) return false
+      if (sessionF !== 'All' && !sameSession(s.session, sessionF)) return false
       if (duesOnly && !(Number(feeData?.[s.id]?.dues || 0) > 0)) return false
       if (t && ![s.name, s.gcc_no, s.father_name, s.mother_name, s.phone, s.house, s.batch].some(v => String(v ?? '').toLowerCase().includes(t))) return false
       return true
@@ -5715,7 +5716,7 @@ const effectiveCols = visibleCols.filter(col => {
     if(filterHostel!=='All'&&s.hostel_type!==filterHostel)return false
     if(filterHouse!=='All'&&s.house!==filterHouse)return false
     if(filterGender!=='All'&&s.gender!==filterGender)return false
-    if(filterSession!=='All'&&s.session!==filterSession)return false
+    if(filterSession!=='All'&&!sameSession(s.session,filterSession))return false
     if(filterBatch!=='All'&&canonicalBatch(s.batch)!==filterBatch)return false
     if(gccMin&&Number(s.gcc_no)<Number(gccMin))return false
     if(gccMax&&Number(s.gcc_no)>Number(gccMax))return false
