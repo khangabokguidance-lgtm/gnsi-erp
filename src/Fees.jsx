@@ -39,7 +39,7 @@ import {
   // below and the Pending Approvals tab.
   requestFeeActionRequest, approveFeeActionRequest, rejectFeeActionRequest,
   COURSE_RATES,
-  PAY_MODES, MONTHS_LIST, CURRENT_YEAR,
+  PAY_MODES, MONTHS_LIST, CURRENT_YEAR, clearFeeRateCache,
 } from './feeEngine'
 import { getDuesForStudents, getStudentDues } from './feeDues'
 import { buildAllLedgers } from './feeLedgerBulk'
@@ -4678,6 +4678,14 @@ export default function Fees() {
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- loads every fee table on mount
   useEffect(() => { loadAll() }, [])
+  // A hostel type / course change made on another page (Students, Course / Mode Change) must show here without a manual refresh.
+  useEffect(() => {
+    let t
+    const h = () => { clearTimeout(t); t = setTimeout(() => { clearFeeRateCache(); loadAll() }, 400) }
+    window.addEventListener('gnsi:students-updated', h)
+    return () => { clearTimeout(t); window.removeEventListener('gnsi:students-updated', h) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // ── Backfill: bulk-fill blank "Collected By" on existing rows ───────────
   // Forward-going, handleSave/handleRazorpayCollect already require

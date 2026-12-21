@@ -108,6 +108,7 @@ export default function CourseModeChange({ students = [], isAdmin, currentUser, 
 
   const done = (t, next) => {
     setMsg({ ok: true, t }); setReload(n => n + 1); clearCourseHistoryCache(); onChanged?.()
+    try { window.dispatchEvent(new CustomEvent('gnsi:students-updated', { detail: { type: 'course_mode_change' } })) } catch { /* other pages refresh on their next load */ }
     if (next) setStu(s => s ? { ...s, ...next } : s)
     setToType(''); setToCourse(''); setToBatch(''); setFrom(''); setReason('')
   }
