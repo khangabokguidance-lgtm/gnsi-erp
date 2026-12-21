@@ -31,6 +31,8 @@ export const AccountsDashboardBanking = ({
   canEditExpenditure = null, // if not passed, falls back to canWrite (backward compatible)
   fmt = (n) => `₹${Number(n).toLocaleString('en-IN')}`,
   isMobile = false,
+  flow: flowProp = null, // optional: shared Income/Expense switcher state from Accounts
+  onFlowChange = null,
   openEdit = () => {},
   handleDelete = () => {},
   vendors = [],
@@ -41,7 +43,9 @@ export const AccountsDashboardBanking = ({
   const canEdit = canEditExpenditure !== null ? canEditExpenditure : canWrite
   const [selectedTxn, setSelectedTxn] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
-  const [flow, setFlow] = useState('All') // Income / Expenditure switcher: 'All' | 'Income' | 'Expense'
+  const [localFlow, setLocalFlow] = useState('All') // Income / Expenditure switcher: 'All' | 'Income' | 'Expense'
+  const flow = flowProp ?? localFlow
+  const setFlow = onFlowChange ?? setLocalFlow
   const [incomePage, setIncomePage] = useState(1)
   const [expensePage, setExpensePage] = useState(1)
   const PAGE_SIZE = isMobile ? 10 : 15

@@ -546,7 +546,11 @@ function Accounts({role,userId}){
   const [dailyModeFilter,  setDailyModeFilter]  = useState('All')
   const [voucherHead,      setVoucherHead]      = useState('')
   // PAYMENT-DATE FILTER FIX: Daily register can now show Income (payments) or Expense
-  const [dailyTypeFilter,  setDailyTypeFilter]  = useState('Expense')
+  // Shared Income / Expenditure switcher: Transactions and Daily Book follow the same choice.
+  // Daily Book shows one type at a time, so 'All' displays as Expense there.
+  const [flow, setFlow] = useState('All') // 'All' | 'Income' | 'Expense'
+  const dailyTypeFilter = flow==='All'?'Expense':flow
+  const setDailyTypeFilter = setFlow
 
   // ── dedicated Daily Expenditure tab (separate table, sits side by side with Daily/Reports) ──
   const [expSearch,     setExpSearch]     = useState('')
@@ -3493,6 +3497,8 @@ body:has(.ac-bottom){padding-bottom:76px}
             superintendentFlaggedIds={superintendentFlaggedIds}
     fmt={fmt}
     isMobile={isMobile}
+    flow={flow}
+    onFlowChange={setFlow}
     openEdit={openEdit}
             printReceiptMemo={printReceiptMemo}
     handleDelete={handleDelete}
