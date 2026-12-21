@@ -340,16 +340,12 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     const seen = new Set(ownOf(get(testNo, section)).map(dupKey))   // wording; for figure questions the options and picture too
     const isDupe = (q, i) => seen.has(dupKey(q)) || list.findIndex(z => dupKey(z) === dupKey(q)) !== i   // same wording AND same options
     const dupes = list.filter(isDupe)
-    let dupesAllowed = false   // the teacher chose to upload duplicates: do not ask again about look-alikes
     if (dupes.length) {
       const rest = list.filter((q, i) => !isDupe(q, i))
       const eg = `“${String(dupes[0].question || '').slice(0, 60)}” (${['a', 'b', 'c', 'd'].map(k => dupes[0]['option_' + k]).filter(Boolean).join(' / ').slice(0, 60)})`
-      // Duplicates are allowed on purpose when the teacher confirms: skip them, or upload everything anyway.
-      const keepAll = () => window.confirm(`${dupes.length === 1 ? 'This question is' : `${dupes.length} of these ${list.length} questions are`} already in this section (same question and options), e.g. ${eg}.\n\nUpload ${rest.length ? 'ALL ' + list.length : (dupes.length === 1 ? 'it' : 'them')} anyway, including the duplicate${dupes.length === 1 ? '' : 's'}?`)
-      if (!rest.length) { if (keepAll()) dupesAllowed = true; else { setMsg(`ℹ️ Nothing uploaded — ${dupes.length === 1 ? 'this question is' : `all ${dupes.length} questions are`} already in this section, e.g. ${eg}.`); return false } }
-      else if (window.confirm(`${dupes.length} of these ${list.length} question(s) are already in this section with the same options, e.g. ${eg}.\n\nOK = upload the other ${rest.length} and skip the duplicate${dupes.length === 1 ? '' : 's'}.\nCancel = choose to upload all ${list.length} anyway.`)) list = rest
-      else if (keepAll()) dupesAllowed = true
-      else return false
+      if (!rest.length) { setMsg(`❌ ${dupes.length === 1 ? 'This question is' : `All ${dupes.length} questions are`} already in this section (same question and options), e.g. ${eg}.`); return false }
+      if (!window.confirm(`${dupes.length} of these ${list.length} question(s) are already in this section with the same options, e.g. ${eg}.\n\nUpload the other ${rest.length} and skip the duplicate${dupes.length === 1 ? '' : 's'}?`)) return false
+      list = rest
     }
     const other = chapterRule ? await otherSeriesTexts(testNo, section) : { rows: [], texts: new Set() }
     if (chapterRule) {
@@ -358,7 +354,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       if (clash.length && !window.confirm(`${clash.length} question${clash.length === 1 ? ' is' : 's are'} already in the ${otherName} for ${tid(testNo)} · ${section}, e.g. “${clash[0].question.slice(0, 50)}”.\n\nUpload anyway? (The practice set will then repeat the paper.)`)) return false
     }
     // The same question REWORDED (same options and answer, similar wording) in this section or in the matching practice set / paper: ask first.
-    const near = dupesAllowed ? [] : findNear(list, [...ownOf(get(testNo, section)), ...other.rows])
+    const near = findNear(list, [...ownOf(get(testNo, section)), ...other.rows])
     if (near.length && !window.confirm(`${near.length} of these ${near.length === 1 ? 'looks' : 'look'} like ${near.length === 1 ? 'a question' : 'questions'} already set for ${tid(testNo)} · ${section} (${near[0].why}):\n\n“${near[0].q.question.slice(0, 70)}”\n≈ “${String(near[0].like.question).slice(0, 70)}”\n\nUpload anyway?`)) return false
     // Practice Maker: only the limit the admin set goes into the practice set. The questions that match previous-year questions best are chosen (the teacher can change that);
     // the rest go to the Institute Question bank, which only admins can see.
