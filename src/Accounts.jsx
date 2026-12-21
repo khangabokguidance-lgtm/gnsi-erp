@@ -14,6 +14,7 @@ import IncomeAnalysis from './IncomeAnalysis'
 import AuditMonitor from './AuditMonitor'
 import { TransactionsViewBanking } from './Accounts_Transactions_Banking'
 import { AccountsDashboardBanking } from './AccountsDashboardBanking'
+import AccountsHome from './AccountsHome'
 import { printAccountVoucher } from './premiumReceipt'
 import TodayIncomeBreakdown from './TodayIncomeBreakdown'
 import TodayExpenseBreakdown from './TodayExpenseBreakdown'
@@ -443,7 +444,7 @@ function Accounts({role,userId}){
   const fileInputRef = useRef(null)
 
   // tabs
-  const [activeTab, setActiveTab] = useState('analytics')
+  const [activeTab, setActiveTab] = useState('home')
   const [showIncomeWhy, setShowIncomeWhy] = useState(false)
   const [showExpenseWhy, setShowExpenseWhy] = useState(false)
 
@@ -548,6 +549,7 @@ function Accounts({role,userId}){
   // PAYMENT-DATE FILTER FIX: Daily register can now show Income (payments) or Expense
   // Shared Income / Expenditure switcher: Transactions and Daily Book follow the same choice.
   // Daily Book shows one type at a time, so 'All' displays as Expense there.
+  const [txnPreset, setTxnPreset] = useState(null) // filters handed over from the Home search
   const [flow, setFlow] = useState('All') // 'All' | 'Income' | 'Expense'
   const rptType = flow, setRptType = setFlow // Reports 'Type' select follows the shared switcher
   const dailyTypeFilter = flow==='All'?'Expense':flow
@@ -964,6 +966,8 @@ function Accounts({role,userId}){
     setExpSubCategory('All');setExpVendorFilter('All')
     setExpDateFrom('');setExpDateTo('');setExpQuick('')
   }
+
+  useEffect(()=>{ if(activeTab!=='transactions'&&txnPreset) setTxnPreset(null) },[activeTab,txnPreset])
 
   // ── CRUD ──────────────────────────────────────────────────────────────
   const openAdd=()=>{
@@ -3411,6 +3415,7 @@ function Accounts({role,userId}){
          the pills under the area switch between its related screens ── */}
     {(()=>{
       const all=[
+        {id:'home',label:'Home',group:'home'},
         {id:'transactions',label:'Transactions',group:'entries'},
         {id:'daily',label:'Daily Book',group:'entries'},
         {id:'expenditure',label:'Expenditure',group:'entries'},
@@ -3424,7 +3429,7 @@ function Accounts({role,userId}){
         {id:'budgets',label:'Budgets',group:'budgets'},
         // Accounting controls: exception report, capital/revenue view, staff advances, vendor bills, rules.
         ...(canWrite?[{id:'controls',label:'Accounting Controls',group:'audit'}]:[]),
-        ...(isAdmin?[{id:'fraud',label:'For Admin',group:'audit',badge:digestItems.length}]:[]),
+        ...(isAdmin?[{id:'fraud',label:'Alerts for Admin',group:'audit',badge:digestItems.length}]:[]),
         // Course-wise fee collection + anomaly detection across the whole ledger.
         ...(isAdmin?[{id:'audit',label:'Audit Monitor',group:'audit'}]:[]),
         // Every user's inserts/edits/deletes — admin-only visibility.
@@ -3432,12 +3437,33 @@ function Accounts({role,userId}){
         {id:'reports',label:'Reports & Exports',group:'statements'},
       ]
       const GROUPS=[
+        {id:'home',label:'Home',sub:'Income, Expenditure & Admin'},
         {id:'entries',label:'Entries',sub:'Add & review daily entries'},
         {id:'statements',label:'Statements',sub:'Reports, balance sheet, closing'},
         {id:'insights',label:'Insights',sub:'Trends, forecasts, spending'},
         {id:'budgets',label:'Budgets & Approvals',sub:'Limits and sign-off'},
         {id:'audit',label:'Audit',sub:'Alerts & activity (admin)'},
       ].filter(g=>all.some(t=>t.group===g.id))
+      // One-line plain-language help shown under the pills for the open screen.
+      const TAB_HINTS={
+        home:'Start here: pick Income or Expenditure, or search directly.',
+        transactions:'Add, search, edit and review every income and expense entry.',
+        daily:'See one day at a time — what came in and what went out.',
+        expenditure:'Expenses only: filter by vendor, category or date.',
+        iereg:'Income and expenditure side by side for a chosen period.',
+        reconciliation:'Check that the books match fee and bank records.',
+        balancesheet:'Assets, liabilities and balance at a glance.',
+        analytics:'Charts and totals — how the money is moving.',
+        income:'Where income comes from, by course, category and month.',
+        forecast:'Expected income and expenses for the coming months.',
+        staffspend:'How much each staff member has spent or is accountable for.',
+        budgets:'Set spending limits and approve over-limit requests.',
+        controls:'Exceptions, staff advances, vendor bills and rules.',
+        fraud:'Unusual entries that need an admin to look at them.',
+        audit:'Course-wise fee collection and anomaly checks.',
+        timeline:'Who added, changed or deleted what, and when.',
+        reports:'Download or print statements as PDF, Excel or Word.',
+      }
       const current=all.find(t=>t.id===activeTab)||all[0]
       const grp=current.group
       const groupBadge=g=>all.filter(t=>t.group===g).reduce((n,t)=>n+(t.badge||0),0)
@@ -3455,7 +3481,7 @@ body:has(.ac-bottom){padding-bottom:76px}
 .ac-nb .ac-badge{position:absolute;top:0;right:calc(50% - 28px)}`}</style>
               {GROUPS.map(g=>{
                 const on=g.id===grp, b=groupBadge(g.id)
-                const icon={entries:'accounts',statements:'reports',insights:'pulse',budgets:'stamp',audit:'shield'}[g.id]
+                const icon={home:'home',entries:'accounts',statements:'reports',insights:'pulse',budgets:'stamp',audit:'shield'}[g.id]
                 return (
                   <button key={g.id} type="button" role="tab" aria-selected={on} className={'ac-nb'+(on?' on':'')}
                     onClick={()=>{ if(!on) setActiveTab(all.find(t=>t.group===g.id).id); window.scrollTo({top:0}) }}>
@@ -3489,15 +3515,25 @@ body:has(.ac-bottom){padding-bottom:76px}
               </button>
             ))}
           </nav>
+          {TAB_HINTS[current.id]&&<p className="ac-hint" style={{margin:'8px 4px 0',fontSize:12.5,color:AC.muted}}>{TAB_HINTS[current.id]}</p>}
         </div>
       )
     })()}
+
+    {activeTab==='home'&&<AccountsHome
+      entries={entries}
+      go={(tab,f,preset)=>{ if(f) setFlow(f); setTxnPreset(preset?{...preset,_k:Date.now()}:null); setActiveTab(tab); window.scrollTo({top:0}) }}
+      isAdmin={isAdmin} canWrite={canWrite} canAddEntry={canAddEntry}
+      onAdd={()=>{ setActiveTab('transactions'); openAdd() }}
+      alertCount={digestItems.length}/>}
 
     {activeTab==='iereg'&&<IncomeExpenditureRegister source={bookSource}/>}
 
     {/* ══ TAB: TRANSACTIONS ══ */}
 {activeTab==='transactions'&&(
   <AccountsDashboardBanking
+    key={txnPreset?._k||0}
+    initialFilters={txnPreset}
     entries={entries}
     fraudFlags={fraudFlags}
     budgets={budgets}

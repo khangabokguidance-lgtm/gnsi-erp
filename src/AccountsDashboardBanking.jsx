@@ -39,10 +39,11 @@ export const AccountsDashboardBanking = ({
   payers = [],
   onExportReport = null, // (format:'pdf'|'docx'|'excel') => void — generates a full report of all entries, independent of on-screen filters
   exportingReport = '', // '' | 'pdf' | 'docx' | 'excel' — disables buttons while generating
+  initialFilters = null, // optional preset from the Accounts Home search: { q, dateFrom, dateTo, category, mode, status, amountMin, amountMax, advanced }
 }) => {
   const canEdit = canEditExpenditure !== null ? canEditExpenditure : canWrite
   const [selectedTxn, setSelectedTxn] = useState(null)
-  const [searchQuery, setSearchQuery] = useState('')
+  const [searchQuery, setSearchQuery] = useState(initialFilters?.q || '')
   const [localFlow, setLocalFlow] = useState('All') // Income / Expenditure switcher: 'All' | 'Income' | 'Expense'
   const flow = flowProp ?? localFlow
   const setFlow = onFlowChange ?? setLocalFlow
@@ -55,15 +56,15 @@ export const AccountsDashboardBanking = ({
   // needs to narrow down by date range, category, payment mode, account,
   // status, or amount range instead of scrolling the full ledger. All
   // filters AND together with each other and with the text search above.
-  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
-  const [filterDateFrom, setFilterDateFrom] = useState('')
-  const [filterDateTo, setFilterDateTo] = useState('')
-  const [filterCategory, setFilterCategory] = useState('All')
-  const [filterMode, setFilterMode] = useState('All')
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(!!initialFilters?.advanced)
+  const [filterDateFrom, setFilterDateFrom] = useState(initialFilters?.dateFrom || '')
+  const [filterDateTo, setFilterDateTo] = useState(initialFilters?.dateTo || '')
+  const [filterCategory, setFilterCategory] = useState(initialFilters?.category || 'All')
+  const [filterMode, setFilterMode] = useState(initialFilters?.mode || 'All')
   const [filterAccount, setFilterAccount] = useState('All')
-  const [filterStatus, setFilterStatus] = useState('All')
-  const [filterAmountMin, setFilterAmountMin] = useState('')
-  const [filterAmountMax, setFilterAmountMax] = useState('')
+  const [filterStatus, setFilterStatus] = useState(initialFilters?.status || 'All')
+  const [filterAmountMin, setFilterAmountMin] = useState(initialFilters?.amountMin || '')
+  const [filterAmountMax, setFilterAmountMax] = useState(initialFilters?.amountMax || '')
 
   // Option lists built from whatever is actually present in `entries`
   // rather than a hardcoded list — so a new category or a differently
@@ -246,7 +247,8 @@ export const AccountsDashboardBanking = ({
     const q = searchQuery.trim().toLowerCase()
     return sortedEntries.filter((e) => {
       if (q) {
-        const matchesText = [e.category, e.note, e.voucher_head, e.payment_mode, e.account_type]
+        const party = (e.vendor_id && vendors.find((v) => v.id === e.vendor_id)?.name) || (e.payer_id && payers.find((x) => x.id === e.payer_id)?.name)
+        const matchesText = [e.category, e.sub_category, e.note, e.voucher_head, e.payment_mode, e.account_type, party]
           .filter(Boolean)
           .some((f) => String(f).toLowerCase().includes(q))
         if (!matchesText) return false
@@ -262,7 +264,7 @@ export const AccountsDashboardBanking = ({
       if (filterAmountMax && amt > Number(filterAmountMax)) return false
       return true
     })
-  }, [sortedEntries, searchQuery, filterDateFrom, filterDateTo, filterCategory, filterMode, filterAccount, filterStatus, filterAmountMin, filterAmountMax])
+  }, [sortedEntries, vendors, payers, searchQuery, filterDateFrom, filterDateTo, filterCategory, filterMode, filterAccount, filterStatus, filterAmountMin, filterAmountMax])
 
   const sortedIncomeEntries = useMemo(
     () => searchedEntries.filter((e) => e.type === 'Income'),
