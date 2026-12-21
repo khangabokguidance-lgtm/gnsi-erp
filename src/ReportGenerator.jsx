@@ -13,6 +13,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState, useMemo } from 'react'
+import { sameSession } from './lib/sessionMove'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { pdfLetterhead, pdfFooters, PDF_TABLE_STYLES } from './reportKit'
@@ -119,7 +120,7 @@ function useFilteredData(apps, filters) {
   return useMemo(() => {
     const { dateFrom, dateTo, session, course, status } = filters
     return apps.filter(a => {
-      if (session !== 'All' && a.session !== session) return false
+      if (session !== 'All' && !sameSession(a.session, session)) return false
       if (course  !== 'All' && a.course  !== course)  return false
       if (status  !== 'All' && a.status  !== status)  return false
       if (dateFrom && a.created_at && a.created_at.slice(0,10) < dateFrom) return false

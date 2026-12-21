@@ -9,6 +9,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from './supabase'
+import { sessionLabel, sameSession } from './lib/sessionMove'
 
 // ─── Design Tokens ────────────────────────────────────────────────────────────
 const T = {
@@ -71,7 +72,7 @@ function SessionForm({ editing, onSave, onCancel }) {
       <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12 }}>
         <div>
           <label style={lbl}>Session Name * (e.g. 2025-26)</label>
-          <input style={inp} value={form.session_name} onChange={e => set('session_name', e.target.value)} placeholder="2025-26" />
+          <input style={inp} value={form.session_name} onChange={e => set('session_name', e.target.value)} placeholder="2025-2026" />
         </div>
         <div>
           <label style={lbl}>Label</label>
@@ -225,7 +226,7 @@ export default function AdmissionSessions() {
         const { count } = await supabase
           .from('admissions')
           .select('*', { count:'exact', head:true })
-          .eq('session', s.session_name)
+          .in('session', [...new Set([sessionLabel(s.session_name), s.session_name, String(sessionLabel(s.session_name)).replace(/-\d{2}(\d{2})$/, '-$1')])])   // both spellings of the same session
         counts[s.session_name] = count ?? 0
       }))
       setAdmCounts(counts)
@@ -237,8 +238,10 @@ export default function AdmissionSessions() {
 
   const handleSave = async (form) => {
     if (!form.session_name?.trim()) { showToast('Session name required', T.rose[600]); return }
+    const sessName = sessionLabel(form.session_name)   // always the long form (2026-2027), as the Admissions manager stores it
+    if (sessions.some(x => sameSession(x.session_name, sessName) && x.id !== editing?.id)) { showToast(`Session "${sessName}" already exists`, T.rose[600]); return }
     const payload = {
-      session_name: form.session_name.trim(),
+      session_name: sessName,
       label:        form.label || null,
       start_date:   form.start_date || null,
       end_date:     form.end_date   || null,

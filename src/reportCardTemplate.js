@@ -1,6 +1,7 @@
 // Printed report card in the shared A4 receipt design (premiumReceipt.js).
 // Used by staff (Exams.jsx) and by the Parents Portal so both print the same
 // document. `getGrade(pct)` is passed in so each caller keeps its own scale.
+import { getSessionYear } from './feeEngine'
 import { receiptSheet, receiptHeader, esc } from './premiumReceipt'
 
 // ─── Report card print — same A4 design as the fee receipt (premiumReceipt.js) ─
@@ -42,7 +43,7 @@ export function buildReportCardHTML(st, subjects, subjectMaxMap, courseMax, mark
     if(sortedStudents[i].id===st.id)break;
   }
   const rankSuffix=rank===1?"st":rank===2?"nd":rank===3?"rd":"th";
-  const year = institute.academicYear||"2025-2026";
+  const year = institute.academicYear||getSessionYear();
   const exam = rcEsc(examName);
 
   const subjectRows = subjects.map((s,idx)=>{

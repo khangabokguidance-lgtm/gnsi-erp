@@ -15,7 +15,7 @@ import { clearHistory, loadHostelHistory, typeOnMonth } from './hostelHistory'
 import { loadAllCourseHistory } from './courseHistory'
 import { courseOnMonth } from './lib/courseHistory'
 import { canonicalBatch, normalizeCourse, courseOf } from './courseMap'
-import { detectFeeTypes } from './lib/feeTypeDetect'
+import { detectFeeTypes, overrideKey, hasOverride, sessionOfMonthYear } from './lib/feeTypeDetect'
 import { checkMonthlyFees } from './lib/monthlyFeeCheck'
 import { getAddonResolver } from './feeEngine'
 
@@ -156,7 +156,7 @@ export function scanWrongRatePayments({ students, structures, courseRows = [], f
   for (const r of flatRows) {
     if (!r.paid || r.reverted || !inSession(r.month, r.year, session)) continue
     const st = byGcc.get(gccKey(r.adm_app_id)); if (!st) continue
-    if (overrideGccs.has(gccKey(st.gcc_no))) continue   // a custom flat fee is set for this student
+    if (hasOverride(overrideGccs, st.gcc_no, session)) continue   // a custom flat fee is set for this student in THIS session
     check(st, 'flat', r, Number(r.amount) || 0, r.month, r.year)
   }
   // Likely wrong record: every matched payment points at ONE other type and
@@ -174,11 +174,11 @@ export async function loadFeeTypeScan({ students, courseRows, flatRows }) {
   const ids = students.length === 1 && students[0].id != null ? [String(students[0].id)] : null
   const [{ data: structures, error }, { data: ov }, beds] = await Promise.all([
     supabase.from('fee_structures').select('session_year, course, batch, hostel_type, flat_fee, course_fee'),
-    supabase.from('student_fee_overrides').select('gcc_no'),
+    supabase.from('student_fee_overrides').select('gcc_no, session_year'),
     loadActiveBeds(ids),
   ])
   if (error) throw new Error(error.message)
-  const overrideGccs = new Set((ov || []).map(o => gccKey(o.gcc_no)))
+  const overrideGccs = new Set((ov || []).map(o => overrideKey(o.gcc_no, o.session_year)))
   const resolver = await getAddonResolver()
   const rateOf = ({ session, course, batch, type, field, student }) => { const b = rateFrom(structures || [], { session, course, batch, type, field }); return b > 0 && student ? b + resolver.amount(student, session) : b }
   // A single student's bed set only holds that student, so "no bed" cannot be told from "not loaded" — treat as unknown.
@@ -191,16 +191,16 @@ export async function loadFeeTypeScan({ students, courseRows, flatRows }) {
 export async function loadMonthlyFeeScan({ students, courseRows, flatRows }) {
   const [{ data: structures, error }, { data: ov }, { map: history }, { map: courseHist }] = await Promise.all([
     supabase.from('fee_structures').select('session_year, course, batch, hostel_type, flat_fee, course_fee'),
-    supabase.from('student_fee_overrides').select('gcc_no'),
+    supabase.from('student_fee_overrides').select('gcc_no, session_year'),
     loadHostelHistory(),
     loadAllCourseHistory(),
   ])
   if (error) throw new Error(error.message)
-  const overrideGccs = new Set((ov || []).map(o => gccKey(o.gcc_no)))
+  const overrideGccs = new Set((ov || []).map(o => overrideKey(o.gcc_no, o.session_year)))
   const resolver = await getAddonResolver()
   const rateOf = ({ session, course, batch, type, field, student }) => { const b = rateFrom(structures || [], { session, course, batch, type, field }); return b > 0 && student ? b + resolver.amount(student, session) : b }
   const typeAt = (st, month, year) => typeOnMonth(st, history.get(gccKey(st.gcc_no)), month, year)
-  const flat = (flatRows || []).filter(r => !overrideGccs.has(gccKey(r.adm_app_id)))
+  const flat = (flatRows || []).filter(r => !hasOverride(overrideGccs, r.adm_app_id, sessionOfMonthYear(r.month, r.year)))
   const courseAt = (st, month, year) => courseOnMonth(st, courseHist.get(gccKey(st.gcc_no)), month, year)
   return checkMonthlyFees({ students, courseRows, flatRows: flat, rateOf, typeAt, courseAt })
 }
@@ -213,7 +213,7 @@ export async function loadWrongRateScan({ students, courseRows, flatRows, sessio
     loadAllCourseHistory(),
   ])
   if (error) throw new Error(error.message)
-  const overrideGccs = new Set((ov || []).map(o => gccKey(o.gcc_no)))
+  const overrideGccs = new Set((ov || []).map(o => overrideKey(o.gcc_no, o.session_year)))
   const resolver = await getAddonResolver()
   return scanWrongRatePayments({ students, structures: structures || [], courseRows, flatRows, overrideGccs, session, history, courseHistory, addonOf: (st, sess) => resolver.amount(st, sess) })
 }
