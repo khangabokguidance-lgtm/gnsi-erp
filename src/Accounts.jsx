@@ -549,6 +549,7 @@ function Accounts({role,userId}){
   // Shared Income / Expenditure switcher: Transactions and Daily Book follow the same choice.
   // Daily Book shows one type at a time, so 'All' displays as Expense there.
   const [flow, setFlow] = useState('All') // 'All' | 'Income' | 'Expense'
+  const rptType = flow, setRptType = setFlow // Reports 'Type' select follows the shared switcher
   const dailyTypeFilter = flow==='All'?'Expense':flow
   const setDailyTypeFilter = setFlow
 
@@ -581,7 +582,6 @@ function Accounts({role,userId}){
 
   // ── Report Generator state (independent filter set, doesn't touch Transactions tab) ──
   const [rptReportType,  setRptReportType]  = useState(REPORT_TYPES[0])
-  const [rptType,        setRptType]        = useState('All')
   const [rptCategory,    setRptCategory]    = useState('All')
   const [rptMode,        setRptMode]        = useState('All')
   const [rptAccount,     setRptAccount]     = useState('All')
@@ -2600,6 +2600,12 @@ function Accounts({role,userId}){
   },[entries,dailySearch,dailyAcctFilter,dailyModeFilter,voucherHead,dateFrom,dateTo,dailyTypeFilter,getDailyDate])
 
   // PAYMENT-DATE FILTER FIX: derived label/color for the Daily register, used across header, table, CSV, print
+  const flowSwitch=(
+    <div role="group" aria-label="Show income or expenditure" style={{display:'inline-flex',background:'#fff',border:'1px solid #E3E8F2',borderRadius:999,padding:4,margin:'0 0 16px'}}>
+      {[['All','All','#1d3a78'],['Income','↑ Income','#0E7A4C'],['Expense','↓ Expenditure','#AF1830']].map(([k,l,c])=>(
+        <button key={k} type="button" aria-pressed={flow===k} onClick={()=>setFlow(k)} style={{border:0,cursor:'pointer',borderRadius:999,padding:isMobile?'8px 12px':'8px 20px',fontWeight:700,fontSize:13,background:flow===k?c:'transparent',color:flow===k?'#fff':'#55607f'}}>{l}</button>
+      ))}
+    </div>)
   const dailyIsIncome  = dailyTypeFilter==='Income'
   const dailyAmtColor  = dailyIsIncome ? '#16a34a' : '#c0392b'
   const dailyLabelWord = dailyIsIncome ? 'Collection' : 'Expenditure'
@@ -2684,17 +2690,20 @@ function Accounts({role,userId}){
     return Object.values(map).sort((a,b)=>a.month.localeCompare(b.month)).slice(-12)
   },[entries])
 
+  // Analytics charts follow the shared Income/Expenditure switcher
+  const monthlyChart=useMemo(()=>flow==='All'?monthlyData:monthlyData.map(m=>({...m,Income:flow==='Income'?m.Income:0,Expense:flow==='Expense'?m.Expense:0})),[monthlyData,flow])
+
   const categoryData=useMemo(()=>{
     const map={}
-    entries.filter(isConfirmed).forEach(e=>{const k=`${e.type}|${e.category}`;if(!map[k])map[k]={name:e.category,value:0,type:e.type};map[k].value+=Number(e.amount)})
+    entries.filter(e=>isConfirmed(e)&&(flow==='All'||e.type===flow)).forEach(e=>{const k=`${e.type}|${e.category}`;if(!map[k])map[k]={name:e.category,value:0,type:e.type};map[k].value+=Number(e.amount)})
     return Object.values(map).sort((a,b)=>b.value-a.value).slice(0,8)
-  },[entries])
+  },[entries,flow])
 
   const modeData=useMemo(()=>{
     const map={}
-    entries.filter(e=>(e.status||'Confirmed')==='Confirmed').forEach(e=>{if(!map[e.payment_mode])map[e.payment_mode]={name:e.payment_mode,value:0};map[e.payment_mode].value+=Number(e.amount)})
+    entries.filter(e=>(e.status||'Confirmed')==='Confirmed'&&(flow==='All'||e.type===flow)).forEach(e=>{if(!map[e.payment_mode])map[e.payment_mode]={name:e.payment_mode,value:0};map[e.payment_mode].value+=Number(e.amount)})
     return Object.values(map)
-  },[entries])
+  },[entries,flow])
 
   const plData=useMemo(()=>{
     // BUGFIX (audit): plStatus==='All' previously meant "every status,
@@ -4088,6 +4097,7 @@ body:has(.ac-bottom){padding-bottom:76px}
     {/* ══ TAB: ANALYTICS ══ */}
     {activeTab==='analytics'&&(
       <div>
+        {flowSwitch}
         <div style={{backgroundColor:'#eef2f9',borderRadius:16,padding: isMobile ? 14 : 20,marginBottom:24,borderLeft:'4px solid #1e3a6e'}}>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:insights?12:0,flexWrap:'wrap',gap:10}}>
             <h3 style={{fontSize: isMobile ? 14 : 16,fontWeight:600,color:'#1e3a6e',margin:0}}>🤖 AI Financial Insights</h3>
@@ -4096,7 +4106,7 @@ body:has(.ac-bottom){padding-bottom:76px}
           {insights&&<div style={{fontSize:14,color:'#1e3a6e',lineHeight:1.7,whiteSpace:'pre-wrap'}}>{insights}</div>}
         </div>
         <div style={{display:'grid',gridTemplateColumns:chartGridCols,gap:20,marginBottom:20}}>
-          <div style={chartCard}><h3 style={chartTitle}>Monthly Income vs Expense</h3><ResponsiveContainer width="100%" height={isMobile?200:250}><BarChart data={monthlyData}><CartesianGrid strokeDasharray="3 3" stroke="#f3f0e8"/><XAxis dataKey="month" tick={{fontSize:10}}/><YAxis tick={{fontSize:10}} tickFormatter={v=>`₹${(v/1000).toFixed(0)}k`}/><Tooltip formatter={v=>fmt(v)}/><Legend/><Bar dataKey="Income" fill="#16a34a" radius={[4,4,0,0]}/><Bar dataKey="Expense" fill="#dc2626" radius={[4,4,0,0]}/></BarChart></ResponsiveContainer></div>
+          <div style={chartCard}><h3 style={chartTitle}>Monthly Income vs Expense</h3><ResponsiveContainer width="100%" height={isMobile?200:250}><BarChart data={monthlyChart}><CartesianGrid strokeDasharray="3 3" stroke="#f3f0e8"/><XAxis dataKey="month" tick={{fontSize:10}}/><YAxis tick={{fontSize:10}} tickFormatter={v=>`₹${(v/1000).toFixed(0)}k`}/><Tooltip formatter={v=>fmt(v)}/><Legend/><Bar dataKey="Income" fill="#16a34a" radius={[4,4,0,0]}/><Bar dataKey="Expense" fill="#dc2626" radius={[4,4,0,0]}/></BarChart></ResponsiveContainer></div>
           <div style={chartCard}><h3 style={chartTitle}>Net Balance Trend</h3><ResponsiveContainer width="100%" height={isMobile?200:250}><LineChart data={monthlyData.map(m=>({...m,Net:m.Income-m.Expense}))}><CartesianGrid strokeDasharray="3 3" stroke="#f3f0e8"/><XAxis dataKey="month" tick={{fontSize:10}}/><YAxis tick={{fontSize:10}} tickFormatter={v=>`₹${(v/1000).toFixed(0)}k`}/><Tooltip formatter={v=>fmt(v)}/><Line dataKey="Net" stroke="#1e3a6e" strokeWidth={2} dot={{r:4}}/></LineChart></ResponsiveContainer></div>
         </div>
         <div style={{display:'grid',gridTemplateColumns:chartGridCols,gap:20,marginBottom:20}}>
@@ -4182,8 +4192,8 @@ body:has(.ac-bottom){padding-bottom:76px}
               </div>
             )}
 
-            <Section label="Income" sectionRows={incomeRows} totalThis={plData.totalThisInc} totalPrev={plData.totalPrevInc} accent="#16a34a" icon="💰"/>
-            <Section label="Expense" sectionRows={expenseRows} totalThis={plData.totalThisExp} totalPrev={plData.totalPrevExp} accent="#dc2626" icon="💸"/>
+            {flow!=='Expense'&&<Section label="Income" sectionRows={incomeRows} totalThis={plData.totalThisInc} totalPrev={plData.totalPrevInc} accent="#16a34a" icon="💰"/>}
+            {flow!=='Income'&&<Section label="Expense" sectionRows={expenseRows} totalThis={plData.totalThisExp} totalPrev={plData.totalPrevExp} accent="#dc2626" icon="💸"/>}
 
             {/* ── Net result — headline card ── */}
             <div style={{marginTop:8,padding: isMobile?16:20,borderRadius:16,background:netThis>=0?'linear-gradient(135deg,#0f3d2e,#16653f)':'linear-gradient(135deg,#5c1414,#7f1d1d)',color:'white'}}>
