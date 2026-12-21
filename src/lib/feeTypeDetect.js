@@ -23,6 +23,10 @@ export const sessionOfMonthYear = (month, year) => {
   return `${start}-${start + 1}`
 }
 const gccKey = v => String(parseInt(v) || 0)
+const sessKey = v => { const m = String(v || '').match(/^(\d{4})-(?:\d{2}|\d{4})$/); return m ? `${m[1]}-${Number(m[1]) + 1}` : String(v || '') }   // "2026-27" and "2026-2027" are the same session
+// A custom fee belongs to ONE session: overrides are keyed gcc|session so a 2025-26 custom fee never touches 2026-27.
+export const overrideKey = (gcc, session) => `${gccKey(gcc)}|${sessKey(session)}`
+export const hasOverride = (set, gcc, session) => !!set && set.has(overrideKey(gcc, session))
 
 // rows: { course: [...adm_course_fees], flat: [...adm_flat_fees] }
 // rateOf({ session, course, batch, type, field, student }) → configured rate (0 if none); `student` lets the caller add the Combined add-on
@@ -50,7 +54,7 @@ export function detectFeeTypes({ students = [], courseRows = [], flatRows = [], 
     const tagged = { Boarder: 0, 'Day Boarder': 0, 'Day Scholar': 0 }, byAmount = { Boarder: 0, 'Day Boarder': 0, 'Day Scholar': 0 }
     for (const p of recent) {
       if (FEE_TYPES.includes(p.tag)) { score[p.tag] += 1; tagged[p.tag]++; tagVotes++ }
-      if (p.concession || !(p.amount > 0) || (p.kind === 'flat' && overrideGccs.has(g))) continue
+      if (p.concession || !(p.amount > 0) || (p.kind === 'flat' && hasOverride(overrideGccs, g, sessionOfMonthYear(p.month, p.year)))) continue
       const field = p.kind === 'flat' ? 'flat_fee' : 'course_fee'
       const course = p.course || st.course || ''
       const session = sessionOfMonthYear(p.month, p.year)

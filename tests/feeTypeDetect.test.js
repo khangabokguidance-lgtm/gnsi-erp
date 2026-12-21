@@ -45,7 +45,9 @@ test('concessions, reverted rows, custom flat fees and part payments are not evi
   assert.equal(r.mismatches.length, 0)
   assert.equal(r.noData, 1)
   const flat = [{ id: 1, adm_app_id: '1', paid: true, reverted: false, month: 'February', year: 2027, amount: 6500, hostel_type: null, pay_date: '2027-02-05' }]
-  assert.equal(detectFeeTypes({ students: [st()], courseRows: [], flatRows: flat, rateOf, overrideGccs: new Set(['1']) }).noData, 1)
+  assert.equal(detectFeeTypes({ students: [st()], courseRows: [], flatRows: flat, rateOf, overrideGccs: new Set(['1|2026-2027']) }).noData, 1)
+  // a custom fee set for ANOTHER session must not hide this session's payments
+  assert.notEqual(detectFeeTypes({ students: [st()], courseRows: [], flatRows: flat, rateOf, overrideGccs: new Set(['1|2025-2026']) }).noData, 1)
 })
 
 test('an amount shared by two types votes for neither; inactive students are skipped', () => {
