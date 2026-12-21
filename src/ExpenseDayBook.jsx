@@ -17,11 +17,16 @@ export default function ExpenseDayBook({ source }) {
   const [q, setQ] = useState('')
   const [head, setHead] = useState('All')
   const [mode, setMode] = useState('All')
-  const { from, to } = period
+  const [allTime, setAllTime] = useState(false)
+  const { from: pFrom, to: pTo } = period
 
   const expenses = useMemo(() => (entries || []).filter(e => e.type === 'Expense'), [entries])
   const heads = useMemo(() => [...new Set(expenses.map(e => e.head))].sort(), [expenses])
   const modes = useMemo(() => [...new Set(expenses.map(e => e.mode).filter(Boolean))].sort(), [expenses])
+  // "All past dates" searches the whole history, ignoring the period chips.
+  const firstDate = useMemo(() => expenses.reduce((m, e) => (e.date && (!m || e.date < m) ? e.date : m), ''), [expenses])
+  const from = allTime ? (firstDate || pFrom) : pFrom
+  const to = allTime ? presetRange('today')[1] : pTo
   const book = useMemo(() => {
     const t = q.trim().toLowerCase()
     return expenseBook(expenses.filter(e => (head === 'All' || e.head === head) && (mode === 'All' || e.mode === mode) &&
@@ -34,9 +39,10 @@ export default function ExpenseDayBook({ source }) {
     <div className="fbk">
       <style>{BOOKS_CSS}</style>
       <div className="fbk-card">
-        <BookPeriodBar {...period} onChange={setPeriod} label="Expenditure">
+        <BookPeriodBar {...period} onChange={p => { setAllTime(false); setPeriod(p) }} label="Expenditure">
           <label className="fbk-lbl">Head<select className="fbk-in" value={head} onChange={e => setHead(e.target.value)}><option>All</option>{heads.map(h => <option key={h}>{h}</option>)}</select></label>
           <label className="fbk-lbl">Mode<select className="fbk-in" value={mode} onChange={e => setMode(e.target.value)}><option>All</option>{modes.map(m => <option key={m}>{m}</option>)}</select></label>
+          <button className={`fbk-chip${allTime ? ' on' : ''}`} aria-pressed={allTime} onClick={() => setAllTime(v => !v)}>🔎 All past dates</button>
           <label className="fbk-lbl" style={{ flex: '1 1 180px' }}>Search<input className="fbk-in" placeholder="Head, payee, note, entered by…" value={q} onChange={e => setQ(e.target.value)} aria-label="Search expenditure" /></label>
         </BookPeriodBar>
         <div className="fbk-bar" style={{ marginTop: 12 }}>
