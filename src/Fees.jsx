@@ -39,7 +39,7 @@ import {
   // below and the Pending Approvals tab.
   requestFeeActionRequest, approveFeeActionRequest, rejectFeeActionRequest,
   COURSE_RATES,
-  PAY_MODES, MONTHS_LIST, CURRENT_YEAR, clearFeeRateCache,
+  PAY_MODES, MONTHS_LIST, CURRENT_YEAR,
 } from './feeEngine'
 import { getDuesForStudents, getStudentDues } from './feeDues'
 import { buildAllLedgers } from './feeLedgerBulk'
