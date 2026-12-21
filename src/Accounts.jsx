@@ -14,6 +14,7 @@ import IncomeAnalysis from './IncomeAnalysis'
 import AuditMonitor from './AuditMonitor'
 import { TransactionsViewBanking } from './Accounts_Transactions_Banking'
 import { AccountsDashboardBanking } from './AccountsDashboardBanking'
+import AccountsHome from './AccountsHome'
 import { printAccountVoucher } from './premiumReceipt'
 import TodayIncomeBreakdown from './TodayIncomeBreakdown'
 import TodayExpenseBreakdown from './TodayExpenseBreakdown'
@@ -443,7 +444,7 @@ function Accounts({role,userId}){
   const fileInputRef = useRef(null)
 
   // tabs
-  const [activeTab, setActiveTab] = useState('analytics')
+  const [activeTab, setActiveTab] = useState('home')
   const [showIncomeWhy, setShowIncomeWhy] = useState(false)
   const [showExpenseWhy, setShowExpenseWhy] = useState(false)
 
@@ -3411,6 +3412,7 @@ function Accounts({role,userId}){
          the pills under the area switch between its related screens ── */}
     {(()=>{
       const all=[
+        {id:'home',label:'Home',group:'home'},
         {id:'transactions',label:'Transactions',group:'entries'},
         {id:'daily',label:'Daily Book',group:'entries'},
         {id:'expenditure',label:'Expenditure',group:'entries'},
@@ -3432,6 +3434,7 @@ function Accounts({role,userId}){
         {id:'reports',label:'Reports & Exports',group:'statements'},
       ]
       const GROUPS=[
+        {id:'home',label:'Home',sub:'Income, Expenditure & Admin'},
         {id:'entries',label:'Entries',sub:'Add & review daily entries'},
         {id:'statements',label:'Statements',sub:'Reports, balance sheet, closing'},
         {id:'insights',label:'Insights',sub:'Trends, forecasts, spending'},
@@ -3440,6 +3443,7 @@ function Accounts({role,userId}){
       ].filter(g=>all.some(t=>t.group===g.id))
       // One-line plain-language help shown under the pills for the open screen.
       const TAB_HINTS={
+        home:'Start here: pick Income or Expenditure, or search directly.',
         transactions:'Add, search, edit and review every income and expense entry.',
         daily:'See one day at a time — what came in and what went out.',
         expenditure:'Expenses only: filter by vendor, category or date.',
@@ -3474,7 +3478,7 @@ body:has(.ac-bottom){padding-bottom:76px}
 .ac-nb .ac-badge{position:absolute;top:0;right:calc(50% - 28px)}`}</style>
               {GROUPS.map(g=>{
                 const on=g.id===grp, b=groupBadge(g.id)
-                const icon={entries:'accounts',statements:'reports',insights:'pulse',budgets:'stamp',audit:'shield'}[g.id]
+                const icon={home:'home',entries:'accounts',statements:'reports',insights:'pulse',budgets:'stamp',audit:'shield'}[g.id]
                 return (
                   <button key={g.id} type="button" role="tab" aria-selected={on} className={'ac-nb'+(on?' on':'')}
                     onClick={()=>{ if(!on) setActiveTab(all.find(t=>t.group===g.id).id); window.scrollTo({top:0}) }}>
@@ -3512,6 +3516,12 @@ body:has(.ac-bottom){padding-bottom:76px}
         </div>
       )
     })()}
+
+    {activeTab==='home'&&<AccountsHome
+      go={(tab,f,q)=>{ if(f) setFlow(f); if(q!==undefined) setSearch(q); setActiveTab(tab); window.scrollTo({top:0}) }}
+      isAdmin={isAdmin} canWrite={canWrite} canAddEntry={canAddEntry}
+      onAdd={()=>{ setActiveTab('transactions'); openAdd() }}
+      alertCount={digestItems.length}/>}
 
     {activeTab==='iereg'&&<IncomeExpenditureRegister source={bookSource}/>}
 
