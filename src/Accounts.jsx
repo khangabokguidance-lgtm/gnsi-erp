@@ -3424,7 +3424,7 @@ function Accounts({role,userId}){
         {id:'budgets',label:'Budgets',group:'budgets'},
         // Accounting controls: exception report, capital/revenue view, staff advances, vendor bills, rules.
         ...(canWrite?[{id:'controls',label:'Accounting Controls',group:'audit'}]:[]),
-        ...(isAdmin?[{id:'fraud',label:'For Admin',group:'audit',badge:digestItems.length}]:[]),
+        ...(isAdmin?[{id:'fraud',label:'Alerts for Admin',group:'audit',badge:digestItems.length}]:[]),
         // Course-wise fee collection + anomaly detection across the whole ledger.
         ...(isAdmin?[{id:'audit',label:'Audit Monitor',group:'audit'}]:[]),
         // Every user's inserts/edits/deletes — admin-only visibility.
@@ -3438,6 +3438,25 @@ function Accounts({role,userId}){
         {id:'budgets',label:'Budgets & Approvals',sub:'Limits and sign-off'},
         {id:'audit',label:'Audit',sub:'Alerts & activity (admin)'},
       ].filter(g=>all.some(t=>t.group===g.id))
+      // One-line plain-language help shown under the pills for the open screen.
+      const TAB_HINTS={
+        transactions:'Add, search, edit and review every income and expense entry.',
+        daily:'See one day at a time — what came in and what went out.',
+        expenditure:'Expenses only: filter by vendor, category or date.',
+        iereg:'Income and expenditure side by side for a chosen period.',
+        reconciliation:'Check that the books match fee and bank records.',
+        balancesheet:'Assets, liabilities and balance at a glance.',
+        analytics:'Charts and totals — how the money is moving.',
+        income:'Where income comes from, by course, category and month.',
+        forecast:'Expected income and expenses for the coming months.',
+        staffspend:'How much each staff member has spent or is accountable for.',
+        budgets:'Set spending limits and approve over-limit requests.',
+        controls:'Exceptions, staff advances, vendor bills and rules.',
+        fraud:'Unusual entries that need an admin to look at them.',
+        audit:'Course-wise fee collection and anomaly checks.',
+        timeline:'Who added, changed or deleted what, and when.',
+        reports:'Download or print statements as PDF, Excel or Word.',
+      }
       const current=all.find(t=>t.id===activeTab)||all[0]
       const grp=current.group
       const groupBadge=g=>all.filter(t=>t.group===g).reduce((n,t)=>n+(t.badge||0),0)
@@ -3489,6 +3508,7 @@ body:has(.ac-bottom){padding-bottom:76px}
               </button>
             ))}
           </nav>
+          {TAB_HINTS[current.id]&&<p className="ac-hint" style={{margin:'8px 4px 0',fontSize:12.5,color:AC.muted}}>{TAB_HINTS[current.id]}</p>}
         </div>
       )
     })()}
