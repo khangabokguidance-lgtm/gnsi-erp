@@ -14,6 +14,8 @@
     "electron": "electron .",
     "electron:build": "npm run build && electron-builder",
     "test": "node --test tests/*.test.js",
+    "lint:errors": "node tools/lintErrors.mjs",
+    "check": "npm run lint:errors && npm test && npm run build",
     "check:fees": "node tools/feeConsistencyCheck.mjs",
     "check:cbt-sql": "node tools/cbtOnlineSqlCheck.mjs",
     "check:cbt-setup": "node tools/cbtSetupCheck.mjs",

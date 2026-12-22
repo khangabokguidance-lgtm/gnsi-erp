@@ -1,4 +1,3 @@
-/* global process */
 // Bhashini (Government of India, MeitY) translation for the Mayek Tool.
 // Needs BHASHINI_USER_ID and BHASHINI_ULCA_API_KEY from the Bhashini portal
 // (optional BHASHINI_PIPELINE_ID). Without them this answers 501

@@ -1,0 +1,24 @@
+name: Check
+# Runs on every pull request and every push to main: crash-class lint, the test suite (which includes the missing-module
+# and permission-matrix checks) and a production build. Mirrors `npm run check`.
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Undefined names, misused hooks, duplicate keys
+        run: npm run lint:errors
+      - name: Tests (includes missing-module checks)
+        run: npm test
+      - name: Build
+        run: npm run build

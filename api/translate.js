@@ -1,4 +1,3 @@
-/* global process */
 // Google Cloud Translation (v2) for the Mayek Tool translator.
 // Needs GOOGLE_TRANSLATE_API_KEY (Cloud Translation API enabled). Without it
 // this answers 501 { fallback: true } and the browser uses /api/gemini.

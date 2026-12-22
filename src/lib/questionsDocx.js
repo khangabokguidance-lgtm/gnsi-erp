@@ -1,3 +1,4 @@
+/* global Buffer -- only used when atob is missing (Node tests) */
 // questionsDocx.js — the questions of the preview as a real Word (.docx) file: numbered questions, figures, options laid out like the page,
 // answers if asked, margins / font / size / columns from the preview's style. `docx` is loaded on demand.
 import { mathToWord, pictureOf, withoutPictureRaw } from './mathText.js'
