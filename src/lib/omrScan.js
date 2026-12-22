@@ -181,10 +181,52 @@ export function discMean(chan, w, h, T, x, y, rmm = 0.9) {
   return n ? sum / n : 255
 }
 
+// A crease, a curl or a small stretch can leave one part of the page a millimetre or two off the straight-line map. Each box of answers (5 rows)
+// is therefore nudged to where its own printed rings are: try small shifts and keep the one that puts the rings under the bubbles. A shift is
+// only taken when it clearly beats staying put. Shifts stay under half a row so a box can never slide onto its neighbour's row.
+function boxesOf(bubbles) {
+  const rows = new Map()                                              // question → its bubbles
+  for (const b of bubbles) if (b.k === 'a') { const a = rows.get(b.q) || []; a.push(b); rows.set(b.q, a) }
+  const qs = [...rows.entries()].sort((p, q) => p[0] - q[0]).map(([q, l]) => ({ q, l, x: Math.min(...l.map(b => b.x)), y: l[0].y }))
+  const boxes = []; let cur = null
+  for (const r of qs) {
+    if (cur && Math.abs(r.x - cur.x) < 1 && r.y - cur.lastY > 0 && r.y - cur.lastY < 5) { cur.bubbles.push(...r.l); cur.lastY = r.y }
+    else { cur = { x: r.x, lastY: r.y, bubbles: [...r.l] }; boxes.push(cur) }
+  }
+  return boxes
+}
+function boxRingScore(gray, w, h, T, bubbles, dx, dy) {
+  let sum = 0, n = 0
+  for (const b of bubbles) {
+    let ring = 0, out = 0, rn = 0
+    for (let k = 0; k < 8; k++) {
+      const t = (k / 8) * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t)
+      const [u1, v1] = apply(T, b.x + dx + 1.4 * c, b.y + dy + 1.4 * sn), [u2, v2] = apply(T, b.x + dx + 2.3 * c, b.y + dy + 2.3 * sn)
+      const x1 = Math.round(u1), y1 = Math.round(v1), x2 = Math.round(u2), y2 = Math.round(v2)
+      if (x1 < 0 || y1 < 0 || x1 >= w || y1 >= h || x2 < 0 || y2 < 0 || x2 >= w || y2 >= h) continue
+      ring += gray[y1 * w + x1]; out += gray[y2 * w + x2]; rn++
+    }
+    if (rn) { sum += out / rn - ring / rn; n++ }
+  }
+  return n ? sum / n : 0
+}
+export function refineBoxes(gray, w, h, T, layout, reach = 1.6, step = 0.4) {
+  const shifts = new Map()                                            // bubble → [dx, dy] in mm
+  for (const box of boxesOf(layout.bubbles || [])) {
+    const base = boxRingScore(gray, w, h, T, box.bubbles, 0, 0); let best = { s: base, dx: 0, dy: 0 }
+    for (let dy = -reach; dy <= reach + 1e-9; dy += step) for (let dx = -reach; dx <= reach + 1e-9; dx += step) {
+      const sc = boxRingScore(gray, w, h, T, box.bubbles, dx, dy); if (sc > best.s) best = { s: sc, dx, dy }
+    }
+    if ((best.dx || best.dy) && best.s > base + Math.max(8, 0.25 * Math.abs(base))) for (const b of box.bubbles) shifts.set(b, [best.dx, best.dy])
+  }
+  return shifts
+}
+
 // ── 4. reading ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 // layout: { bubbles: [{ k, v, q?, c?, x, y }] } in sheet mm (see omrLayout.js). → everything the sheet says.
-export function readSheet(chan, w, h, T, layout, { mark = 0.7 } = {}) {
-  const means = layout.bubbles.map(b => ({ ...b, m: discMean(chan, w, h, T, b.x, b.y) }))
+export function readSheet(chan, w, h, T, layout, { mark = 0.7, gray } = {}) {
+  const shifts = gray ? refineBoxes(gray, w, h, T, layout) : new Map()
+  const means = layout.bubbles.map(b => { const [dx, dy] = shifts.get(b) || [0, 0]; return { ...b, m: discMean(chan, w, h, T, b.x + dx, b.y + dy) } })
   const paper = median(means.map(b => b.m)) || 255                         // most bubbles are empty: their median is the paper level
   const dark = b => b.m < paper * mark
   const group = (k, by) => { const g = new Map(); means.filter(b => b.k === k).forEach(b => { const id = by(b), a = g.get(id) || []; a.push(b); g.set(id, a) }); return g }
@@ -216,6 +258,6 @@ export function scanPage(rgba, w, h, layout, opts = {}) {
   if (al.error) return { ok: false, error: al.error }
   const ch = chooseChannel(rgba, w, h)
   const chan = ch === 'r' ? redOf(rgba, w, h) : gray
-  const r = readSheet(chan, w, h, al.T, layout, opts)
+  const r = readSheet(chan, w, h, al.T, layout, { ...opts, gray })
   return { ok: true, channel: ch, flipped: al.flipped, scale: al.scale, fitError: al.fitError, T: al.T, ...r }
 }

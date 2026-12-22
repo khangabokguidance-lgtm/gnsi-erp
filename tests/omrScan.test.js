@@ -73,6 +73,17 @@ test('marks missing on one edge do not shift the answers on the far side by a ro
   }
 })
 
+test('a box of answers that sits a little off the straight-line map is nudged onto its own rings', () => {
+  const box = []; for (let q = 21; q <= 25; q++) 'ABCD'.split('').forEach((v, i) => box.push({ k: 'a', q, v, x: 60 + i * 6, y: 40 + (q - 20) * 3.7 }))
+  const scanLayout = { bubbles: [...layout.bubbles, ...box] }
+  const drawn = { bubbles: [...layout.bubbles, ...box.map(b => ({ ...b, x: b.x + 1.1, y: b.y + 1.5 }))] }     // that box is printed 1.1 mm right and 1.5 mm low (crease)
+  const marked = new Set(['a21C', 'a22B', 'a23B', 'a24D', 'a25A', 'a1B', 'a2D'])
+  const { rgba, w, h } = render({ lay: drawn, T: upright(0.005, 2, 1), marked })
+  const r = scanPage(rgba, w, h, scanLayout)
+  assert.equal(r.ok, true, r.error)
+  assert.deepEqual(r.answers.slice(20, 25), ['C', 'B', 'B', 'D', 'A']); assert.deepEqual(r.answers.slice(0, 2), ['B', 'D'])
+})
+
 test('a sheet scanned upside down is turned the right way round', () => {
   const marked = new Set(['a1A', 'a2B', 'a4D', 'a5C', 'r01'])
   const { rgba, w, h } = render({ T: upsideDown(), marked })
