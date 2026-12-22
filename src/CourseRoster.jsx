@@ -2,6 +2,7 @@
 // and batch. Read-only and taken straight from the Students table, which Admissions fills and
 // everything else (Attendance, Fees, Hostel) already uses. The old separate `course_enrollments`
 // list was edited by hand here only and drifted out of step with the real students.
+import { useStudentsSync } from './shared/useStudentsSync'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
 import { courseOf, batchOf, COURSE_ORDER } from './courseMap'
@@ -16,6 +17,7 @@ export default function CourseRoster({ isMobile }) {
   const [hostel, setHostel] = useState('All')
   const [q, setQ] = useState('')
 
+  useStudentsSync(() => { Promise.resolve(supabase.from('students').select('id, name, gcc_no, course, batch, class_name, hostel_type, session, status').order('name')).then(({ data, error }) => { if (!error) setStudents((data || []).filter(s => !s.status || s.status === 'Active')) }) })
   useEffect(() => {
     let live = true
     Promise.resolve(supabase.from('students').select('id, name, gcc_no, course, batch, class_name, hostel_type, session, status').order('name')).then(({ data, error }) => {

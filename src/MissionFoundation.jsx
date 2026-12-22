@@ -4,6 +4,7 @@
 // A workspace for every Foundation teacher: the test schedule, the syllabus pattern of each paper,
 // who sets and who checks it, its progress (Pending → Submitted → Checked → Approved), marks and ranked results.
 // Tables: migration 20261216_mission_foundation.sql. Defaults and pure logic: missionFoundationData.js.
+import { useStudentsSync } from './shared/useStudentsSync'
 import MissionSainikBoundary from './MissionSainikBoundary'
 import MissionSainikInstBank from './MissionSainikInstBank'
 import { useState, useEffect, useMemo, useCallback } from 'react'
@@ -191,6 +192,7 @@ function MissionFoundationInner({ currentUser }) {
     setAllMarks(out)
   }, [])
   useEffect(() => { loadMarks() }, [loadMarks])
+  useStudentsSync(() => setRosterTick(n => n + 1))
   useEffect(() => {
     let live = true
     getActiveStudents('id,name,gcc_no,admission_no,phone,course,batch,status,photo_url,photo_path').catch(() => null).then(rows => (rows && rows.length ? rows : getActiveStudents('id,name,gcc_no,admission_no,phone,course,batch,status'))).then(rows => {   // photos when the columns exist

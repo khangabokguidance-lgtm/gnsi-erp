@@ -1,6 +1,7 @@
 // MissionSainikOmrAddStudents.jsx — sheets in an OMR scan whose student is not in the list: add them as new students.
 // Each one gets a class guessed from the other sheets (same section first, then the whole scan) that the person can change;
 // the GCC number is checked against Students first so nobody is added twice. Admin only.
+import { announceStudentsUpdated } from './studentsSync'
 import { useEffect, useMemo, useState } from 'react'
 import { PX } from './premiumUI'
 import { supabase } from './supabase'
@@ -61,6 +62,7 @@ export default function MissionSainikOmrAddStudents({ list, sheets, studentOf, r
           if (error) throw error
           e.student = sainikRow(u) || guestRow(u)
         }
+        if (entries.some(x => x.move)) announceStudentsUpdated({ type: 'course_batch_change' })
         const stay = entries.filter(x => !x.move).map(x => olds.find(o => o.r.id === x.sheetId))
         if (saveGuests && stay.length) await saveGuests(stay.map(p => ({ id: p.x.id, key: keyFor(p) })))
       } catch (e) { setMsg?.('❌ Could not keep them in the list: ' + (e.message || e)); setBusy(false); return }

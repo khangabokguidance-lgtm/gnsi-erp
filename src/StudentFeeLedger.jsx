@@ -1,4 +1,5 @@
 // StudentFeeLedger.jsx — mobile-responsive
+import { useStudentsSync } from './shared/useStudentsSync'
 import { useState, useEffect, useMemo } from 'react'
 import { supabase } from './supabase'
 import { getAllStudents } from './studentQueries'
@@ -397,6 +398,7 @@ export default function StudentFeeLedger({ canSeeAccounts = false }) {
   const [tab, setTab] = useState('student') // 'student' | 'coursewise' | 'daybook' | 'monthly' | 'monthwise' | 'monthdue' | 'waivers'
   const [finderPick, setFinderPick] = useState(null) // amount chosen on 'Who pays how much' → opens 'Who pays ₹?'
 
+  useStudentsSync(() => getAllStudents('*').then(setStudents))
   useEffect(() => {
     // Every student, paged past the 1000-row cap so none are missing from search.
     getAllStudents('*').then(setStudents)

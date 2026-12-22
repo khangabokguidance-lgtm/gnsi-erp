@@ -20,6 +20,7 @@ import HouseReportModal from './HouseReportModal'
 import { sendPushToStaffId, sendPushToStudent, notifyHousemasterByName, notifyHousemasterByHouse } from './notifications'
 import { approveLeaveRecord, checkQuotaBeforeApproval } from './leaveApproval'
 import { useActiveSession } from './shared/useActiveSession'
+import HostelBatchStatus from './HostelBatchStatus'
 import { allocateStudent, vacateStudent, bulkAllocateStudents, bulkVacateStudents, setStudentsStatus } from './hostelAllocation'
 import { rebrandReport, pdfLetterhead, pdfFooters } from './reportKit'
 
@@ -13704,6 +13705,8 @@ function StudentTransferTab({ students, currentUser, canDropout = true }) {
           </button>
         )}
       </div>
+
+      {canDropout && <HostelBatchStatus students={students} currentUser={currentUser} showToast={showToast} />}
 
       {canDropout && showDropouts && (
         <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, padding: 14, marginBottom: 16 }}>

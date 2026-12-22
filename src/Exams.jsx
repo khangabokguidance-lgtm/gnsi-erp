@@ -17,6 +17,7 @@
  *  ⑬ ExamHubHeader — 2×2 stats on mobile
  */
 
+import { useStudentsSync } from './shared/useStudentsSync'
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { supabase } from './supabase'
 import { sysOr } from "./systemSettings";
@@ -10147,6 +10148,7 @@ export default function Exams({ currentUser, perms }) {
     });
   }, []);
 
+  useStudentsSync(() => getActiveStudents("id,name,class_name,course,batch,admission_no,gcc_no,status").then(sts => setStudents((sts || []).map(normalizeStudent))))
   useEffect(() => {
     ensureLibs();
 

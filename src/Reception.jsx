@@ -13,6 +13,7 @@
 // 10. 👥 Campus headcount live counter
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { useStudentsSync } from './shared/useStudentsSync'
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { supabase } from './supabase'
 import { getActiveStudents } from './studentQueries'
@@ -2231,6 +2232,7 @@ export default function ReceptionPage({ currentUser }) {
   // FEATURE 4: repeat visitor cache
   const visitorHistoryRef = useRef({})
 
+  useStudentsSync(() => getActiveStudents('*').then(data => setStudents(data || [])))   // a student changed on another page or device
   useEffect(() => {
     fetchAll()
     // ✦ Routed through studentQueries.js — was a plain, fully unfiltered

@@ -6,6 +6,7 @@
 // Marks + grade + remarks are entered per subject, saved to
 // report_cards / report_card_subjects, and exportable as a PDF.
 
+import { useStudentsSync } from './shared/useStudentsSync'
 import { useState, useEffect, useMemo } from 'react'
 import { supabase } from './supabase'
 import { jsPDF } from 'jspdf'
@@ -125,6 +126,8 @@ export default function TabReportCards({ currentUser }) {
   // case-insensitive way Exams.jsx does (a prior one-sided .toUpperCase()
   // comparison here was part of why this tab silently showed 0 students for
   // any mixed-case batch name like "Combined Navodaya Course(ENG)").
+  const [studentsTick, setStudentsTick] = useState(0)
+  useStudentsSync(() => setStudentsTick(n => n + 1))   // a student changed on another page or device
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loads from the server when the selection changes
     if (!course) { setStudents([]); return }
@@ -147,7 +150,7 @@ export default function TabReportCards({ currentUser }) {
       setStudents(matched.sort((a,b) => (a.name||'').localeCompare(b.name||'')))
       setLoadingStudents(false)
     })
-  }, [course])
+  }, [course, studentsTick])
 
   // Marks for the selected student + exam sitting, rebuilt from scratch every
   // time the student, batch, exam type or date changes (the old version
