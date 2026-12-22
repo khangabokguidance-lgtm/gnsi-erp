@@ -2057,12 +2057,17 @@ function MergeDuplicatesModal({ students, can, onClose, onRefresh, showToast }) 
     if(!can.write){showToast('No permission',T.red);return}
     if(!primaryId||!mergeIds.length){showToast('Select records',T.red);return}
     try{RateLimiter.check('students_merge',5,60000)}catch(e){showToast(e.message,T.red);return}
-    if(!(await askConfirm(`Merge ${mergeIds.length} duplicate record(s) into the selected primary? Fee, attendance, exam, and document history will move to the primary; the duplicates will be archived.`,{confirmLabel:'Merge',danger:true})))return
+    if(!(await askConfirm(`Merge ${mergeIds.length} duplicate record(s) into the selected primary? Attendance, exam marks and documents will move to the primary (fee payments stay on their own GCC number); the duplicates will be archived.`,{confirmLabel:'Merge',danger:true})))return
     setProcessing(true)
     try{
-      for(const tbl of['attendance','fee_collections','exam_scores','student_documents'])
-        await supabase.from(tbl).update({student_id:primaryId}).in('student_id',mergeIds)
-      await supabase.from('students').update({deleted_at:new Date().toISOString(),remarks:'Merged into '+primaryId}).in('id',mergeIds)
+      // The tables that really hold per-student history (the old list named tables that do not exist, so nothing moved and the
+      // merge still said "Merged successfully"). Fees are keyed by GCC number, not student id, so they stay on their GCC.
+      for(const tbl of['attendance_records','exam_marks','student_documents']){
+        const{error:mvErr}=await supabase.from(tbl).update({student_id:primaryId}).in('student_id',mergeIds)
+        if(mvErr)throw new Error(`could not move ${tbl} (${mvErr.message}). Nothing was archived.`)
+      }
+      const{error:arcErr}=await supabase.from('students').update({deleted_at:new Date().toISOString(),remarks:'Merged into '+primaryId}).in('id',mergeIds)
+      if(arcErr)throw arcErr
       await auditLog('merge_duplicates',{primaryId,mergeIds})
       broadcastStudentsUpdate({type:'merge',primaryId,mergeIds})
       showToast('Merged successfully',T.green);onRefresh();onClose()
@@ -4201,7 +4206,11 @@ async function decideScholarshipWaiverRequest({ record, approve, decidedBy, reje
     const newVal = Number(cur?.[col] || 0) + Number(record.amount || 0)
     const updates = { [col]: newVal }
     if (record.type === 'waiver' && record.reason) updates.fee_waiver_note = record.reason
-    await supabase.from('students').update(updates).eq('id', record.student_id)
+    const { error: stuErr } = await supabase.from('students').update(updates).eq('id', record.student_id)
+    if (stuErr) {   // the student was not changed, so the request must not stay "approved"
+      await supabase.from('scholarship_waiver_records').update({ status: 'pending', approved_by: null, approved_at: null }).eq('id', record.id)
+      throw new Error('Could not apply the ' + (record.type === 'scholarship' ? 'scholarship' : 'waiver') + ' to the student (' + stuErr.message + '). The request is still pending.')
+    }
   }
   await auditLog('scholarship_waiver_decision', { record_id: record.id, student_id: record.student_id, gcc_no: record.gcc_no, type: record.type, amount: record.amount, approved: approve })
 }
@@ -4247,7 +4256,11 @@ async function decideBulkScholarshipWaiverRequest({ batchId, records, approve, d
       const newVal = Number(cur?.[col] || 0) + Number(record.amount || 0)
       const updates = { [col]: newVal }
       if (record.type === 'waiver' && record.reason) updates.fee_waiver_note = record.reason
-      await supabase.from('students').update(updates).eq('id', record.student_id)
+      const { error: stuErr } = await supabase.from('students').update(updates).eq('id', record.student_id)
+      if (stuErr) {
+        await supabase.from('scholarship_waiver_records').update({ status: 'pending', approved_by: null, approved_at: null }).eq('id', record.id)
+        throw new Error('Could not apply to GCC ' + (record.gcc_no ?? '') + ' (' + stuErr.message + '). That request is still pending.')
+      }
     }
   }
   await auditLog('scholarship_waiver_bulk_decision', { batch_id: batchId, count: records.length, approved: approve })
@@ -5675,7 +5688,8 @@ const effectiveCols = visibleCols.filter(col => {
     if(!can.write){showToast('No permission',T.red);return}
     setConfirmModal({title:'Archive Student',message:`Archive ${s.name} (GCC-${s.gcc_no})? You have 7 seconds to undo.`,confirmLabel:'Archive',danger:true,onConfirm:async()=>{
       setConfirmModal(null);setStudents(prev=>prev.filter(x=>x.id!==s.id));setUndoItem(s);setDeletedRow(s)
-      await supabase.from('students').update({deleted_at:new Date().toISOString(),undo_pending:true}).eq('id',s.id)
+      const{error:delErr}=await supabase.from('students').update({deleted_at:new Date().toISOString(),undo_pending:true}).eq('id',s.id)
+      if(delErr){showToast('Could not archive: '+delErr.message,T.red);setUndoItem(null);setDeletedRow(null);setStudents(prev=>[s,...prev].sort((a,b)=>(a.name||'').localeCompare(b.name||'')));return}
       await auditLog('student_delete',{student_id:s.id,gcc_no:s.gcc_no,name:s.name})
       broadcastStudentsUpdate({type:'delete',student_id:s.id,course:s.course,class_name:s.class_name})
       if(undoTimer.current)clearTimeout(undoTimer.current)
@@ -5685,7 +5699,8 @@ const effectiveCols = visibleCols.filter(col => {
 
   const handleUndo=async()=>{
     if(!deletedRow)return;clearTimeout(undoTimer.current)
-    await supabase.from('students').update({deleted_at:null,undo_pending:false}).eq('id',deletedRow.id)
+    const{error:undoErr}=await supabase.from('students').update({deleted_at:null,undo_pending:false}).eq('id',deletedRow.id)
+    if(undoErr){showToast('Could not restore: '+undoErr.message,T.red);return}
     await auditLog('student_restore',{student_id:deletedRow.id,name:deletedRow.name})
     setStudents(prev=>[deletedRow,...prev].sort((a,b)=>(a.name||'').localeCompare(b.name||'')))
     setUndoItem(null);setDeletedRow(null);showToast('Restored: '+deletedRow.name,T.green)
@@ -5693,7 +5708,8 @@ const effectiveCols = visibleCols.filter(col => {
   }
 
   const handleRestore=async s=>{
-    await supabase.from('students').update({deleted_at:null,undo_pending:false}).eq('id',s.id)
+    const{error:rsErr}=await supabase.from('students').update({deleted_at:null,undo_pending:false}).eq('id',s.id)
+    if(rsErr){showToast('Could not restore: '+rsErr.message,T.red);return}
     await auditLog('student_restore',{student_id:s.id,name:s.name})
     setDeleted(prev=>prev.filter(x=>x.id!==s.id));await loadAll();showToast('Restored: '+s.name,T.green)
   }

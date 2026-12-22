@@ -1,5 +1,6 @@
 // cbtCertPrint.js — the premium CBT result certificate (A4, same design as the fee receipt and the other
 // certificates) and the ERP student loader behind it.
+import { getAllStudents } from './studentQueries'
 import { supabase } from './supabase'
 import { getInstitute } from './systemSettings'
 import { receiptDocument, receiptSheet, receiptHeader, openReceiptWindow, receiptQrSVG, esc, fmtDate } from './premiumReceipt'
@@ -7,9 +8,7 @@ import { CERT_CSS } from './certificateCss'
 import { certNumber, band, parentPhoneOf } from './lib/cbtCertLogic'
 
 export async function loadStudents() {
-  const { data, error } = await supabase.from('students').select('*').order('gcc_no')
-  if (error) throw new Error(error.message)
-  return data || []
+  return getAllStudents('*')   // paged: a plain select stops at 1000 rows
 }
 
 const CSS = CERT_CSS + `

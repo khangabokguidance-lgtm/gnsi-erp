@@ -4,6 +4,7 @@
 //  Also exports: AdminMonitorTab (add to TABS as 'adminmonitor')
 // ══════════════════════════════════════════════════════════════
 
+import { getActiveStudents } from './studentQueries'
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { supabase } from './supabase'
 import { isAdminRole } from './App'
@@ -764,7 +765,7 @@ export function AdminMonitorTab({ staffProfiles }) {
       supabase.from('houses').select('*').order('name'),
       supabase.from('housemaster_activities').select('*').order('date', { ascending: false }).limit(200),
       supabase.from('doubt_session_logs').select('*').order('date', { ascending: false }).limit(100),
-      supabase.from('students').select('id,name,house,hostel_type').order('name'),
+      getActiveStudents('id,name,house,hostel_type').then(data => ({ data: [...data].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''))) }), error => ({ data: null, error })),
       supabase.from('hm_daily_task_checks').select('housemaster_name, house, task_id, checked').eq('date', today).eq('checked', true),
     ])
     if (tcErr) console.error('hm_daily_task_checks fetch error (has the table been created?):', tcErr)

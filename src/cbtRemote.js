@@ -1,6 +1,7 @@
 // cbtRemote.js — the online side of the CBT Exam: publish a test as a link, and let a candidate take it from
 // anywhere. Candidates only ever call the cbt_* database functions (supabase/migrations/20261034_cbt_online_exam.sql);
 // the answer key stays in a staff-only table. Staff read and manage the tables directly.
+import { getAllStudents } from './studentQueries'
 import { supabase } from './supabase'
 import { buildMockFile, manifestEntry, upsertIndex, dropIndex, MOCK_SLUG } from './lib/cbtMock'
 import { friendly, splitKey, joinKey, toAttempt, packMarks } from './lib/cbtOnlineLogic'
@@ -38,9 +39,7 @@ export async function probeSchema(testId) {
 }
 // The students the readiness check looks at (only the columns it needs).
 export async function loadStudentsForReadiness() {
-  const { data, error } = await supabase.from('students').select('id,status,deleted_at,parent_phone,father_phone,mother_phone,guardian_phone,guardian_mobile,dob').limit(5000)
-  if (error) return null
-  return data || []
+  try { return await getAllStudents('id,status,deleted_at,parent_phone,father_phone,mother_phone,guardian_phone,guardian_mobile,dob') } catch { return null }
 }
 
 export async function listOnline() {
@@ -116,9 +115,10 @@ export async function listMockPractice(limit = 5000) {
 export async function resetMockPractice(gcc, slug) { const { error } = await supabase.from('cbt_mock_practice').delete().eq('gcc', gcc).eq('slug', slug); if (error) throw new Error(friendly(error)) }
 // GCC no. (no leading zeros) → { name, batch } for the staff list; read client-side so it works whatever the column type is.
 export async function nameMap() {
-  const { data } = await supabase.from('students').select('gcc_no,name,batch').limit(5000)
+  let rows = []
+  try { rows = await getAllStudents('gcc_no,name,batch') } catch { /* leave the map empty */ }
   const out = {}
-  for (const r of data || []) out[String(r.gcc_no).replace(/^0+/, '')] = { name: r.name || '', batch: r.batch || '' }
+  for (const r of rows) out[String(r.gcc_no).replace(/^0+/, '')] = { name: r.name || '', batch: r.batch || '' }
   return out
 }
 // Static-mock counters: +1 view / +1 appeared (fire and forget — a mock must never fail because of a counter), and all counters at once.

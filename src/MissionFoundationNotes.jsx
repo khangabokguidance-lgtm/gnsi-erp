@@ -95,7 +95,7 @@ export default function NotesStudio({ tests, me, editing, onSaved, flash }) {
   }
   const insertAt = (txt, caret) => edit((v, a, b) => ({ text: v.slice(0, a) + txt + v.slice(b), start: a + (caret ?? txt.length) }))
   const insertBlock = txt => edit((v, a) => { const pre = a > 0 && v[a - 1] !== '\n' ? '\n' : ''; return { text: v.slice(0, a) + pre + txt + '\n' + v.slice(a), start: a + pre.length + txt.length + 1 } })
-  const useTemplate = name => { if (d.body.trim() && !window.confirm('Replace what you have typed with this template?')) return; set({ body: TEMPLATES[name] }) }
+  const applyTemplate = name => { if (d.body.trim() && !window.confirm('Replace what you have typed with this template?')) return; set({ body: TEMPLATES[name] }) }
   const addFigure = async file => { try { insertBlock(figureLine(await figFromFile(file, { maxW: 640, quality: 0.8 }), '')) } catch (e) { flash(e.message, true) } }
 
   const save = async () => {
@@ -126,7 +126,7 @@ export default function NotesStudio({ tests, me, editing, onSaved, flash }) {
       </div>
 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }} className="mfn-tools" role="toolbar" aria-label="Formatting">
-        {Object.keys(TEMPLATES).map(n => <button key={n} type="button" style={{ ...tb, background: '#fffaf0', borderColor: '#e8d9aa' }} onClick={() => useTemplate(n)}>{n}</button>)}
+        {Object.keys(TEMPLATES).map(n => <button key={n} type="button" style={{ ...tb, background: '#fffaf0', borderColor: '#e8d9aa' }} onClick={() => applyTemplate(n)}>{n}</button>)}
         <span style={{ width: 1, height: 22, background: PX.line }} aria-hidden="true" />
         <button type="button" style={tb} onClick={() => insertBlock('## Heading')}>H</button>
         <button type="button" style={tb} onClick={() => insertBlock('- Point')}>• List</button>

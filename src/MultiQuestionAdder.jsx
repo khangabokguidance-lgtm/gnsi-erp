@@ -373,7 +373,7 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
     const stem = window.prompt('Question text for these figure questions (you can change each one later):', 'Choose the figure that is different from the others.')
     if (stem === null) return
     setBulkMsg(`Reading ${list.length} page${list.length === 1 ? '' : 's'}…`)
-    const made = []; let guessed = 0
+    const made = [], problems = []; let guessed = 0
     for (const f of list) {
       try { const rows = await splitPageAuto(f); rows.forEach(r => { if (!r.checked) guessed++; if (r.issues?.length) problems.push(`#${made.length + 1} (${f.name.replace(/\.[^.]+$/, '')}): ${r.issues.join(', ')}`); made.push({ ...blankCard(), type: 'nonverbal', question: stem, topic: chapters.length === 1 ? chapters[0] : '', a: withPicture('', r.options[0]), b: withPicture('', r.options[1]), c: withPicture('', r.options[2]), d: withPicture('', r.options[3]) }) }) }
       catch (er) { setImgErr(f.name + ': ' + er.message) }
