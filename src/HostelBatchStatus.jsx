@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react'
 import { supabase } from './supabase'
 import { allocateStudent, bulkVacateStudents, setStudentsStatus } from './hostelAllocation'
 import { isAdminRole } from './roles'
+import { useVerifiedAdmin } from './useVerifiedAdmin'
 import { batchGroups, activeOfBatch, inactiveOfBatch, snapshotOf, lastSnapshots } from './lib/hostelBatchStatus'
 
 const announce = detail => { try { window.dispatchEvent(new CustomEvent('gnsi:students-updated', { detail })) } catch { /* screens refresh on next load */ } }
@@ -20,7 +21,8 @@ export default function HostelBatchStatus({ students, currentUser, showToast }) 
   const [release, setRelease] = useState(true)
   const [busy, setBusy] = useState(false)
   const g = groups.find(x => x.key === key)
-  if (!isAdminRole(currentUser?.role)) return null   // admins only: this changes every module at once
+  const isAdmin = useVerifiedAdmin(isAdminRole(currentUser?.role))
+  if (!isAdmin) return null   // admins only (the database must agree): this changes every module at once
   const user = currentUser?.name || currentUser?.username || 'Admin'
   const btn = (bg, color = '#fff', off = false) => ({ padding: '9px 14px', borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 13, cursor: off ? 'not-allowed' : 'pointer', background: off ? '#94a3b8' : bg, color })
 
