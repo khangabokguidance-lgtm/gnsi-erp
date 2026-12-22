@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'react'
 import { supabase } from './supabase'
 import { allocateStudent, bulkVacateStudents, setStudentsStatus } from './hostelAllocation'
+import { isAdminRole } from './roles'
 import { batchGroups, activeOfBatch, inactiveOfBatch, snapshotOf, lastSnapshots } from './lib/hostelBatchStatus'
 
 const announce = detail => { try { window.dispatchEvent(new CustomEvent('gnsi:students-updated', { detail })) } catch { /* screens refresh on next load */ } }
@@ -19,24 +20,34 @@ export default function HostelBatchStatus({ students, currentUser, showToast }) 
   const [release, setRelease] = useState(true)
   const [busy, setBusy] = useState(false)
   const g = groups.find(x => x.key === key)
+  if (!isAdminRole(currentUser?.role)) return null   // admins only: this changes every module at once
   const user = currentUser?.name || currentUser?.username || 'Admin'
   const btn = (bg, color = '#fff', off = false) => ({ padding: '9px 14px', borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 13, cursor: off ? 'not-allowed' : 'pointer', background: off ? '#94a3b8' : bg, color })
 
   const markInactive = async () => {
     const list = activeOfBatch(students, key)
-    if (!list.length) return
-    if (!window.confirm(`Mark all ${list.length} active students of ${key} as Inactive?\n\nThey leave every roll call, list and count in all modules${release ? ' and their hostel house and bed are freed' : ''}.\nYou can bring the batch back with Reactivate batch.`)) return
+    // Students of this batch already Inactive that still hold a house (an earlier run stopped half way) are released too.
+    const leftovers = release ? inactiveOfBatch(students, key).filter(s => s.house) : []
+    if (!list.length && !leftovers.length) return
+    if (!window.confirm(`Mark all ${list.length} active students of ${key} as Inactive?\n\nThey leave every roll call, list and count in all modules${release ? ' and their hostel house and bed are freed' : ''}.${leftovers.length ? `\n${leftovers.length} already Inactive student(s) still in a house are released too.` : ''}\nYou can bring the batch back with Reactivate batch.`)) return
     setBusy(true)
     try {
-      const ids = list.map(s => s.id)
-      const { data: allocs } = await supabase.from('hostel_allocations').select('student_id,hostel_name,room_number,bed_number').in('student_id', ids.slice(0, 1000))
-      await saveLog('batch_inactive', user, { batch: key, reason: reason.trim() || null, released_hostel: release, students: snapshotOf(list, allocs || []) })
-      await setStudentsStatus(ids, 'Inactive')
+      const all = [...list, ...leftovers], ids = all.map(s => s.id)
+      // Remember where each student lives BEFORE anything changes. If this cannot be saved, nothing is changed.
+      const allocs = []
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data, error } = await supabase.from('hostel_allocations').select('student_id,hostel_name,room_number,bed_number').in('student_id', ids.slice(i, i + 100))
+        if (error) throw new Error('Could not read the hostel beds: ' + error.message)
+        allocs.push(...(data || []))
+      }
+      const { error: logErr } = await supabase.from('audit_logs').insert({ action: 'batch_inactive', module: 'Hostel', level: 'info', user_id: null, user_name: user, metadata: { batch: key, reason: reason.trim() || null, released_hostel: release, students: snapshotOf(all, allocs) }, created_at: new Date().toISOString() })
+      if (logErr) throw new Error('Could not save the restore record, so nothing was changed: ' + logErr.message)
+      if (list.length) await setStudentsStatus(list.map(s => s.id), 'Inactive')
       if (release) await bulkVacateStudents(ids)
       announce({ type: 'status_change', ids: new Set(ids), status: 'Inactive', batch: key })
       showToast?.(`✅ ${list.length} students of ${key} marked Inactive${release ? ' and released from the hostel' : ''}`)
       setReason('')
-    } catch (e) { showToast?.('Could not mark the batch Inactive: ' + (e.message || 'unknown error'), '#dc2626') }
+    } catch (e) { announce({ type: 'status_change', batch: key }); showToast?.('Stopped: ' + (e.message || 'unknown error') + ' — press the button again to finish.', '#dc2626') }
     setBusy(false)
   }
 
@@ -53,7 +64,7 @@ export default function HostelBatchStatus({ students, currentUser, showToast }) 
       let restored = 0, failed = 0
       for (const s of list) {
         const e = snaps.get(String(s.id))
-        if (!e?.hostel_name || !e?.room) continue
+        if (!e?.hostel_name || !e?.room || s.house) continue   // never overwrite a house they were given since
         try { await allocateStudent({ id: s.id, name: s.name, gcc_no: s.gcc_no, class_name: s.batch || s.class_name }, { hostelName: e.hostel_name, roomNumber: e.room, bedNumber: e.bed ?? null }); restored++ } catch { failed++ }
       }
       await saveLog('batch_reactivate', user, { batch: key, count: ids.length, hostel_restored: restored })
