@@ -9,6 +9,7 @@ import WebsiteTab from "./WebsiteTab";
 import AdminIntelligence from "./AdminIntelligencePage";
 import { SecurityCenter } from "./GNSIDashboard";
 import Store from "./Store";
+import SyncReport from './SyncReport'
 import { isAdminRole } from './roles'
 
 // ─────────────────────────────────────────────
@@ -88,6 +89,7 @@ const NAV = [
   { id: 'website',     icon: '🌐', label: 'Website'     },
   { id: 'intel',       icon: '🧠', label: 'Intelligence' },
   { id: 'health',      icon: '🩺', label: '360° Health' },
+  { id: 'sync',        icon: '🔗', label: 'Sync Report', badge: 'NEW' },
 ]
 
 // FIX: session idle timeout — 30 minutes
@@ -1625,6 +1627,7 @@ export default function AdminPage({ currentUser, onLogout, allStaff = [] }) {
           {activeTab === 'website'     && <WebsiteTab />}
           {activeTab === 'intel'       && <AdminIntelligence />}
           {activeTab === 'health'      && <SecurityCenter />}
+          {activeTab === 'sync'        && <SyncReport />}
         </div>
       </div>
     </div>
