@@ -55,6 +55,8 @@ const CbtPublic = React.lazy(() => import('./CbtPublic'))
 import ResponsiveTables   from './ResponsiveTables'
 const FeeSetup = React.lazy(() => import('./FeeSetup'))
 const Kitchen = React.lazy(() => import('./Kitchen.jsx'))
+const Transport = React.lazy(() => import('./Transport.jsx'))
+const Library = React.lazy(() => import('./Library.jsx'))
 const ConstructionMaintenance = React.lazy(() => import('./ConstructionMaintenance'))
 const Store = React.lazy(() => import('./Store'))
 const StorePublic = React.lazy(() => import('./StorePublic'))
@@ -160,6 +162,8 @@ const ALL_GROUPS = [
       { id: 'reception', label: 'Reception', icon: '🛎️' },
       { id: 'commshub',  label: 'Communication', icon: '📣' },
       { id: 'store',     label: 'Store',     icon: '🏬' },
+      { id: 'transport', label: 'Transport', icon: '🚌', keywords: 'bus route vehicle driver van' },
+      { id: 'library',   label: 'Library',   icon: '📚', keywords: 'books issue return fine' },
     ],
   },
   {
@@ -1196,6 +1200,8 @@ function AppInner() {
     // FIX: feesetup now admin-only explicitly (was hidden but reachable)
     feesetup:          isAdmin ? <FeeSetup userRole={currentUser.role} perms={perms('feesetup')} /> : <AccessDenied />,
     construction:      viewOnly('construction', 'Construction', <ConstructionMaintenance />),
+    transport:         <Transport         currentUser={currentUser} perms={perms('transport')}         />,
+    library:           <Library           currentUser={currentUser} perms={perms('library')}           />,
     kitchen:           guard('kitchen', 'Kitchen', <Kitchen           currentUser={currentUser} perms={perms('kitchen')}           />),
     store:             guard('store', 'Store', <Store             currentUser={currentUser} perms={perms('store')}             />),
     // FIX: invitation now uses permission system, not hardcoded Manager bypass
