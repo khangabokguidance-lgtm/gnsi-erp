@@ -9,6 +9,7 @@ import NotesStudio, { printNote } from './MissionFoundationNotes'
 import { detectQuestions } from './lib/detectQuestions'
 import { MATERIAL_CSS, renderMaterial } from './lib/materialMarkup'
 import { MATH_CSS } from './lib/mathText'
+import { mirrorStudentsToAdmissions } from './admissionMirror'
 import {
   BATCHES, SUBJECTS, rankResults, subjectStats, scoreBands, batchAverages,
   seriesRanking, ordinal, nameMatches, safeUrl,
@@ -351,6 +352,7 @@ export function StudentsTab({ students, unplaced, allMarks, tests, isAdmin, flas
   const place = async (s, b) => {
     setBusy(s.id)
     const { error } = await supabase.from('students').update({ batch: b, course: 'Foundation' }).eq('id', s.id)
+    if (!error) await mirrorStudentsToAdmissions([s.id], { batch: b, course: 'Foundation' })
     setBusy('')
     if (error) return flash('Not saved: ' + error.message, true)
     flash(`${s.name} is now in ${b}.`); reloadStudents()

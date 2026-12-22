@@ -5,6 +5,7 @@
 // Who sets what, who verifies, deadlines, and progress: Pending → Submitted → Verified → Approved.
 // Plan and deadlines: missionSainikData.js (Office Order GNSI/MS-2027/PMT/2026/01).
 // Progress is stored in the `mission_sainik_tasks` table (migration 20261201_mission_sainik_tasks.sql).
+import { getSessionYear } from './feeEngine'
 import { useState, useEffect, useMemo, useCallback, useRef, Fragment } from 'react'
 import { scrollToTop } from './lib/missionSainikScroll.js'
 import { supabase } from './supabase'
@@ -407,7 +408,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
   const [marks, setMarks] = useState([])
   const [markDraft, setMarkDraft] = useState({ test_no: 1, batch: '', maths: '', reasoning: '', grammar: '', gk: '' })
   const [marksSetup, setMarksSetup] = useState(false)
-  const [institute, setInstitute] = useState({ name: 'Guidance Navodaya & Sainik Institute', address: 'Khangabok, Thoubal, Manipur', academicYear: '2026-2027' })
+  const [institute, setInstitute] = useState({ name: 'Guidance Navodaya & Sainik Institute', address: 'Khangabok, Thoubal, Manipur', academicYear: getSessionYear() })
   useEffect(() => {
     supabase.from('system_settings').select('value').eq('key', 'exam_institute_config').single()
       .then(({ data }) => { try { if (data?.value) setInstitute(i => ({ ...i, ...JSON.parse(data.value) })) } catch { /* keep defaults */ } }, () => {})

@@ -227,7 +227,8 @@ const HOSTEL_TYPES = ['All','Boarder','Day Scholar','Day Boarder']
 const STATUSES     = ['All','Active','Inactive','Passed Out','Withdrawn','Dropout']
 const GENDERS      = ['All','Male','Female']
 const shortSession = back => { const y = Number(String(getSessionYear()).slice(0, 4)) + back; return `${y}-${String(y + 1).slice(2)}` }
-const SESSIONS     = ['2024-25','2025-26','2026-27']
+// last two sessions, this one and next — follows the calendar, so a new year needs no code change
+const SESSIONS     = [shortSession(-2), shortSession(-1), shortSession(0), shortSession(1)]
 const SUBJECTS     = ['Mathematics','Science','English','Social Studies','Hindi','GK','Reasoning']
 const BATCH_CAPACITY = 80
 const MAX_PRESETS  = 20
