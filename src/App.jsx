@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { supabase } from './supabase'
+import { ENFORCE_KEY, isOn as crudIsOn } from './lib/crudEnforce'
+import { useVerifiedAdmin } from './useVerifiedAdmin'
 import { startStudentsSyncBridge } from './studentsSync'
 import { loadSystemSettings, useSystemSettings, loginPolicy, sysValue } from './systemSettings'
 import './privateFiles'
@@ -820,8 +822,8 @@ function AppInner() {
     return () => { document.title = prev }
   }, [currentUser, portalTitle])
   const [sharedStaff, setSharedStaff] = useState([])
-  // FIX 1: unified admin check
-  const isAdmin = isAdminRole(currentUser?.role)
+  // FIX 1: unified admin check — and the database must agree (a login edited in the browser is not an admin).
+  const isAdmin = useVerifiedAdmin(isAdminRole(currentUser?.role))
 
   // Background cross-module mismatch scan — runs hourly while any admin
   // has the portal open, independent of which tab they're viewing. Only
@@ -875,6 +877,13 @@ function AppInner() {
   // leave that splash on screen for ever. Now each lookup has a time limit, a failure keeps access closed (nothing is granted), and the
   // screen is always released.
   const permCall = useRef(0)
+  const [enforceCrud, setEnforceCrud] = useState(false)
+  useEffect(() => {
+    if (!currentUser) return
+    let live = true
+    Promise.resolve(supabase.from('system_settings').select('value').eq('key', ENFORCE_KEY).maybeSingle()).then(({ data }) => { if (live) setEnforceCrud(crudIsOn(data?.value)) }).catch(() => {})
+    return () => { live = false }
+  }, [currentUser])
   const withLimit = (p, ms) => Promise.race([Promise.resolve(p), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))])
   const loadPermissions = async (role, userId = currentUser?.id) => {
     if (isAdminRole(role)) { setPermMap({}); return }
@@ -1143,32 +1152,34 @@ function AppInner() {
   // Older modules never read their `perms` prop, so "read" used to mean full edit rights there. For the sensitive ones,
   // a non-admin without add / edit / delete rights now gets a view-only screen.
   const viewOnly = (key, label, node) => (!isAdmin && !hasWriteRights(permMap[key]) ? <ReadOnlyShield label={label}>{node}</ReadOnlyShield> : node)
+  // Add / Edit / Delete switches for the older modules: only when an admin has turned enforcement on (Admin → Permissions).
+  const guard = (key, label, node) => (enforceCrud ? viewOnly(key, label, node) : node)
   const moduleMap = {
     // onNavigate: Students is edit-only now — its "New Admission" button sends staff to Admissions.
-    students:          <Students          currentUser={currentUser} perms={perms('students')} onNavigate={setActive} />,
+    students:          guard('students', 'Students', <Students          currentUser={currentUser} perms={perms('students')} onNavigate={setActive} />),
     admissions:        <Admissions        currentUser={currentUser} perms={perms('admissions')} onNavigate={setActive} />,
     formcollection:    <FormCollectionModule currentUser={currentUser} onNavigate={setActive} tab={fcTab} onTab={setFcTab} canEntrance={canAccess('entrance')} entrancePerms={perms('entrance')} />,
     // FIX: sessions/admissionsessions — admin only explicitly
     sessions:          isAdmin ? <Sessions          currentUser={currentUser} perms={perms('sessions')}          /> : <AccessDenied />,
     admissionsessions: isAdmin ? <AdmissionSessions currentUser={currentUser} perms={perms('admissionsessions')} /> : <AccessDenied />,
     bulkadmission:     <BulkAdmission     currentUser={currentUser} perms={perms('bulkadmission')}     />,
-    fees:              <Fees              currentUser={currentUser} perms={perms('fees')}              />,
-    accounts:          <Accounts          role={currentUser.role?.toLowerCase()} perms={perms('accounts')} />,
+    fees:              guard('fees', 'Fees', <Fees              currentUser={currentUser} perms={perms('fees')}              />),
+    accounts:          guard('accounts', 'Accounts', <Accounts          role={currentUser.role?.toLowerCase()} perms={perms('accounts')} />),
     salary:            viewOnly('salary', 'Salary', <Salary            currentUser={currentUser} perms={perms('salary')} staff={sharedStaff} onStaffChange={fetchSharedStaff} />),
     staff:             <Staff             currentUser={currentUser} perms={perms('staff')}  staff={sharedStaff} onStaffChange={fetchSharedStaff} />,
     hr:                <HR                currentUser={currentUser} perms={perms('hr')} staff={sharedStaff} canAccess={canAccess} modulePerms={perms} section={hrSection} onSection={setHrSection}
                           staffDirectory={<Staff currentUser={currentUser} perms={perms('staff')} staff={sharedStaff} onStaffChange={fetchSharedStaff} />} />,
-    hostel:            <Hostel            currentUser={currentUser} perms={perms('hostel')}            />,
+    hostel:            guard('hostel', 'Hostel', <Hostel            currentUser={currentUser} perms={perms('hostel')}            />),
     awards:            viewOnly('awards', 'Awards', <Awards            currentUser={currentUser} perms={perms('awards')}            />),
     faceattendance:    <FaceAttendance currentUser={currentUser} isAdmin={isAdmin} staff={sharedStaff}
                           loggedInStaff={currentUser?.staff_profile_id ? sharedStaff.find(s => s.id === currentUser.staff_profile_id) || null : null}
                           onNavigate={setActive} onLogout={handleLogout} onStaffChange={fetchSharedStaff} />,
-    reception:         <Reception         currentUser={currentUser} perms={perms('reception')}         />,
+    reception:         guard('reception', 'Reception', <Reception         currentUser={currentUser} perms={perms('reception')}         />),
     social:            <Social            currentUser={currentUser} perms={perms('social')}            />,
     learninghub:       <LearningHub       currentUser={currentUser} tab={hubTab} home={hubHome} onHome={() => setHubHome(true)} onNavigate={setActive} perms={perms} canAccess={canAccess} />,
     connect:           <Connect           currentUser={currentUser} perms={perms('connect')}           />,
     website:           <WebsiteTab        />,
-    reports:           <Reports           currentUser={currentUser} perms={perms('reports')}           />,
+    reports:           guard('reports', 'Reports', <Reports           currentUser={currentUser} perms={perms('reports')}           />),
     checklist:         <Checklist         currentUser={currentUser} perms={perms('checklist')}         />,
     missionsainik:     <MissionSainik     currentUser={currentUser} perms={perms('missionsainik')}     />,
     missionfoundation: <MissionFoundation currentUser={currentUser} />,
@@ -1177,16 +1188,16 @@ function AppInner() {
     studentfeeledger:  <StudentFeeLedger  currentUser={currentUser} perms={perms('studentfeeledger')} canSeeAccounts={canAccess('accounts')} />,
     // FIX: removed feeledger duplicate alias
     courses:           <Courses           currentUser={currentUser} perms={perms('courses')}           />,
-    teaching:          <Teaching          currentUser={currentUser} perms={perms('teaching')} onNavigate={navigateTo} />,
+    teaching:          guard('teaching', 'Teaching', <Teaching          currentUser={currentUser} perms={perms('teaching')} onNavigate={navigateTo} />),
     // onNavigate: Attendance ⇄ Students links (see courseMap.js hand-off)
-    attendance:        <Attendance        currentUser={currentUser} isAdmin={isAdmin} perms={perms('attendance')} onNavigate={setActive} />,
+    attendance:        guard('attendance', 'Attendance', <Attendance        currentUser={currentUser} isAdmin={isAdmin} perms={perms('attendance')} onNavigate={setActive} />),
     exams:             <React.Suspense fallback={<div style={{ padding: 60, textAlign: 'center', color: '#5d6b82', fontFamily: 'inherit' }}>Opening Exams…</div>}><Exams currentUser={currentUser} perms={perms('exams')} /></React.Suspense>,
     cbt:               <Cbt               currentUser={currentUser} perms={perms('cbt')}               />,
     // FIX: feesetup now admin-only explicitly (was hidden but reachable)
     feesetup:          isAdmin ? <FeeSetup userRole={currentUser.role} perms={perms('feesetup')} /> : <AccessDenied />,
     construction:      viewOnly('construction', 'Construction', <ConstructionMaintenance />),
-    kitchen:           <Kitchen           currentUser={currentUser} perms={perms('kitchen')}           />,
-    store:             <Store             currentUser={currentUser} perms={perms('store')}             />,
+    kitchen:           guard('kitchen', 'Kitchen', <Kitchen           currentUser={currentUser} perms={perms('kitchen')}           />),
+    store:             guard('store', 'Store', <Store             currentUser={currentUser} perms={perms('store')}             />),
     // FIX: invitation now uses permission system, not hardcoded Manager bypass
     invitation:        canAccess('invitation') ? <InvitationGenerator currentUser={currentUser} /> : <AccessDenied />,
     admin:             isAdmin ? <AdminPage currentUser={currentUser} onLogout={handleLogout} allStaff={sharedStaff} /> : <AccessDenied />,

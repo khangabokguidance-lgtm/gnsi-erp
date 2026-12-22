@@ -12999,7 +12999,7 @@ function Hostel() {
     }
   }, [])
   const userRole = (currentUser?.role || '').toLowerCase()
-  const isAdmin = isAdminRole(userRole)
+  const isAdmin = isAdminRole(currentUser?.role)
   // A housemaster/housemistress (not an admin) works only with their own
   // house: the tabs they need, and every list limited to that house.
   const hmOnly = HM_ROLES.includes(userRole) && !isAdmin

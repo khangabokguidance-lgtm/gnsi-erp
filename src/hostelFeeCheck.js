@@ -10,6 +10,7 @@
 //      recorded as a Boarder with no bed.
 // Either needs an admin: a cheaper rate goes through the low-fee approval
 // (reason HOSTEL_MISMATCH_REASON), anything else is admin-only.
+import { mirrorStudentsToAdmissions } from './admissionMirror'
 import { supabase } from './supabase'
 import { clearHistory, loadHostelHistory, typeOnMonth } from './hostelHistory'
 import { loadAllCourseHistory } from './courseHistory'
@@ -75,6 +76,7 @@ export async function fixHostelType(student, newType, by, reason = 'Corrected to
   await clearHistory(student.gcc_no, { reason, by })
   const { error } = await supabase.from('students').update({ hostel_type: newType }).eq('id', student.id)
   if (error) throw new Error(error.message)
+  await mirrorStudentsToAdmissions([student.id], { hostel_type: newType })
 }
 
 // Audit trail for an admin collecting despite a hostel issue.

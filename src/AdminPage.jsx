@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { supabase } from './supabase'
 import { PremiumStyles, PremiumHero } from './premiumUI'
 import {
@@ -9,6 +9,8 @@ import WebsiteTab from "./WebsiteTab";
 import AdminIntelligence from "./AdminIntelligencePage";
 import { SecurityCenter } from "./GNSIDashboard";
 import Store from "./Store";
+import SyncReport from './SyncReport'
+import { ENFORCE_KEY, ENFORCED_MODULES, ALWAYS_OPEN, wouldBecomeViewOnly, isOn as crudIsOn } from './lib/crudEnforce'
 import { isAdminRole } from './roles'
 
 // ─────────────────────────────────────────────
@@ -88,6 +90,7 @@ const NAV = [
   { id: 'website',     icon: '🌐', label: 'Website'     },
   { id: 'intel',       icon: '🧠', label: 'Intelligence' },
   { id: 'health',      icon: '🩺', label: '360° Health' },
+  { id: 'sync',        icon: '🔗', label: 'Sync Report', badge: 'NEW' },
 ]
 
 // FIX: session idle timeout — 30 minutes
@@ -656,6 +659,47 @@ function UsersSection({ currentUser, allStaff = [] }) {
 // ─────────────────────────────────────────────
 //  ROLE PERMISSIONS — CRUD MATRIX
 // ─────────────────────────────────────────────
+// Turns the Add / Edit / Delete switches on for the older modules (see lib/crudEnforce.js). Off until an admin has read the preview.
+function EnforcementPanel({ currentUser }) {
+  const [on, setOn] = useState(false)
+  const [rows, setRows] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  useEffect(() => {
+    let live = true
+    Promise.resolve(supabase.from('system_settings').select('value').eq('key', ENFORCE_KEY).maybeSingle()).then(({ data }) => { if (live) setOn(crudIsOn(data?.value)) }).catch(() => {})
+    Promise.resolve(supabase.from('role_permissions').select('role,module_key,allowed,can_read,can_add,can_edit,can_delete')).then(({ data }) => { if (live) setRows(data || []) }).catch(() => { if (live) setRows([]) })
+    return () => { live = false }
+  }, [])
+  const preview = useMemo(() => rows ? wouldBecomeViewOnly(rows, isAdminRole) : [], [rows])
+  const flip = async () => {
+    const next = !on
+    if (next && !window.confirm(`Turn ON Add / Edit / Delete enforcement?\n\n${preview.length ? `These roles would open view-only on the modules shown below. If any of them should still be able to edit, tick Add / Edit / Delete for them in the matrix FIRST.` : 'No role would lose editing.'}\n\nYou can turn it off again here at any time.`)) return
+    setBusy(true); setMsg('')
+    const { error } = await supabase.from('system_settings').upsert({ key: ENFORCE_KEY, value: next ? 'true' : 'false', updated_at: new Date().toISOString() }, { onConflict: 'key' })
+    setBusy(false)
+    if (error) { setMsg('Could not save: ' + error.message); return }
+    setOn(next); setMsg(next ? 'Enforcement is ON. People see it the next time they sign in or reload.' : 'Enforcement is OFF.')
+  }
+  return (
+    <div style={{ background: on ? '#ECFDF5' : '#FFF7ED', border: `1px solid ${on ? '#A7F3D0' : '#FED7AA'}`, borderRadius: 12, padding: '12px 14px', marginBottom: 14 }}>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: 240 }}>
+          <div style={{ fontWeight: 800, fontSize: 13, color: '#0F172A' }}>🔒 Enforce Add / Edit / Delete on Students, Hostel, Fees, Accounts, Reports, Reception, Teaching, Store, Kitchen and Attendance</div>
+          <div style={{ fontSize: 12, color: '#64748B' }}>Today these screens ignore those switches and use fixed role names. Turned on, a role with Read only opens them view-only. Admins are never affected.</div>
+        </div>
+        <button onClick={flip} disabled={busy || rows === null} style={{ padding: '8px 14px', borderRadius: 9, border: 'none', fontWeight: 800, cursor: 'pointer', background: on ? '#16A34A' : '#1D4ED8', color: '#fff' }}>{busy ? '…' : on ? 'ON — turn off' : 'OFF — turn on'}</button>
+      </div>
+      {msg && <div style={{ fontSize: 12, marginTop: 6, color: '#334155' }}>{msg}</div>}
+      <div style={{ fontSize: 12, color: '#475569', marginTop: 8 }}>
+        <b>Preview — would open view-only if turned on:</b>{' '}
+        {rows === null ? 'loading…' : preview.length === 0 ? 'no role.' : preview.map(p => `${p.role}: ${p.modules.join(', ')}`).join('  ·  ')}
+      </div>
+      <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 6 }}>Always open to every staff member whatever this matrix says: {Object.keys(ALWAYS_OPEN).join(', ')}, help and form collection.</div>
+    </div>
+  )
+}
+
 function PermissionsSection({ currentUser }) {
   const [role,    setRole]    = useState('Teacher')
   const [perms,   setPerms]   = useState({})
@@ -779,6 +823,7 @@ function PermissionsSection({ currentUser }) {
 
   return (
     <div>
+      <EnforcementPanel currentUser={currentUser} />
       {error && <ErrBox msg={error} />}
 
       <div className="adm-role-filter" style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -846,7 +891,7 @@ function PermissionsSection({ currentUser }) {
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <span style={{ fontSize: 16 }}>{m.icon}</span>
                           <div>
-                            <div style={{ fontWeight: 600, fontSize: 13, color: '#0F172A' }}>{m.label}</div>
+                            <div style={{ fontWeight: 600, fontSize: 13, color: '#0F172A' }}>{m.label}{ALWAYS_OPEN[m.key] && <span title="Open to every staff member; this row has no effect" style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, background: '#FEF3C7', color: '#92400E', borderRadius: 5, padding: '1px 6px' }}>always open</span>}</div>
                             <CrudSummaryChips crud={cur} />
                           </div>
                         </div>
@@ -1625,6 +1670,7 @@ export default function AdminPage({ currentUser, onLogout, allStaff = [] }) {
           {activeTab === 'website'     && <WebsiteTab />}
           {activeTab === 'intel'       && <AdminIntelligence />}
           {activeTab === 'health'      && <SecurityCenter />}
+          {activeTab === 'sync'        && <SyncReport />}
         </div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 // MissionSainikResultClasses.jsx — "Old class division for results": the admin uploads the old class lists
 // (Excel files with GCC No + Name of the Student, one per class) and switches them on; then the OMR, Mock marks and
 // Student results screens put each listed student in that old class, even if the student has moved to a new class since.
+import { mirrorStudentsToAdmissions } from './admissionMirror'
 import { announceStudentsUpdated } from './studentsSync'
 import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
@@ -138,6 +139,7 @@ export default function MissionSainikResultClasses({ isAdmin = false, setMsg, is
         await supabase.from('mission_sainik_settings').upsert({ key: BACKUP_KEY, value: JSON.stringify(prev), updated_by: who, updated_at: new Date().toISOString() }, { onConflict: 'key' })
         const { error } = await supabase.from('students').update({ course: 'Sainik', batch: CLASS_LABELS[key] || key }).eq('id', s.id)
         if (error) throw new Error(`${s.name}: ${error.message}`)
+        await mirrorStudentsToAdmissions([s.id], { course: 'Sainik', batch: CLASS_LABELS[key] || key })
         done++
       }
       setBackup(prev); setDbOpen(false)
