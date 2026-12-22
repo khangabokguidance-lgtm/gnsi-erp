@@ -9,6 +9,7 @@
 // students.hostel_type always holds the current type; the latest segment of
 // the timeline is always the current record (so an edit made elsewhere still
 // applies from the last recorded change onward).
+import { announceStudentsUpdated } from './studentsSync'
 import { supabase } from './supabase'
 import { getFeeRates } from './feeEngine'
 import { courseChangesFor } from './courseHistory'
@@ -90,7 +91,7 @@ export async function changeHostelType({ student, toType, effectiveFrom, reason,
   const rErr = reasonError(reason, 'the hostel type change')
   if (rErr) throw new Error(rErr)
   // One database step (history + student + admissions + audit) when the update is run.
-  if (!(await rpcChange({ student, effectiveFrom, reason, toType, by })).missing) return
+  if (!(await rpcChange({ student, effectiveFrom, reason, toType, by })).missing) { announceStudentsUpdated({ type: 'hostel_type_change', student_id: student.id }); return }
   const { error } = await supabase.from('student_hostel_history').insert({
     student_id: student.id != null ? String(student.id) : null, gcc_no: gccKey(student.gcc_no), student_name: student.name || null,
     from_type: fromType, to_type: toType, effective_from: effectiveFrom, reason: reason || null, changed_by: by || null,
@@ -107,6 +108,7 @@ export async function changeHostelType({ student, toType, effectiveFrom, reason,
       created_at: new Date().toISOString(),
     })
   } catch { /* audit is best-effort */ }
+  announceStudentsUpdated({ type: 'hostel_type_change', student_id: student.id })
 }
 
 // Fixer for a type that was changed mid-session WITHOUT an effective month (so the whole session was

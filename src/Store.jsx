@@ -1,3 +1,4 @@
+import { useStudentsSync } from './shared/useStudentsSync'
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { supabase } from './supabase'
 import { PremiumStyles, PremiumHero } from './premiumUI'
@@ -3386,6 +3387,7 @@ export default function Store() {
     showToast(on ? '🔔 Order alerts on — sound + desktop notification' : '🔕 Order alerts muted', on ? '#16a34a' : '#64748b')
   }
 
+  useStudentsSync(() => getActiveStudents('*').then(s => setStudents(s || [])).catch(() => {}))
   useEffect(() => {
     let cancelled = false
     ;(async () => {

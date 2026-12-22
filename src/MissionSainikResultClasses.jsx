@@ -1,6 +1,7 @@
 // MissionSainikResultClasses.jsx — "Old class division for results": the admin uploads the old class lists
 // (Excel files with GCC No + Name of the Student, one per class) and switches them on; then the OMR, Mock marks and
 // Student results screens put each listed student in that old class, even if the student has moved to a new class since.
+import { announceStudentsUpdated } from './studentsSync'
 import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { supabase } from './supabase'
@@ -141,6 +142,7 @@ export default function MissionSainikResultClasses({ isAdmin = false, setMsg, is
       }
       setBackup(prev); setDbOpen(false)
       setMsg?.(`✅ ${done} students updated in Students (course Sainik, batch Achiever / Champion / Leader)`)
+      announceStudentsUpdated({ type: 'course_batch_change' })
       window.dispatchEvent(new CustomEvent('gnsi:refresh'))
     } catch (e) { setMsg?.('❌ Stopped: ' + (e.message || e) + ' — the students before this one were updated; press Update again to finish.') }
     setBusy(false)
@@ -152,6 +154,7 @@ export default function MissionSainikResultClasses({ isAdmin = false, setMsg, is
       for (const r of backup.rows) { const { error } = await supabase.from('students').update({ course: r.course, batch: r.batch, class_name: r.class_name }).eq('id', r.id); if (error) throw new Error(`${r.name}: ${error.message}`) }
       await supabase.from('mission_sainik_settings').delete().eq('key', BACKUP_KEY)
       setBackup(null); setMsg?.(`↶ ${backup.rows.length} students are back in their old course and batch`)
+      announceStudentsUpdated({ type: 'course_batch_change' })
       window.dispatchEvent(new CustomEvent('gnsi:refresh'))
     } catch (e) { setMsg?.('❌ Undo stopped: ' + (e.message || e)) }
     setBusy(false)

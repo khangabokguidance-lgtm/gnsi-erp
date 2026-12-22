@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { supabase } from './supabase'
+import { startStudentsSyncBridge } from './studentsSync'
 import { loadSystemSettings, useSystemSettings, loginPolicy, sysValue } from './systemSettings'
 import './privateFiles'
 
@@ -768,6 +769,8 @@ function AppInner() {
     })
     return () => sub?.subscription?.unsubscribe?.()
   }, [])
+  // Live student changes from other devices reach every open screen (needs migration 20270121_students_realtime.sql).
+  useEffect(() => { if (!currentUser) return; return startStudentsSyncBridge(supabase) }, [currentUser])
   useEffect(() => { const on = () => setReloadKey(k => k + 1); window.addEventListener('gnsi:refresh', on); return () => window.removeEventListener('gnsi:refresh', on) }, [])
   const setActive = useCallback(id => {
     if (isHubTab(id)) { setHubTab(id); setHubHome(false); setActiveRaw(HUB_ID) }
