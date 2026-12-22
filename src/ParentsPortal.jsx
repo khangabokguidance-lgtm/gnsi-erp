@@ -7,6 +7,7 @@ import { useState, useCallback, useEffect } from 'react';
 // Parents use their own Supabase client/session (see parentSupabase.js).
 import { parentSupabase as supabase } from './parentSupabase';
 import './privateFiles';
+import { usableContact, pickSiblings } from './lib/parentGuardian';
 import { loadSystemSettings, useSystemSettings, getInstitute, phoneDigits, razorpayEnabled } from './systemSettings';
 import { examKeyFor } from './examBatchKey'
 import { canonicalBatch } from './courseMap'
@@ -563,13 +564,15 @@ export default function ParentsPortal({ isOpen, onClose }) {
       // falls back to a single-child view rather than erroring.
       try {
         const col = await resolveGuardianColumn(data.id);
-        if (col && data[col]) {
+        if (col && usableContact(data[col])) {
+          // Only a real-looking number shared by a small family links children (see lib/parentGuardian.js); a placeholder or
+          // the office number would show a parent other people's children, with no second PIN to switch between them.
           const { data: sibs } = await supabase
             .from('students')
             .select(`id, name, course, class_name, batch, house, hostel_type, status, admission_no, gcc_no, photo_url, ${col}`)
-            .eq(col, data[col]);
-          if (sibs && sibs.length > 1) setSiblings(sibs);
-          else setSiblings([data]);
+            .eq(col, data[col])
+            .is('deleted_at', null);
+          setSiblings(pickSiblings({ ...data }, sibs || [], col, [getInstitute().phone]));
         } else {
           setSiblings([data]);
         }
@@ -753,9 +756,16 @@ export default function ParentsPortal({ isOpen, onClose }) {
     if (clean.dob && !/^\d{4}-\d{2}-\d{2}$/.test(clean.dob)) delete clean.dob;
     if (Object.keys(clean).length === 0) return;
     patch = clean;
-    const { error } = await supabase.from('students').update(patch).eq('id', student.id);
-    if (error) throw error;
-    setStudent((prev) => (prev ? { ...prev, ...patch } : prev));
+    // Fill blanks only — enforced here per field, not just by what the screen offered, so a stale screen can never overwrite
+    // something the office has since entered.
+    const done = {};
+    for (const [k, v] of Object.entries(patch)) {
+      const { data: hit, error } = await supabase.from('students').update({ [k]: v }).eq('id', student.id).or(k === 'dob' ? 'dob.is.null' : `${k}.is.null,${k}.eq.`).select('id');   // a date column cannot be compared with an empty string
+      if (error) throw error;
+      if (hit && hit.length) done[k] = v;
+    }
+    if (Object.keys(done).length < Object.keys(patch).length) alert('Some details were already filled in by the office, so they were left as they are.');
+    setStudent((prev) => (prev ? { ...prev, ...done } : prev));
   };
 
   // ── TAB: EXAM SCORES ─────────────────────────────────────────────────────
@@ -3065,6 +3075,9 @@ function LeaveRequestForm({ studentId, studentName, student, onSubmitted }) {
     e.preventDefault();
     if (!fromDate || !toDate) { setError('Please select both dates.'); return; }
     if (toDate < fromDate) { setError('Return date must be on or after the leave start date.'); return; }
+    const todayIst = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+    if (fromDate < todayIst) { setError('The leave start date cannot be in the past. For an absence that has already happened, please call the office.'); return; }
+    if ((new Date(toDate) - new Date(fromDate)) / 86400000 > 60) { setError('Leave of more than 60 days needs the office. Please call or visit.'); return; }
     setSubmitting(true);
     setError('');
     try {
@@ -3120,11 +3133,11 @@ function LeaveRequestForm({ studentId, studentName, student, onSubmitted }) {
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12, marginBottom: 14 }}>
           <div>
             <label style={{ display: 'block', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.06em', color: '#64748b', marginBottom: 6 }}>From</label>
-            <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} style={inputStyle} />
+            <input type="date" min={new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10)} value={fromDate} onChange={(e) => setFromDate(e.target.value)} style={inputStyle} />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.06em', color: '#64748b', marginBottom: 6 }}>To</label>
-            <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} style={inputStyle} />
+            <input type="date" min={fromDate || undefined} value={toDate} onChange={(e) => setToDate(e.target.value)} style={inputStyle} />
           </div>
         </div>
 
