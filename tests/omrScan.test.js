@@ -11,16 +11,16 @@ const layout = (() => {
   return { bubbles }
 })()
 
-function render({ w = 940, h = 1330, T, marked = new Set(), partial = new Set(), pen = [20, 30, 160], pink = true, noisy = false, gray = false }) {
+function render({ lay = layout, w = 940, h = 1330, T, marked = new Set(), partial = new Set(), pen = [20, 30, 160], pink = true, noisy = false, gray = false, cutRight = 0 }) {
   const inv = (() => { const det = T.a * T.e - T.b * T.d; return (u, v) => [(T.e * (u - T.c) - T.b * (v - T.f)) / det, (-T.d * (u - T.c) + T.a * (v - T.f)) / det] })()
   const rgba = new Uint8ClampedArray(w * h * 4).fill(255)
   const key = b => `${b.k}${b.q ?? b.c}${b.v}`
   for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
     const [x, y] = inv(u, v); let col = null
     // timing marks
-    if ((x >= 3.2 && x <= 6.4) || (x >= 203.6 && x <= 206.8)) { const k = (y - MARK.y0) / MARK.pitch; if (y >= MARK.y0 && y <= MARK.y0 + MARK.pitch * MARK.count && k - Math.floor(k) < 0.5) col = [0, 0, 0] }
+    if ((x >= 3.2 && x <= 6.4) || (x >= 203.6 && x <= 206.8)) { const k = (y - MARK.y0) / MARK.pitch; if (y >= MARK.y0 && y <= MARK.y0 + MARK.pitch * MARK.count && k - Math.floor(k) < 0.5 && !(x > 100 && Math.floor(k) >= MARK.count - cutRight)) col = [0, 0, 0] }
     if (!col && x > 20 && x < 190 && y > 35 && y < 200) {
-      for (const b of layout.bubbles) {
+      for (const b of lay.bubbles) {
         const dx = x - b.x, dy = y - b.y; if (Math.abs(dx) > 2 || Math.abs(dy) > 2) continue
         const d = Math.hypot(dx, dy), id = key(b)
         if (marked.has(id) && d < 1.3) { col = pen; break }
@@ -59,6 +59,18 @@ test('reads marked answers, roll digits and name letters; blank and double marks
   assert.equal(r.ok, true, r.error); assert.equal(r.channel, 'r')
   assert.deepEqual(r.answers, ['B', 'D', '*', '', 'C', 'D'])          // Q6: a half-filled bubble still counts
   assert.equal(r.roll, '0109'); assert.equal(r.name, 'A C')           // a blank column inside the name → a space
+})
+
+test('marks missing on one edge do not shift the answers on the far side by a row', () => {
+  const far = { bubbles: [] }                                            // answers near the RIGHT edge, where a mis-numbered right edge hurts most
+  for (let q = 1; q <= 6; q++) 'ABCD'.split('').forEach((v, i) => far.bubbles.push({ k: 'a', q, v, x: 150 + i * 6, y: 140 + q * 8 }))
+  const marked = new Set(['a1B', 'a2D', 'a3A', 'a4C', 'a5C', 'a6D'])
+  for (const cut of [3, 5]) {
+    const { rgba, w, h } = render({ lay: far, T: upright(0.01, 3, 12), marked, cutRight: cut })      // last marks of the right edge lost, page a little low
+    const r = scanPage(rgba, w, h, far)
+    assert.equal(r.ok, true, r.error); assert.equal(r.flipped, false)
+    assert.deepEqual(r.answers, ['B', 'D', 'A', 'C', 'C', 'D'], `cut ${cut}`)
+  }
 })
 
 test('a sheet scanned upside down is turned the right way round', () => {

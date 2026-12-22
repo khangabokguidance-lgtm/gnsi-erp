@@ -99,9 +99,9 @@ export const scaleOf = T => Math.sqrt(Math.abs(T.a * T.e - T.b * T.d))      // p
 function residual(T, pairs) { let s = 0; for (const { mm, px } of pairs) { const [u, v] = apply(T, mm[0], mm[1]); s += Math.hypot(u - px[0], v - px[1]) } return s / Math.max(1, pairs.length) }
 
 // Which mark is which. `flip` = the sheet was scanned upside down (left ↔ right, top ↔ bottom).
-function pairMarks(marks, flip, spacingPx) {
+function pairMarks(marks, flip, spacingPx, offL = 0, offR = 0) {   // offL / offR: shift every mark of that image edge by whole rows (used to repair a mis-numbered edge)
   const pairs = []
-  const side = (list, xmm, rev) => {
+  const side = (list, xmm, rev, off) => {
     const n = list.length; if (!n) return
     // a mark lost in the middle (smudge, fold, shadow) must not shift every mark after it: number each mark by its distance from the run's anchor end
     const anchor = rev ? list[n - 1].y : list[0].y
@@ -113,10 +113,10 @@ function pairMarks(marks, flip, spacingPx) {
       if (!rev) first = Math.max(0, Math.min(MARK.count - span, Math.round((list[0].y / s - (MARK.y0 + MARK.h / 2)) / MARK.pitch)))
       else first = Math.max(0, Math.min(MARK.count - span, Math.round(((marks.h - list[n - 1].y) / s - (MARK.y0 + MARK.h / 2)) / MARK.pitch)))
     }
-    list.forEach((p, j) => { const idx = first + steps[j]; if (idx < MARK.count) pairs.push({ mm: [xmm, markY(idx)], px: [p.x, p.y] }) })
+    list.forEach((p, j) => { const idx = first + steps[j] + off; if (idx >= 0 && idx < MARK.count) pairs.push({ mm: [xmm, markY(idx)], px: [p.x, p.y] }) })
   }
-  if (!flip) { side(marks.left, MARK.xl, false); side(marks.right, MARK.xr, false) }
-  else { side(marks.left, MARK.xr, true); side(marks.right, MARK.xl, true) }       // upside down: the image's left column is the sheet's right column
+  if (!flip) { side(marks.left, MARK.xl, false, offL); side(marks.right, MARK.xr, false, offR) }
+  else { side(marks.left, MARK.xr, true, offL); side(marks.right, MARK.xl, true, offR) }       // upside down: the image's left column is the sheet's right column
   return pairs
 }
 
@@ -132,11 +132,19 @@ export function alignSheet(gray, w, h, layout, dark) {
   if (m.left.length < 12 || m.right.length < 12) return { error: `Could not find the black edge marks (${m.left.length} left, ${m.right.length} right). Scan the whole page, straight, at 150–300 dpi.` }
   const gaps = []; for (const l of [m.left, m.right]) for (let i = 1; i < l.length; i++) gaps.push(l[i].y - l[i - 1].y)
   const spacing = median(gaps)
-  const tries = [false, true].map(flip => { const pairs = pairMarks(m, flip, spacing), T = fitAffine(pairs); return T ? { flip, T, err: residual(T, pairs), pairs } : null }).filter(Boolean)
-  if (!tries.length) return { error: 'The edge marks could not be matched.' }
-  // the right way up has the printed circles under the bubble positions
-  for (const t of tries) t.ring = ringScore(gray, w, h, t.T, layout)
-  tries.sort((a, b) => (b.ring - a.ring) || (a.err - b.err))
+  // Which mark is which can go wrong by a row or two on ONE edge when marks are missing there (smudge, fold, crop). The affine fit cannot tell — it
+  // just tilts the sheet — but every answer on the far side is then read one row off. So also try shifting each edge by up to ±2 rows and keep the
+  // numbering where the printed rings fall under the bubble positions; a shift is only taken when it clearly beats the plain numbering.
+  const SH = [0, -1, 1, -2, 2], cand = []
+  for (const flip of [false, true]) for (const oL of SH) for (const oR of SH) {
+    const pairs = pairMarks(m, flip, spacing, oL, oR), T = fitAffine(pairs)
+    if (T) cand.push({ flip, T, err: residual(T, pairs), pairs, shift: Math.abs(oL) + Math.abs(oR), ring: ringScore(gray, w, h, T, layout) })
+  }
+  if (!cand.length) return { error: 'The edge marks could not be matched.' }
+  const byRing = (a, b) => (b.ring - a.ring) || (a.shift - b.shift) || (a.err - b.err)
+  const plain = cand.filter(t => !t.shift).sort(byRing)[0]                      // the original numbering (best way up)
+  const top = [...cand].sort(byRing)[0]
+  const tries = [top.shift && top.ring > plain.ring + Math.max(5, 0.25 * Math.abs(plain.ring)) ? top : plain]
   const best = tries[0], s = scaleOf(best.T)
   if (best.err > 0.8 * s) return { error: 'The edge marks do not line up (the page may be folded, cropped or curved). Scan it flat.' }
   return { T: best.T, flipped: best.flip, scale: s, error: null, fitError: best.err / s, marks: m.left.length + m.right.length }
