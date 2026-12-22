@@ -2,6 +2,7 @@
 //  GNSI Portal — Attendance Module (Premium v4 · Redesigned)
 // ============================================================
 
+import { mirrorStudentsToAdmissions } from './admissionMirror'
 import { rebrandReport } from './reportKit'
 import { authFetch } from './apiFetch'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
@@ -5044,6 +5045,7 @@ function UnassignedQuickFix({ student, onDone, setToast }) {
     if (!course || !batch) return
     setSaving(true)
     const { error } = await supabase.from('students').update({ course, batch }).eq('id', student.id)
+    if (!error) await mirrorStudentsToAdmissions([student.id], { course, batch })
     setSaving(false)
     if (error) { setToast({ type: 'error', msg: error.message }); return }
     setToast({ type: 'success', msg: `${student.name} assigned to ${course} · ${batch}.` })
@@ -5160,6 +5162,7 @@ function TabStudentDB({ isAdmin }) {
     if (!target) { setToast({ type: 'warn', msg: 'Pick the correct batch first.' }); return }
     setFixingKey(key)
     const { error } = await supabase.from('students').update({ batch: target }).eq('course', course).eq('batch', badBatch)
+    if (!error) { const { data: moved } = await supabase.from('students').select('id').eq('course', course).eq('batch', target); await mirrorStudentsToAdmissions((moved || []).map(r => r.id), { batch: target }) }
     setFixingKey(null)
     if (error) { setToast({ type: 'error', msg: error.message }); return }
     setToast({ type: 'success', msg: `Moved all "${badBatch}" students in ${course} to ${target}.` })
@@ -5217,6 +5220,7 @@ function TabStudentDB({ isAdmin }) {
     setBulkAssigning(true)
     const ids = [...selectedIds]
     const { error } = await supabase.from('students').update({ course: bulkCourse, batch: bulkBatch }).in('id', ids)
+    if (!error) await mirrorStudentsToAdmissions(ids, { course: bulkCourse, batch: bulkBatch })
     setBulkAssigning(false)
     if (error) { setToast({ type: 'error', msg: error.message }); return }
     setToast({ type: 'success', msg: `Assigned ${ids.length} student(s) to ${bulkCourse} · ${bulkBatch}.` })
@@ -5393,6 +5397,7 @@ function TabStudentDB({ isAdmin }) {
     if (!newBatch) return
     setQuickFixingId(id)
     const { error } = await supabase.from('students').update({ batch: newBatch }).eq('id', id)
+    if (!error) await mirrorStudentsToAdmissions([id], { batch: newBatch })
     setQuickFixingId(null)
     if (error) { setToast({ type: 'error', msg: error.message }); return }
     setToast({ type: 'success', msg: 'Batch updated.' })

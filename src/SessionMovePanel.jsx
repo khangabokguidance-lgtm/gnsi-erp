@@ -1,5 +1,6 @@
 // SessionMovePanel.jsx — move every current student to one session, with a preview first.
 // Nothing is written until the admin confirms; a CSV of the old sessions is saved first so it can be undone.
+import { mirrorStudentsToAdmissions } from './admissionMirror'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
 import { fetchAll } from './duesSnapshot'
@@ -54,6 +55,7 @@ export default function SessionMovePanel() {
         const ids = plan.moves.slice(i, i + 200).map(m => m.id)
         const { error } = await supabase.from('students').update({ session: target }).in('id', ids)
         if (error) throw new Error(`${ok} moved, then: ${error.message}`)
+        await mirrorStudentsToAdmissions(ids, { session: target })
         ok += ids.length
       }
       try { window.dispatchEvent(new CustomEvent('gnsi:students-updated', { detail: { type: 'session_move', session: target } })) } catch { /* other modules refresh on their own */ }

@@ -18,6 +18,7 @@
 // which exists specifically to catch that drift).
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { mirrorStudentsToAdmissions } from './admissionMirror'
 import { supabase } from './supabase'
 
 // A list of ids goes into the request URL (.in('id', [...])). Past a few
@@ -62,6 +63,7 @@ export async function allocateStudent(student, { hostelName, roomNumber, bedNumb
     if (delErr) throw delErr
     const { error: mirrorErr } = await supabase.from('students').update({ house: hostelName }).eq('id', student.id)
     if (mirrorErr) throw mirrorErr
+    await mirrorStudentsToAdmissions([student.id], { house: hostelName })
     return { ok: true, allocated: false }
   }
 
@@ -101,6 +103,7 @@ export async function allocateStudent(student, { hostelName, roomNumber, bedNumb
   // should be written from now on.
   const { error: mirrorErr } = await supabase.from('students').update({ house: hostelName }).eq('id', student.id)
   if (mirrorErr) throw mirrorErr
+  await mirrorStudentsToAdmissions([student.id], { house: hostelName })
 
   return { ok: true, allocated: true }
 }
@@ -116,6 +119,7 @@ export async function vacateStudent(studentId) {
   if (delErr) throw delErr
   const { error: mirrorErr } = await supabase.from('students').update({ house: null }).eq('id', studentId)
   if (mirrorErr) throw mirrorErr
+  await mirrorStudentsToAdmissions([studentId], { house: null })
   return { ok: true }
 }
 
@@ -148,6 +152,7 @@ export async function bulkAllocateStudents(students, hostelName, roomNumber = 'T
       if (delErr) throw delErr
       const { error: mirrorErr } = await supabase.from('students').update({ house: hostelName }).in('id', part)
       if (mirrorErr) throw mirrorErr
+      await mirrorStudentsToAdmissions(part, { house: hostelName })
     }
     return { ok: true, count: students.length, allocated: false }
   }
@@ -202,6 +207,7 @@ export async function bulkAllocateStudents(students, hostelName, roomNumber = 'T
   for (const part of chunk(ids)) {
     const { error: mirrorErr } = await supabase.from('students').update({ house: hostelName }).in('id', part)
     if (mirrorErr) throw mirrorErr
+    await mirrorStudentsToAdmissions(part, { house: hostelName })
   }
 
   return { ok: true, count: students.length }
@@ -300,6 +306,7 @@ export async function bulkVacateStudents(studentIds) {
     if (delErr) throw delErr
     const { error: mirrorErr } = await supabase.from('students').update({ house: null }).in('id', part)
     if (mirrorErr) throw mirrorErr
+    await mirrorStudentsToAdmissions(part, { house: null })
   }
   return { ok: true, count: ids.length }
 }
