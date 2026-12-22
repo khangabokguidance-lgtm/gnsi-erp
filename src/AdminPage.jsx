@@ -44,6 +44,8 @@ const ALL_MODULES = [
   { key: 'classmaterial',    label: 'Class Material (view-only)', icon: '👁️' },
   { key: 'studylockers',     label: 'Study Lockers',      icon: '🗃️' },
   { key: 'kitchen',          label: 'Kitchen',            icon: '🍽️' },
+  { key: 'transport',        label: 'Transport',          icon: '🚌'  },
+  { key: 'library',          label: 'Library',            icon: '📚'  },
   { key: 'store',            label: 'Store',              icon: '🏬'  },
   { key: 'staff',            label: 'Staff',              icon: '👨‍🏫' },
   { key: 'hr',               label: 'HR',                 icon: '🗂️' },
