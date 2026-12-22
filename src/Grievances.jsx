@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { getActiveStudents } from './studentQueries'
 import { supabase } from './supabase';
 import { receiptHeader, infoGrid, receiptSheet, receiptDocument, openReceiptWindow, esc } from './premiumReceipt';
 import { PremiumStyles, PremiumHero, PremiumCard, PIcon, PX } from './premiumUI';
@@ -87,7 +88,7 @@ export default function Grievances({ currentStaff }) {
           .eq('is_deleted', false)
           .order('created_at', { ascending: false }),
         supabase.from('staff_profiles').select('id, name'),
-        supabase.from('students').select('id, name, class_name').is('deleted_at', null),
+        getActiveStudents('id, name, class_name').then(data => ({ data }), error => ({ data: null, error })),
       ]);
 
       if (gRes.error) throw gRes.error;

@@ -2393,10 +2393,11 @@ export default function ReceptionPage({ currentUser }) {
       remarks: app.address ? `Address: ${app.address}` : null,
     }).select().single()
     if (gpErr) { alert(gpErr.message); setSaving(false); return }
-    await supabase.from('leave_applications').update({
+    const { error: lvErr } = await supabase.from('leave_applications').update({
       status: 'Approved', reviewed_by: approverName, reviewer_role: approverRole,
       reviewed_at: new Date().toISOString(), gate_pass_id: gp.id,
     }).eq('id', app.id)
+    if (lvErr) alert('The gate pass was issued but the leave application could not be marked Approved: ' + lvErr.message)
     setSaving(false)
     fetchAll()
   }
@@ -2407,10 +2408,11 @@ export default function ReceptionPage({ currentUser }) {
     const reason = window.prompt('Reason for rejecting this leave application:')
     if (reason === null) return
     const reviewerName = currentUser?.userName || currentUser?.name || 'Receptionist'
-    await supabase.from('leave_applications').update({
+    const { error: rjErr } = await supabase.from('leave_applications').update({
       status: 'Rejected', reviewed_by: reviewerName, reviewer_role: currentUser?.role || '',
       reviewed_at: new Date().toISOString(), rejection_reason: reason || null,
     }).eq('id', app.id)
+    if (rjErr) alert('Could not reject: ' + rjErr.message)
     fetchAll()
   }
   const updatePIStatus = async (id, from, to) => { if (!canTransition(from, to)) return; await supabase.from('reception_parent_items').update({ status: to }).eq('id', id); fetchAll() }

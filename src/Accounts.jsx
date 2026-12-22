@@ -1333,7 +1333,8 @@ function Accounts({role,userId}){
     )
     if(ok){
       const decidedAt=new Date().toISOString()
-      await supabase.from('expenditure_approvals').update({status:'approved',decided_by:role,decided_by_id:String(currentStaff?.id||userId||''),decided_at:decidedAt}).eq('id',req.id)
+      const{error:apErr}=await supabase.from('expenditure_approvals').update({status:'approved',decided_by:role,decided_by_id:String(currentStaff?.id||userId||''),decided_at:decidedAt}).eq('id',req.id)
+      if(apErr){alert('Could not record the approval: '+apErr.message);setApprovalBusyId(null);return}
       await writeAuditLog({action:'expenditure_approved',role,targetId:req.entry_id,oldValues:{status:'Pending'},newValues:{status:'Confirmed',amount:req.amount}})
       fetchPendingApprovals();fetchEntries()
     }
@@ -1523,7 +1524,8 @@ function Accounts({role,userId}){
     const oldBudgets={...budgets};setBudgets(budgetDraft)
     localStorage.setItem('acc_budgets',JSON.stringify(budgetDraft))
     const editedAt=new Date().toISOString()
-    await supabase.from('account_budgets').upsert({id:1,budgets:budgetDraft,budget_edited_by:role,budget_edited_at:editedAt})
+    const{error:bgErr}=await supabase.from('account_budgets').upsert({id:1,budgets:budgetDraft,budget_edited_by:role,budget_edited_at:editedAt})
+    if(bgErr){alert('Budget was NOT saved to the database: '+bgErr.message);return}
     setBudgetMeta({edited_by:role,edited_at:editedAt})
     await writeAuditLog({action:'budget_edit',role,targetId:1,oldValues:oldBudgets,newValues:budgetDraft})
     setEditBudgets(false)

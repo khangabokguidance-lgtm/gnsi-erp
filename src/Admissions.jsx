@@ -25,6 +25,7 @@ import { compressImage, sizeNote } from './lib/imageCompress'
 import { admissionLinks, LINK_LABEL, patchFromStudent } from './lib/admStudentMatch'
 import FeeCollectionModal from './FeeCollectionModal'
 import ReportGenerator from './ReportGenerator'
+import { announceStudentsUpdated } from './studentsSync'
 import { promoteToStudent, getFlatFeeAmtSync, getFeeRates, getSessionYear, checkHouseCapacity, getHouseOccupancy } from './feeEngine'
 import { useActiveSession } from './shared/useActiveSession'
 import { staffDB } from './staffDB'
@@ -4657,7 +4658,8 @@ export default function Admissions({ onNavigate } = {}) {
       // the status flip first (the old order) would have left a record
       // marked "Enrolled" with no student row and no seat — a worse,
       // harder-to-spot inconsistency than just stopping early.
-      const { created, houseWarning, id: studentId } = await promoteToStudent(a)
+      const { created, reactivated, houseWarning, id: studentId } = await promoteToStudent(a)
+      announceStudentsUpdated({ type: 'enroll', reactivated: !!reactivated })   // Fees, Hostel, Exams… refresh at once
 
       // The student row now exists, so the admission must end up Enrolled too. Retry once; if it still fails,
       // remove the student row we just created (never one that already existed) so the two stay in step.
@@ -4720,7 +4722,7 @@ export default function Admissions({ onNavigate } = {}) {
       setApps(prev => prev.map(x => String(x.id)===String(id) ? { ...x, status:'Enrolled' } : x))
       if (hostelNote) showToast(`⚠ ${hostelNote}`, T.amber[600])
       setJustEnrolled({ ...a, status:'Enrolled', pin, notes })
-      showToast(created ? `✅ ${a.name} enrolled & student record created!` : `✅ ${a.name} enrolled (student already existed)`, T.emerald[600])
+      showToast(created ? `✅ ${a.name} enrolled & student record created!` : reactivated ? `✅ ${a.name} enrolled — the earlier student record was made Active again with the new details` : `✅ ${a.name} enrolled (student already existed)`, T.emerald[600])
       if (houseWarning) showToast(`⚠ ${houseWarning}`, T.amber[600])
       sendStatusNotification({ ...a, status:'Enrolled' }, 'Enrolled')
     } catch(err) { showToast('Enroll failed: '+err.message, T.rose[600]) }

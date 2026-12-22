@@ -1,4 +1,5 @@
 import { authFetch } from './apiFetch'
+import { getSessionYear } from './feeEngine'
 import { pickNextDue } from './lib/portalPay'
 import { printFeeReceipt as printPremiumFeeReceipt, receiptDocument, openReceiptWindow } from './premiumReceipt';
 import { buildReportCardHTML as buildReportCardHTMLShared, REPORT_CARD_CSS } from './reportCardTemplate';
@@ -932,7 +933,7 @@ export default function ParentsPortal({ isOpen, onClose }) {
       const remarkText = remarkRow?.remark || '';
 
       const { data: instSetting } = await supabase.from('system_settings').select('value').eq('key', 'exam_institute_config').maybeSingle();
-      let institute = { name: 'Guidance Navodaya & Sainik Institute', address: 'Khangabok, Thoubal, Manipur', academicYear: '2026-2027' };
+      let institute = { name: 'Guidance Navodaya & Sainik Institute', address: 'Khangabok, Thoubal, Manipur', academicYear: getSessionYear() };
       try { institute = { ...institute, ...JSON.parse(instSetting?.value || '{}') }; } catch (_) {}
 
       const html = buildReportCardHTML(me, subjects, subjectMaxMap, courseMax, marksMap, course, rankPool, examTypeName, examDate, institute, remarkText);

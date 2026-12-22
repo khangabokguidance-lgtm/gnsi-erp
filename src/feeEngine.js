@@ -1888,8 +1888,11 @@ export const checkHouseCapacity = async (houseName, excludeGcc = null, sessionNa
 
 export const promoteToStudent = async (admission) => {
   const gccNo = parseInt(admission.gcc || admission.gcc_no)
-  const { data: existing } = await supabase.from(TABLES.students).select('id').eq('gcc_no', gccNo).maybeSingle()
-  if (existing) return { created: false, id: existing.id }
+  const { data: existing } = await supabase.from(TABLES.students).select('id,status').eq('gcc_no', gccNo).maybeSingle()
+  // Already on the roster and active: nothing to do. A student who LEFT (Inactive / Dropout / Withdrawn / Passed Out) and is now
+  // enrolled again falls through below and is brought back to life with the new admission's details — before, the old row was
+  // kept as it was, so a re-enrolled student stayed Inactive and missing from Fees, Hostel and the exam rolls.
+  if (existing && (existing.status || 'Active') === 'Active') return { created: false, id: existing.id }
 
   // Re-verify house capacity at the actual moment of enrollment, not just
   // at the moment the house was first picked in the Admissions form. Time
@@ -1922,6 +1925,13 @@ export const promoteToStudent = async (admission) => {
     mother_name: admission.mother || admission.mother_name || null,
     phone: admission.phone || null, address: admission.address || null,
     photo_url: admission.photoUrl || admission.photo_url || null,
+  }
+  if (existing) {
+    const { gcc_no: _g, ...fields } = payload   // keep the existing row's id and GCC; refresh everything the admission says
+    const { error: upErr } = await supabase.from(TABLES.students).update(fields).eq('id', existing.id)
+    if (upErr) throw upErr
+    clearHouseCapacityCache()
+    return { created: false, reactivated: true, id: existing.id, houseWarning }
   }
   const { data, error } = await supabase.from(TABLES.students).insert(payload).select().single()
   if (error) throw error

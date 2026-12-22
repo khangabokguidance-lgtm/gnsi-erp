@@ -7,6 +7,8 @@
 //  Cat 10: Student Self-Service (request + status check)
 // ══════════════════════════════════════════════════════════════
 
+import { getSessionYear } from './feeEngine'
+const leaveYears = () => { const y = Number(String(getSessionYear()).slice(0, 4)); return [y - 3, y - 2, y - 1, y].map(a => `${a}-${String(a + 1).slice(2)}`) }
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { supabase } from './supabase'
 import { sysValue } from './systemSettings'
@@ -1175,7 +1177,7 @@ function QuotaAdminPanel({ onClose }) {
         <div style={{ marginBottom: '20px' }}>
           <label style={lbl}>Academic Year</label>
           <select value={year} onChange={e => setYear(e.target.value)} style={inp}>
-            {['2023-24', '2024-25', '2025-26', '2026-27'].map(y => <option key={y}>{y}</option>)}
+            {leaveYears().map(y => <option key={y}>{y}</option>)}
           </select>
         </div>
 
@@ -2913,7 +2915,7 @@ function LeaveAnalyticsDashboard({ records, students }) {
   )
 
   // Year options
-  const yearOptions = ['2023-24','2024-25','2025-26','2026-27']
+  const yearOptions = leaveYears()
 
   return (
     <div>

@@ -5377,6 +5377,7 @@ function TabStudentDB({ isAdmin }) {
     const { error } = editingId
       ? await supabase.from('students').update(payload).eq('id', editingId)
       : await supabase.from('students').insert([payload])
+    if (!error && editingId) await mirrorStudentsToAdmissions([editingId], { course: payload.course, batch: payload.batch, class_name: payload.class_name, hostel_type: payload.hostel_type })
     setSaving(false)
     if (error) { setToast({ type: 'error', msg: error.message }); return }
     setToast({ type: 'success', msg: editingId ? 'Student updated.' : 'Student added.' })
