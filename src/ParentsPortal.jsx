@@ -8,6 +8,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { parentSupabase as supabase } from './parentSupabase';
 import './privateFiles';
 import { usableContact, pickSiblings } from './lib/parentGuardian';
+import ParentPhoneLogin from './ParentPhoneLogin';
 import { loadSystemSettings, useSystemSettings, getInstitute, phoneDigits, razorpayEnabled } from './systemSettings';
 import { examKeyFor } from './examBatchKey'
 import { canonicalBatch } from './courseMap'
@@ -582,6 +583,34 @@ export default function ParentsPortal({ isOpen, onClose }) {
     } catch (e) {
       setLoginError(e?.message || 'Connection error. Try again.');
       setLoginBusy(false);
+    }
+  };
+
+  // Signed in with a phone code: the server has already linked this session to the children on that number.
+  const handlePhoneSignedIn = async (linked) => {
+    setLoginError('');
+    try {
+      const ids = (linked || []).map((s) => s.id);
+      const { data: kids, error } = await supabase
+        .from('students')
+        .select('id, name, course, class_name, batch, house, hostel_type, status, admission_no, gcc_no, photo_url, dob, blood_group, father_name, mother_name, address')
+        .in('id', ids)
+        .is('deleted_at', null);
+      if (error || !kids || kids.length === 0) {
+        await supabase.auth.signOut().catch(() => {});
+        setLoginError('Signed in, but no student record could be opened. Please call the office.');
+        return;
+      }
+      const first = kids[0];
+      setMyPin(''); try { sessionStorage.removeItem('gnsi_pp_mypin'); } catch (_) {}
+      setStudent(first);
+      setSiblings(kids);
+      loadAttendance(first);
+      loadFees(first);
+      loadDocuments(first.id);
+      loadAlertsSummary(first.id);
+    } catch (e) {
+      setLoginError(e?.message || 'Could not open your portal. Please try again.');
     }
   };
 
@@ -1570,6 +1599,7 @@ export default function ParentsPortal({ isOpen, onClose }) {
               >
                 {loginBusy ? 'Checking…' : 'Sign In to Portal →'}
               </button>
+              <ParentPhoneLogin onSignedIn={handlePhoneSignedIn} />
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 12, fontSize: 11.5, color: '#94a3b8', fontWeight: 600 }}>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#1E7A4C" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
                 Private to your family · Verified by GNSI office
