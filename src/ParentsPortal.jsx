@@ -9,6 +9,7 @@ import { parentSupabase as supabase } from './parentSupabase';
 import './privateFiles';
 import { usableContact, pickSiblings } from './lib/parentGuardian';
 import ParentPhoneLogin from './ParentPhoneLogin';
+import ParentContactLogin from './ParentContactLogin';
 import { loadSystemSettings, useSystemSettings, getInstitute, phoneDigits, razorpayEnabled } from './systemSettings';
 import { examKeyFor } from './examBatchKey'
 import { canonicalBatch } from './courseMap'
@@ -1523,7 +1524,7 @@ export default function ParentsPortal({ isOpen, onClose }) {
                 </div>
               </div>
               <h2 className="pp-serif" style={{ fontSize: 30, fontWeight: 700, color: NAVY, margin: '0 0 6px', textAlign: 'center' }}>Welcome back</h2>
-              <p style={{ fontSize: 13.5, color: '#64748b', margin: '0 0 24px', textAlign: 'center' }}>Sign in with your child's GCC No. and the 6-digit Portal PIN from the office.</p>
+              <p style={{ fontSize: 13.5, color: '#64748b', margin: '0 0 24px', textAlign: 'center' }}>Sign in with your child's GCC No. and the contact number you gave the institute.</p>
 
               {loginError && (
                 <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 16, borderRadius: 10, border: '1px solid #fecaca', backgroundColor: '#fef2f2', padding: '11px 14px' }}>
@@ -1535,6 +1536,10 @@ export default function ParentsPortal({ isOpen, onClose }) {
                 </div>
               )}
 
+              <ParentContactLogin onSignedIn={handlePhoneSignedIn} initialGcc={loginGcc} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '22px 0 16px', color: '#94a3b8', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.08em' }}>
+                <span style={{ flex: 1, height: 1, background: '#e2e8f0' }} />Have a Portal PIN? Use it below<span style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+              </div>
               <label style={{ display: 'block', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.08em', color: '#64748b', marginBottom: 6 }}>GCC No.</label>
               <input
                 type="text"

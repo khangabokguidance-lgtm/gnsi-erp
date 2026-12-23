@@ -54,3 +54,27 @@ export function familyForPhone(phone, students = [], cols = [], office = []) {
 }
 // the login identity for a phone — one account per guardian number, separate from the per-student PIN accounts
 export const otpEmail = phone => `ph${phoneKey(phone)}@parents-otp.guidancekhangabok.in`
+
+// ── Sign-in with GCC number + guardian contact number (no code, no PIN)
+export const gccKey = v => String(parseInt(String(v ?? '').replace(/\D/g, '')) || '')
+export const LOCK_TRIES = 5
+export const LOCK_MS = 15 * 60 * 1000
+// row: stored state for this GCC ({ attempts, expires_at = locked until }) → { locked, wait }
+export function lockState(row, now = Date.now()) {
+  const until = row?.expires_at ? new Date(row.expires_at).getTime() : 0
+  return until > now ? { locked: true, wait: Math.ceil((until - now) / 60000) } : { locked: false }
+}
+// the row to store after a wrong guess: the 5th wrong guess locks this GCC for 15 minutes
+export function afterMiss(row, now = Date.now()) {
+  const n = lockState(row, now).locked ? (row.attempts || 0) : (row?.attempts || 0) + 1
+  return n >= LOCK_TRIES ? { attempts: 0, expires_at: new Date(now + LOCK_MS).toISOString() } : { attempts: n, expires_at: lockState(row, now).locked ? row.expires_at : null }
+}
+// The one active student whose GCC number is `gcc` and whose guardian contact is `phone` — or null. The same rules as the family
+// lookup: a placeholder or the institute's own number never matches.
+export function matchGccAndContact(gcc, phone, students = [], cols = [], office = []) {
+  const key = phoneKey(phone), g = gccKey(gcc)
+  if (!g || !usableContact(key) || office.some(o => phoneKey(o) === key)) return null
+  const live = s => !s.deleted_at && !['Inactive', 'Dropout', 'Withdrawn', 'Passed Out'].includes(s.status)
+  return students.find(s => live(s) && gccKey(s.gcc_no) === g && cols.some(c => phoneKey(s[c]) === key)) || null
+}
+export const contactEmail = gcc => `gc${gccKey(gcc)}@parents-contact.guidancekhangabok.in`
