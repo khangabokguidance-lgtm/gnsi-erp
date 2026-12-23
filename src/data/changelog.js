@@ -3,6 +3,12 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-23', title: 'Pre Mock Analyser → Chapter Analysis',
+    items: [
+      { type: 'new', module: 'exams', text: 'Pre Mock Analyser has a new “Chapter Analysis” tab for the Mission Sainik Pre Mock series: every student’s weak chapters (weakest first), the weakest chapters of all students with names, a printout for each student and a CSV download. It uses the saved marks and the chapter planned for each test in Mission Sainik → Syllabus.' },
+    ],
+  },
+  {
     date: '2026-11-02', title: 'Permission loopholes closed (Salary, Awards, Construction, Exams, Entrance, CBT)',
     items: [
       { type: 'security', module: 'admin', text: 'Salary, Awards and Construction never checked the add / edit / delete rights in Admin → Permissions, so anyone who could open them could change everything. A non-admin without those rights now gets a “View only” screen where saving, adding, editing, approving and deleting are blocked.' },
