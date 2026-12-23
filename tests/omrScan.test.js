@@ -11,12 +11,12 @@ const layout = (() => {
   return { bubbles }
 })()
 
-function render({ lay = layout, w = 940, h = 1330, T, marked = new Set(), partial = new Set(), pen = [20, 30, 160], pink = true, noisy = false, gray = false, cutRight = 0 }) {
+function render({ lay = layout, w = 940, h = 1330, T, marked = new Set(), partial = new Set(), pen = [20, 30, 160], pink = true, noisy = false, gray = false, cutRight = 0, feed = 0 }) {
   const inv = (() => { const det = T.a * T.e - T.b * T.d; return (u, v) => [(T.e * (u - T.c) - T.b * (v - T.f)) / det, (-T.d * (u - T.c) + T.a * (v - T.f)) / det] })()
   const rgba = new Uint8ClampedArray(w * h * 4).fill(255)
   const key = b => `${b.k}${b.q ?? b.c}${b.v}`
   for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
-    const [x, y] = inv(u, v); let col = null
+    const [x, y] = inv(u, v - feed * S * Math.sin((2 * Math.PI * v) / h)); let col = null      // feed: mm the scanner pulled the paper unevenly
     // timing marks
     if ((x >= 3.2 && x <= 6.4) || (x >= 203.6 && x <= 206.8)) { const k = (y - MARK.y0) / MARK.pitch; if (y >= MARK.y0 && y <= MARK.y0 + MARK.pitch * MARK.count && k - Math.floor(k) < 0.5 && !(x > 100 && Math.floor(k) >= MARK.count - cutRight)) col = [0, 0, 0] }
     if (!col && x > 20 && x < 190 && y > 35 && y < 200) {
@@ -82,6 +82,19 @@ test('a box of answers that sits a little off the straight-line map is nudged on
   const r = scanPage(rgba, w, h, scanLayout)
   assert.equal(r.ok, true, r.error)
   assert.deepEqual(r.answers.slice(20, 25), ['C', 'B', 'B', 'D', 'A']); assert.deepEqual(r.answers.slice(0, 2), ['B', 'D'])
+})
+
+test('an unevenly fed page is followed mark by mark, never renumbered off the sheet', () => {
+  // answers in rows 3.1 mm apart (two rows = one edge mark) high on the page, where a shifted numbering can look better than the true one
+  const tight = { bubbles: [] }
+  for (let q = 1; q <= 10; q++) 'ABCD'.split('').forEach((v, i) => tight.bubbles.push({ k: 'a', q, v, x: 60 + i * 6, y: 58 + q * 3.1 }))
+  const want = ['B', 'D', 'A', 'C', 'C', 'D', 'A', 'B', 'D', 'C'], marked = new Set(want.map((v, i) => `a${i + 1}${v}`))
+  for (const feed of [-2, -1.5, -1, 1, 1.5, 2]) {
+    const { rgba, w, h } = render({ lay: tight, T: upright(0.005, 2, 1), marked, feed })
+    const r = scanPage(rgba, w, h, tight)
+    assert.equal(r.ok, true, `feed ${feed}: ${r.error}`)
+    assert.deepEqual(r.answers, want, `feed ${feed}`)
+  }
 })
 
 test('a sheet scanned upside down is turned the right way round', () => {
