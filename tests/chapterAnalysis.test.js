@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chapterAnalysis, chapterMatrix, planMap, PLAN_SERIES, comingTests, revisionList, revisionGroups, classComparison, averagesOf } from '../src/lib/chapterAnalysis.js'
+import { chapterAnalysis, chapterMatrix, planMap, PLAN_SERIES, comingTests, revisionList, revisionGroups, classComparison, averagesOf, teacherNeeds } from '../src/lib/chapterAnalysis.js'
 
 const plan = planMap([
   { test_no: 1, subject: 'Mathematics', chapter: 'Fractions' }, { test_no: 2, subject: 'Mathematics', chapter: 'Lines & Angles' },
@@ -53,4 +53,16 @@ test('class comparison and revision groups', () => {
   assert.deepEqual([cmp.batches, cmp.rows[0].gap, cmp.rows[0].lowest, cmp.rows[0].cells.Achiever.weak], [['Achiever', 'Leader'], 65, 'Achiever', 2])
   assert.equal(averagesOf(cmp, 'Leader').get('mathematics|fractions'), 80)
   assert.deepEqual(revisionGroups(students).map(g => g.list.map(x => x.sid)), [['B', 'A']])
+})
+
+test('teacher needs: whole class, small group or one by one, for each class separately', () => {
+  const many = (n, weak, batch) => Array.from({ length: n }, (_, i) => row(batch + i, 1, { Mathematics: i < weak ? 5 : 45 }, { batch }))
+  const need = rows => teacherNeeds(chapterAnalysis(rows, plan).students)
+  const r = need([...many(6, 3, 'Achiever'), ...many(7, 3, 'Leader'), ...many(2, 2, 'Champion'), ...many(4, 0, 'Udaan')])
+  assert.deepEqual(r.subjects[0].items.map(x => [x.batch, x.need]), [['Achiever', 'class'], ['Leader', 'group'], ['Champion', 'one']])
+  assert.deepEqual([r.total, r.withWeak, r.reteach, r.subjects[0].weakStudents, r.subjects[0].students], [19, 8, 1, 8, 19])
+})
+test('students who need most help: every subject, or only one', () => {
+  const r = teacherNeeds(chapterAnalysis([row('A', 1, { Mathematics: 5, Science: 5 }), row('B', 1, { Mathematics: 5, Science: 45 })], plan).students)
+  assert.deepEqual(r.help.map(h => [h.sid, h.spread, h.subjects]), [['A', 'all', ['Mathematics', 'Science']], ['B', 'one', ['Mathematics']]])
 })

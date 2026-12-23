@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, Fragment } from 'react'
 import { supabase } from './supabase'
 import { printPremium } from './lib/printPremium'
 import { downloadCsv } from './lib/missionSainikExport'
-import { chapterAnalysis, chapterMatrix, planMap, PLAN_SERIES, comingTests, GAP, DROP, revisionList, revisionGroups, classComparison, averagesOf } from './lib/chapterAnalysis'
+import { chapterAnalysis, chapterMatrix, planMap, PLAN_SERIES, comingTests, GAP, DROP, revisionList, revisionGroups, classComparison, averagesOf, teacherNeeds, NEED } from './lib/chapterAnalysis'
 import { passFor } from './lib/mockTestEngine'
 import { TESTS } from './missionSainikData'
 
@@ -32,6 +32,9 @@ const css = `
 
 const PRI = { high: ['High', '#991b1b', '#fee2e2'], medium: ['Medium', '#92400e', '#fef3c7'], watch: ['Watch', '#1e40af', '#dbeafe'] }
 const Priority = ({ p }) => (PRI[p] ? <span className="tag" style={{ color: PRI[p][1], background: PRI[p][2] }}>{PRI[p][0]}</span> : <span className="meta">—</span>)
+const NEED_TONE = { class: ['#991b1b', '#fee2e2'], group: ['#92400e', '#fef3c7'], one: ['#1e40af', '#dbeafe'] }
+const names = list => list.map(x => `${x.name} (${x.pct}%)`).join(', ')
+const spreadText = h => (h.spread === 'all' ? 'Weak in every subject' : h.spread === 'one' ? `Only ${h.subjects[0]}` : h.subjects.join(', '))
 const signed = v => (v === null ? '—' : `${v > 0 ? '+' : ''}${v}`)
 const tone = v => (v === null || v === 0 ? '#5d6b82' : v > 0 ? '#047857' : '#b91c1c')
 const heat = (x, pass) => (x.pct < pass ? '#fecaca' : x.pct < 60 ? '#fef3c7' : x.pct < 75 ? '#e4ebf6' : '#bbf7d0')
@@ -66,6 +69,7 @@ export default function MockChapterAnalysis({ rows, series, seriesName, passPct 
   const cmp = useMemo(() => classComparison(inView), [inView])
   const coming = useMemo(() => (plan ? comingTests(plan, TESTS, new Set(rows.map(r => Number(r.test_no))), today()) : new Map()), [plan, rows])
   const groups = useMemo(() => revisionGroups(inView, coming), [inView, coming])
+  const needs = useMemo(() => teacherNeeds(inView, coming), [inView, coming])
   const lists = useMemo(() => { const avg = new Map(batches.concat('').map(b => [b, averagesOf(cmpAll, b)])); return new Map(inView.map(s => [s.sid, revisionList(s, avg.get(s.batch) || new Map(), coming)])) }, [inView, cmpAll, coming, batches])
   const listOf = s => lists.get(s.sid) || []
   const list = inView.filter(s => (!only || listOf(s).some(c => c.priority === only)) && (!q.trim() || `${s.name} ${s.gcc}`.toLowerCase().includes(q.trim().toLowerCase())))
@@ -86,6 +90,10 @@ export default function MockChapterAnalysis({ rows, series, seriesName, passPct 
   const printCompare = () => show(`<div class="title">Chapter × Class Comparison</div><div class="sub">${esc(series)} · ${esc(scope)}</div><table class="t"><tr><th>Subject</th><th>Chapter</th>${cmp.batches.map(b => `<th>${esc(b)}</th>`).join('')}<th>Gap</th></tr>${cmp.rows.map(r =>
     `<tr><td style="text-align:left">${esc(r.subject)}</td><td style="text-align:left"><b>${esc(r.chapter)}</b></td>${cmp.batches.map(b => { const x = r.cells[b]; return x ? `<td style="background:${heat(x, passOf(b))}">${x.pct}%<br><small>${x.weak} of ${x.n} weak</small></td>` : '<td>—</td>' }).join('')}<td>${r.gap ?? '—'}</td></tr>`).join('')}</table>`, 'Chapter Class Comparison')
 
+  const printNeeds = subs => show(pages(subs.map(u => `<div class="title">Teaching Needs — ${esc(u.subject)}</div><div class="sub">${esc([batch || 'All classes', series, `subject average ${u.pct}%`, `${u.weakStudents} of ${u.students} students weak in a chapter`].join(' · '))}</div>
+    <table class="t"><tr><th>What to do</th><th>Class</th><th>Chapter</th><th>Weak</th><th>Average</th><th>Asked again</th><th>Done on</th></tr>${u.items.map(x => `<tr><td style="text-align:left"><b>${NEED[x.need]}</b></td><td>${esc(x.batch)}</td><td style="text-align:left"><b>${esc(x.chapter)}</b></td><td>${x.weak.length} of ${x.n}</td><td>${x.pct}%</td><td>${nextText(x.next) || '—'}</td><td></td></tr><tr><td colspan="7" style="text-align:left"><small><b>Weakest first:</b> ${esc(names(x.weak))}</small></td></tr>`).join('')}</table>
+    <p style="margin-top:24px">Teacher: ______________________ &nbsp;&nbsp; Signature: ______________________ &nbsp;&nbsp; Date: ______________</p>`)), 'Teaching Needs')
+
   return (
     <div className="mca">
       <style>{css}</style>
@@ -93,7 +101,7 @@ export default function MockChapterAnalysis({ rows, series, seriesName, passPct 
         <h3>Chapter-wise weak analysis</h3>
         <div className="meta">Each subject of a Pre Mock Test is set on its planned chapter, so its marks show how the student did in that chapter. Weak means below the pass mark. A chapter tested only once is an early sign, not a final verdict.</div>
         <div className="row">
-          {[['students', 'Every student'], ['class', 'Class comparison'], ['groups', 'Revision groups']].map(([k, l]) => <button key={k} type="button" className={'chip' + (view === k ? ' on' : '')} aria-pressed={view === k} onClick={() => setView(k)}>{l}</button>)}
+          {[['students', 'Every student'], ['class', 'Class comparison'], ['groups', 'Revision groups'], ['needs', 'Teacher needs']].map(([k, l]) => <button key={k} type="button" className={'chip' + (view === k ? ' on' : '')} aria-pressed={view === k} onClick={() => setView(k)}>{l}</button>)}
           <select aria-label="Class" value={batch} onChange={e => setBatch(e.target.value)}><option value="">All classes</option>{batches.map(b => <option key={b}>{b}</option>)}</select>
           <select aria-label="Subject" value={subject} onChange={e => setSubject(e.target.value)}><option value="">All subjects</option>{subjects.map(b => <option key={b}>{b}</option>)}</select>
         </div>
@@ -153,6 +161,36 @@ export default function MockChapterAnalysis({ rows, series, seriesName, passPct 
             {!groups.length && <tr><td colSpan={5} className="meta">No student is below the pass mark here.</td></tr>}</tbody>
         </table></div>
       </div>}
+
+      {view === 'needs' && <>
+        <div className="card">
+          <div className="row" style={{ marginTop: 0, justifyContent: 'space-between' }}><h3>What the teachers need to do</h3><button type="button" className="btn" disabled={!needs.withWeak} onClick={() => printNeeds(needs.subjects.filter(u => u.items.length))}>🖨️ Print a page for each subject</button></div>
+          <div style={{ fontSize: 14, margin: '8px 0' }}><b>{needs.withWeak} of {needs.total}</b> students are below the pass mark in at least one chapter. <b>{needs.reteach}</b> chapter{needs.reteach === 1 ? ' needs' : 's need'} teaching again to a whole class{needs.reteach > 1 ? ' (each class counted separately)' : ''}.</div>
+          <div className="meta"><b>Whole class</b>: at least half the class is weak, and 3 or more students. <b>Small group</b>: 3 or more students, under half the class. <b>One by one</b>: 1 or 2 students. If a whole class is weak, look at how the chapter was taught and at the question paper before blaming the students.</div>
+          <div className="tw"><table>
+            <thead><tr><th className="l">Subject</th><th>Average</th><th>Students weak in a chapter</th><th>Whole class</th><th>Small group</th><th>One by one</th></tr></thead>
+            <tbody>{needs.subjects.map(u => <tr key={u.subject}><td className="l"><b>{u.subject}</b></td><td>{u.pct}%</td><td><b>{u.weakStudents}</b> of {u.students}</td>{['class', 'group', 'one'].map(k => <td key={k}>{u.items.filter(x => x.need === k).length || '—'}</td>)}</tr>)}
+              {!needs.subjects.length && <tr><td colSpan={6} className="meta">No chapter to show.</td></tr>}</tbody>
+          </table></div>
+        </div>
+        {needs.subjects.filter(u => u.items.length).map(u => <div className="card" key={u.subject}>
+          <div className="row" style={{ marginTop: 0, justifyContent: 'space-between' }}><h3>{u.subject} teacher</h3><button type="button" className="chip" onClick={() => printNeeds([u])}>🖨️ Print</button></div>
+          <div className="tw"><table>
+            <thead><tr><th className="l">What to do</th><th>Class</th><th className="l">Chapter</th><th>Weak</th><th>Average</th><th>Asked again</th><th className="l">Students</th></tr></thead>
+            <tbody>{u.items.map(x => <tr key={x.key}><td className="l"><span className="tag" style={{ color: NEED_TONE[x.need][0], background: NEED_TONE[x.need][1] }}>{NEED[x.need]}</span></td><td>{x.batch}</td><td className="l"><b>{x.chapter}</b></td><td><b>{x.weak.length}</b> of {x.n}</td><td>{x.pct}%</td><td>{nextText(x.next) || '—'}</td>
+              <td className="l">{x.weak.length < 3 ? names(x.weak) : <details><summary style={{ cursor: 'pointer' }}>Show names</summary>{names(x.weak)}</details>}</td></tr>)}</tbody>
+          </table></div>
+        </div>)}
+        {needs.help.length > 0 && <div className="card">
+          <h3>Students who need the most help</h3>
+          <div className="meta">Largest share of weak chapters first. A student weak in every subject may need help with reading, attendance or study habits, not only one chapter.</div>
+          <div className="tw"><table>
+            <thead><tr><th className="l">Student</th><th>Class</th><th>Weak chapters</th><th className="l">Where</th></tr></thead>
+            <tbody>{needs.help.slice(0, 20).map(h => <tr key={h.sid}><td className="l"><b>{h.name}</b></td><td>{h.batch}</td><td><b>{h.weak}</b> of {h.chapters}</td><td className="l">{spreadText(h)}</td></tr>)}</tbody>
+          </table></div>
+          {needs.help.length > 20 && <div className="meta" style={{ marginTop: 6 }}>Showing 20 of {needs.help.length}. “Every student” lists them all.</div>}
+        </div>}
+      </>}
     </div>
   )
 }

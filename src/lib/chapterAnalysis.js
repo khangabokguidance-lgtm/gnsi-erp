@@ -127,6 +127,35 @@ export function revisionGroups(students, coming = new Map()) {
     .sort((a, b) => b.list.length - a.list.length || a.subject.localeCompare(b.subject) || a.chapter.localeCompare(b.chapter))
 }
 
+// ── what the teachers need to do ────────────────────────────────────────────────────────────────────────────────────────────
+// For every chapter in every class, from how many students are below the pass mark:
+//   class = 3 or more students and at least half the class → teach it to the whole class again
+//   group = 3 or more students, under half the class       → a small revision group
+//   one   = 1 or 2 students                                 → help them one by one
+export const NEED = { class: 'Teach the whole class again', group: 'Small revision group', one: 'Help one by one' }
+const NEED_ORDER = { class: 0, group: 1, one: 2 }
+export function teacherNeeds(students, coming = new Map()) {
+  const cells = new Map(), subs = new Map()
+  for (const s of students) for (const c of s.chapters) {
+    const k = c.key + '|' + s.batch, e = cells.get(k) || { key: k, subject: c.subject, chapter: c.chapter, batch: s.batch, got: 0, max: 0, n: 0, weak: [], next: (coming.get(c.key) || [])[0] || null }
+    e.got += c.got; e.max += c.max; e.n++; if (c.weak) e.weak.push({ sid: s.sid, name: s.name, pct: c.pct }); cells.set(k, e)
+    const u = subs.get(c.subject) || { subject: c.subject, got: 0, max: 0, all: new Set(), weak: new Set() }
+    u.got += c.got; u.max += c.max; u.all.add(s.sid); if (c.weak) u.weak.add(s.sid); subs.set(c.subject, u)
+  }
+  const items = [...cells.values()].filter(e => e.weak.length).map(e => {
+    const share = r1((e.weak.length / e.n) * 100)
+    return { ...e, pct: r1((e.got / e.max) * 100), share, need: e.weak.length < 3 ? 'one' : e.weak.length * 2 >= e.n ? 'class' : 'group', weak: e.weak.sort((a, b) => a.pct - b.pct || a.name.localeCompare(b.name)) }
+  }).sort((a, b) => NEED_ORDER[a.need] - NEED_ORDER[b.need] || (a.next?.date || '9').localeCompare(b.next?.date || '9') || b.share - a.share || a.chapter.localeCompare(b.chapter) || a.batch.localeCompare(b.batch))
+  const subjects = [...subs.values()].map(u => ({ subject: u.subject, pct: r1((u.got / u.max) * 100), students: u.all.size, weakStudents: u.weak.size, items: items.filter(x => x.subject === u.subject) }))
+    .sort((a, b) => b.weakStudents / b.students - a.weakStudents / a.students || a.pct - b.pct || a.subject.localeCompare(b.subject))
+  // students weak in many chapters: is it one subject or everywhere?
+  const help = students.filter(s => s.weak.length).map(s => {
+    const in_ = [...new Set(s.weak.map(c => c.subject))].sort(), of = new Set(s.chapters.map(c => c.subject)).size
+    return { sid: s.sid, name: s.name, batch: s.batch, weak: s.weak.length, chapters: s.chapters.length, share: r1((s.weak.length / s.chapters.length) * 100), subjects: in_, spread: of > 1 && in_.length === of ? 'all' : in_.length === 1 ? 'one' : 'some' }
+  }).sort((a, b) => b.share - a.share || b.weak - a.weak || a.name.localeCompare(b.name))
+  return { total: students.length, withWeak: help.length, reteach: items.filter(x => x.need === 'class').length, subjects, help }
+}
+
 // listOf(student) → that student's chapters with priority (revisionList)
 export function chapterMatrix(students, listOf) {
   return [['Student', 'GCC', 'Class', 'Subject', 'Chapter', 'Tests', 'Marks', 'Out of', '%', 'Level', 'Below pass mark', 'Change since first test', 'Points vs class', 'Priority', 'Why'],
