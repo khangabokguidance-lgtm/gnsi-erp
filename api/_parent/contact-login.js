@@ -5,7 +5,7 @@
 import { db, send, only, body } from '../_entrance/_lib.js'
 import { rateLimit } from '../_guard/guard.js'
 import { phoneKey } from './parentGuardian.js'
-import { gccKey, lockState, afterMiss, matchGccAndContact, contactEmail } from './otpRules.js'
+import { gccKey, lockState, afterMiss, matchGccAndContact, contactEmail } from './contactRules.js'
 import { loadRoster, officeNumbers } from './lib.js'
 
 const NO = 'The GCC No. and contact number do not match our records.'

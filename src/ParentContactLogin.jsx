@@ -20,6 +20,7 @@ export default function ParentContactLogin({ onSignedIn, initialGcc = '' }) {
       if (!r.ok) throw new Error(j.error || 'Could not sign in. Please try again.')
       const { error } = await supabase.auth.verifyOtp({ token_hash: j.tokenHash, type: 'magiclink' })
       if (error) throw new Error('Could not open your portal. Please try again.')
+      try { localStorage.setItem('gnsi_pp_remember_gcc', gcc.trim()) } catch { /* private mode */ }
       onSignedIn(j.students)
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
   }

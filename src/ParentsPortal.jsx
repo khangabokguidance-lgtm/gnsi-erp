@@ -7,10 +7,8 @@ import { useState, useCallback, useEffect } from 'react';
 // Parents use their own Supabase client/session (see parentSupabase.js).
 import { parentSupabase as supabase } from './parentSupabase';
 import './privateFiles';
-import { usableContact, pickSiblings } from './lib/parentGuardian';
-import ParentPhoneLogin from './ParentPhoneLogin';
 import ParentContactLogin from './ParentContactLogin';
-import { loadSystemSettings, useSystemSettings, getInstitute, phoneDigits, razorpayEnabled } from './systemSettings';
+import { loadSystemSettings, useSystemSettings, getInstitute, razorpayEnabled } from './systemSettings';
 import { examKeyFor } from './examBatchKey'
 import { canonicalBatch } from './courseMap'
 import { notifyHousemasterByHouse } from './notifications'
@@ -366,8 +364,6 @@ export default function ParentsPortal({ isOpen, onClose }) {
   // such column exists or the resolved column has no value for them.
   const [siblings, setSiblings] = useState([]);
   const [student, setStudent] = useState(null);
-  // Parent's own PIN, kept only for this browser tab so they can view / save it.
-  const [myPin, setMyPin] = useState(() => { try { return sessionStorage.getItem('gnsi_pp_mypin') || ''; } catch (_) { return ''; } });
   const [activeTab, setActiveTab] = useState('home');
   const [moreOpen, setMoreOpen] = useState(false);
   // Hamburger dropdown for the top nav — replaces the old horizontal-scroll
@@ -379,12 +375,7 @@ export default function ParentsPortal({ isOpen, onClose }) {
   const [loginGcc, setLoginGcc] = useState(() => {
     try { return localStorage.getItem('gnsi_pp_remember_gcc') || ''; } catch (_) { return ''; }
   });
-  const [loginName, setLoginName] = useState('');
-  const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState('');
-  const [rememberMe, setRememberMe] = useState(() => {
-    try { return !!localStorage.getItem('gnsi_pp_remember_gcc'); } catch (_) { return false; }
-  });
 
   const [documents, setDocuments] = useState(initialTabState);
   const [attendance, setAttendance] = useState(initialTabState);
@@ -446,148 +437,7 @@ export default function ParentsPortal({ isOpen, onClose }) {
 
   // ── LOGIN / LOGOUT (with sibling lookup for multi-child) ────────────────
 
-  const handleLogin = async () => {
-    const gccNo = loginGcc.trim();
-    const nameInput = loginName.trim().toUpperCase();
-
-    if (!gccNo || !nameInput) {
-      setLoginError('Please enter your GCC No. and Portal PIN.');
-      return;
-    }
-    // Slow down guessing: 5 wrong tries → wait 5 minutes (per browser).
-    try {
-      const lock = +localStorage.getItem('gnsi_pp_lock') || 0;
-      if (Date.now() < lock) {
-        setLoginError(`Too many attempts. Please try again in ${Math.ceil((lock - Date.now()) / 60000)} minute(s), or call the office.`);
-        return;
-      }
-    } catch (_) {}
-    setLoginBusy(true);
-    setLoginError('');
-
-    try {
-      try {
-        if (rememberMe) localStorage.setItem('gnsi_pp_remember_gcc', gccNo);
-        else localStorage.removeItem('gnsi_pp_remember_gcc');
-      } catch (_) { /* localStorage unavailable — non-fatal */ }
-
-      const timeout = (ms) => new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Request timed out. Please check your connection and try again.')), ms));
-
-      // ── Portal PIN (Security Phase 2A) ────────────────────────────────
-      // If the office has issued a PIN for this GCC No., the PIN is
-      // required and the parent gets a real, private login. Students
-      // without a PIN yet can still use the old GCC + name sign-in.
-      let pinOk = false;
-      const hasPinRes = await supabase.rpc('parent_has_pin', { p_gcc: gccNo });
-      const hasPin = !hasPinRes.error && hasPinRes.data === true;
-      if (hasPin) {
-        const pin = loginName.trim();
-        if (!/^\d{6}$/.test(pin)) {
-          setLoginError('This student has a Portal PIN. Please enter the 6-digit PIN given by the office.');
-          setLoginBusy(false);
-          return;
-        }
-        const { data: emailData } = await supabase.rpc('parent_email', { p_gcc: gccNo });
-        const email = emailData;
-        let { error: sErr } = await supabase.auth.signInWithPassword({ email, password: pin });
-        if (sErr) {
-          const { data: v } = await supabase.rpc('parent_verify_pin', { p_gcc: gccNo, p_pin: pin });
-          if (v === 'locked') { setLoginError('Too many wrong PINs. Please wait 15 minutes or call the office.'); setLoginBusy(false); return; }
-          if (v !== 'ok') { setLoginError('GCC No. and PIN do not match our records.'); setLoginBusy(false); return; }
-          const up = await supabase.auth.signUp({ email, password: pin });
-          if (up.error || !up.data?.session) {
-            setLoginError('Could not open your portal. Please call the office. (' + (up.error?.message || 'sign-up blocked') + ')');
-            setLoginBusy(false);
-            return;
-          }
-        }
-        const { data: linked } = await supabase.rpc('parent_link_auth', { p_gcc: gccNo, p_pin: pin });
-        if (!linked) {
-          await supabase.auth.signOut();
-          setLoginError('GCC No. and PIN do not match our records.');
-          setLoginBusy(false);
-          return;
-        }
-        pinOk = true;
-        setMyPin(pin);
-        try { sessionStorage.setItem('gnsi_pp_mypin', pin); } catch (_) {}
-      }
-
-      // Base columns only — NOT any guardian/parent contact column. Which
-      // of those actually exist on this schema is unconfirmed (Fees.jsx's
-      // getParentPhone tries 8 different possible names — guardian_phone,
-      // father_phone, mother_phone, parent_phone, guardian_mobile, mobile,
-      // phone, contact_no/contact_number — because the real schema is
-      // inconsistent), and a plain .select() errors out the ENTIRE query
-      // if even one named column doesn't exist, not just that field.
-      // resolveGuardianColumn() (below) probes for a working column
-      // separately, once, after this login query has already succeeded.
-      const { data, error } = await Promise.race([
-        supabase
-          .from('students')
-          .select('id, name, course, class_name, batch, house, hostel_type, status, admission_no, gcc_no, photo_url, dob, blood_group, father_name, mother_name, address')
-          .eq('gcc_no', gccNo)
-          .single(),
-        timeout(15000),
-      ]);
-
-      const normalizedDataName = (data?.name || '').toUpperCase().replace(/\s+/g, ' ').trim();
-      const normalizedInput = nameInput.replace(/\s+/g, ' ').trim();
-
-      if (error || !data || (!pinOk && normalizedDataName !== normalizedInput)) {
-        const msg = error ? 'Could not sign in right now. Please try again.' : 'GCC No. and student name do not match our records.';
-        if (!error) {
-          try {
-            const n = (+localStorage.getItem('gnsi_pp_fails') || 0) + 1;
-            if (n >= 5) { localStorage.setItem('gnsi_pp_lock', String(Date.now() + 5 * 60 * 1000)); localStorage.setItem('gnsi_pp_fails', '0'); }
-            else localStorage.setItem('gnsi_pp_fails', String(n));
-          } catch (_) {}
-        }
-        setLoginError(msg);
-        setLoginBusy(false);
-        return;
-      }
-
-      try { localStorage.removeItem('gnsi_pp_fails'); localStorage.removeItem('gnsi_pp_lock'); } catch (_) {}
-      setStudent(data);
-      setLoginBusy(false);
-      loadAttendance(data);
-      loadFees(data); // fee balance on the home card
-      loadDocuments(data.id);
-      loadAlertsSummary(data.id);
-
-      // Multi-child: look up siblings sharing the same guardian contact.
-      // The real column name isn't known — resolveGuardianColumn() probes
-      // a short candidate list one at a time (a query for a nonexistent
-      // column errors, but only that one probe, not the login above) and
-      // remembers whichever one worked so later logins in this session
-      // don't re-probe. If none of the candidates exist, this quietly
-      // falls back to a single-child view rather than erroring.
-      try {
-        const col = await resolveGuardianColumn(data.id);
-        if (col && usableContact(data[col])) {
-          // Only a real-looking number shared by a small family links children (see lib/parentGuardian.js); a placeholder or
-          // the office number would show a parent other people's children, with no second PIN to switch between them.
-          const { data: sibs } = await supabase
-            .from('students')
-            .select(`id, name, course, class_name, batch, house, hostel_type, status, admission_no, gcc_no, photo_url, ${col}`)
-            .eq(col, data[col])
-            .is('deleted_at', null);
-          setSiblings(pickSiblings({ ...data }, sibs || [], col, [getInstitute().phone]));
-        } else {
-          setSiblings([data]);
-        }
-      } catch (_) {
-        setSiblings([data]);
-      }
-    } catch (e) {
-      setLoginError(e?.message || 'Connection error. Try again.');
-      setLoginBusy(false);
-    }
-  };
-
-  // Signed in with a phone code: the server has already linked this session to the children on that number.
+  // Signed in with GCC No. + contact number: the server has already linked this session to that child.
   const handlePhoneSignedIn = async (linked) => {
     setLoginError('');
     try {
@@ -603,7 +453,6 @@ export default function ParentsPortal({ isOpen, onClose }) {
         return;
       }
       const first = kids[0];
-      setMyPin(''); try { sessionStorage.removeItem('gnsi_pp_mypin'); } catch (_) {}
       setStudent(first);
       setSiblings(kids);
       loadAttendance(first);
@@ -628,9 +477,7 @@ export default function ParentsPortal({ isOpen, onClose }) {
 
   const handleLogout = () => {
     supabase.auth.signOut().catch(() => {});
-    setMyPin(''); try { sessionStorage.removeItem('gnsi_pp_mypin'); } catch (_) {}
     setLoginGcc('');
-    setLoginName('');
     setLoginError('');
     resetPortalState();
   };
@@ -1537,74 +1384,10 @@ export default function ParentsPortal({ isOpen, onClose }) {
               )}
 
               <ParentContactLogin onSignedIn={handlePhoneSignedIn} initialGcc={loginGcc} />
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '22px 0 16px', color: '#94a3b8', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.08em' }}>
-                <span style={{ flex: 1, height: 1, background: '#e2e8f0' }} />Have a Portal PIN? Use it below<span style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+              <div style={{ fontSize: 12, color: '#64748b', margin: '16px 0 4px', lineHeight: 1.5, textAlign: 'center' }}>
+                Number not accepted? Please call the <b>institute office</b>{' '}
+                (<a href="tel:+918974298074" style={{ color: GOLD, fontWeight: 700, textDecoration: 'none' }}>+91 89742 98074</a>) to check or update the contact number on record.
               </div>
-              <label style={{ display: 'block', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.08em', color: '#64748b', marginBottom: 6 }}>GCC No.</label>
-              <input
-                type="text"
-                style={{
-                  width: '100%', borderRadius: 12,
-                  border: '1.5px solid #E5DECB',
-                  backgroundColor: '#FBFAF7',
-                  padding: '14px 16px',
-                  color: '#1e293b', outline: 'none', marginBottom: 16, fontSize: 14, boxSizing: 'border-box',
-                }}
-                placeholder="e.g. 1107"
-                value={loginGcc}
-                onChange={(e) => setLoginGcc(e.target.value)}
-              />
-              <label style={{ display: 'block', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.08em', color: '#64748b', marginBottom: 6 }}>Portal PIN</label>
-              <input
-                type="text"
-                style={{
-                  width: '100%', borderRadius: 12,
-                  border: '1.5px solid #E5DECB',
-                  backgroundColor: '#FBFAF7',
-                  padding: '14px 16px',
-                  color: '#1e293b', outline: 'none', marginBottom: 16, fontSize: 14, boxSizing: 'border-box',
-                }}
-                placeholder="6-digit PIN (no PIN yet? type student name)"
-                autoComplete="off"
-                value={loginName}
-                onChange={(e) => setLoginName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') handleLogin(); }}
-              />
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 13, color: '#475569', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    style={{ width: 15, height: 15, accentColor: GOLD }}
-                    checked={rememberMe}
-                    onChange={(e) => {
-                      setRememberMe(e.target.checked);
-                      try { if (!e.target.checked) localStorage.removeItem('gnsi_pp_remember_gcc'); } catch (_) {}
-                    }}
-                  />
-                  Remember me
-                </label>
-                <a href="tel:+918974298074" style={{ color: GOLD, textDecoration: 'none', fontWeight: 600, fontSize: 13 }}>Need help?</a>
-              </div>
-              <div style={{ fontSize: 12, color: '#64748b', margin: '-8px 0 16px', lineHeight: 1.5 }}>
-                🔑 Forgot your PIN? Please contact the <b>institute office</b>{' '}
-                (<a href="tel:+918974298074" style={{ color: GOLD, fontWeight: 700, textDecoration: 'none' }}>+91 89742 98074</a>) — the office will issue a new one.
-              </div>
-
-              <button
-                style={{
-                  width: '100%', borderRadius: 12, background: 'linear-gradient(180deg,#D9B566,#C9A24B 55%,#B8913F)', color: NAVY, fontWeight: 800,
-                  padding: '15px 0', border: '1px solid #E2C57E', cursor: loginBusy ? 'not-allowed' : 'pointer',
-                  fontSize: 15, opacity: loginBusy ? 0.6 : 1, letterSpacing: '.01em',
-                  boxShadow: '0 12px 28px rgba(201,162,75,0.35), inset 0 1px 0 rgba(255,255,255,0.4)',
-                }}
-                className="pp-btn"
-                disabled={loginBusy}
-                onClick={handleLogin}
-              >
-                {loginBusy ? 'Checking…' : 'Sign In to Portal →'}
-              </button>
-              <ParentPhoneLogin onSignedIn={handlePhoneSignedIn} />
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 12, fontSize: 11.5, color: '#94a3b8', fontWeight: 600 }}>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#1E7A4C" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
                 Private to your family · Verified by GNSI office
