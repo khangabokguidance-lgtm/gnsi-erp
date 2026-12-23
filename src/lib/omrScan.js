@@ -94,7 +94,28 @@ export function fitAffine(pairs) {                                    // pairs: 
   const U = solve3(M, bu), V = solve3(M, bv); if (!U || !V) return null
   return { a: U[0], b: U[1], c: U[2], d: V[0], e: V[1], f: V[2] }
 }
-export const apply = (T, x, y) => [T.a * x + T.b * y + T.c, T.d * x + T.e * y + T.f]
+export function apply(T, x, y) {
+  const u = T.a * x + T.b * y + T.c, v = T.d * x + T.e * y + T.f
+  if (!T.bend) return [u, v]
+  const l = offsetAt(T.bend.left, y), r = offsetAt(T.bend.right, y), k = (x - MARK.xl) / (MARK.xr - MARK.xl)
+  return [u + l[0] + k * (r[0] - l[0]), v + l[1] + k * (r[1] - l[1])]
+}
+// A sheet-fed scanner does not pull the paper at an even speed, so one band of the page can sit a few millimetres off the straight-line map.
+// The edge marks show by how much: each edge keeps [mm down the sheet, pixels across, pixels down] for its marks, and points between are blended.
+function offsetAt(list, y) {
+  if (!list.length) return [0, 0]
+  let i = 0; while (i < list.length && list[i][0] < y) i++
+  const p = list[Math.max(0, i - 1)], q = list[Math.min(i, list.length - 1)], k = q[0] === p[0] ? 0 : (y - p[0]) / (q[0] - p[0])
+  return [p[1] + k * (q[1] - p[1]), p[2] + k * (q[2] - p[2])]
+}
+function bendOf(T, pairs) {
+  const edge = x => {
+    const raw = pairs.filter(p => p.mm[0] === x).map(({ mm, px }) => { const [u, v] = apply(T, mm[0], mm[1]); return [mm[1], px[0] - u, px[1] - v] }).sort((a, b) => a[0] - b[0])
+    // the middle of three neighbours, so one smudged mark cannot drag its band away
+    return raw.map((p, i) => (i && i < raw.length - 1 ? [p[0], median([raw[i - 1][1], p[1], raw[i + 1][1]]), median([raw[i - 1][2], p[2], raw[i + 1][2]])] : p))
+  }
+  return { left: edge(MARK.xl), right: edge(MARK.xr) }
+}
 export const scaleOf = T => Math.sqrt(Math.abs(T.a * T.e - T.b * T.d))      // pixels per mm
 function residual(T, pairs) { let s = 0; for (const { mm, px } of pairs) { const [u, v] = apply(T, mm[0], mm[1]); s += Math.hypot(u - px[0], v - px[1]) } return s / Math.max(1, pairs.length) }
 
@@ -136,9 +157,16 @@ export function alignSheet(gray, w, h, layout, dark) {
   // just tilts the sheet — but every answer on the far side is then read one row off. So also try shifting each edge by up to ±2 rows and keep the
   // numbering where the printed rings fall under the bubble positions; a shift is only taken when it clearly beats the plain numbering.
   const SH = [0, -1, 1, -2, 2], cand = []
-  for (const flip of [false, true]) for (const oL of SH) for (const oR of SH) {
-    const pairs = pairMarks(m, flip, spacing, oL, oR), T = fitAffine(pairs)
-    if (T) cand.push({ flip, T, err: residual(T, pairs), pairs, shift: Math.abs(oL) + Math.abs(oR), ring: ringScore(gray, w, h, T, layout) })
+  for (const flip of [false, true]) {
+    let unshifted = 0                                                 // how many marks the plain numbering places on the sheet (SH tries it first)
+    for (const oL of SH) for (const oR of SH) {
+      const pairs = pairMarks(m, flip, spacing, oL, oR), T = fitAffine(pairs)
+      if (!oL && !oR) unshifted = pairs.length
+      else if (pairs.length < unshifted) continue                     // a shift that pushes a mark we can see off the sheet cannot be right
+      if (!T) continue
+      const err = residual(T, pairs); T.bend = bendOf(T, pairs)
+      cand.push({ flip, T, err, shift: Math.abs(oL) + Math.abs(oR), ring: ringScore(gray, w, h, T, layout) })
+    }
   }
   if (!cand.length) return { error: 'The edge marks could not be matched.' }
   const byRing = (a, b) => (b.ring - a.ring) || (a.shift - b.shift) || (a.err - b.err)
