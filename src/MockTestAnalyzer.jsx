@@ -27,6 +27,7 @@ import { loadHouseDirectory } from './houseDirectory';
 import MockGroupReport from './MockGroupReport';
 import MockDutyDesk from './MockDutyDesk';
 import MockRevisionPlan from './MockRevisionPlan';
+import MockChapterAnalysis from './MockChapterAnalysis';
 import { InstructionForm, InstructionSummary } from './DutyInstruction';
 import { pickInstruction, hasInstruction, slotText, DAYS } from './lib/dutyInstruction';
 import { mergeSchedule, withSchedule, stripScheduleDefaults } from './lib/studySchedule';
@@ -53,6 +54,7 @@ const SUBTABS = [
   { id: 'overview', color: '#1e3a6e', icon: 'home', label: 'Overview' },
   { id: 'student', color: '#0e7490', icon: 'student', label: 'Student Analyser' },
   { id: 'subject', color: '#b45309', icon: 'subject', label: 'Subject Analysis' },
+  { id: 'chapters', color: '#b91c1c', icon: 'subject', label: 'Chapter Analysis', only: 'pre' },
   { id: 'batch', color: '#047857', icon: 'batch', label: 'Batch / Test Report' },
   { id: 'groups', color: '#be185d', icon: 'groups', label: 'Self-Study Groups' },
   { id: 'exam', color: '#9a3412', icon: 'batch', label: 'Navodaya / Sainik Insights' },
@@ -230,7 +232,7 @@ export default function MockTestAnalyzer({ institute, currentUser, canUpload = t
       ) : null}
       {scoped.length ? <FilterPanel filter={filter} setFilter={setFilter} metaAll={metaAll} resolved={scoped} shown={rows.length} total={scoped.length} /> : null}
       <div className="mta-tabs" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '0 0 12px', padding: '2px 0 6px' }}>
-        {SUBTABS.filter((t) => resolved.length || t.id === 'data').map((t) => (
+        {SUBTABS.filter((t) => (!t.only || t.only === scope) && (resolved.length || t.id === 'data')).map((t) => (
           <button key={t.id} className="mta-tab" onClick={() => setTab(t.id)} style={{ ...ui.ghost, flex: '0 1 auto', borderRadius: 999, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 9, padding: '6px 16px 6px 7px', ...(tab === t.id ? { background: NAVY, color: '#fff', border: `1px solid ${NAVY}`, boxShadow: '0 4px 10px rgba(19,42,79,.25)' } : {}) }}><span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 28, height: 28, borderRadius: 999, flexShrink: 0, color: tab === t.id ? '#f3d58a' : t.color, background: tab === t.id ? 'rgba(255,255,255,.16)' : `${t.color}1F` }}><ExamIcon id={t.icon} size={17} stroke={2} /></span>{t.label}</button>
         ))}
       </div>
@@ -254,6 +256,7 @@ export default function MockTestAnalyzer({ institute, currentUser, canUpload = t
       {rows.length && tab === 'overview' ? <Overview key={`${series}|${viewKey}`} rows={rows} meta={meta} passPct={passPct} passBy={passBy} institute={institute} series={seriesLabel} seriesName={series} who={who} canEdit={canUpload} /> : null}
       {rows.length && tab === 'student' ? <StudentView key={viewKey} rows={rows} meta={meta} passPct={passPct} passBy={passBy} institute={institute} series={seriesLabel} /> : null}
       {rows.length && tab === 'subject' ? <SubjectView key={viewKey} rows={rows} meta={meta} passPct={passPct} passBy={passBy} institute={institute} series={seriesLabel} /> : null}
+      {rows.length && tab === 'chapters' ? <MockChapterAnalysis key={`${series}|${viewKey}`} rows={rows} passPct={passPct} passBy={passBy} institute={institute} series={seriesLabel} seriesName={series} /> : null}
       {rows.length && tab === 'batch' ? <BatchView key={viewKey} rows={rows} meta={meta} passPct={passPct} passBy={passBy} institute={institute} series={seriesLabel} /> : null}
       {rows.length && tab === 'groups' ? <GroupsView key={`${series}|${viewKey}`} rows={rows} institute={institute} series={seriesLabel} seriesName={series} canEdit={canUpload} who={who} passPct={passPct} currentUser={currentUser} /> : null}
       {rows.length && tab === 'exam' ? <ExamInsights key={`${series}|${viewKey}`} rows={rows} series={series} seriesLabel={seriesLabel} scope={scope} institute={institute} who={who} canEdit={canUpload} otherNames={[...new Set(allRows.map((r) => r.series))].filter((n) => !inScope(n, scope)).sort()} loadOther={(n) => resolveIdentities(applyFixes(allRows.filter((r) => r.series === n), fixes.filter((f) => !f.series || f.series === n)))} /> : null}
