@@ -6,6 +6,7 @@ export const CHANGELOG = [
     date: '2026-12-23', title: 'Pre Mock Analyser → Chapter Analysis',
     items: [
       { type: 'new', module: 'exams', text: 'Pre Mock Analyser has a new “Chapter Analysis” tab for the Mission Sainik Pre Mock series: every student’s weak chapters (weakest first), the weakest chapters of all students with names, a printout for each student and a CSV download. It uses the saved marks and the chapter planned for each test in Mission Sainik → Syllabus.' },
+      { type: 'improved', module: 'exams', text: 'Chapter Analysis: revision priority (High / Medium / Watch) with reasons for every student, comparison with the class average, change when a chapter is tested again, the next test that asks it, a chapter × class comparison, and printable revision groups. Class and subject filters work in every view.' },
     ],
   },
   {

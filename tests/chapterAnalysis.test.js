@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chapterAnalysis, chapterMatrix, planMap, PLAN_SERIES } from '../src/lib/chapterAnalysis.js'
+import { chapterAnalysis, chapterMatrix, planMap, PLAN_SERIES, comingTests, revisionList, revisionGroups, classComparison, averagesOf } from '../src/lib/chapterAnalysis.js'
 
 const plan = planMap([
   { test_no: 1, subject: 'Mathematics', chapter: 'Fractions' }, { test_no: 2, subject: 'Mathematics', chapter: 'Lines & Angles' },
@@ -27,5 +27,30 @@ test('other series never use the plan; class view and CSV', () => {
   assert.equal(chapterAnalysis([row('A', 1, { Mathematics: 5 }, { series: 'Pre Mock Test 2026' })], plan).students.length, 0)
   const r = chapterAnalysis([row('A', 1, { Mathematics: 5 }), row('B', 1, { Mathematics: 45 })], plan)
   assert.deepEqual([r.chapters[0].pct, r.chapters[0].students, r.chapters[0].weakNames], [50, 2, ['A']])
-  assert.equal(chapterMatrix(r.students).length, 3)
+  assert.equal(chapterMatrix(r.students, s => revisionList(s, new Map())).length, 3)
+})
+
+test('change across tests of the same chapter; one test gives no change', () => {
+  const { students: [s] } = chapterAnalysis([row('A', 3, { Mathematics: 20 }), row('A', 1, { Mathematics: 40 }), row('A', 2, { Mathematics: 25 })], plan)
+  const by = Object.fromEntries(s.chapters.map(c => [c.chapter, c]))
+  assert.equal(Object.values(by).find(c => c.tests.length === 2).change, -40); assert.equal(by['Lines & Angles'].change, null)
+})
+test('coming tests: only future dates without results, soonest first', () => {
+  const tests = [{ no: 1, date: '2026-12-01' }, { no: 2, date: '2026-12-20' }, { no: 3, date: '2026-12-23' }]
+  assert.deepEqual(comingTests(plan, tests, new Set(), '2026-12-23').get('mathematics|fractions'), [{ no: 3, date: '2026-12-23' }])
+  assert.equal(comingTests(plan, tests, new Set([3]), '2026-12-23').size, 0)
+})
+test('priority: weak and asked again is high, weak alone medium, passed but far behind the class is watch', () => {
+  const { students } = chapterAnalysis([row('A', 1, { Mathematics: 10, Science: 25 }), row('A', 2, { Mathematics: 15 })], plan)
+  const avg = new Map([['mathematics|fractions', 22], ['science|light sound', 70], ['mathematics|lines and angles', 32]])
+  const l = revisionList(students[0], avg, new Map([['mathematics|fractions', [{ no: 3, date: '2026-12-24' }]]]))
+  assert.deepEqual(l.map(c => [c.chapter, c.priority]), [['Fractions', 'high'], ['Lines & Angles', 'medium'], ['Light + Sound', 'watch']])
+  assert.deepEqual(l[0].why, ['below 40%', 'asked again in PMT-03'])
+})
+test('class comparison and revision groups', () => {
+  const { students } = chapterAnalysis([row('A', 1, { Mathematics: 10 }), row('B', 1, { Mathematics: 5 }), row('C', 1, { Mathematics: 40 }, { batch: 'Leader' })], plan)
+  const cmp = classComparison(students)
+  assert.deepEqual([cmp.batches, cmp.rows[0].gap, cmp.rows[0].lowest, cmp.rows[0].cells.Achiever.weak], [['Achiever', 'Leader'], 65, 'Achiever', 2])
+  assert.equal(averagesOf(cmp, 'Leader').get('mathematics|fractions'), 80)
+  assert.deepEqual(revisionGroups(students).map(g => g.list.map(x => x.sid)), [['B', 'A']])
 })
