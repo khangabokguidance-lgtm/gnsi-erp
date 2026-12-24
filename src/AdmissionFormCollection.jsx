@@ -22,7 +22,7 @@ import {
   validateForm, filterForms, formCounts, exportRows, EXPORT_COLUMNS, nextFormNo, inSaleWindow,
   stageOf, stepCounts, candidateFromForm, today, onlineForms,
   FORM_GENDERS, FORM_CATEGORIES, HEARD_OPTIONS, FORM_DOCS, detailsForEdit, detailsDone, missingFields,
-  paymentDone, FREE_MODE, isSubmitted, classOptions,
+  paymentDone, FREE_MODE, isSubmitted, classOptions, fieldOptions, sortForms, SORTS,
 } from './lib/formCollection'
 import { FORM_LINKS_KEY, LINK_FIELDS, resolveLinks, cleanLinks, getsStudyLinks, submittedMessage, reminderMessage, waUrl, canMessage, STUDY_COURSES } from './lib/formWhatsApp'
 
@@ -37,6 +37,10 @@ const btn = (kind = 'ghost') => ({
 const STAGE_LABEL = Object.fromEntries([...STEPS.map(s => [s.id, s.label]), ['cancelled', 'Cancelled']])
 const STAGE_COLOR = { taken: '#A16207', submitted: '#1D4F91', verified: '#15803D', roll: '#0E7490', admit: '#6D28D9', appeared: '#9333EA', marks: '#B45309', result: '#0F766E', admitted: '#15803D', cancelled: '#8A94A6' }
 
+const NO_FILTERS = { q: '', course: 'All', cls: 'All', status: 'All', stage: 'All', paid: 'All', from: '', to: '', gender: 'All', category: 'All', school: 'All', district: 'All', payMode: 'All', source: 'All', details: 'All' }
+const DATA_FILTERS = [['gender', 'Gender'], ['category', 'Category'], ['school', 'School'], ['district', 'District'], ['payMode', 'Paid by']]
+const dayAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('en-CA') }
+const initials = name => String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()
 const EMPTY = { form_no: '', student_name: '', course: '', current_class: '', school: '', phone: '', taken_on: '', received_on: '', fee_paid: '', pay_mode: '', receipt_no: '', status: 'Taken', remarks: '' }
 
 // Any staff member may open this page and view it. Entering data (add, edit, roll numbers, export) is for admins and the
@@ -55,7 +59,8 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const [cands, setCands] = useState([])
   const [results, setResults] = useState([])
   const [candsReady, setCandsReady] = useState(false)   // true once the candidates of the linked tests have loaded
-  const [f, setF] = useState({ q: '', course: 'All', cls: 'All', status: 'All', stage: 'All', paid: 'All', from: '', to: '' })
+  const [f, setF] = useState(NO_FILTERS)
+  const [sort, setSort] = useState('newest')
   const [editing, setEditing] = useState(null)   // null | row (new rows have no id)
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState(null)
@@ -150,7 +155,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   // Paper forms + online entrance applications for the chosen test (read-only rows).
   const rows = useMemo(() => [...paperRows, ...onlineForms(cands, exam, paperRows, session), ...(oopt && oopt !== exam ? onlineForms(cands, oopt, paperRows, session) : [])], [paperRows, cands, exam, oopt, session])
   const onlineCount = rows.length - paperRows.length
-  const list = useMemo(() => filterForms(rows, f, stage).sort((a, b) => (b.taken_on || '').localeCompare(a.taken_on || '') || String(b.form_no).localeCompare(String(a.form_no))), [rows, f, stage])
+  const list = useMemo(() => sortForms(filterForms(rows, f, stage), sort), [rows, f, stage, sort])
   const counts = useMemo(() => formCounts(rows), [rows])
   const steps = useMemo(() => stepCounts(rows.map(stage).filter(s => s !== 'cancelled')), [rows, stage])
 
@@ -266,7 +271,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const printRegister = () => {
     const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]))
     const body = `<h2 style="margin:0 0 4px">Form Collection Register · Session ${esc(session)}</h2>
-      <div style="margin-bottom:10px;color:#555">Printed ${esc(fmtDate(today()))} · ${list.length} form(s) · ${esc([f.course, f.cls, f.status].filter(x => x !== 'All').join(' · ') || 'all courses')}</div>
+      <div style="margin-bottom:10px;color:#555">Printed ${esc(fmtDate(today()))} · ${list.length} form(s) · ${esc(chips.map(([, label]) => label).join(' · ') || 'all forms')}</div>
       <table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr>${['#', 'Form No', 'Student', 'Course', 'Class', 'Taken', 'Submitted', 'Fee', 'Status', 'Stage', 'Roll No'].map(h => `<th style="border:1px solid #999;padding:4px;background:#eee;text-align:left">${h}</th>`).join('')}</tr></thead>
       <tbody>${list.map((r, i) => { const { c } = linkOf(r); return `<tr>${[i + 1, r.form_no, r.student_name, r.course, r.current_class, fmtDate(r.taken_on), r.received_on ? fmtDate(r.received_on) : '—', r.fee_paid != null ? inr(r.fee_paid) : '—', r.status, STAGE_LABEL[stage(r)], c ? c.roll_number : '—'].map(v => `<td style="border:1px solid #bbb;padding:4px">${esc(v)}</td>`).join('')}</tr>` }).join('')}</tbody></table>`
     openPrint(`Form register ${session}`, body)
@@ -288,7 +293,26 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const saleOpen = inSaleWindow(today())
   const saleState = saleOpen ? 'Form sale on now' : today() < FORM_SALE.from ? 'Form sale not started' : 'Form sale closed'
   const waitingRoll = paperRows.filter(r => r.status === 'Verified' && !hasRoll(r)).length
-  const filtersOn = ['course', 'cls', 'status', 'stage', 'paid'].some(k => f[k] !== 'All') || f.from || f.to || f.q
+  const filtersOn = Object.keys(NO_FILTERS).some(k => f[k] !== NO_FILTERS[k])
+  const dataOptions = Object.fromEntries(DATA_FILTERS.map(([k]) => [k, fieldOptions(rows, k)]))
+  // One removable tag per filter in use.
+  const chips = [
+    f.q && ['q', `Search: ${f.q}`],
+    f.course !== 'All' && ['course', `Course: ${f.course}`],
+    f.cls !== 'All' && ['cls', `Class: ${f.cls.replace(/^Class /, '')}`],
+    f.stage !== 'All' && ['stage', `Step: ${STAGE_LABEL[f.stage]}`],
+    f.status !== 'All' && ['status', `Status: ${f.status}`],
+    f.paid !== 'All' && ['paid', `Fee: ${f.paid}`],
+    ...DATA_FILTERS.map(([k, label]) => f[k] !== 'All' && [k, `${label}: ${dataOptions[k].find(o => o.value === f[k])?.label || f[k]}`]),
+    f.source !== 'All' && ['source', `${f.source} forms`],
+    f.details !== 'All' && ['details', `Details: ${f.details}`],
+    f.from && ['from', `From ${fmtDate(f.from)}`],
+    f.to && ['to', `To ${fmtDate(f.to)}`],
+  ].filter(Boolean)
+  const moreCount = chips.filter(([k]) => !['q', 'course', 'cls', 'stage'].includes(k)).length
+  const pick = k => e => setF(x => ({ ...x, [k]: e.target.value }))
+  const range = (from, to) => setF(x => ({ ...x, from, to }))
+  const quick = [['Any date', '', ''], ['Today', today(), today()], ['Last 7 days', dayAgo(6), today()]]
   const setStage = id => setF(x => ({ ...x, stage: x.stage === id ? 'All' : id }))
   const newForm = () => setEditing({ ...EMPTY, form_no: nextFormNo(paperRows), taken_on: today() })
   const totalSeats = FORM_COURSES.reduce((n, c) => n + (c.seats || 0), 0)
@@ -427,29 +451,55 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
 
         {/* Toolbar */}
         <div className="fc-tools">
-          <div className="fc-search"><span>🔍</span><input placeholder="Search name, form no., school, phone…" value={f.q} onChange={e => setF({ ...f, q: e.target.value })} aria-label="Search forms" /></div>
-          <select className="px-input fc-f" value={f.course} onChange={e => setF({ ...f, course: e.target.value })} aria-label="Course"><option value="All">All courses</option>{FORM_COURSES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
-          <select className="px-input fc-f" value={f.cls} onChange={e => setF({ ...f, cls: e.target.value })} aria-label="Class"><option value="All">All classes</option>{[...new Set([...classOptions(rows), ...(f.cls !== 'All' ? [f.cls] : [])])].map(c => <option key={c}>{c}</option>)}</select>
-          <select className="px-input fc-f" value={f.stage} onChange={e => setF({ ...f, stage: e.target.value })} aria-label="Step"><option value="All">All steps</option>{STEPS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}<option value="cancelled">Cancelled</option></select>
-          <button type="button" className={'px-btn ghost' + (more ? ' on' : '')} onClick={() => setMore(m => !m)}>⚙ More filters</button>
-          {filtersOn && <button type="button" className="fc-clear" onClick={() => setF({ q: '', course: 'All', cls: 'All', status: 'All', stage: 'All', paid: 'All', from: '', to: '' })}>✕ Clear</button>}
-          <div style={{ flex: 1 }} />
-          {canWrite && waitingRoll > 0 && <button type="button" disabled={!!busy} className="px-btn fc-green" onClick={() => giveRoll(paperRows)}>{busy === 'roll' ? 'Giving…' : `Give roll numbers (${waitingRoll})`}</button>}
-          {canExport && <button type="button" className="px-btn ghost" onClick={doExport} disabled={!list.length}>⬇ CSV</button>}
-          <button type="button" className="px-btn ghost" onClick={printRegister} disabled={!list.length}>🖨 Print</button>
+          <div className="fc-row">
+            <div className="fc-search"><span aria-hidden="true">🔍</span><input placeholder="Search name, form no., school, phone…" value={f.q} onChange={pick('q')} aria-label="Search forms" /></div>
+            <select className="px-input fc-f" value={f.course} onChange={pick('course')} aria-label="Course"><option value="All">All courses</option>{FORM_COURSES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+            <select className="px-input fc-f" value={f.cls} onChange={pick('cls')} aria-label="Class"><option value="All">All classes</option>{[...new Set([...classOptions(rows), ...(f.cls !== 'All' ? [f.cls] : [])])].map(c => <option key={c}>{c}</option>)}</select>
+            <select className="px-input fc-f" value={f.stage} onChange={pick('stage')} aria-label="Step"><option value="All">All steps</option>{STEPS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}<option value="cancelled">Cancelled</option></select>
+            <button type="button" className={'px-btn ghost' + (more ? ' on' : '')} onClick={() => setMore(m => !m)} aria-expanded={more}>⚙ Filters{moreCount > 0 && <span className="fc-count">{moreCount}</span>}</button>
+          </div>
           {more && (
-            <div className="fc-more">
-              <label>Status<select className="px-input" value={f.status} onChange={e => setF({ ...f, status: e.target.value })}><option value="All">All statuses</option>{FORM_STATUSES.map(x => <option key={x}>{x}</option>)}</select></label>
-              <label>Fee<select className="px-input" value={f.paid} onChange={e => setF({ ...f, paid: e.target.value })}><option value="All">All</option><option>Paid</option><option>Not paid</option></select></label>
-              <label>Taken from<input type="date" className="px-input" value={f.from} onChange={e => setF({ ...f, from: e.target.value })} /></label>
-              <label>to<input type="date" className="px-input" value={f.to} onChange={e => setF({ ...f, to: e.target.value })} /></label>
+            <div className="fc-panel">
+              <fieldset><legend>Student</legend>
+                {DATA_FILTERS.filter(([k]) => k !== 'payMode').map(([k, label]) => (
+                  <label key={k}>{label}<select className="px-input" value={f[k]} onChange={pick(k)}><option value="All">All</option>{dataOptions[k].map(o => <option key={o.value} value={o.value}>{o.label} ({o.n})</option>)}</select></label>
+                ))}
+              </fieldset>
+              <fieldset><legend>Form</legend>
+                <label>Status<select className="px-input" value={f.status} onChange={pick('status')}><option value="All">All statuses</option>{FORM_STATUSES.map(x => <option key={x}>{x}</option>)}</select></label>
+                <label>Source<select className="px-input" value={f.source} onChange={pick('source')}><option value="All">Paper and online</option><option value="Paper">Paper</option><option value="Online">Online</option></select></label>
+                <label>Details typed in<select className="px-input" value={f.details} onChange={pick('details')}><option value="All">All</option><option value="Complete">All fields filled</option><option value="Missing">Fields missing (paper)</option></select></label>
+              </fieldset>
+              <fieldset><legend>Payment and date taken</legend>
+                <label>Fee<select className="px-input" value={f.paid} onChange={pick('paid')}><option value="All">All</option><option>Paid</option><option>Not paid</option></select></label>
+                <label>Paid by<select className="px-input" value={f.payMode} onChange={pick('payMode')}><option value="All">All</option>{dataOptions.payMode.map(o => <option key={o.value} value={o.value}>{o.label} ({o.n})</option>)}</select></label>
+                <label>From<input type="date" className="px-input" value={f.from} onChange={pick('from')} /></label>
+                <label>To<input type="date" className="px-input" value={f.to} onChange={pick('to')} /></label>
+              </fieldset>
+            </div>
+          )}
+          <div className="fc-row fc-row2">
+            <div className="fc-seg" role="group" aria-label="Date taken">
+              {quick.map(([label, from, to]) => <button key={label} type="button" aria-pressed={f.from === from && f.to === to} onClick={() => range(from, to)}>{label}</button>)}
+            </div>
+            <select className="px-input fc-f" value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort by">{SORTS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</select>
+            <div style={{ flex: 1 }} />
+            {canWrite && waitingRoll > 0 && <button type="button" disabled={!!busy} className="px-btn fc-green" onClick={() => giveRoll(paperRows)}>{busy === 'roll' ? 'Giving…' : `Give roll numbers (${waitingRoll})`}</button>}
+            {canExport && <button type="button" className="px-btn ghost" onClick={doExport} disabled={!list.length}>⬇ CSV</button>}
+            <button type="button" className="px-btn ghost" onClick={printRegister} disabled={!list.length}>🖨 Print</button>
+          </div>
+          {filtersOn && (
+            <div className="fc-chips">
+              <b>{list.length} of {rows.length}</b>
+              {chips.map(([k, label]) => <button key={k} type="button" onClick={() => setF(x => ({ ...x, [k]: NO_FILTERS[k] }))} aria-label={`Remove filter ${label}`}>{label} <span aria-hidden="true">✕</span></button>)}
+              <button type="button" className="fc-clear" onClick={() => setF(NO_FILTERS)}>Clear all</button>
             </div>
           )}
         </div>
 
         {/* Forms */}
         <div className="px-card">
-          <div className="px-card-h"><div className="bar" /><div><div className="px-card-t">Forms</div><div className="px-card-s">{list.length} of {rows.length} shown · newest first</div></div></div>
+          <div className="px-card-h"><div className="bar" /><div><div className="px-card-t">Forms</div><div className="px-card-s">{list.length} of {rows.length} shown · {SORTS.find(o => o.id === sort).label.toLowerCase()}</div></div></div>
           {!list.length ? (
             <div className="fc-empty">
               <div style={{ fontSize: 34 }}>🗂️</div>
@@ -489,7 +539,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
                     return (
                       <tr key={r.id} style={{ opacity: r.status === 'Cancelled' ? .55 : 1 }}>
                         <td><span className="fc-no">{r.form_no}</span>{r.online && <div className="fc-online">ONLINE</div>}</td>
-                        <td><div className="fc-name sm">{r.student_name}</div><div className="fc-sub">{[r.current_class, r.school].filter(Boolean).join(' · ')}</div>{detBadge(r)}{r.remarks ? <div className="fc-sub">📝 {r.remarks}</div> : null}</td>
+                        <td><div className="fc-who"><span className="fc-av" aria-hidden="true">{initials(r.student_name)}</span><div><div className="fc-name sm">{r.student_name}</div><div className="fc-sub">{[r.current_class, r.school].filter(Boolean).join(' · ')}</div>{detBadge(r)}{r.remarks ? <div className="fc-sub">📝 {r.remarks}</div> : null}</div></div></td>
                         <td>{r.course}</td>
                         <td className="nw">{fmtDate(r.taken_on)}</td>
                         <td className="nw">{r.received_on ? fmtDate(r.received_on) : <span className="fc-wait">not yet</span>}</td>
@@ -591,7 +641,9 @@ const FC_CSS = `
 .fc .fc-course-n small{font-size:11px;color:${PX.sub};margin-top:3px}
 .fc .fc-bar{height:7px;border-radius:99px;background:#efeae0;overflow:hidden;margin-bottom:6px}
 .fc .fc-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,${PX.goldLt},${PX.gold})}
-.fc .fc-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#fff;border:1px solid ${PX.line};border-radius:16px;padding:10px;margin-bottom:14px;position:sticky;top:0;z-index:20;box-shadow:0 8px 24px -20px rgba(19,42,79,.5)}
+.fc .fc-tools{display:flex;flex-direction:column;gap:10px;background:#fff;border:1px solid ${PX.line};border-radius:16px;padding:12px;margin-bottom:14px;box-shadow:0 8px 24px -20px rgba(19,42,79,.5)}
+.fc .fc-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fc .fc-row2{border-top:1px solid ${PX.line};padding-top:10px}
 .fc .fc-search{display:flex;align-items:center;gap:8px;flex:1 1 240px;min-width:0;height:42px;padding:0 13px;border:1px solid ${PX.line};border-radius:12px;background:${PX.tint}}
 .fc .fc-search input{flex:1;min-width:0;border:0;background:none;font-size:14px;color:${PX.ink};outline:none}
 .fc .fc-search:focus-within{border-color:${PX.gold};box-shadow:0 0 0 4px rgba(184,146,58,.16);background:#fff}
@@ -600,11 +652,22 @@ const FC_CSS = `
 .fc .px-btn.ghost.on{border-color:${PX.gold};background:${PX.goldBg}}
 .fc .fc-green{background:linear-gradient(180deg,#16955f,${PX.ok})}
 .fc .fc-clear{border:0;background:none;color:${PX.bad};font-weight:700;font-size:13px;cursor:pointer;padding:0 6px}
-.fc .fc-more{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;padding:8px 2px 2px;border-top:1px dashed ${PX.line}}
-.fc .fc-more label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;font-weight:700;color:${PX.sub}}
+.fc .fc-count{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:${PX.navy};color:#fff;font-size:10.5px;font-weight:800}
+.fc .fc-panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.fc .fc-panel fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-content:start;margin:0;min-width:0;border:1px solid ${PX.line};border-radius:12px;padding:8px 12px 12px;background:${PX.tint}}
+.fc .fc-panel legend{font-size:10.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:${PX.gold};padding:0 6px}
+.fc .fc-panel label{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:11.5px;font-weight:700;color:${PX.sub}}
+.fc .fc-seg{display:inline-flex;gap:2px;padding:3px;border-radius:12px;background:#f1ede3}
+.fc .fc-seg button{border:0;background:none;border-radius:9px;height:36px;padding:0 12px;font-weight:700;font-size:12.5px;color:${PX.sub};cursor:pointer}
+.fc .fc-seg button[aria-pressed=true]{background:#fff;color:${PX.navy};box-shadow:0 1px 4px rgba(19,42,79,.18)}
+.fc .fc-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:${PX.sub}}
+.fc .fc-chips b{color:${PX.ink};margin-right:4px}
+.fc .fc-chips button:not(.fc-clear){border:1px solid ${PX.goldLine};background:${PX.goldBg};color:#5f4710;border-radius:99px;padding:5px 11px;font-weight:700;font-size:12px;cursor:pointer}
+.fc .fc-who{display:flex;gap:10px;align-items:flex-start}
+.fc .fc-av{width:34px;height:34px;flex-shrink:0;border-radius:10px;display:flex;align-items:center;justify-content:center;background:#eaeef6;color:${PX.navy};font-weight:800;font-size:12px}
 .fc .fc-table td{padding:13px 14px}
 .fc .nw{white-space:nowrap}
-.fc .fc-no{font:800 13px/1 ${PX.sans};color:${PX.navy};letter-spacing:.02em;display:inline-flex;align-items:center;gap:6px}
+.fc .fc-no{white-space:nowrap;font:800 13px/1 ${PX.sans};color:${PX.navy};letter-spacing:.02em;display:inline-flex;align-items:center;gap:6px}
 .fc .fc-no em,.fc .fc-online{font-style:normal;font-size:9.5px;font-weight:800;letter-spacing:.08em;color:#0e7490;background:#e0f2f7;border-radius:6px;padding:2px 6px;display:inline-block;margin-top:4px}
 .fc .fc-name{font-weight:800;font-size:16px;color:${PX.ink};margin-top:6px}
 .fc .fc-name.sm{font-size:13.5px;margin:0}
@@ -644,9 +707,12 @@ const FC_CSS = `
 @media (max-width:640px){
   .fc .fc-link{padding:14px}
   .fc .fc-link .px-btn{flex:1 1 100%}
-  .fc .fc-tools{top:0;border-radius:14px}
+  .fc .fc-tools{border-radius:14px}
   .fc .fc-f{flex:1 1 calc(50% - 4px)}
   .fc .fc-tools .px-btn{flex:1 1 auto}
+  .fc .fc-panel{grid-template-columns:1fr}
+  .fc .fc-seg{width:100%}
+  .fc .fc-seg button{flex:1;height:40px}
   .fc .fc-courses{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .fc .fc-course{padding:12px}
   .fc .fc-course-n{gap:14px}
@@ -660,8 +726,10 @@ const L = ({ t, children, wide, hint }) => (
     {t}{children}{hint && <span style={{ fontSize: 11, fontWeight: 500, color: PX.faint }}>{hint}</span>}
   </label>
 )
+const secId = n => 'fc-sec-' + (n === '₹' ? 'pay' : n)
+const SECTIONS = [['1', 'Form'], ['₹', 'Payment'], ['2', 'Student'], ['3', 'Parents'], ['4', 'Address'], ['5', 'Academics'], ['6', 'Source'], ['7', 'Documents'], ['8', 'Office']]
 const Sec = ({ n, title, sub, children }) => (
-  <section style={{ padding: '18px 22px 4px' }}>
+  <section id={secId(n)} style={{ margin: '14px 16px 0', padding: '16px 16px 18px', border: `1px solid ${PX.line}`, borderRadius: 16, scrollMarginTop: 170 }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
       <span style={{ width: 28, height: 28, borderRadius: 9, background: `linear-gradient(180deg, ${PX.navy2}, ${PX.navy})`, color: PX.goldLt, display: 'flex', alignItems: 'center', justifyContent: 'center', font: `800 13px/1 ${PX.sans}`, flexShrink: 0 }}>{n}</span>
       <div><div style={{ fontFamily: PX.serif, fontSize: 17, fontWeight: 600, color: PX.ink }}>{title}</div>{sub && <div style={{ fontSize: 11.5, color: PX.sub }}>{sub}</div>}</div>
@@ -704,13 +772,22 @@ function FormEditor({ row, busy, onSave, onClose }) {
   return createPortal(
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(8,20,45,.55)', backdropFilter: 'blur(4px)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
       <form onSubmit={submit} onClick={e => e.stopPropagation()} style={{ fontFamily: PX.sans, background: '#fff', borderRadius: 20, width: 'min(760px, 100%)', maxHeight: '94vh', overflowY: 'auto', boxShadow: '0 30px 80px -20px rgba(8,20,45,.6)' }}>
-        <div style={{ position: 'sticky', top: 0, zIndex: 2, background: `radial-gradient(90% 140% at 100% 0%, rgba(184,146,58,.3), transparent 55%), linear-gradient(135deg, ${PX.navyDeep}, ${PX.navy})`, color: '#fff', padding: '18px 22px', borderRadius: '20px 20px 0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, borderBottom: `2px solid ${PX.gold}` }}>
+        <div style={{ position: 'sticky', top: 0, zIndex: 2 }}>
+        <div style={{ background: `radial-gradient(90% 140% at 100% 0%, rgba(184,146,58,.3), transparent 55%), linear-gradient(135deg, ${PX.navyDeep}, ${PX.navy})`, color: '#fff', padding: '18px 22px', borderRadius: '20px 20px 0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, borderBottom: `2px solid ${PX.gold}` }}>
           <div>
             <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.16em', textTransform: 'uppercase', color: PX.goldLt }}>Entrance test application form · 2027-28</div>
             <div style={{ fontFamily: PX.serif, fontSize: 22, fontWeight: 600, marginTop: 2 }}>{row.id ? `Form ${row.form_no}` : 'Form taken'}{ro ? ' · view only' : ''}</div>
             <div style={{ fontSize: 12, color: 'rgba(255,255,255,.7)', marginTop: 3 }}>Main details filled: {done.filled} of {done.of}</div>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" style={{ width: 38, height: 38, borderRadius: 12, background: 'rgba(255,255,255,.1)', border: '1px solid rgba(255,255,255,.25)', color: '#fff', fontSize: 16, cursor: 'pointer', flexShrink: 0 }}>✕</button>
+        </div>
+        <div role="progressbar" aria-label="Main details filled" aria-valuemin={0} aria-valuemax={done.of} aria-valuenow={done.filled} style={{ height: 4, background: PX.line }}>
+          <div style={{ height: '100%', width: `${(done.filled / done.of) * 100}%`, background: done.filled === done.of ? PX.ok : PX.gold, transition: 'width .2s' }} />
+        </div>
+        <nav aria-label="Form sections" style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '8px 16px', background: '#fff', borderBottom: `1px solid ${PX.line}`, scrollbarWidth: 'none' }}>
+          {SECTIONS.map(([n, label]) => <button key={n} type="button" onClick={() => document.getElementById(secId(n))?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            style={{ flexShrink: 0, border: `1px solid ${PX.line2}`, background: PX.tint, color: PX.ink2, borderRadius: 99, padding: '6px 12px', font: `700 12px/1 ${PX.sans}`, cursor: 'pointer' }}>{label}</button>)}
+        </nav>
         </div>
         <fieldset disabled={ro} style={{ border: 0, margin: 0, padding: '0 0 10px', minWidth: 0 }}>
           <Sec n="1" title="Form & course" sub="Course ticked on page 1 of the form">

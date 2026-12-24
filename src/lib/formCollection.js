@@ -234,12 +234,50 @@ export function classOptions(rows) {
   return [...set].sort((a, b) => (a === NO_CLASS) - (b === NO_CLASS) || a.localeCompare(b, undefined, { numeric: true }))
 }
 
-export function filterForms(rows, { q = '', course = 'All', status = 'All', from = '', to = '', paid = 'All', stage = 'All', cls = 'All' } = {}, stageOf = null) {
+// ── Extra list filters ──────────────────────────────────────────────────────────────────────────────────
+// Each reads one value of a form. Typed values are grouped without regard to capitals and extra spaces.
+const FILTER_FIELDS = {
+  gender: r => ({ male: 'Boy', female: 'Girl' }[clean(r.details?.gender).toLowerCase()] || r.details?.gender),
+  category: r => r.details?.category,
+  school: r => r.school,
+  district: r => r.details?.addr_district,
+  payMode: r => r.pay_mode,
+}
+const fieldKey = (r, field) => clean(FILTER_FIELDS[field](r)).toLowerCase() || NO_CLASS.toLowerCase()
+// The choices for one of those filters: only values some form has, A to Z, "Not filled" last, with how many forms each.
+export function fieldOptions(rows, field) {
+  const map = new Map()
+  ;(rows || []).forEach(r => {
+    const value = fieldKey(r, field)
+    const o = map.get(value) || { value, label: clean(FILTER_FIELDS[field](r)) || NO_CLASS, n: 0 }
+    o.n++
+    map.set(value, o)
+  })
+  const last = NO_CLASS.toLowerCase()
+  return [...map.values()].sort((a, b) => (a.value === last) - (b.value === last) || a.label.localeCompare(b.label, undefined, { numeric: true }))
+}
+export const SORTS = [
+  { id: 'newest', label: 'Newest first' }, { id: 'oldest', label: 'Oldest first' },
+  { id: 'name', label: 'Student name A–Z' }, { id: 'formNo', label: 'Form number' },
+]
+export function sortForms(rows, sort = 'newest') {
+  const num = (a, b) => String(a.form_no).localeCompare(String(b.form_no), undefined, { numeric: true })
+  const day = (a, b) => (a.taken_on || '').localeCompare(b.taken_on || '') || num(a, b)
+  const by = { newest: (a, b) => day(b, a), oldest: day, formNo: num, name: (a, b) => clean(a.student_name).localeCompare(clean(b.student_name)) || num(a, b) }
+  return [...(rows || [])].sort(by[sort] || by.newest)
+}
+
+export function filterForms(rows, { q = '', course = 'All', status = 'All', from = '', to = '', paid = 'All', stage = 'All', cls = 'All', gender = 'All', category = 'All', school = 'All', district = 'All', payMode = 'All', source = 'All', details = 'All' } = {}, stageOf = null) {
+  const picked = Object.entries({ gender, category, school, district, payMode }).filter(([, v]) => v !== 'All')
   const s = clean(q).toLowerCase(), digits = s.replace(/\D/g, '')
   return (rows || []).filter(r => {
     if (course !== 'All' && r.course !== course) return false
     if (status !== 'All' && r.status !== status) return false
     if (cls !== 'All' && classOf(r.current_class) !== cls) return false
+    if (picked.some(([field, v]) => fieldKey(r, field) !== v)) return false
+    if (source !== 'All' && (r.online ? 'Online' : 'Paper') !== source) return false
+    // Only paper forms are typed in at the office, so online applications are in neither group.
+    if (details !== 'All' && (r.online || (missingFields(r).length ? 'Missing' : 'Complete') !== details)) return false
     if (from && (r.taken_on || '') < from) return false
     if (to && (r.taken_on || '') > to) return false
     if (stage !== 'All' && stageOf && stageOf(r) !== stage) return false

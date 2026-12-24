@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validateForm as rawValidateForm, paymentDone, missingFields, filterForms, formCounts, nextFormNo, normCourse, stageOf, stepCounts, candidateFromForm, inSaleWindow, exportRows, isSubmitted, classOf, classOptions, NO_CLASS } from '../src/lib/formCollection.js'
+import { validateForm as rawValidateForm, paymentDone, missingFields, filterForms, formCounts, nextFormNo, normCourse, stageOf, stepCounts, candidateFromForm, inSaleWindow, exportRows, isSubmitted, classOf, classOptions, NO_CLASS, fieldOptions, sortForms } from '../src/lib/formCollection.js'
 // Payment is compulsory; the older tests below are about other rules, so they carry a paid receipt.
 // The fields Himan picked as compulsory (12 Dec 2026) are filled in too.
 const REQ_DETAILS = { dob: '2016-01-02', gender: 'Boy', category: 'General', idp: 'No', aadhaar_last4: '1234', father_name: 'F', mother_name: 'M',
@@ -284,4 +284,19 @@ test('class filter groups hand-typed spellings of one class', () => {
   const rows = [{ current_class: 'V' }, { current_class: '10' }, { current_class: '' }, { current_class: 'class 5' }, { current_class: '6th' }]
   assert.deepEqual(classOptions(rows), ['Class 5', 'Class 6', 'Class 10', NO_CLASS])
   assert.equal(filterForms(rows, { cls: 'Class 5' }).length, 2)
+})
+
+test('extra filters group typed values and combine', () => {
+  const rows = [
+    { form_no: 'F-0002', student_name: 'B', school: 'Little  Flower', pay_mode: 'Cash', details: { gender: 'Girl', addr_district: 'Thoubal' }, taken_on: '2026-12-11' },
+    { form_no: 'F-0010', student_name: 'A', school: 'little flower', pay_mode: 'UPI', details: { gender: 'Boy' }, taken_on: '2026-12-11' },
+    { form_no: 'X-1', student_name: 'C', school: '', online: true, taken_on: '2026-12-12' },
+  ]
+  assert.deepEqual(fieldOptions(rows, 'school').map(o => [o.value, o.n]), [['little flower', 2], ['not filled', 1]])
+  assert.equal(filterForms(rows, { school: 'little flower', gender: 'girl' }).length, 1)
+  assert.equal(filterForms(rows, { district: 'not filled' }).length, 2)
+  assert.equal(filterForms(rows, { source: 'Online' }).length, 1)
+  assert.equal(filterForms(rows, { details: 'Missing' }).length, 2)
+  assert.deepEqual(sortForms(rows).map(r => r.form_no), ['X-1', 'F-0010', 'F-0002'])
+  assert.deepEqual(sortForms(rows, 'name').map(r => r.student_name), ['A', 'B', 'C'])
 })
