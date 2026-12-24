@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validateForm as rawValidateForm, paymentDone, missingFields, filterForms, formCounts, nextFormNo, normCourse, stageOf, stepCounts, candidateFromForm, inSaleWindow, exportRows, isSubmitted } from '../src/lib/formCollection.js'
+import { validateForm as rawValidateForm, paymentDone, missingFields, filterForms, formCounts, nextFormNo, normCourse, stageOf, stepCounts, candidateFromForm, inSaleWindow, exportRows, isSubmitted, classOf, classOptions, NO_CLASS } from '../src/lib/formCollection.js'
 // Payment is compulsory; the older tests below are about other rules, so they carry a paid receipt.
 // The fields Himan picked as compulsory (12 Dec 2026) are filled in too.
 const REQ_DETAILS = { dob: '2016-01-02', gender: 'Boy', category: 'General', idp: 'No', aadhaar_last4: '1234', father_name: 'F', mother_name: 'M',
@@ -275,4 +275,13 @@ test('update bar: a new deploy is noticed from the entry file name in index.html
   assert.equal(isNewVersion('/assets/index-AbC123.js', '/assets/index-ZZZ.js'), true)
   assert.equal(isNewVersion('/assets/index-AbC123.js', '/assets/index-AbC123.js'), false)
   assert.equal(isNewVersion('/assets/index-AbC123.js', ''), false)
+})
+
+test('class filter groups hand-typed spellings of one class', () => {
+  for (const v of ['5', '5th', 'class 5', 'Class V', 'Std. 5', 'Class 5 A', 'Class 5→6']) assert.equal(classOf(v), 'Class 5', v)
+  assert.equal(classOf(''), NO_CLASS)
+  assert.equal(classOf('Repeater'), 'Repeater')
+  const rows = [{ current_class: 'V' }, { current_class: '10' }, { current_class: '' }, { current_class: 'class 5' }, { current_class: '6th' }]
+  assert.deepEqual(classOptions(rows), ['Class 5', 'Class 6', 'Class 10', NO_CLASS])
+  assert.equal(filterForms(rows, { cls: 'Class 5' }).length, 2)
 })

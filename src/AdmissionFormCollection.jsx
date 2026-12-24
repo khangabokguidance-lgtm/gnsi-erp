@@ -22,7 +22,7 @@ import {
   validateForm, filterForms, formCounts, exportRows, EXPORT_COLUMNS, nextFormNo, inSaleWindow,
   stageOf, stepCounts, candidateFromForm, today, onlineForms,
   FORM_GENDERS, FORM_CATEGORIES, HEARD_OPTIONS, FORM_DOCS, detailsForEdit, detailsDone, missingFields,
-  paymentDone, FREE_MODE, isSubmitted,
+  paymentDone, FREE_MODE, isSubmitted, classOptions,
 } from './lib/formCollection'
 import { FORM_LINKS_KEY, LINK_FIELDS, resolveLinks, cleanLinks, getsStudyLinks, submittedMessage, reminderMessage, waUrl, canMessage, STUDY_COURSES } from './lib/formWhatsApp'
 
@@ -55,7 +55,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const [cands, setCands] = useState([])
   const [results, setResults] = useState([])
   const [candsReady, setCandsReady] = useState(false)   // true once the candidates of the linked tests have loaded
-  const [f, setF] = useState({ q: '', course: 'All', status: 'All', stage: 'All', paid: 'All', from: '', to: '' })
+  const [f, setF] = useState({ q: '', course: 'All', cls: 'All', status: 'All', stage: 'All', paid: 'All', from: '', to: '' })
   const [editing, setEditing] = useState(null)   // null | row (new rows have no id)
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState(null)
@@ -266,7 +266,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const printRegister = () => {
     const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]))
     const body = `<h2 style="margin:0 0 4px">Form Collection Register · Session ${esc(session)}</h2>
-      <div style="margin-bottom:10px;color:#555">Printed ${esc(fmtDate(today()))} · ${list.length} form(s) · ${esc([f.course, f.status].filter(x => x !== 'All').join(' · ') || 'all courses')}</div>
+      <div style="margin-bottom:10px;color:#555">Printed ${esc(fmtDate(today()))} · ${list.length} form(s) · ${esc([f.course, f.cls, f.status].filter(x => x !== 'All').join(' · ') || 'all courses')}</div>
       <table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr>${['#', 'Form No', 'Student', 'Course', 'Class', 'Taken', 'Submitted', 'Fee', 'Status', 'Stage', 'Roll No'].map(h => `<th style="border:1px solid #999;padding:4px;background:#eee;text-align:left">${h}</th>`).join('')}</tr></thead>
       <tbody>${list.map((r, i) => { const { c } = linkOf(r); return `<tr>${[i + 1, r.form_no, r.student_name, r.course, r.current_class, fmtDate(r.taken_on), r.received_on ? fmtDate(r.received_on) : '—', r.fee_paid != null ? inr(r.fee_paid) : '—', r.status, STAGE_LABEL[stage(r)], c ? c.roll_number : '—'].map(v => `<td style="border:1px solid #bbb;padding:4px">${esc(v)}</td>`).join('')}</tr>` }).join('')}</tbody></table>`
     openPrint(`Form register ${session}`, body)
@@ -288,7 +288,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const saleOpen = inSaleWindow(today())
   const saleState = saleOpen ? 'Form sale on now' : today() < FORM_SALE.from ? 'Form sale not started' : 'Form sale closed'
   const waitingRoll = paperRows.filter(r => r.status === 'Verified' && !hasRoll(r)).length
-  const filtersOn = ['course', 'status', 'stage', 'paid'].some(k => f[k] !== 'All') || f.from || f.to || f.q
+  const filtersOn = ['course', 'cls', 'status', 'stage', 'paid'].some(k => f[k] !== 'All') || f.from || f.to || f.q
   const setStage = id => setF(x => ({ ...x, stage: x.stage === id ? 'All' : id }))
   const newForm = () => setEditing({ ...EMPTY, form_no: nextFormNo(paperRows), taken_on: today() })
   const totalSeats = FORM_COURSES.reduce((n, c) => n + (c.seats || 0), 0)
@@ -429,9 +429,10 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
         <div className="fc-tools">
           <div className="fc-search"><span>🔍</span><input placeholder="Search name, form no., school, phone…" value={f.q} onChange={e => setF({ ...f, q: e.target.value })} aria-label="Search forms" /></div>
           <select className="px-input fc-f" value={f.course} onChange={e => setF({ ...f, course: e.target.value })} aria-label="Course"><option value="All">All courses</option>{FORM_COURSES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+          <select className="px-input fc-f" value={f.cls} onChange={e => setF({ ...f, cls: e.target.value })} aria-label="Class"><option value="All">All classes</option>{[...new Set([...classOptions(rows), ...(f.cls !== 'All' ? [f.cls] : [])])].map(c => <option key={c}>{c}</option>)}</select>
           <select className="px-input fc-f" value={f.stage} onChange={e => setF({ ...f, stage: e.target.value })} aria-label="Step"><option value="All">All steps</option>{STEPS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}<option value="cancelled">Cancelled</option></select>
           <button type="button" className={'px-btn ghost' + (more ? ' on' : '')} onClick={() => setMore(m => !m)}>⚙ More filters</button>
-          {filtersOn && <button type="button" className="fc-clear" onClick={() => setF({ q: '', course: 'All', status: 'All', stage: 'All', paid: 'All', from: '', to: '' })}>✕ Clear</button>}
+          {filtersOn && <button type="button" className="fc-clear" onClick={() => setF({ q: '', course: 'All', cls: 'All', status: 'All', stage: 'All', paid: 'All', from: '', to: '' })}>✕ Clear</button>}
           <div style={{ flex: 1 }} />
           {canWrite && waitingRoll > 0 && <button type="button" disabled={!!busy} className="px-btn fc-green" onClick={() => giveRoll(paperRows)}>{busy === 'roll' ? 'Giving…' : `Give roll numbers (${waitingRoll})`}</button>}
           {canExport && <button type="button" className="px-btn ghost" onClick={doExport} disabled={!list.length}>⬇ CSV</button>}

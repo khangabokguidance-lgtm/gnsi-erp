@@ -216,11 +216,30 @@ export function validateForm(input, existing = []) {
 }
 
 // Search + filters used by the list. q matches name, form no., school, receipt no. or phone digits.
-export function filterForms(rows, { q = '', course = 'All', status = 'All', from = '', to = '', paid = 'All', stage = 'All' } = {}, stageOf = null) {
+// "Class now studying" is typed by hand, so "5", "5th", "Std V" and "class 5" must count as one class.
+export const NO_CLASS = 'Not filled'
+const ROMAN = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 11, xii: 12 }
+export function classOf(value) {
+  const raw = clean(value)
+  if (!raw) return NO_CLASS
+  // Online forms may hold "Class 5→6" (now → joining): the first class is the one being studied.
+  const s = raw.toLowerCase().split(/→|->/)[0].replace(/\b(class|std|standard|grade)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim()
+  const m = s.match(/^(\d{1,2}) ?(?:st|nd|rd|th)?(?: [a-e])?$/) || s.match(/^([ivx]+)(?: [a-e])?$/)
+  const n = m ? Number(m[1]) || ROMAN[m[1]] : 0
+  return n >= 1 && n <= 12 ? `Class ${n}` : raw
+}
+// The choices for the Class filter: only classes that some form actually has, lowest first, "Not filled" last.
+export function classOptions(rows) {
+  const set = new Set((rows || []).map(r => classOf(r.current_class)))
+  return [...set].sort((a, b) => (a === NO_CLASS) - (b === NO_CLASS) || a.localeCompare(b, undefined, { numeric: true }))
+}
+
+export function filterForms(rows, { q = '', course = 'All', status = 'All', from = '', to = '', paid = 'All', stage = 'All', cls = 'All' } = {}, stageOf = null) {
   const s = clean(q).toLowerCase(), digits = s.replace(/\D/g, '')
   return (rows || []).filter(r => {
     if (course !== 'All' && r.course !== course) return false
     if (status !== 'All' && r.status !== status) return false
+    if (cls !== 'All' && classOf(r.current_class) !== cls) return false
     if (from && (r.taken_on || '') < from) return false
     if (to && (r.taken_on || '') > to) return false
     if (stage !== 'All' && stageOf && stageOf(r) !== stage) return false
