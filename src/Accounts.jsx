@@ -18,6 +18,7 @@ import AccountsHome from './AccountsHome'
 import { printAccountVoucher } from './premiumReceipt'
 import TodayIncomeBreakdown from './TodayIncomeBreakdown'
 import TodayExpenseBreakdown from './TodayExpenseBreakdown'
+import { accountTypes, autoAccountType } from './lib/accountTypes'
 import IncomeExpenditureRegister from './IncomeExpenditureRegister'
 import ExpenditureControls from './ExpenditureControls'
 import { CONTROL_DEFAULTS, EXPENSE_HEADS, isDigitalMode, validateExpenseRow, natureOf, NATURES, entryCategoryChoices, reasonProblems, isGenericText, isPlaceholderName, suggestHead, categoryKey } from './lib/expenditureRules'
@@ -35,7 +36,7 @@ import {
 const INCOME_CATEGORIES  = ['Admission', 'Fees', 'Hostel', 'Advance', 'Donation', 'Registration', 'Other']
 const EXPENSE_CATEGORIES = ['Salary', 'Electricity', 'Stationery', 'Maintenance', 'Transport', 'Event', 'Other']
 const PAYMENT_MODES      = ['Cash', 'Bank', 'UPI', 'Card']
-const ACCOUNT_TYPES      = ['Cash A/c', '2026-27 A/c', '2025-26 A/c']
+const ACCOUNT_TYPES      = accountTypes(new Date().toLocaleDateString('en-CA'))
 const CHART_COLORS       = ['#1e3a6e','#16a34a','#dc2626','#f59e0b','#a7771f','#0891b2','#8a6118','#047857']
 const STATUS_OPTIONS     = ['Confirmed', 'Pending']
 const PAGE_SIZES         = [25, 50, 100]
@@ -105,21 +106,12 @@ const DEFAULT_BUDGETS = {
 }
 
 // ── helpers ────────────────────────────────────────────────────────────────
-const fmt      = (n) => `₹${Number(n).toLocaleString('en-IN')}`
+const fmt      = (n) => `${Number(n)<0?'−':''}₹${Math.abs(Number(n)).toLocaleString('en-IN')}`
 const monthKey = (d) => d ? d.slice(0,7) : ''
 // PHASE 1 FIX: getToday() helper used for reactive today state
 const getToday = () => new Date().toLocaleDateString('en-CA')
 // Fee/store postings carry no account_type — they are Cash A/c, as every
 // other view here already assumes. Use this wherever entries are matched by account.
-// Cash goes to the Cash A/c; bank / UPI / card go to the A/c of the financial year (April–March) the entry falls in.
-const autoAccountType = (mode, date) => {
-  if (!mode || String(mode).trim().toLowerCase() === 'cash') return 'Cash A/c'
-  const [y, m] = String(date || '').split('-').map(Number)
-  if (!y || !m) return 'Cash A/c'
-  const start = m >= 4 ? y : y - 1
-  const fy = `${start}-${String(start + 1).slice(2)} A/c`
-  return ACCOUNT_TYPES.includes(fy) ? fy : 'Cash A/c'
-}
 const acctOf = e => e?.account_type || 'Cash A/c'
 // Local-time Date for a 'YYYY-MM-DD' (new Date('YYYY-MM-DD') is UTC midnight,
 // which lands on the previous day in time zones behind UTC).
@@ -1103,6 +1095,8 @@ function Accounts({role,userId}){
         }
       }
       const r=rows[0],receiptUrl=await uploadReceipt(editEntry.id)
+      // Upload failed (already reported): keep the form open and the saved entry as it was.
+      if(receiptFile&&!receiptUrl){setSaving(false);return}
       const payload={
         entry_date:r.entry_date,payment_date:r.payment_date||r.entry_date,type:r.type,category:r.category,
         sub_category:r.sub_category||null,vendor_id:r.vendor_id||null,payer_id:r.payer_id||null,
@@ -1267,15 +1261,15 @@ function Accounts({role,userId}){
     const item=deletedRows.find(e=>e.id===id)
     if(isLinkedEntry(item)){alert(linkedEntryMsg(item)+'\n\nUse Restore instead if it was deleted by mistake.');return}
     if(!window.confirm(`Permanently delete this entry?\n\n"${item?.category||''} — ${item?.type||''} — ₹${Number(item?.amount||0).toLocaleString('en-IN')}"\n\nThis CANNOT be undone.`))return
-    if(item?.receipt_url){
-      const path=item.receipt_url.split('/').pop()
-      await supabase.storage.from(RECEIPT_BUCKET).remove([path])
-    }
     const ok=await mutateAccountsTable(
       ()=>supabase.from('accounts').delete().eq('id',id),
       {errorContext:'Permanent delete'}
     )
     if(!ok)return
+    if(item?.receipt_url){
+      const path=item.receipt_url.split('/').pop()
+      await supabase.storage.from(RECEIPT_BUCKET).remove([path])
+    }
     await writeAuditLog({action:'permanent_delete',role,targetId:id,oldValues:item})
     fetchDeletedRows()
   }
@@ -3193,7 +3187,7 @@ function Accounts({role,userId}){
       </div>
 
       {/* hero quick figures */}
-      <div style={{display:'grid',gridTemplateColumns: isMobile ? 'repeat(2,minmax(0,1fr))' : 'repeat(4,minmax(0,1fr))',gap: isMobile ? 8 : 12,marginTop: isMobile ? 16 : 22}}>
+      {activeTab==='home'&&<div style={{display:'grid',gridTemplateColumns: isMobile ? 'repeat(2,minmax(0,1fr))' : 'repeat(4,minmax(0,1fr))',gap: isMobile ? 8 : 12,marginTop: isMobile ? 16 : 22}}>
         {[
           {l:'Net balance',v:fmt(totalIncome-totalExpense),sub:'Confirmed, all-time',tone:(totalIncome-totalExpense)>=0?'#fff':'#fca5a5'},
           {l:'Total income',v:fmt(totalIncome),sub:`Today ${fmt(todayIncome)}`,tone:'#86efac'},
@@ -3206,7 +3200,7 @@ function Accounts({role,userId}){
             <div style={{fontSize:11,color:'rgba(255,255,255,.55)',marginTop:5,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{h.sub}</div>
           </div>
         ))}
-      </div>
+      </div>}
     </section>
 
     {/* ── Expenditure v2: always-visible pending-approval widget (admin only) ──
@@ -3255,30 +3249,6 @@ function Accounts({role,userId}){
       <StatCard label="Pending" value={pendingCount} color="#f59e0b" bg="#fffbeb" icon="⏳" isCurrency={false} sub={pendingCount>0?'Uncleared entries':'All confirmed'}/>
     </div>
     )}
-
-    {/* ── today summary ── */}
-    <div className="ac-card" style={{padding: isMobile ? '14px' : '18px 20px',marginBottom:20}}>
-      <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:14,flexWrap:'wrap'}}>
-        <span style={{width:30,height:30,borderRadius:9,background:AC.goldLight,border:`1px solid ${AC.goldBorder}`,display:'inline-flex',alignItems:'center',justifyContent:'center',fontSize:14}}>📅</span>
-        <span style={{fontSize:17,fontWeight:600,color:AC.navy,fontFamily:AC.serif}}>Today's Summary</span>
-        {!isMobile && <span style={{fontSize:12,color:'#8a93a6'}}>{new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</span>}
-        {todayCount===0&&<span style={{marginLeft:'auto',fontSize:12,color:'#8a93a6',fontStyle:'italic'}}>No transactions today</span>}
-      </div>
-      <div style={{display:'grid',gridTemplateColumns:todayCols,gap: isMobile ? 10 : 12}}>
-        {[{label:"Today's Income",value:todayIncome,color:'#16a34a',bg:'#f0fdf4',icon:'⬆️',onClick:()=>setShowIncomeWhy(v=>!v),hint:showIncomeWhy?'Hide breakdown ▲':'Tap for breakdown ▼'},{label:"Today's Expense",value:todayExpense,color:'#dc2626',bg:'#fff5f5',icon:'⬇️',onClick:()=>setShowExpenseWhy(v=>!v),hint:showExpenseWhy?'Hide breakdown ▲':'Tap for breakdown ▼'},{label:"Today's Net",value:todayNet,color:todayNet>=0?'#1e3a6e':'#dc2626',bg:'#eef2f9',icon:todayNet>=0?'✅':'⚠️'},{label:"Today's Entries",value:todayCount,color:'#a7771f',bg:'#fbf6e8',icon:'🔢',isCurrency:false}].map(card=>(
-          <div key={card.label} onClick={card.onClick} role={card.onClick?'button':undefined} tabIndex={card.onClick?0:undefined} onKeyDown={card.onClick?(e=>{if(e.key==='Enter'||e.key===' ')card.onClick()}):undefined} style={{backgroundColor:card.bg,borderRadius:12,padding: isMobile ? '11px 12px' : '13px 16px',border:`1px solid ${card.color}1f`,position:'relative',overflow:'hidden',cursor:card.onClick?'pointer':'default'}}>
-            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:6,marginBottom:6}}>
-              <p style={{fontSize:11,color:card.color,fontWeight:700,margin:0,letterSpacing:'.04em'}}>{card.label}</p>
-              <span style={{fontSize: isMobile ? 13 : 15}}>{card.icon}</span>
-            </div>
-            <p style={{fontSize: isMobile ? 18 : 22,fontWeight:600,color:card.color,margin:0,fontFamily:AC.serif,fontVariantNumeric:'tabular-nums'}}>{card.isCurrency===false?card.value:fmt(card.value)}</p>
-            {card.hint&&<p style={{fontSize:10.5,color:card.color,opacity:.75,margin:'4px 0 0',fontWeight:600}}>{card.hint}</p>}
-          </div>
-        ))}
-      </div>
-      {showIncomeWhy&&<div style={{marginTop:12}}><TodayIncomeBreakdown onClose={()=>setShowIncomeWhy(false)}/></div>}
-      {showExpenseWhy&&<div style={{marginTop:12}}><TodayExpenseBreakdown rows={entries.filter(e=>isConfirmed(e)&&e.type==='Expense'&&e.entry_date===today)} vendors={vendors} date={today} onClose={()=>setShowExpenseWhy(false)}/></div>}
-    </div>
 
     {/* ── add/edit form ── */}
     {showForm&&(editEntry?canEditExpenditure:canAddEntry)&&(
@@ -3510,17 +3480,41 @@ body:has(.ac-bottom){padding-bottom:76px}
               )
             })}
           </div>}
-          <nav className="ac-tabs" role="tablist" style={{marginTop:isMobile?0:10}}>
+          {all.filter(t=>t.group===grp).length>1&&<nav className="ac-tabs" role="tablist" style={{marginTop:isMobile?0:10}}>
             {all.filter(t=>t.group===grp).map(t=>(
               <button key={t.id} role="tab" aria-selected={activeTab===t.id} className={'ac-tab'+(activeTab===t.id?' on':'')} onClick={()=>setActiveTab(t.id)}>
                 {t.label}{t.badge>0&&<span className="ac-badge" style={{marginLeft:6}}>{t.badge}</span>}
               </button>
             ))}
-          </nav>
+          </nav>}
           {TAB_HINTS[current.id]&&<p className="ac-hint" style={{margin:'8px 4px 0',fontSize:12.5,color:AC.muted}}>{TAB_HINTS[current.id]}</p>}
         </div>
       )
     })()}
+
+    {/* ── today summary ── */}
+    {activeTab==='home'&&<div className="ac-card" style={{padding: isMobile ? '14px' : '18px 20px',marginBottom:20}}>
+      <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:14,flexWrap:'wrap'}}>
+        <span style={{width:30,height:30,borderRadius:9,background:AC.goldLight,border:`1px solid ${AC.goldBorder}`,display:'inline-flex',alignItems:'center',justifyContent:'center',fontSize:14}}>📅</span>
+        <span style={{fontSize:17,fontWeight:600,color:AC.navy,fontFamily:AC.serif}}>Today's Summary</span>
+        {!isMobile && <span style={{fontSize:12,color:'#8a93a6'}}>{new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</span>}
+        {todayCount===0&&<span style={{marginLeft:'auto',fontSize:12,color:'#8a93a6',fontStyle:'italic'}}>No transactions today</span>}
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:todayCols,gap: isMobile ? 10 : 12}}>
+        {[{label:"Today's Income",value:todayIncome,color:'#16a34a',bg:'#f0fdf4',icon:'⬆️',onClick:()=>setShowIncomeWhy(v=>!v),hint:showIncomeWhy?'Hide breakdown ▲':'Tap for breakdown ▼'},{label:"Today's Expense",value:todayExpense,color:'#dc2626',bg:'#fff5f5',icon:'⬇️',onClick:()=>setShowExpenseWhy(v=>!v),hint:showExpenseWhy?'Hide breakdown ▲':'Tap for breakdown ▼'},{label:"Today's Net",value:todayNet,color:todayNet>=0?'#1e3a6e':'#dc2626',bg:'#eef2f9',icon:todayNet>=0?'✅':'⚠️'},{label:"Today's Entries",value:todayCount,color:'#a7771f',bg:'#fbf6e8',icon:'🔢',isCurrency:false}].map(card=>(
+          <div key={card.label} onClick={card.onClick} role={card.onClick?'button':undefined} tabIndex={card.onClick?0:undefined} onKeyDown={card.onClick?(e=>{if(e.key==='Enter'||e.key===' ')card.onClick()}):undefined} style={{backgroundColor:card.bg,borderRadius:12,padding: isMobile ? '11px 12px' : '13px 16px',border:`1px solid ${card.color}1f`,position:'relative',overflow:'hidden',cursor:card.onClick?'pointer':'default'}}>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:6,marginBottom:6}}>
+              <p style={{fontSize:11,color:card.color,fontWeight:700,margin:0,letterSpacing:'.04em'}}>{card.label}</p>
+              <span style={{fontSize: isMobile ? 13 : 15}}>{card.icon}</span>
+            </div>
+            <p style={{fontSize: isMobile ? 18 : 22,fontWeight:600,color:card.color,margin:0,fontFamily:AC.serif,fontVariantNumeric:'tabular-nums'}}>{card.isCurrency===false?card.value:fmt(card.value)}</p>
+            {card.hint&&<p style={{fontSize:10.5,color:card.color,opacity:.75,margin:'4px 0 0',fontWeight:600}}>{card.hint}</p>}
+          </div>
+        ))}
+      </div>
+      {showIncomeWhy&&<div style={{marginTop:12}}><TodayIncomeBreakdown onClose={()=>setShowIncomeWhy(false)}/></div>}
+      {showExpenseWhy&&<div style={{marginTop:12}}><TodayExpenseBreakdown rows={entries.filter(e=>isConfirmed(e)&&e.type==='Expense'&&e.entry_date===today)} vendors={vendors} date={today} onClose={()=>setShowExpenseWhy(false)}/></div>}
+    </div>}
 
     {activeTab==='home'&&<AccountsHome
       entries={entries}
