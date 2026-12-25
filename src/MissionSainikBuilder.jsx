@@ -555,7 +555,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       }
       const t = docxText(d.lines)
       setDocxImgs(urls); setText(t); setViewFiles([f])
-      const det = detectQuestions(t.replace(IMG_MARK, ' '))
+      const det = detectQuestions(t.replace(IMG_MARK, ' picture '))
       if (!det.questions) { setBusy(false); return setMsg('⚠ ' + (det.kind === 'empty' ? 'The Word file has no text.' : det.text + ' Nothing to upload from this file. Questions need numbering (1.) and options (A) B) C) D)) and “Ans: B”.')) }
       const rep = attachFigures(parseQuestions(t, { needAnswer }).questions, urls).report
       setMsg('✅ Word file read: ' + figureSummary(rep) + (unusable ? ` — ${unusable} picture(s) were Word WMF/EMF or too large: save them as PNG and add them in the question card.` : ''))
@@ -602,7 +602,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
       let t = applyAnswerKey(assembleText(texts, keys))
       const first = urls.length; urls = [...urls, ...loose]
       const g = giveFigures(t, loose.length, first + 1); t = g.text
-      const det = detectQuestions(t.replace(IMG_MARK, ' '))
+      const det = detectQuestions(t.replace(IMG_MARK, ' picture '))
       if (!det.questions) { setBusy(false); return setMsg('⚠ ' + (det.kind === 'empty' ? 'Nothing readable in these files.' : det.text + ' Nothing to upload.') + (skipped.length ? ' Skipped: ' + skipped.join('; ') : '')) }
       setDocxImgs(urls); setText(t); setViewFiles(files.filter(x => ['pdf', 'docx', 'image', 'text', 'csv'].includes(kindOf(x))))
       const tg = detectTarget(t, files[0].name, { tests: cfg.tests, sections: cfg.sections.map(x => x.label) }), tl = tg.test ? tid(tg.test) : ''
