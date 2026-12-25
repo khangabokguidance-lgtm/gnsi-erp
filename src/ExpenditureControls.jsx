@@ -450,7 +450,7 @@ export default function ExpenditureControls({ entries, vendors, controls, contro
       {(sub === 'health' || sub === 'view') && (
         <div style={{ ...card, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
           <b style={{ fontSize: 13 }}>Period</b>
-          <select style={{ ...inp, width: 'auto' }} value={period} onChange={e => setPeriod(e.target.value)}>
+          <select aria-label="Period" style={{ ...inp, width: 'auto' }} value={period} onChange={e => setPeriod(e.target.value)}>
             <option value="this">This month</option><option value="last">Last month</option><option value="90">Last 90 days</option><option value="fy">This financial year</option><option value="all">All time</option><option value="custom">Custom…</option></select>
           {period === 'custom' && <><input type="date" style={{ ...inp, width: 'auto' }} value={from} onChange={e => setFrom(e.target.value)} /><span>to</span><input type="date" style={{ ...inp, width: 'auto' }} value={to} onChange={e => setTo(e.target.value)} /></>}
           <span style={{ fontSize: 12, color: MUT }}>Only confirmed, not-deleted expense entries are checked.</span>

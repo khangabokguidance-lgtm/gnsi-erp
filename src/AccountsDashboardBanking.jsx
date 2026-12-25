@@ -337,7 +337,7 @@ export const AccountsDashboardBanking = ({
               style={{
                 padding: isMobile ? '40px 20px' : '60px 40px',
                 textAlign: 'center',
-                color: '#9C9EA6',
+                color: '#667085',
               }}
             >
               <div style={{ fontSize: '40px', marginBottom: '16px', opacity: 0.6 }}>{emptyIcon}</div>
@@ -436,7 +436,7 @@ export const AccountsDashboardBanking = ({
                       <p
                         style={{
                           fontSize: '12px',
-                          color: '#9C9EA6',
+                          color: '#667085',
                           margin: '4px 0 0 0',
                         }}
                       >
@@ -471,7 +471,7 @@ export const AccountsDashboardBanking = ({
                                   wordBreak: 'break-word',
                                 }}
                               >
-                                <span style={{ color: '#9C9EA6', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', fontSize: '9.5px', marginRight: '5px' }}>{k}</span>
+                                <span style={{ color: '#667085', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', fontSize: '10.5px', marginRight: '5px' }}>{k}</span>
                                 {v}
                               </span>
                             ))}
@@ -556,7 +556,7 @@ export const AccountsDashboardBanking = ({
             >
               ← Prev
             </button>
-            <span style={{ fontSize: '12px', color: '#9C9EA6', fontWeight: 500 }}>
+            <span style={{ fontSize: '12px', color: '#667085', fontWeight: 500 }}>
               Page {safePage} of {totalPages}
             </span>
             <button
@@ -678,7 +678,7 @@ export const AccountsDashboardBanking = ({
             style={{
               fontSize: '12px',
               fontWeight: 500,
-              color: '#9C9EA6',
+              color: '#667085',
               lineHeight: 1.3,
               textTransform: 'uppercase',
               letterSpacing: '0.5px',
@@ -813,7 +813,7 @@ export const AccountsDashboardBanking = ({
             <div>
               <p
                 style={{
-                  fontSize: '9px',
+                  fontSize: '10.5px',
                   textTransform: 'uppercase',
                   letterSpacing: '0.4px',
                   color: 'rgba(255, 255, 255, 0.5)',
@@ -838,7 +838,7 @@ export const AccountsDashboardBanking = ({
             <div>
               <p
                 style={{
-                  fontSize: '9px',
+                  fontSize: '10.5px',
                   textTransform: 'uppercase',
                   letterSpacing: '0.4px',
                   color: 'rgba(255, 255, 255, 0.5)',
@@ -863,7 +863,7 @@ export const AccountsDashboardBanking = ({
             <div>
               <p
                 style={{
-                  fontSize: '9px',
+                  fontSize: '10.5px',
                   textTransform: 'uppercase',
                   letterSpacing: '0.4px',
                   color: 'rgba(255, 255, 255, 0.5)',
@@ -943,7 +943,7 @@ export const AccountsDashboardBanking = ({
           <p
             style={{
               fontSize: '12px',
-              color: '#9C9EA6',
+              color: '#667085',
               margin: '8px 0 0 0',
             }}
           >
@@ -996,7 +996,7 @@ export const AccountsDashboardBanking = ({
           <p
             style={{
               fontSize: '12px',
-              color: '#9C9EA6',
+              color: '#667085',
               margin: '8px 0 0 0',
             }}
           >
@@ -1050,7 +1050,7 @@ export const AccountsDashboardBanking = ({
           <p
             style={{
               fontSize: '12px',
-              color: '#9C9EA6',
+              color: '#667085',
               margin: '8px 0 0 0',
             }}
           >
@@ -1104,7 +1104,7 @@ export const AccountsDashboardBanking = ({
           <p
             style={{
               fontSize: '12px',
-              color: '#9C9EA6',
+              color: '#667085',
               margin: '8px 0 0 0',
             }}
           >
@@ -1145,7 +1145,7 @@ export const AccountsDashboardBanking = ({
             <p style={{ fontSize: isMobile ? '14px' : '15px', fontWeight: 700, margin: 0, color: '#0f172a' }}>
               🗓️ Last 7 Days
             </p>
-            <p style={{ fontSize: '12px', color: '#9C9EA6', margin: '4px 0 0 0' }}>
+            <p style={{ fontSize: '12px', color: '#667085', margin: '4px 0 0 0' }}>
               {last7Range.from} to {last7Range.to} · {last7Stats.count} entries
             </p>
           </div>
@@ -1231,7 +1231,7 @@ export const AccountsDashboardBanking = ({
                 <input type="date" value={dwTo} onChange={(e) => setDwTo(e.target.value)}
                   style={{ padding: '7px 9px', borderRadius: '7px', border: '1px solid rgba(0,0,0,0.12)', fontSize: '13px' }} />
               </div>
-              <p style={{ fontSize: '12px', color: '#9C9EA6', margin: '0 0 8px' }}>{dayWiseRows.length} day{dayWiseRows.length === 1 ? '' : 's'} with activity</p>
+              <p style={{ fontSize: '12px', color: '#667085', margin: '0 0 8px' }}>{dayWiseRows.length} day{dayWiseRows.length === 1 ? '' : 's'} with activity</p>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginBottom: '16px' }}>
@@ -1354,7 +1354,7 @@ export const AccountsDashboardBanking = ({
             boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
           }}
         >
-          <span style={{ fontSize: '15px', color: '#9C9EA6' }}>🔍</span>
+          <span style={{ fontSize: '15px', color: '#667085' }}>🔍</span>
           <input
             type="text"
             value={searchQuery}
@@ -1375,7 +1375,7 @@ export const AccountsDashboardBanking = ({
               aria-label="Clear search"
               style={{
                 fontSize: '13px',
-                color: '#9C9EA6',
+                color: '#667085',
                 backgroundColor: 'transparent',
                 cursor: 'pointer',
                 padding: '4px 8px',
@@ -1390,7 +1390,7 @@ export const AccountsDashboardBanking = ({
             style={{
               fontSize: '12px',
               fontWeight: 600,
-              color: hasAdvancedFilters ? '#1e3a5f' : '#9C9EA6',
+              color: hasAdvancedFilters ? '#1e3a5f' : '#667085',
               backgroundColor: hasAdvancedFilters ? 'rgba(30,58,95,0.08)' : 'transparent',
               border: hasAdvancedFilters ? '1px solid rgba(30,58,95,0.2)' : '1px solid rgba(0,0,0,0.08)',
               borderRadius: '8px',
@@ -1480,7 +1480,7 @@ export const AccountsDashboardBanking = ({
               </div>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px' }}>
-              <p style={{ fontSize: '12px', color: '#9C9EA6', margin: 0 }}>
+              <p style={{ fontSize: '12px', color: '#667085', margin: 0 }}>
                 {searchedEntries.length} of {entries.length} transactions match
               </p>
               {hasAdvancedFilters && (
@@ -1579,7 +1579,7 @@ export const AccountsDashboardBanking = ({
                 background: 'none',
                 cursor: 'pointer',
                 fontSize: '24px',
-                color: '#9C9EA6',
+                color: '#667085',
                 width: '32px',
                 height: '32px',
                 display: 'flex',
@@ -1594,7 +1594,7 @@ export const AccountsDashboardBanking = ({
               }}
               onMouseLeave={(e) => {
                 e.target.style.backgroundColor = 'transparent'
-                e.target.style.color = '#9C9EA6'
+                e.target.style.color = '#667085'
               }}
               aria-label="Close modal"
             >
@@ -1627,7 +1627,7 @@ export const AccountsDashboardBanking = ({
                   <p
                     style={{
                       fontSize: '12px',
-                      color: '#9C9EA6',
+                      color: '#667085',
                       textTransform: 'uppercase',
                       letterSpacing: '0.3px',
                       margin: '0 0 6px 0',
@@ -1651,7 +1651,7 @@ export const AccountsDashboardBanking = ({
                   <p
                     style={{
                       fontSize: '12px',
-                      color: '#9C9EA6',
+                      color: '#667085',
                       textTransform: 'uppercase',
                       letterSpacing: '0.3px',
                       margin: '0 0 6px 0',
@@ -1678,7 +1678,7 @@ export const AccountsDashboardBanking = ({
                   <p
                     style={{
                       fontSize: '12px',
-                      color: '#9C9EA6',
+                      color: '#667085',
                       textTransform: 'uppercase',
                       letterSpacing: '0.3px',
                       margin: '0 0 6px 0',
@@ -1702,7 +1702,7 @@ export const AccountsDashboardBanking = ({
                   <p
                     style={{
                       fontSize: '12px',
-                      color: '#9C9EA6',
+                      color: '#667085',
                       textTransform: 'uppercase',
                       letterSpacing: '0.3px',
                       margin: '0 0 6px 0',
@@ -1726,7 +1726,7 @@ export const AccountsDashboardBanking = ({
                   <p
                     style={{
                       fontSize: '12px',
-                      color: '#9C9EA6',
+                      color: '#667085',
                       textTransform: 'uppercase',
                       letterSpacing: '0.3px',
                       margin: '0 0 6px 0',
@@ -1750,7 +1750,7 @@ export const AccountsDashboardBanking = ({
                   <p
                     style={{
                       fontSize: '12px',
-                      color: '#9C9EA6',
+                      color: '#667085',
                       textTransform: 'uppercase',
                       letterSpacing: '0.3px',
                       margin: '0 0 6px 0',

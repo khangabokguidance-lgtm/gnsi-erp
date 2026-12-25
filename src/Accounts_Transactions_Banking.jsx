@@ -203,7 +203,7 @@ export const TransactionsViewBanking = ({
               <span style={{ fontSize: '0.55em', fontWeight: 600, opacity: 0.7, marginRight: 3, verticalAlign: '0.35em' }}>{isInc ? '+' : '−'}</span>{fmt(item.amount || 0)}
             </div>
             {balance !== undefined && (
-              <div style={{ fontSize: 10.5, color: P.faint, marginTop: 6, fontVariantNumeric: 'tabular-nums', letterSpacing: '.08em', textTransform: 'uppercase', fontWeight: 600 }}>Balance {fmt(balance)}</div>
+              <div style={{ fontSize: 10.5, color: P.faint, marginTop: 6, fontVariantNumeric: 'tabular-nums', letterSpacing: '.08em', textTransform: 'uppercase', fontWeight: 600 }}>Running total {fmt(balance)}</div>
             )}
           </div>
         </div>

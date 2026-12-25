@@ -623,7 +623,7 @@ function Sidebar({ activePage, setActivePage, onLogout, currentUser, permMap, co
 
   return (
     <>
-      <div style={{ position: 'fixed', top: 0, left: 0, right: 0, height: 56, background: `linear-gradient(90deg,${D.bg},#132B52)`, borderBottom: `2px solid ${D.accent}`, boxShadow: '0 6px 18px rgba(8,22,41,0.25)', display: 'flex', alignItems: 'center', gap: 10, padding: '0 12px', zIndex: 200 }}>
+      <div className={onBackToMenu && activePage !== 'missionsainik' && activePage !== 'missionfoundation' ? 'mtb-chip-on' : undefined} style={{ position: 'fixed', top: 0, left: 0, right: 0, height: 56, background: `linear-gradient(90deg,${D.bg},#132B52)`, borderBottom: `2px solid ${D.accent}`, boxShadow: '0 6px 18px rgba(8,22,41,0.25)', display: 'flex', alignItems: 'center', gap: 10, padding: '0 12px', zIndex: 200 }}>
         <button onClick={() => setDrawerOpen(true)} style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 5, padding: 4, position: 'relative', flexShrink: 0 }}>
           {[0,1,2].map(i => <span key={i} style={{ display: 'block', width: 22, height: 2, borderRadius: 2, background: D.textMuted }} />)}
           {totalBadges > 0 && <span style={{ position: 'absolute', top: 0, right: 0, width: 8, height: 8, borderRadius: '50%', background: D.accent, border: `1.5px solid ${D.bg}` }} />}
@@ -631,12 +631,14 @@ function Sidebar({ activePage, setActivePage, onLogout, currentUser, permMap, co
         {onBackToMenu && (
           <button onClick={onBackToMenu} aria-label="Back to the main menu" title="Back to the main menu" style={{ background: D.accentGlow, border: `1px solid ${D.accentBorder}`, borderRadius: 8, padding: '6px 10px', cursor: 'pointer', color: D.accentLight, fontSize: 12, fontWeight: 700, flexShrink: 0 }}>← Menu</button>
         )}
-        <img src={brandLogo()} alt="Logo" style={{ width: 30, height: 30, borderRadius: 7, objectFit: 'cover', flexShrink: 0 }} />
-        <div style={{ flex: 1, minWidth: 0 }}>
+        {/* On a phone the module name takes the brand's place — both do not fit beside the buttons. */}
+        <style>{`@media (max-width:520px){.mtb-chip-on .mtb-brand{display:none!important}.mtb-chip{flex:1 1 0;min-width:0;max-width:none!important}}`}</style>
+        <img className="mtb-brand" src={brandLogo()} alt="Logo" style={{ width: 30, height: 30, borderRadius: 7, objectFit: 'cover', flexShrink: 0 }} />
+        <div className="mtb-brand" style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: D.textPrimary, lineHeight: 1.1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><BrandTitle accent={D.accent} /></div>
-          <div style={{ fontSize: 9, color: D.textFaint, textTransform: 'uppercase', letterSpacing: '.07em' }}>School Management</div>
+          <div style={{ fontSize: 9, color: D.textFaint, textTransform: 'uppercase', letterSpacing: '.07em', whiteSpace: 'nowrap' }}>School Management</div>
         </div>
-        {activePage !== 'missionsainik' && activePage !== 'missionfoundation' && <div style={{ fontSize: 11, color: D.accentLight, fontWeight: 600, background: D.accentGlow, border: `1px solid ${D.accentBorder}`, borderRadius: 6, padding: '3px 8px', maxWidth: 80, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>
+        {activePage !== 'missionsainik' && activePage !== 'missionfoundation' && <div className="mtb-chip" style={{ fontSize: 11, color: D.accentLight, fontWeight: 600, background: D.accentGlow, border: `1px solid ${D.accentBorder}`, borderRadius: 6, padding: '3px 8px', maxWidth: 80, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>
           <span style={{ display: 'inline-flex', verticalAlign: 'middle', marginRight: 6 }}><NavIcon id={activePage} size={14} /></span>{ALL_ITEMS.find(i => i.id === activePage)?.label || activePage}
         </div>}
         <button type="button" onClick={e => refreshModule(e)} aria-label="Refresh this module" title="Refresh this module" style={{ background: D.accentGlow, border: `1px solid ${D.accentBorder}`, borderRadius: 8, padding: '6px 9px', cursor: 'pointer', color: D.accentLight, fontSize: 16, flexShrink: 0, lineHeight: 1 }}>⟳</button>
