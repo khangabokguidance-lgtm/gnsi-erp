@@ -118,6 +118,8 @@ map('star', '⭐ ✨'); map('scale', '⚖'); map('mail', '📨 📬'); map('mega
 const KEYWORDS = [
   [/dash|overview|home|summary|snapshot/, 'grid'],
   [/forecast|trend|growth|projection/, 'trend'],
+  [/balance sheet/, 'scale'],
+  [/reconcil/, 'check'],
   [/saving|reserve|fund|wallet/, 'coins'],
   [/fee|payment|collect|receipt|due|advance/, 'card'],
   [/transaction|income|expens|expend|budget|account|salary|payroll|bonus|money|ledger|treasury|cash|bank|purchase|sales|stock|inventory/, 'coins'],

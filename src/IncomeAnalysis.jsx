@@ -6,6 +6,7 @@
 
 import { useMemo, useState } from 'react'
 import { rebrandReport } from './reportKit'
+import { bookDate } from './lib/accountSummary'
 import {
   BarChart, Bar, LineChart, Line, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Treemap
@@ -72,7 +73,7 @@ function Section({ title, children, color='#1e3a5f' }) {
 }
 
 function BreakdownTable({ rows, cols, emptyMsg = 'No data' }) {
-  if (!rows.length) return <p style={{ color: '#94a3b8', fontSize: 13, padding: '12px 0' }}>{emptyMsg}</p>
+  if (!rows.length) return <p style={{ color: '#667085', fontSize: 13, padding: '12px 0' }}>{emptyMsg}</p>
   return (
     <div style={{ overflowX: 'auto' }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
@@ -143,8 +144,8 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
       if (vhFilter && !(e.voucher_head || '').toLowerCase().includes(vhFilter.toLowerCase())) return false
       if (feeTypeFilter !== 'All' && parsed.feeType !== feeTypeFilter) return false
       if (feeMonthFilter !== 'All' && parsed.feeMonth !== feeMonthFilter) return false
-      if (dateFrom && e.entry_date < dateFrom) return false
-      if (dateTo && e.entry_date > dateTo) return false
+      if (dateFrom && bookDate(e) < dateFrom) return false
+      if (dateTo && bookDate(e) > dateTo) return false
       return true
     })
   }, [incomeEntries, catFilter, modeFilter, acctFilter, statusFilter, vhFilter, feeTypeFilter, feeMonthFilter, dateFrom, dateTo])
@@ -156,9 +157,9 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
   const isFiltered     = catFilter!=='All'||modeFilter!=='All'||acctFilter!=='All'||statusFilter!=='All'||vhFilter||feeTypeFilter!=='All'||feeMonthFilter!=='All'||dateFrom||dateTo
 
   // ── today ─────────────────────────────────────────────────────────────
-  const todayIncome = incomeEntries.filter(e => e.entry_date === today).reduce((s,e) => s + Number(e.amount), 0)
+  const todayIncome = incomeEntries.filter(e => bookDate(e) === today).reduce((s,e) => s + Number(e.amount), 0)
   const thisMonth   = today.slice(0,7)
-  const monthIncome = incomeEntries.filter(e => monthKey(e.entry_date) === thisMonth).reduce((s,e) => s + Number(e.amount), 0)
+  const monthIncome = incomeEntries.filter(e => monthKey(bookDate(e)) === thisMonth).reduce((s,e) => s + Number(e.amount), 0)
 
   // ── Last 7 Days — always-visible default view, independent of the
   // dateFrom/dateTo filters above (which default to empty/all-time). Same
@@ -179,8 +180,8 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
 
   const last7Entries = useMemo(
     () => incomeEntries
-      .filter(e => e.entry_date >= last7Range.from && e.entry_date <= last7Range.to)
-      .sort((a, b) => (a.entry_date < b.entry_date ? -1 : a.entry_date > b.entry_date ? 1 : 0)),
+      .filter(e => bookDate(e) >= last7Range.from && bookDate(e) <= last7Range.to)
+      .sort((a, b) => (bookDate(a) < bookDate(b) ? -1 : bookDate(a) > bookDate(b) ? 1 : 0)),
     [incomeEntries, last7Range]
   )
   const last7Total = last7Entries.reduce((s, e) => s + Number(e.amount || 0), 0)
@@ -191,7 +192,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
     const w = window.open('', '_blank')
     if (!w) return
     const rows = last7Entries.map((e, i) =>
-      `<tr><td>${i + 1}</td><td style="font-size:11px;color:#888">${e.entry_date}</td><td>${e.category || '—'}</td><td>${(e.note || '').replace(/</g, '&lt;')}</td><td>${e.payment_mode || ''}</td><td style="text-align:right;font-weight:600">${fmt(e.amount)}</td></tr>`
+      `<tr><td>${i + 1}</td><td style="font-size:11px;color:#888">${bookDate(e)}</td><td>${e.category || '—'}</td><td>${(e.note || '').replace(/</g, '&lt;')}</td><td>${e.payment_mode || ''}</td><td style="text-align:right;font-weight:600">${fmt(e.amount)}</td></tr>`
     ).join('')
     w.document.write(rebrandReport(`<html><head><title>Last 7 Days Income — GNSI Portal</title><style>
       body{font-family:Arial,sans-serif;padding:24px;font-size:12px;color:#1a2535}
@@ -286,7 +287,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
   const byMonth = useMemo(() => {
     const map = {}
     filtered.forEach(e => {
-      const m = monthKey(e.entry_date)
+      const m = monthKey(bookDate(e))
       if (!m) return
       if (!map[m]) map[m] = { month: m, amount: 0, count: 0 }
       map[m].amount += Number(e.amount)
@@ -301,8 +302,8 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
     const map = {}
     days.forEach(d => { map[d] = { name: d, amount: 0, count: 0 } })
     filtered.forEach(e => {
-      if (!e.entry_date) return
-      const d = days[new Date(e.entry_date).getDay()]
+      if (!bookDate(e)) return
+      const d = days[new Date(bookDate(e)).getDay()]
       map[d].amount += Number(e.amount)
       map[d].count++
     })
@@ -405,13 +406,13 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
 
   // ── cross: voucher head × month ───────────────────────────────────────
   const crossVhMonth = useMemo(() => {
-    const months = [...new Set(filtered.map(e => monthKey(e.entry_date)).filter(Boolean))].sort()
+    const months = [...new Set(filtered.map(e => monthKey(bookDate(e))).filter(Boolean))].sort()
     const vhs    = [...new Set(filtered.map(e => e.voucher_head || '(Not specified)'))].slice(0, 8)
     return vhs.map(vh => {
       const row = { vh }
       months.forEach(m => {
         row[m] = filtered
-          .filter(e => (e.voucher_head||'(Not specified)') === vh && monthKey(e.entry_date) === m)
+          .filter(e => (e.voucher_head||'(Not specified)') === vh && monthKey(bookDate(e)) === m)
           .reduce((s,e) => s + Number(e.amount), 0)
       })
       row._total = filtered.filter(e => (e.voucher_head||'(Not specified)') === vh).reduce((s,e) => s + Number(e.amount), 0)
@@ -440,7 +441,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
 
   const modes = [...new Set(filtered.map(e => e.payment_mode))]
   const accts = [...new Set(filtered.map(e => e.account_type||'Cash A/c'))]
-  const months = [...new Set(filtered.map(e => monthKey(e.entry_date)).filter(Boolean))].sort()
+  const months = [...new Set(filtered.map(e => monthKey(bookDate(e))).filter(Boolean))].sort()
 
   // ══════════════════════════════════════════════════════════════════════
   return (
@@ -466,28 +467,28 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4,1fr) repeat(3,1fr)', gap: 10 }}>
           <div>
             <label style={{ fontSize: 11, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Category</label>
-            <select value={catFilter} onChange={e => setCatFilter(e.target.value)} style={{ ...iStyle, width: '100%' }}>
+            <select aria-label="Category" value={catFilter} onChange={e => setCatFilter(e.target.value)} style={{ ...iStyle, width: '100%' }}>
               <option value="All">All</option>
               {allCategories.map(c => <option key={c}>{c}</option>)}
             </select>
           </div>
           <div>
             <label style={{ fontSize: 11, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Payment Mode</label>
-            <select value={modeFilter} onChange={e => setModeFilter(e.target.value)} style={{ ...iStyle, width: '100%' }}>
+            <select aria-label="Payment Mode" value={modeFilter} onChange={e => setModeFilter(e.target.value)} style={{ ...iStyle, width: '100%' }}>
               <option value="All">All</option>
               {allModes.map(m => <option key={m}>{m}</option>)}
             </select>
           </div>
           <div>
             <label style={{ fontSize: 11, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Account</label>
-            <select value={acctFilter} onChange={e => setAcctFilter(e.target.value)} style={{ ...iStyle, width: '100%' }}>
+            <select aria-label="Account" value={acctFilter} onChange={e => setAcctFilter(e.target.value)} style={{ ...iStyle, width: '100%' }}>
               <option value="All">All</option>
               {allAccounts.map(a => <option key={a}>{a}</option>)}
             </select>
           </div>
           <div>
             <label style={{ fontSize: 11, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Status</label>
-            <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={{ ...iStyle, width: '100%' }}>
+            <select aria-label="Status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={{ ...iStyle, width: '100%' }}>
               <option value="All">All</option>
               <option>Confirmed</option>
               <option>Pending</option>
@@ -495,29 +496,29 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
           </div>
           <div>
             <label style={{ fontSize: 11, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Fee Type (note)</label>
-            <select value={feeTypeFilter} onChange={e => setFeeTypeFilter(e.target.value)} style={{ ...iStyle, width: '100%' }}>
+            <select aria-label="Fee Type (note)" value={feeTypeFilter} onChange={e => setFeeTypeFilter(e.target.value)} style={{ ...iStyle, width: '100%' }}>
               <option value="All">All</option>
               {allFeeTypes.map(f => <option key={f}>{f}</option>)}
             </select>
           </div>
           <div>
             <label style={{ fontSize: 11, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Fee Month (note)</label>
-            <select value={feeMonthFilter} onChange={e => setFeeMonthFilter(e.target.value)} style={{ ...iStyle, width: '100%' }}>
+            <select aria-label="Fee Month (note)" value={feeMonthFilter} onChange={e => setFeeMonthFilter(e.target.value)} style={{ ...iStyle, width: '100%' }}>
               <option value="All">All</option>
               {allFeeMonths.map(m => <option key={m}>{m}</option>)}
             </select>
           </div>
           <div>
             <label style={{ fontSize: 11, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>Voucher Head</label>
-            <input placeholder="Search…" value={vhFilter} onChange={e => setVhFilter(e.target.value)} style={{ ...iStyle, width: '100%' }} />
+            <input aria-label="Voucher Head" placeholder="Search…" value={vhFilter} onChange={e => setVhFilter(e.target.value)} style={{ ...iStyle, width: '100%' }} />
           </div>
           <div>
             <label style={{ fontSize: 11, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>From</label>
-            <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} style={{ ...iStyle, width: '100%' }} />
+            <input aria-label="From" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} style={{ ...iStyle, width: '100%' }} />
           </div>
           <div>
             <label style={{ fontSize: 11, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>To</label>
-            <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} style={{ ...iStyle, width: '100%' }} />
+            <input aria-label="To" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} style={{ ...iStyle, width: '100%' }} />
           </div>
         </div>
         {isFiltered && (
@@ -531,7 +532,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2,1fr)' : 'repeat(4,1fr)', gap: isMobile ? 10 : 14, marginBottom: 20 }}>
         <SummaryCard label="Total Income" value={fmt(totalFiltered)} sub={`${filtered.length} entries`} color="#16a34a" bg="#dcfce7" icon="📈" />
         <SummaryCard label="Confirmed" value={fmt(totalConfirmed)} sub={pct(totalConfirmed, totalFiltered)} color="#1e3a5f" bg="#eff6ff" icon="✅" />
-        <SummaryCard label="Pending" value={fmt(totalPending)} sub={pct(totalPending, totalFiltered)} color="#f59e0b" bg="#fffbeb" icon="⏳" />
+        <SummaryCard label="Pending" value={fmt(totalPending)} sub={pct(totalPending, totalFiltered)} color="#b45309" bg="#fffbeb" icon="⏳" />
         <SummaryCard label="Today" value={fmt(todayIncome)} sub={`This month: ${fmt(monthIncome)}`} color="#7c3aed" bg="#f3e8ff" icon="📅" />
       </div>
 
@@ -541,7 +542,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
             <p style={{ fontSize: isMobile ? 14 : 15, fontWeight: 700, margin: 0, color: '#0f172a' }}>🗓️ Last 7 Days — Income</p>
-            <p style={{ fontSize: 12, color: '#94a3b8', margin: '4px 0 0' }}>{last7Range.from} to {last7Range.to} · {last7Entries.length} entries</p>
+            <p style={{ fontSize: 12, color: '#667085', margin: '4px 0 0' }}>{last7Range.from} to {last7Range.to} · {last7Entries.length} entries</p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <p style={{ fontSize: 18, fontWeight: 800, color: '#16a34a', margin: 0 }}>{fmt(last7Total)}</p>
@@ -666,13 +667,13 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
           </Section>
 
           {/* Account Type */}
-          <Section title="By Account Type" color="#f59e0b">
+          <Section title="By Account Type" color="#b45309">
             <BreakdownTable
               rows={byAccount.map(r => ({ ...r, share: pct(r.amount, totalFiltered) }))}
               cols={[
                 { key: 'name', label: 'Account' },
                 { key: 'count', label: 'Entries', right: true },
-                { key: 'amount', label: 'Total', right: true, bold: true, render: v => fmt(v), color: () => '#f59e0b' },
+                { key: 'amount', label: 'Total', right: true, bold: true, render: v => fmt(v), color: () => '#b45309' },
                 { key: 'share', label: 'Share', right: true },
               ]}
             />
@@ -750,7 +751,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
           {/* By Fee Type */}
           <Section title="By Fee Type (parsed from Note)" color="#7c3aed">
             {byFeeType.length === 0
-              ? <p style={{ color: '#94a3b8', fontSize: 13 }}>No notes matching fee patterns found.</p>
+              ? <p style={{ color: '#667085', fontSize: 13 }}>No notes matching fee patterns found.</p>
               : <BreakdownTable
                   rows={byFeeType.map(r => ({ ...r, share: pct(r.amount, totalFiltered), avg: fmt(r.count ? r.amount / r.count : 0) }))}
                   cols={[
@@ -767,7 +768,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
           {/* By Fee Month */}
           <Section title="By Fee Month (parsed from Note)" color="#0891b2">
             {byFeeMonth.length === 0
-              ? <p style={{ color: '#94a3b8', fontSize: 13 }}>No notes with month patterns like "(April 2026)" found.</p>
+              ? <p style={{ color: '#667085', fontSize: 13 }}>No notes with month patterns like "(April 2026)" found.</p>
               : <>
                   <ResponsiveContainer width="100%" height={200}>
                     <BarChart data={byFeeMonth}>
@@ -794,7 +795,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
           {/* By Student Name */}
           <Section title="By Student Name (parsed from Note)" color="#be185d">
             {byStudent.length === 0
-              ? <p style={{ color: '#94a3b8', fontSize: 13 }}>No notes with student names after " — " found.</p>
+              ? <p style={{ color: '#667085', fontSize: 13 }}>No notes with student names after " — " found.</p>
               : <BreakdownTable
                   rows={byStudent.map(r => ({ ...r, share: pct(r.amount, totalFiltered) }))}
                   cols={[
@@ -838,7 +839,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
           </Section>
 
           {/* Category × Account */}
-          <Section title="Category × Account Type" color="#f59e0b">
+          <Section title="Category × Account Type" color="#b45309">
             <p style={{ fontSize: 12, color: '#64748b', margin: '0 0 12px' }}>Which account received each income type</p>
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
@@ -846,7 +847,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
                   <tr style={{ backgroundColor: '#f8fafc' }}>
                     <th style={{ padding: '9px 12px', textAlign: 'left', fontWeight: 700, color: '#374151', borderBottom: '1px solid #e2e8f0' }}>Category</th>
                     {accts.map(a => <th key={a} style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 700, color: '#374151', borderBottom: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{a}</th>)}
-                    <th style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 700, color: '#f59e0b', borderBottom: '1px solid #e2e8f0' }}>Total</th>
+                    <th style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 700, color: '#b45309', borderBottom: '1px solid #e2e8f0' }}>Total</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -854,7 +855,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
                     <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
                       <td style={{ padding: '9px 12px', fontWeight: 600, color: '#1e293b' }}>{row.category}</td>
                       {accts.map(a => <td key={a} style={{ padding: '9px 12px', textAlign: 'right', color: row[a] > 0 ? '#16a34a' : '#cbd5e1', fontWeight: row[a] > 0 ? 600 : 400 }}>{row[a] > 0 ? fmt(row[a]) : '—'}</td>)}
-                      <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 700, color: '#f59e0b' }}>{fmt(row._total)}</td>
+                      <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 700, color: '#b45309' }}>{fmt(row._total)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -949,8 +950,8 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
                 { key: 'count', label: 'Entries', right: true },
                 { key: 'amount', label: 'Income', right: true, bold: true, render: v => fmt(v), color: () => '#16a34a' },
                 { key: 'prev', label: 'Prev Month', right: true },
-                { key: 'change', label: 'Change', right: true, color: (v, row) => !row || row._diff === null ? '#94a3b8' : row._diff >= 0 ? '#16a34a' : '#dc2626' },
-{ key: 'pctChange', label: '% Change', right: true, color: (v, row) => !row || row._diff === null ? '#94a3b8' : row._diff >= 0 ? '#16a34a' : '#dc2626' },
+                { key: 'change', label: 'Change', right: true, color: (v, row) => !row || row._diff === null ? '#667085' : row._diff >= 0 ? '#16a34a' : '#dc2626' },
+{ key: 'pctChange', label: '% Change', right: true, color: (v, row) => !row || row._diff === null ? '#667085' : row._diff >= 0 ? '#16a34a' : '#dc2626' },
               ]}
             />
           </Section>
@@ -964,7 +965,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
                   return byMonth.map(m => {
                     const row = { month: m.month }
                     cats.forEach(cat => {
-                      row[cat] = filtered.filter(e => monthKey(e.entry_date) === m.month && e.category === cat).reduce((s, e) => s + Number(e.amount), 0)
+                      row[cat] = filtered.filter(e => monthKey(bookDate(e)) === m.month && e.category === cat).reduce((s, e) => s + Number(e.amount), 0)
                     })
                     return row
                   })
@@ -1003,7 +1004,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
       {activeSection === 'entries' && (
         <Section title={`All Matching Entries (${filtered.length})`} color="#1e3a5f">
           {filtered.length === 0
-            ? <p style={{ color: '#94a3b8', fontSize: 13 }}>No entries match current filters.</p>
+            ? <p style={{ color: '#667085', fontSize: 13 }}>No entries match current filters.</p>
             : <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                   <thead>
@@ -1018,8 +1019,8 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
                       const parsed = parseNote(e.note)
                       return (
                         <tr key={e.id} style={{ borderBottom: '1px solid #f1f5f9', backgroundColor: i % 2 === 0 ? 'white' : '#fafafa' }}>
-                          <td style={{ padding: '8px 10px', color: '#94a3b8', fontSize: 11 }}>{i + 1}</td>
-                          <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', color: '#374151' }}>{e.entry_date}</td>
+                          <td style={{ padding: '8px 10px', color: '#667085', fontSize: 11 }}>{i + 1}</td>
+                          <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', color: '#374151' }}>{bookDate(e)}</td>
                           <td style={{ padding: '8px 10px', color: '#1e293b', fontWeight: 500 }}>{e.category}</td>
                           <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: '#16a34a', whiteSpace: 'nowrap' }}>{fmt(e.amount)}</td>
                           <td style={{ padding: '8px 10px', color: '#374151' }}>{e.payment_mode}</td>
@@ -1038,7 +1039,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
                       )
                     })}
                     {filtered.length > 200 && (
-                      <tr><td colSpan={12} style={{ padding: '10px 12px', textAlign: 'center', color: '#94a3b8', fontSize: 12 }}>Showing first 200 of {filtered.length} entries. Use filters to narrow down.</td></tr>
+                      <tr><td colSpan={12} style={{ padding: '10px 12px', textAlign: 'center', color: '#667085', fontSize: 12 }}>Showing first 200 of {filtered.length} entries. Use filters to narrow down.</td></tr>
                     )}
                   </tbody>
                 </table>

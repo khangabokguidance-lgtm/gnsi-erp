@@ -12,7 +12,8 @@ import { useAccountRows } from './useAccountRows'
 import { BookPeriodBar } from './BookPeriodBar'
 
 const GREEN = '#146c3a', RED = '#b42318', INK = '#1d3a78'
-const bal = v => <span style={{ color: v < 0 ? RED : INK }}>{v < 0 ? `−₹${fmt(-v)}` : `₹${fmt(v)}`}</span>
+const signed = v => `${v < 0 ? '−' : ''}₹${fmt(Math.abs(v))}`
+const bal = v => <span style={{ color: v < 0 ? RED : INK }}>{signed(v)}</span>
 
 const REG_CSS = `
 .ier-day{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:12px;background:#fff}
@@ -99,7 +100,7 @@ export default function IncomeExpenditureRegister({ source }) {
 
           {view === 'days' && (cb.days.length === 0 ? <div className="fbk-card fbk-empty">No income or expenditure for {label}.</div> : cb.days.map(d => (
             <div key={d.date} className="ier-day">
-              <div className="ier-dayh"><b>{fmtDate(d.date)}</b><span>Opening ₹{fmt(d.open)} · +₹{fmt(d.in)} · −₹{fmt(d.out)} · Closing ₹{fmt(d.close)}</span></div>
+              <div className="ier-dayh"><b>{fmtDate(d.date)}</b><span>Opening {signed(d.open)} · +₹{fmt(d.in)} · −₹{fmt(d.out)} · Closing {signed(d.close)}</span></div>
               <div className="ier-two">
                 <Side title="Receipts · Income" rows={d.receipts} tone={GREEN} total={d.in} />
                 <Side title="Payments · Expenditure" rows={d.payments} tone={RED} total={d.out} />

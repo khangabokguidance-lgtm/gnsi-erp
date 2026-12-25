@@ -11,6 +11,7 @@
 // Render only when isAdmin: {isAdmin && activeTab==='audit' && <AuditMonitor entries={entries} isMobile={isMobile} />}
 
 import { useMemo, useState } from 'react'
+import { bookDate } from './lib/accountSummary'
 
 // ── constants ────────────────────────────────────────────────────────────
 const fmt = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN')
@@ -105,9 +106,9 @@ export default function AuditMonitor({ entries = [], isMobile = false }) {
   const dayWiseRows = useMemo(() => {
     const map = {}
     entries
-      .filter(e => (e.status == null || e.status === '' || e.status === 'Confirmed') && e.entry_date >= dwFrom && e.entry_date <= dwTo) // confirmed only, like every Accounts total
+      .filter(e => (e.status == null || e.status === '' || e.status === 'Confirmed') && bookDate(e) >= dwFrom && bookDate(e) <= dwTo) // confirmed only, like every Accounts total
       .forEach(e => {
-        const d = e.entry_date
+        const d = bookDate(e)
         if (!map[d]) map[d] = { date: d, income: 0, expense: 0, incomeCount: 0, expenseCount: 0 }
         const amt = Number(e.amount || 0)
         if (e.type === 'Income') { map[d].income += amt; map[d].incomeCount += 1 }
@@ -324,11 +325,11 @@ export default function AuditMonitor({ entries = [], isMobile = false }) {
             <div style={{ textAlign: 'center', padding: 40, color: '#16a34a' }}>
               <p style={{ fontSize: 32, margin: 0 }}>✅</p>
               <p style={{ fontSize: 14, fontWeight: 700, margin: '8px 0 0' }}>No known issues detected</p>
-              <p style={{ fontSize: 12, color: '#94a3b8', margin: '4px 0 0' }}>None of the tracked anomaly patterns matched current entries.</p>
+              <p style={{ fontSize: 12, color: '#667085', margin: '4px 0 0' }}>None of the tracked anomaly patterns matched current entries.</p>
             </div>
           ) : (
             <>
-              <p style={{ fontSize: 12, color: '#94a3b8', marginTop: 0, marginBottom: 14 }}>
+              <p style={{ fontSize: 12, color: '#667085', marginTop: 0, marginBottom: 14 }}>
                 {highCount} high · {mediumCount} medium · {lowCount} low severity — sorted by severity, then amount
               </p>
               {flags.map((f, i) => <FlagRow key={i} flag={f} isMobile={isMobile} />)}
@@ -340,7 +341,7 @@ export default function AuditMonitor({ entries = [], isMobile = false }) {
       {section === 'course' && (
         <div style={{ backgroundColor: 'white', borderRadius: 12, padding: isMobile ? 14 : 20, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
           {courseStats.length === 0 ? (
-            <p style={{ textAlign: 'center', color: '#94a3b8', padding: 32 }}>No fee entries found.</p>
+            <p style={{ textAlign: 'center', color: '#667085', padding: 32 }}>No fee entries found.</p>
           ) : (
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
@@ -397,7 +398,7 @@ export default function AuditMonitor({ entries = [], isMobile = false }) {
               <input type="date" value={dwTo} onChange={e => setDwTo(e.target.value)}
                 style={{ padding: '7px 9px', borderRadius: 7, border: '1px solid rgba(0,0,0,0.12)', fontSize: 13 }} />
             </div>
-            <p style={{ fontSize: 12, color: '#94a3b8', margin: '0 0 8px' }}>
+            <p style={{ fontSize: 12, color: '#667085', margin: '0 0 8px' }}>
               {dayWiseTotals.days} day{dayWiseTotals.days === 1 ? '' : 's'} with activity in range
             </p>
           </div>
@@ -409,7 +410,7 @@ export default function AuditMonitor({ entries = [], isMobile = false }) {
           </div>
 
           {dayWiseRows.length === 0 ? (
-            <p style={{ textAlign: 'center', color: '#94a3b8', padding: 32 }}>No entries in this date range.</p>
+            <p style={{ textAlign: 'center', color: '#667085', padding: 32 }}>No entries in this date range.</p>
           ) : (
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>

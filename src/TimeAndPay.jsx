@@ -8,6 +8,8 @@
 // get a PagarBook-style browsing experience without a second, drifting copy
 // of the same money data. Edits still happen in Salary.jsx / Accounts.jsx.
 
+import { loadCashBookMonth } from './cashBookMonth'
+import { bookDate } from './lib/accountSummary'
 import React, { useEffect, useState, useCallback, useMemo } from 'react'
 import { supabase } from './supabase'
 
@@ -309,12 +311,7 @@ function CashBookView() {
 
   const fetchRows = useCallback(async () => {
     setLoading(true)
-    const { data, error } = await supabase
-      .from('accounts')
-      .select('*')
-      .gte('entry_date', `${month}-01`)
-      .lte('entry_date', `${month}-31`)
-      .order('entry_date', { ascending: false })
+    const { data, error } = await loadCashBookMonth(month)
     if (!error) setRows(data || [])
     setLoading(false)
   }, [month])
@@ -359,7 +356,7 @@ function CashBookView() {
             <tbody>
               {rows.map(r => (
                 <tr key={r.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                  <td style={S.td}>{fmtDate(r.entry_date)}</td>
+                  <td style={S.td}>{fmtDate(bookDate(r))}</td>
                   <td style={{ ...S.td, fontWeight: 700, color: r.type === 'Income' ? '#16a34a' : '#dc2626' }}>{r.type}</td>
                   <td style={S.td}>{r.category}</td>
                   <td style={S.td}>{fmtRupee(r.amount)}</td>

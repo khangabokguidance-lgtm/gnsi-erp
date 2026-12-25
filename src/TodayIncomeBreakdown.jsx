@@ -19,8 +19,8 @@ export default function TodayIncomeBreakdown({ onClose }) {
     return () => { live = false }
   }, [])
 
-  // What the two screens show: Accounts' recorded income minus Fees' fee payments.
-  const other = data ? data.recordedTotal - data.feeTableTotal : 0
+  // What the two screens show: Accounts' income minus Fees' fee payments.
+  const other = data ? data.receivedTotal - data.feeTableTotal : 0
   return (
     <div role="region" aria-label="Today's income breakdown" style={{ background: 'white', borderRadius: 14, border: '1px solid #a5f3fc', overflow: 'hidden', boxShadow: '0 2px 8px rgba(0,0,0,.05)' }}>
       <div style={{ background: '#ecfeff', padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderBottom: '1px solid #a5f3fc' }}>
@@ -33,10 +33,10 @@ export default function TodayIncomeBreakdown({ onClose }) {
         <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13, color: '#1f2a44' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 10 }}>
             {[
-              ['Recorded in Accounts today', inr(data.recordedTotal), `${data.recordedCount} entries · what Accounts shows`, '#0e7490'],
+              ['Income received today', inr(data.receivedTotal), `${data.receivedCount} entries · what Accounts shows`, '#0e7490'],
               ['Fee payments paid today', inr(data.feeTableTotal), `${data.feeTableCount} fee lines · what Fees shows`, '#a7771f'],
               ['Difference', inr(other), 'Accounts minus Fees — explained below', other ? '#b42318' : '#047857'],
-              ['Money actually received today', inr(data.receivedTotal), 'by payment date, all income', '#1d3a78'],
+              ['Entered today, paid earlier', inr(data.earlierTotal), `${data.earlierCount} entr${data.earlierCount === 1 ? 'y' : 'ies'} · counted on the day they were paid`, '#1d3a78'],
             ].map(([l, v, s, c]) => (
               <div key={l} style={{ border: '1px solid #e8e3d8', borderRadius: 12, padding: '10px 12px' }}>
                 <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: '#5d6b82' }}>{l}</div>
@@ -47,7 +47,7 @@ export default function TodayIncomeBreakdown({ onClose }) {
           </div>
 
           <div style={{ border: '1px solid #e8e3d8', borderRadius: 12, overflow: 'hidden' }}>
-            {data.groups.length === 0 && <div style={{ padding: 14, color: '#64748b' }}>No income recorded today.</div>}
+            {data.groups.length === 0 && <div style={{ padding: 14, color: '#64748b' }}>No income received today.</div>}
             {data.groups.map(g => (
               <div key={g.key} style={{ borderTop: '1px solid #f1f5f9' }}>
                 <button onClick={() => setOpen(o => ({ ...o, [g.key]: !o[g.key] }))} aria-expanded={!!open[g.key]}

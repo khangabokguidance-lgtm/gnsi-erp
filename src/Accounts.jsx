@@ -18,6 +18,8 @@ import AccountsHome from './AccountsHome'
 import { printAccountVoucher } from './premiumReceipt'
 import TodayIncomeBreakdown from './TodayIncomeBreakdown'
 import TodayExpenseBreakdown from './TodayExpenseBreakdown'
+import { accountTypes, autoAccountType } from './lib/accountTypes'
+import { bookDate, previousMonth, monthTotals, compareRows, budgetCategories, cleanBudgets, budgetVsActual, allocateRecurring } from './lib/accountSummary'
 import IncomeExpenditureRegister from './IncomeExpenditureRegister'
 import ExpenditureControls from './ExpenditureControls'
 import { CONTROL_DEFAULTS, EXPENSE_HEADS, isDigitalMode, validateExpenseRow, natureOf, NATURES, entryCategoryChoices, reasonProblems, isGenericText, isPlaceholderName, suggestHead, categoryKey } from './lib/expenditureRules'
@@ -35,7 +37,7 @@ import {
 const INCOME_CATEGORIES  = ['Admission', 'Fees', 'Hostel', 'Advance', 'Donation', 'Registration', 'Other']
 const EXPENSE_CATEGORIES = ['Salary', 'Electricity', 'Stationery', 'Maintenance', 'Transport', 'Event', 'Other']
 const PAYMENT_MODES      = ['Cash', 'Bank', 'UPI', 'Card']
-const ACCOUNT_TYPES      = ['Cash A/c', '2026-27 A/c', '2025-26 A/c']
+const ACCOUNT_TYPES      = accountTypes(new Date().toLocaleDateString('en-CA'))
 const CHART_COLORS       = ['#1e3a6e','#16a34a','#dc2626','#f59e0b','#a7771f','#0891b2','#8a6118','#047857']
 const STATUS_OPTIONS     = ['Confirmed', 'Pending']
 const PAGE_SIZES         = [25, 50, 100]
@@ -105,26 +107,27 @@ const DEFAULT_BUDGETS = {
 }
 
 // ── helpers ────────────────────────────────────────────────────────────────
-const fmt      = (n) => `₹${Number(n).toLocaleString('en-IN')}`
+const fmt      = (n) => `${Number(n)<0?'−':''}₹${Math.abs(Number(n)).toLocaleString('en-IN')}`
 const monthKey = (d) => d ? d.slice(0,7) : ''
 // PHASE 1 FIX: getToday() helper used for reactive today state
 const getToday = () => new Date().toLocaleDateString('en-CA')
 // Fee/store postings carry no account_type — they are Cash A/c, as every
 // other view here already assumes. Use this wherever entries are matched by account.
-// Cash goes to the Cash A/c; bank / UPI / card go to the A/c of the financial year (April–March) the entry falls in.
-const autoAccountType = (mode, date) => {
-  if (!mode || String(mode).trim().toLowerCase() === 'cash') return 'Cash A/c'
-  const [y, m] = String(date || '').split('-').map(Number)
-  if (!y || !m) return 'Cash A/c'
-  const start = m >= 4 ? y : y - 1
-  const fy = `${start}-${String(start + 1).slice(2)} A/c`
-  return ACCOUNT_TYPES.includes(fy) ? fy : 'Cash A/c'
-}
 const acctOf = e => e?.account_type || 'Cash A/c'
 // Local-time Date for a 'YYYY-MM-DD' (new Date('YYYY-MM-DD') is UTC midnight,
 // which lands on the previous day in time zones behind UTC).
 const localDate = s => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1) }
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+// Local calendar day of a stored UTC timestamp (its first 10 letters are the UTC day,
+// which is still yesterday until 5:30 am in India).
+const localDay = ts => ts ? ymd(new Date(ts)) : ''
+const escHtml = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+// Print windows come back null when the browser blocks pop-ups.
+const openPrintWindow = () => {
+  const w = window.open('', '_blank')
+  if (!w) alert('The print window was blocked. Allow pop-ups for this site and try again.')
+  return w
+}
 // Monday of the week containing dateStr, as 'YYYY-MM-DD'.
 const weekKey = dateStr => { const d = localDate(dateStr); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d) }
 // Category summaries keyed by type too — "Other" exists as both an income and an expense head.
@@ -223,7 +226,7 @@ function getQuickRange(key) {
   const pad=(n)=>String(n).padStart(2,'0')
   const todayStr=getToday()
   if (key==='today')    return {from:todayStr,to:todayStr}
-  if (key==='week'){const d=new Date(now);d.setDate(now.getDate()-now.getDay());return{from:d.toLocaleDateString('en-CA'),to:todayStr}}
+  if (key==='week'){const d=new Date(now);d.setDate(now.getDate()-((now.getDay()+6)%7));return{from:d.toLocaleDateString('en-CA'),to:todayStr}}
   if (key==='month')    return {from:`${yyyy}-${mm}-01`,to:todayStr}
   if (key==='lastmonth'){
     const d=new Date(yyyy,now.getMonth()-1,1),last=new Date(yyyy,now.getMonth(),0)
@@ -276,7 +279,7 @@ function StatCard({label,value,color,bg,icon,isCurrency=true,sub}){
 }
 
 function SeverityBadge({severity}){
-  const map={high:{bg:'#fee2e2',color:'#dc2626',label:'High'},medium:{bg:'#fef3c7',color:'#d97706',label:'Med'},low:{bg:'#f3f0e8',color:'#5d6b82',label:'Low'}}
+  const map={high:{bg:'#fee2e2',color:'#dc2626',label:'High'},medium:{bg:'#fef3c7',color:'#b45309',label:'Med'},low:{bg:'#f3f0e8',color:'#5d6b82',label:'Low'}}
   const s=map[severity]||map.low
   return <span style={{padding:'2px 7px',borderRadius:999,fontSize:10,fontWeight:700,backgroundColor:s.bg,color:s.color}}>{s.label}</span>
 }
@@ -348,7 +351,7 @@ const AC_CSS = `
 .ac-group.on .ac-group-t{color:#fff}
 .ac-group-s{font-size:11.5px;color:${AC.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .ac-group.on .ac-group-s{color:rgba(255,255,255,.6)}
-.ac-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 6px;border-radius:99px;background:${AC.gold};color:#fff;font-size:10.5px;font-weight:800}
+.ac-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 6px;border-radius:99px;background:#d4ae58;color:#1a1406;font-size:10.5px;font-weight:800}
 @media (max-width:760px){.ac-groups{grid-template-columns:repeat(2,minmax(0,1fr))}.ac-group-s{display:none}}
 .ac-tab.on .dot{background:${AC.gold}!important}
 .ac-card{background:linear-gradient(180deg,#fff,#fdfbf6);border:1px solid ${AC.line};border-top:2px solid ${AC.gold}66;border-radius:20px;box-shadow:0 1px 2px rgba(19,42,79,.05),0 20px 44px -24px rgba(19,42,79,.28)}
@@ -440,6 +443,7 @@ function Accounts({role,userId}){
   const [controlsCols,  setControlsCols]  = useState([])   // columns the accounting_controls row actually has (later migrations add more)
   const [uploadingReceipt, setUploadingReceipt] = useState(false)
   const [viewReceipt,      setViewReceipt]      = useState(null)
+  const closeReceipt=useCallback(()=>setViewReceipt(u=>{ if(u?.startsWith('blob:'))URL.revokeObjectURL(u.split('#')[0]); return null }),[])
   const [receiptMemoEntry, setReceiptMemoEntry]  = useState(null)
   const fileInputRef = useRef(null)
 
@@ -522,10 +526,6 @@ function Accounts({role,userId}){
   // staff list — powers the Voucher Head "who takes it" field
   const [staffList,   setStaffList]   = useState([])
   const [staffLoaded, setStaffLoaded] = useState(false)
-
-  // AI insights
-  const [insights,  setInsights]  = useState('')
-  const [loadingAI, setLoadingAI] = useState(false)
 
   // P&L modal
   const [showPL,  setShowPL]  = useState(false)
@@ -793,7 +793,7 @@ function Accounts({role,userId}){
   const fetchExpAuditLog = useCallback(async()=>{
     if(!isAdmin)return
     const {data,error}=await supabase.from('audit_log').select('*')
-      .in('action',['insert','update','delete','restore','permanent_delete'])
+      .in('action',['insert','update','delete','bulk_delete','restore','permanent_delete','expenditure_approved','expenditure_rejected'])
       .order('created_at',{ascending:false}).limit(500)
     if(error){console.warn('Expenditure audit log failed:',error.message);return}
     // Filter to expenditure-only entries client-side: old_values/new_values
@@ -803,6 +803,7 @@ function Accounts({role,userId}){
     // several tables (accounts, budgets, fee actions, etc.) — narrowing
     // here keeps this migration additive-only.
     const expenditureOnly=(data||[]).filter(log=>{
+      if(log.action.startsWith('expenditure_'))return true
       try{
         const nv=log.new_values?JSON.parse(log.new_values):null
         const ov=log.old_values?JSON.parse(log.old_values):null
@@ -1084,9 +1085,11 @@ function Accounts({role,userId}){
     // reopened). Checked here rather than only at insert time so an edit
     // that MOVES an entry INTO a locked month is caught too.
     // …and an edit that moves an entry OUT of a closed month (its original date) is blocked too.
-    const lockedRow=rows.find(r=>isMonthLocked(r.account_type,r.entry_date))||(editEntry&&isMonthLocked(acctOf(editEntry),editEntry.entry_date)?{account_type:acctOf(editEntry),entry_date:editEntry.entry_date}:null)
+    // Both dates count: totals go by the payment date, the entry itself by its entry date.
+    const lockedDate=e=>[e.entry_date,bookDate(e)].find(d=>isMonthLocked(acctOf(e),d))
+    const lockedRow=[...rows,editEntry].filter(Boolean).map(e=>({account_type:acctOf(e),date:lockedDate(e)})).find(l=>l.date)
     if(lockedRow){
-      alert(`${monthKey(lockedRow.entry_date)} is closed for ${lockedRow.account_type}. Ask an admin to reopen that month before adding or editing entries in it.`)
+      alert(`${monthKey(lockedRow.date)} is closed for ${lockedRow.account_type}. Ask an admin to reopen that month before adding or editing entries in it.`)
       return
     }
     setSaving(true)
@@ -1103,6 +1106,8 @@ function Accounts({role,userId}){
         }
       }
       const r=rows[0],receiptUrl=await uploadReceipt(editEntry.id)
+      // Upload failed (already reported): keep the form open and the saved entry as it was.
+      if(receiptFile&&!receiptUrl){setSaving(false);return}
       const payload={
         entry_date:r.entry_date,payment_date:r.payment_date||r.entry_date,type:r.type,category:r.category,
         sub_category:r.sub_category||null,vendor_id:r.vendor_id||null,payer_id:r.payer_id||null,
@@ -1258,7 +1263,7 @@ function Accounts({role,userId}){
       {errorContext:'Restore'}
     )
     if(!ok)return
-    await writeAuditLog({action:'restore',role,targetId:id})
+    await writeAuditLog({action:'restore',role,targetId:id,oldValues:deletedRows.find(e=>e.id===id)})
     fetchEntries();fetchDeletedRows()
   }
 
@@ -1267,15 +1272,15 @@ function Accounts({role,userId}){
     const item=deletedRows.find(e=>e.id===id)
     if(isLinkedEntry(item)){alert(linkedEntryMsg(item)+'\n\nUse Restore instead if it was deleted by mistake.');return}
     if(!window.confirm(`Permanently delete this entry?\n\n"${item?.category||''} — ${item?.type||''} — ₹${Number(item?.amount||0).toLocaleString('en-IN')}"\n\nThis CANNOT be undone.`))return
-    if(item?.receipt_url){
-      const path=item.receipt_url.split('/').pop()
-      await supabase.storage.from(RECEIPT_BUCKET).remove([path])
-    }
     const ok=await mutateAccountsTable(
       ()=>supabase.from('accounts').delete().eq('id',id),
       {errorContext:'Permanent delete'}
     )
     if(!ok)return
+    if(item?.receipt_url){
+      const path=item.receipt_url.split('/').pop()
+      await supabase.storage.from(RECEIPT_BUCKET).remove([path])
+    }
     await writeAuditLog({action:'permanent_delete',role,targetId:id,oldValues:item})
     fetchDeletedRows()
   }
@@ -1503,9 +1508,9 @@ function Accounts({role,userId}){
     fetchMonthLocks()
     // Record the closing balance snapshot at the moment of closing, so a
     // later month's opening balance can be checked against it.
-    const monthEntries=entries.filter(e=>acctOf(e)===accountType&&isConfirmed(e)&&monthKey(e.entry_date)<=monthStr)
+    const monthEntries=entries.filter(e=>acctOf(e)===accountType&&isConfirmed(e)&&monthKey(bookDate(e))<=monthStr)
     const closingBalance=monthEntries.reduce((s,e)=>s+(e.type==='Income'?Number(e.amount):-Number(e.amount)),0)
-    const priorMonthEntries=entries.filter(e=>acctOf(e)===accountType&&isConfirmed(e)&&monthKey(e.entry_date)<monthStr)
+    const priorMonthEntries=entries.filter(e=>acctOf(e)===accountType&&isConfirmed(e)&&monthKey(bookDate(e))<monthStr)
     const openingBalance=priorMonthEntries.reduce((s,e)=>s+(e.type==='Income'?Number(e.amount):-Number(e.amount)),0)
     await supabase.from('month_opening_balances').upsert({account_type:accountType,month:monthStr,opening_balance:openingBalance,closing_balance:closingBalance},{onConflict:'account_type,month'})
     fetchOpeningBalances()
@@ -1521,13 +1526,13 @@ function Accounts({role,userId}){
   // PHASE 1 FIX: budget save confirmation to prevent silent overwrite
   const saveBudgets=async()=>{
     if(!window.confirm('Save budget changes? This will overwrite any edits made by other admins.'))return
-    const oldBudgets={...budgets};setBudgets(budgetDraft)
-    localStorage.setItem('acc_budgets',JSON.stringify(budgetDraft))
+    const oldBudgets={...budgets},newBudgets=cleanBudgets(budgetDraft)
     const editedAt=new Date().toISOString()
-    const{error:bgErr}=await supabase.from('account_budgets').upsert({id:1,budgets:budgetDraft,budget_edited_by:role,budget_edited_at:editedAt})
+    const{error:bgErr}=await supabase.from('account_budgets').upsert({id:1,budgets:newBudgets,budget_edited_by:role,budget_edited_at:editedAt})
     if(bgErr){alert('Budget was NOT saved to the database: '+bgErr.message);return}
+    setBudgets(newBudgets);localStorage.setItem('acc_budgets',JSON.stringify(newBudgets))
     setBudgetMeta({edited_by:role,edited_at:editedAt})
-    await writeAuditLog({action:'budget_edit',role,targetId:1,oldValues:oldBudgets,newValues:budgetDraft})
+    await writeAuditLog({action:'budget_edit',role,targetId:1,oldValues:oldBudgets,newValues:newBudgets})
     setEditBudgets(false)
   }
 
@@ -1546,7 +1551,7 @@ function Accounts({role,userId}){
   const csvCell=(v)=>`"${String(v??'').replace(/"/g,'""')}"`
   const exportCSV=async()=>{
     const header=['Date','Type','Category','Amount','Mode','Account','Voucher Head','Status','Note']
-    const rows_=filteredEntries.map(e=>[e.entry_date,e.type,e.category,e.amount,e.payment_mode,e.account_type||'Cash A/c',e.voucher_head||'',e.status||'Confirmed',e.note||''])
+    const rows_=filteredEntries.map(e=>[bookDate(e),e.type,e.category,e.amount,e.payment_mode,e.account_type||'Cash A/c',e.voucher_head||'',e.status||'Confirmed',e.note||''])
     const csv=[header,...rows_].map(r=>r.map(csvCell).join(',')).join('\n')
     const blob=new Blob([csv],{type:'text/csv'}),url=URL.createObjectURL(blob)
     const a=Object.assign(document.createElement('a'),{href:url,download:'accounts.csv'})
@@ -1579,7 +1584,7 @@ function Accounts({role,userId}){
     const totalAmt=filtered.reduce((s,e)=>s+Number(e.amount),0)
     const cashAmt=filtered.filter(e=>e.payment_mode==='Cash').reduce((s,e)=>s+Number(e.amount),0)
     const bankAmt=filtered.filter(e=>e.payment_mode!=='Cash').reduce((s,e)=>s+Number(e.amount),0)
-    const w=window.open('','_blank')
+    const w=openPrintWindow();if(!w)return
     const regTitle=`Daily ${dailyLabelWord} Register`
     const dateModeLabel=dailyIsIncome?(dailyDateMode==='payment'?'Actual Payment Date':'Entry Date'):'Entry Date'
     let rowNum=0
@@ -1597,11 +1602,11 @@ function Accounts({role,userId}){
       @page{margin:15mm}
     </style></head><body>
     <h1>📊 ${regTitle} — GNSI Portal</h1>
-    <p>Grouped by: ${dateModeLabel} &nbsp;|&nbsp; Voucher Head: ${voucherHead||'All'} &nbsp;|&nbsp; Range: ${dateFrom||'All'}–${dateTo||'present'} &nbsp;|&nbsp; Generated: ${new Date().toLocaleString('en-IN')}</p>
+    <p>Grouped by: ${dateModeLabel} &nbsp;|&nbsp; Voucher Head: ${escHtml(voucherHead||'All')} &nbsp;|&nbsp; Range: ${dateFrom||'All'}–${dateTo||'present'} &nbsp;|&nbsp; Generated: ${new Date().toLocaleString('en-IN')}</p>
     <table><tr><th>#</th><th>Sl</th><th>Account</th><th>Description</th><th>Pay Mode</th>${dailyIsIncome?'<th>Entry Date</th>':''}<th style="text-align:right">Amount (${dailyDrCr})</th></tr>
     ${groups.map(([date,rows])=>{
       const dayTotal=rows.reduce((s,e)=>s+Number(e.amount),0)
-      const dayRows=rows.map(e=>{rowNum++;return`<tr><td>${rowNum}</td><td style="color:#888;font-size:11px">${e.id||''}</td><td><b>${e.account_type||'Cash A/c'}</b></td><td>${(e.note||e.category||'').replace(/</g,'&lt;')}</td><td>${e.payment_mode}</td>${dailyIsIncome?`<td style="font-size:11px;color:#888">${e.entry_date}</td>`:''}<td class="amt">${fmt(e.amount)}</td></tr>`}).join('')
+      const dayRows=rows.map(e=>{rowNum++;return`<tr><td>${rowNum}</td><td style="color:#888;font-size:11px">${e.id||''}</td><td><b>${escHtml(e.account_type||'Cash A/c')}</b></td><td>${escHtml(e.note||e.category)}</td><td>${e.payment_mode}</td>${dailyIsIncome?`<td style="font-size:11px;color:#888">${e.entry_date}</td>`:''}<td class="amt">${fmt(e.amount)}</td></tr>`}).join('')
       return`<tr><td colspan="${dailyIsIncome?7:6}" class="day-header">${date} — ${weekdayOf(date)} (${rows.length} entries)</td></tr>${dayRows}<tr class="subtotal"><td colspan="${dailyIsIncome?6:5}">Daily Total</td><td class="total-amt">${fmt(dayTotal)}</td></tr>`
     }).join('')}
     <tr class="grand"><td colspan="4">GRAND TOTAL</td><td colspan="${dailyIsIncome?2:1}">Cash: ${fmt(cashAmt)} | Bank/UPI/Card: ${fmt(bankAmt)}</td><td class="total-amt">${fmt(totalAmt)}</td></tr>
@@ -1617,7 +1622,7 @@ function Accounts({role,userId}){
   }
 
   const printPL=()=>{
-    const w=window.open('','_blank')
+    const w=openPrintWindow();if(!w)return
     const{thisInc,thisExp,totalThisInc,totalThisExp}=plData,net=totalThisInc-totalThisExp
     const advParts=[]
     if(plAccountType!=='All')advParts.push(`Account: ${plAccountType}`)
@@ -1639,10 +1644,10 @@ function Accounts({role,userId}){
     <h1>Income & Expenditure Statement</h1>
     <p>Period: ${plPeriodLabel}${advLabel} | Generated: ${new Date().toLocaleString('en-IN')}</p>
     ${plShowDatewise?datewiseSection:`<h2>Income</h2><table><tr><th>Category</th><th>Amount</th></tr>
-    ${Object.entries(thisInc).map(([k,v])=>`<tr><td>${k.replace(/</g,'&lt;')}</td><td class="green">${fmt(v)}</td></tr>`).join('')}
+    ${Object.entries(thisInc).map(([k,v])=>`<tr><td>${escHtml(k)}</td><td class="green">${fmt(v)}</td></tr>`).join('')}
     <tr class="total"><td>Total Income</td><td class="green">${fmt(totalThisInc)}</td></tr></table>
     <h2>Expenditure</h2><table><tr><th>Category</th><th>Amount</th></tr>
-    ${Object.entries(thisExp).map(([k,v])=>`<tr><td>${k.replace(/</g,'&lt;')}</td><td class="red">${fmt(v)}</td></tr>`).join('')}
+    ${Object.entries(thisExp).map(([k,v])=>`<tr><td>${escHtml(k)}</td><td class="red">${fmt(v)}</td></tr>`).join('')}
     <tr class="total"><td>Total Expenditure</td><td class="red">${fmt(totalThisExp)}</td></tr></table>`}
     ${mismatchSection}
     <h2>Summary</h2><table>
@@ -1656,7 +1661,7 @@ function Accounts({role,userId}){
   // ── Date-wise report print — one row per date with income/expense/net,
   // matching the on-screen "Date-wise" preview mode in the Reports tab.
   const printDatewise=()=>{
-    const w=window.open('','_blank')
+    const w=openPrintWindow();if(!w)return
     const periodLabel=`${rptDateFrom||'Beginning'} to ${rptDateTo||'Present'}`
     w.document.write(rebrandReport(`<html><head><title>Date-wise Income &amp; Expenditure - ${periodLabel}</title><style>body{font-family:Arial,sans-serif;padding:32px;color:#14213d}h1{font-size:22px}p{font-size:13px;color:#5d6b82;margin:0 0 16px}table{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:24px}th{background:#faf8f3;padding:8px 12px;text-align:left;border-bottom:1px solid #e8e3d8;font-size:12px}td{padding:8px 12px;border-bottom:1px solid #f3f0e8}.total{font-weight:bold;background:#faf8f3}.green{color:#16a34a}.red{color:#dc2626}</style></head><body>
     <h1>Date-wise Income &amp; Expenditure</h1>
@@ -1886,7 +1891,7 @@ function Accounts({role,userId}){
       autoTable(doc,{
         startY:y,
         head:[['#','Date','Type','Category','Account','Mode','Voucher Head','Particulars / Note','Entered By','Receipt','Status','Amount']],
-        body:entriesData.map((e,i)=>[i+1,e.entry_date,e.type,e.category,e.account_type||'Cash A/c',e.payment_mode,e.voucher_head||'-',e.note||'-',e.added_by||e.edited_by||'admin',e.receipt_url?'Yes':'No',e.status||'Confirmed',`${e.type==='Income'?'+':'-'} ${fmtPdf(e.amount)}`]),
+        body:entriesData.map((e,i)=>[i+1,bookDate(e),e.type,e.category,e.account_type||'Cash A/c',e.payment_mode,e.voucher_head||'-',e.note||'-',e.added_by||e.edited_by||'admin',e.receipt_url?'Yes':'No',e.status||'Confirmed',`${e.type==='Income'?'+':'-'} ${fmtPdf(e.amount)}`]),
         ...PDF_TABLE_STYLES,
         bodyStyles:{...PDF_TABLE_STYLES.bodyStyles,fontSize:7.5},
         columnStyles:{0:{cellWidth:20},7:{cellWidth:110},11:{halign:'right'}},
@@ -1997,7 +2002,7 @@ function Accounts({role,userId}){
         })),
       })
       const dataRows=entriesData.map((e,i)=>new TableRow({
-        children:[String(i+1),e.entry_date,e.type,e.category,e.account_type||'Cash A/c',e.payment_mode,e.voucher_head||'-',e.note||'-',e.added_by||e.edited_by||'admin',e.receipt_url?'Yes':'No',e.status||'Confirmed',`${e.type==='Income'?'+':'-'} ${fmt(e.amount)}`]
+        children:[String(i+1),bookDate(e),e.type,e.category,e.account_type||'Cash A/c',e.payment_mode,e.voucher_head||'-',e.note||'-',e.added_by||e.edited_by||'admin',e.receipt_url?'Yes':'No',e.status||'Confirmed',`${e.type==='Income'?'+':'-'} ${fmt(e.amount)}`]
           .map((val,ci)=>new TableCell({
             shading:i%2===1?{type:ShadingType.CLEAR,fill:'F8FAFC'}:undefined,
             children:[new Paragraph({
@@ -2087,7 +2092,7 @@ function Accounts({role,userId}){
       wsData.push(['#','Date','Type','Category','Account','Mode','Voucher Head','Particulars / Note','Entered By','Receipt','Status','Amount'])
       const firstDataRowIdx=wsData.length
       entriesData.forEach((e,i)=>{
-        wsData.push([i+1,e.entry_date,e.type,e.category,e.account_type||'Cash A/c',e.payment_mode,e.voucher_head||'-',e.note||'-',e.added_by||e.edited_by||'admin',e.receipt_url?'Yes':'No',e.status||'Confirmed',e.type==='Income'?Number(e.amount):-Number(e.amount)])
+        wsData.push([i+1,bookDate(e),e.type,e.category,e.account_type||'Cash A/c',e.payment_mode,e.voucher_head||'-',e.note||'-',e.added_by||e.edited_by||'admin',e.receipt_url?'Yes':'No',e.status||'Confirmed',e.type==='Income'?Number(e.amount):-Number(e.amount)])
       })
       const lastDataRowIdx=wsData.length-1
       wsData.push(['','','','','','','','','','','NET TOTAL',totalsData.net])
@@ -2157,23 +2162,6 @@ function Accounts({role,userId}){
     setBusy('')
   }
 
-  // PHASE 1 FIX: AI insights routed through /api/ai-insights serverless function
-  const getInsights=async()=>{
-    setLoadingAI(true);setInsights('')
-    const summary={totalIncome,totalExpense,netBalance:totalIncome-totalExpense,pendingCount,
-      topExpenseCategories:categoryData.filter(c=>c.type==='Expense').slice(0,3),
-      monthlyTrend:monthlyData.slice(-3),
-      budgetAlerts:Object.entries(budgets).filter(([cat,limit])=>limit>0&&(monthlyExpenses[cat]||0)>limit).map(([cat])=>cat),
-    }
-    try{
-      const res=await fetch('/api/ai-insights',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({summary})})
-      const data=await res.json()
-      setInsights(data.content?.[0]?.text||'No insights available.')
-    }catch{setInsights('Failed to load AI insights.')}
-    setLoadingAI(false)
-  }
-
   const toggleSort=(field)=>{if(sortField===field)setSortDir(d=>d==='asc'?'desc':'asc');else{setSortField(field);setSortDir('asc')};setPage(1)}
   const sortArrow=(field)=>sortField===field?(sortDir==='asc'?' ▲':' ▼'):''
 
@@ -2184,12 +2172,12 @@ function Accounts({role,userId}){
       if(modeFilter!=='All'&&item.payment_mode!==modeFilter)return false
       if(statusFilter!=='All'&&(item.status||'Confirmed')!==statusFilter)return false
       if(acctFilter!=='All'&&acctOf(item)!==acctFilter)return false
-      if(dateFrom&&item.entry_date<dateFrom)return false
-      if(dateTo&&item.entry_date>dateTo)return false
+      if(dateFrom&&bookDate(item)<dateFrom)return false
+      if(dateTo&&bookDate(item)>dateTo)return false
       const q=search.toLowerCase()
       return(item.category||'').toLowerCase().includes(q)||(item.payment_mode||'').toLowerCase().includes(q)||(item.note||'').toLowerCase().includes(q)||(item.type||'').toLowerCase().includes(q)||(item.voucher_head||'').toLowerCase().includes(q)
     })
-    return[...list].sort((a,b)=>{let av=a[sortField],bv=b[sortField];if(sortField==='amount'){av=Number(av);bv=Number(bv)};if(av<bv)return sortDir==='asc'?-1:1;if(av>bv)return sortDir==='asc'?1:-1;return 0})
+    return[...list].sort((a,b)=>{let av=sortField==='entry_date'?bookDate(a):a[sortField],bv=sortField==='entry_date'?bookDate(b):b[sortField];if(sortField==='amount'){av=Number(av);bv=Number(bv)};if(av<bv)return sortDir==='asc'?-1:1;if(av>bv)return sortDir==='asc'?1:-1;return 0})
   },[entries,search,typeFilter,modeFilter,statusFilter,acctFilter,dateFrom,dateTo,sortField,sortDir])
 
   // ── Report Generator memos ───────────────────────────────────────────────
@@ -2209,13 +2197,13 @@ function Accounts({role,userId}){
       if(rptAccount!=='All'&&acctOf(item)!==rptAccount)return false
       if(rptStatus!=='All'&&(item.status||'Confirmed')!==rptStatus)return false
       if(rptVoucherHead&&!(item.voucher_head||'').toLowerCase().includes(rptVoucherHead.toLowerCase()))return false
-      if(rptDateFrom&&item.entry_date<rptDateFrom)return false
-      if(rptDateTo&&item.entry_date>rptDateTo)return false
+      if(rptDateFrom&&bookDate(item)<rptDateFrom)return false
+      if(rptDateTo&&bookDate(item)>rptDateTo)return false
       const q=rptSearch.toLowerCase()
       if(!q)return true
       return(item.category||'').toLowerCase().includes(q)||(item.note||'').toLowerCase().includes(q)||(item.voucher_head||'').toLowerCase().includes(q)
     })
-    return [...list].sort((a,b)=>a.entry_date<b.entry_date?-1:a.entry_date>b.entry_date?1:0)
+    return [...list].sort((a,b)=>bookDate(a)<bookDate(b)?-1:bookDate(a)>bookDate(b)?1:0)
   },[entries,rptType,rptCategory,rptMode,rptAccount,rptStatus,rptVoucherHead,rptSearch,rptDateFrom,rptDateTo])
 
   const reportTotals = useMemo(()=>{
@@ -2230,7 +2218,7 @@ function Accounts({role,userId}){
   const reportByDate = useMemo(()=>{
     const map = {}
     for(const e of reportEntries){
-      const d = e.entry_date
+      const d = bookDate(e)
       if(!map[d]) map[d] = { date:d, income:0, expense:0, entries:[] }
       if(e.type==='Income') map[d].income += Number(e.amount)
       else if(e.type==='Expense') map[d].expense += Number(e.amount)
@@ -2254,7 +2242,7 @@ function Accounts({role,userId}){
   const allEntriesByCategory = useMemo(()=>byTypeCategory(entries.filter(isConfirmed)),[entries])
 
   const sortedAllEntries = useMemo(
-    ()=>entries.filter(isConfirmed).sort((a,b)=>a.entry_date<b.entry_date?-1:a.entry_date>b.entry_date?1:0),
+    ()=>entries.filter(isConfirmed).sort((a,b)=>bookDate(a)<bookDate(b)?-1:bookDate(a)>bookDate(b)?1:0),
     [entries]
   )
 
@@ -2294,8 +2282,8 @@ function Accounts({role,userId}){
 
   const weeklyEntries = useMemo(()=>{
     return entries
-      .filter(e=>isConfirmed(e)&&e.entry_date>=weeklyRange.from&&e.entry_date<=weeklyRange.to)
-      .sort((a,b)=>a.entry_date<b.entry_date?-1:a.entry_date>b.entry_date?1:0)
+      .filter(e=>isConfirmed(e)&&bookDate(e)>=weeklyRange.from&&bookDate(e)<=weeklyRange.to)
+      .sort((a,b)=>bookDate(a)<bookDate(b)?-1:bookDate(a)>bookDate(b)?1:0)
   },[entries,weeklyRange])
 
   const weeklyTotals = useMemo(()=>{
@@ -2329,7 +2317,7 @@ function Accounts({role,userId}){
   // enough that both fit on one printed page.
   const printWeeklyReport=()=>{
     const groups=groupByDate(weeklyEntries)
-    const w=window.open('','_blank');if(!w)return
+    const w=openPrintWindow();if(!w)return
     let rowNum=0
     w.document.write(rebrandReport(`<html><head><title>Weekly Report — GNSI Portal</title><style>
       body{font-family:Arial,sans-serif;padding:24px;font-size:12px;color:#1a2535}
@@ -2382,8 +2370,8 @@ function Accounts({role,userId}){
   // Reports tab's date range each time.
   const monthlyRptEntries = useMemo(()=>{
     return entries
-      .filter(e=>isConfirmed(e)&&monthKey(e.entry_date)===monthlyRptMonth)
-      .sort((a,b)=>a.entry_date<b.entry_date?-1:a.entry_date>b.entry_date?1:0)
+      .filter(e=>isConfirmed(e)&&monthKey(bookDate(e))===monthlyRptMonth)
+      .sort((a,b)=>bookDate(a)<bookDate(b)?-1:bookDate(a)>bookDate(b)?1:0)
   },[entries,monthlyRptMonth])
 
   const monthlyRptTotals = useMemo(()=>{
@@ -2505,13 +2493,13 @@ function Accounts({role,userId}){
     entries.filter(e=>e.type==='Income'&&isConfirmed(e)&&e.payer_id).forEach(e=>{
       if(!map[e.payer_id])map[e.payer_id]={payer_id:e.payer_id,total:0,count:0,lastDate:null,entries:[]}
       map[e.payer_id].total+=Number(e.amount);map[e.payer_id].count+=1
-      if(!map[e.payer_id].lastDate||e.entry_date>map[e.payer_id].lastDate)map[e.payer_id].lastDate=e.entry_date
+      if(!map[e.payer_id].lastDate||bookDate(e)>map[e.payer_id].lastDate)map[e.payer_id].lastDate=bookDate(e)
       map[e.payer_id].entries.push(e)
     })
     return Object.values(map).map(p=>({
       ...p,
       payerName:payers.find(x=>x.id===p.payer_id)?.name||'Unknown payer',
-      entries:p.entries.sort((a,b)=>b.entry_date<a.entry_date?-1:b.entry_date>a.entry_date?1:0),
+      entries:p.entries.sort((a,b)=>bookDate(b)<bookDate(a)?-1:bookDate(b)>bookDate(a)?1:0),
     })).sort((a,b)=>b.total-a.total)
   },[entries,payers])
 
@@ -2523,11 +2511,11 @@ function Accounts({role,userId}){
       const cat=e.category||'Uncategorized'
       if(!map[cat])map[cat]={category:cat,total:0,count:0,lastDate:null}
       map[cat].total+=Number(e.amount);map[cat].count+=1
-      if(!map[cat].lastDate||e.entry_date>map[cat].lastDate)map[cat].lastDate=e.entry_date
+      if(!map[cat].lastDate||bookDate(e)>map[cat].lastDate)map[cat].lastDate=bookDate(e)
     })
     const thisMonthStr=today.slice(0,7)
     return Object.values(map).map(c=>{
-      const monthTotal=entries.filter(e=>e.type==='Income'&&isConfirmed(e)&&(e.category||'Uncategorized')===c.category&&monthKey(e.entry_date)===thisMonthStr).reduce((s,e)=>s+Number(e.amount),0)
+      const monthTotal=entries.filter(e=>e.type==='Income'&&isConfirmed(e)&&(e.category||'Uncategorized')===c.category&&monthKey(bookDate(e))===thisMonthStr).reduce((s,e)=>s+Number(e.amount),0)
       const target=incTargets.find(t=>t.category===c.category)?.target_amount||0
       return {...c,monthTotal,target,pctOfTarget:target>0?(monthTotal/target)*100:null}
     }).sort((a,b)=>b.total-a.total)
@@ -2549,7 +2537,7 @@ function Accounts({role,userId}){
     const filtered=expenditureFilteredEntries
     const groups=groupByDate(filtered)
     const totalAmt=filtered.reduce((s,e)=>s+Number(e.amount),0)
-    const win=window.open('','_blank')
+    const win=openPrintWindow();if(!win)return
     win.document.write(rebrandReport(`<html><head><title>Daily Expenditure Register</title><style>
       body{font-family:Arial,sans-serif;padding:24px;color:#14213d}
       h1{font-size:16px;color:#1e3a6e;margin-bottom:2px}
@@ -2565,13 +2553,13 @@ function Accounts({role,userId}){
     </style></head><body>
     <h1>${INSTITUTE_INFO.name}</h1>
     <p>${INSTITUTE_INFO.tagline} · ${INSTITUTE_INFO.address}</p>
-    <p><b>Daily Expenditure Register</b> — ${expenditureFilterSummary}</p>
+    <p><b>Daily Expenditure Register</b> — ${escHtml(expenditureFilterSummary)}</p>
     <p>Printed on: ${new Date().toLocaleString('en-IN')}</p>
     <table><tr><th>#</th><th>Sl</th><th>Account</th><th>Description</th><th>Pay Mode</th><th style="text-align:right">Amount (Dr.)</th></tr>
     ${groups.map(([date,rows])=>{
       let rowNum=0
       const dayTotal=rows.reduce((s,e)=>s+Number(e.amount),0)
-      const dayRows=rows.map(e=>{rowNum++;return`<tr><td>${rowNum}</td><td style="color:#888;font-size:10px">${e.id||''}</td><td><b>${e.account_type||'Cash A/c'}</b></td><td>${(e.note||e.category||'').replace(/</g,'&lt;')}</td><td>${e.payment_mode}</td><td class="amt">${fmt(e.amount)}</td></tr>`}).join('')
+      const dayRows=rows.map(e=>{rowNum++;return`<tr><td>${rowNum}</td><td style="color:#888;font-size:10px">${e.id||''}</td><td><b>${escHtml(e.account_type||'Cash A/c')}</b></td><td>${escHtml(e.note||e.category)}</td><td>${e.payment_mode}</td><td class="amt">${fmt(e.amount)}</td></tr>`}).join('')
       return`<tr><td colspan="6" class="day-header">${date} — ${weekdayOf(date)} (${rows.length} entries)</td></tr>${dayRows}<tr class="subtotal"><td colspan="5">Daily Total</td><td class="total-amt">${fmt(dayTotal)}</td></tr>`
     }).join('')}
     <tr class="grand"><td colspan="4">GRAND TOTAL</td><td>Cash: ${fmt(expenditureCashAmt)} | Bank/UPI/Card: ${fmt(expenditureBankAmt)}</td><td class="total-amt">${fmt(totalAmt)}</td></tr>
@@ -2581,7 +2569,7 @@ function Accounts({role,userId}){
 
   // ACTUAL PAYMENT DATE FIX: resolves which date field the Daily register filters/groups by
   const getDailyDate = useCallback((e)=>{
-    if(dailyTypeFilter==='Income'&&dailyDateMode==='payment')return e.payment_date||e.entry_date
+    if(dailyTypeFilter==='Income'&&dailyDateMode==='payment')return bookDate(e)
     return e.entry_date
   },[dailyTypeFilter,dailyDateMode])
 
@@ -2622,7 +2610,7 @@ function Accounts({role,userId}){
   // above; an uncleared entry hasn't actually moved money yet, so it
   // shouldn't shift a running account balance.
   const runningBalanceMap=useMemo(()=>{
-    const sorted=[...entries].filter(e=>(e.status||'Confirmed')==='Confirmed').sort((a,b)=>a.entry_date<b.entry_date?-1:a.entry_date>b.entry_date?1:0)
+    const sorted=[...entries].filter(e=>(e.status||'Confirmed')==='Confirmed').sort((a,b)=>bookDate(a)<bookDate(b)?-1:bookDate(a)>bookDate(b)?1:0)
     let balance=0;const map={}
     sorted.forEach(e=>{balance+=e.type==='Income'?Number(e.amount):-Number(e.amount);map[e.id]=balance})
     return map
@@ -2669,10 +2657,10 @@ function Accounts({role,userId}){
   // same "Confirmed only" rule everywhere, filtered or not.
   const totalIncome     = entries.filter(e=>isConfirmed(e)&&e.type==='Income').reduce((s,e)=>s+Number(e.amount),0)
   const totalExpense    = entries.filter(e=>isConfirmed(e)&&e.type==='Expense').reduce((s,e)=>s+Number(e.amount),0)
-  const todayIncome     = entries.filter(e=>isConfirmed(e)&&e.type==='Income'&&e.entry_date===today).reduce((s,e)=>s+Number(e.amount),0)
+  const todayIncome     = entries.filter(e=>isConfirmed(e)&&e.type==='Income'&&bookDate(e)===today).reduce((s,e)=>s+Number(e.amount),0)
   const todayExpense    = entries.filter(e=>isConfirmed(e)&&e.type==='Expense'&&e.entry_date===today).reduce((s,e)=>s+Number(e.amount),0)
   const todayNet        = todayIncome-todayExpense
-  const todayCount      = entries.filter(e=>e.entry_date===today).length
+  const todayCount      = entries.filter(e=>bookDate(e)===today).length
   const isFiltered      = dateFrom||dateTo||typeFilter!=='All'||modeFilter!=='All'||statusFilter!=='All'||acctFilter!=='All'||search
 
   // BUGFIX (audit): surfaces any entry whose status is neither 'Confirmed',
@@ -2692,7 +2680,7 @@ function Accounts({role,userId}){
 
   const monthlyData=useMemo(()=>{
     const map={}
-    entries.filter(e=>(e.status||'Confirmed')==='Confirmed').forEach(e=>{const m=monthKey(e.entry_date);if(!m)return;if(!map[m])map[m]={month:m,Income:0,Expense:0};map[m][e.type]+=Number(e.amount)})
+    entries.filter(e=>(e.status||'Confirmed')==='Confirmed').forEach(e=>{const m=monthKey(bookDate(e));if(!m)return;if(!map[m])map[m]={month:m,Income:0,Expense:0};map[m][e.type]+=Number(e.amount)})
     return Object.values(map).sort((a,b)=>a.month.localeCompare(b.month)).slice(-12)
   },[entries])
 
@@ -2723,17 +2711,17 @@ function Accounts({role,userId}){
     const passesAdv=(e)=>(plAccountType==='All'||acctOf(e)===plAccountType)&&(plPaymentMode==='All'||e.payment_mode===plPaymentMode)&&(plStatus==='All'||plStatus==='Confirmed'?isConfirmed(e):e.status===plStatus)
     let thisM,prevM
     if(plRangeMode==='range'&&plDateFrom&&plDateTo){
-      thisM=entries.filter(e=>e.entry_date>=plDateFrom&&e.entry_date<=plDateTo&&passesAdv(e))
+      thisM=entries.filter(e=>bookDate(e)>=plDateFrom&&bookDate(e)<=plDateTo&&passesAdv(e))
       // previous period = equal-length window immediately preceding the selected range
       const from=new Date(plDateFrom+'T00:00:00'),to=new Date(plDateTo+'T00:00:00')
       const days=Math.round((to-from)/86400000)+1
       const prevTo=new Date(from);prevTo.setDate(prevTo.getDate()-1)
       const prevFrom=new Date(prevTo);prevFrom.setDate(prevFrom.getDate()-(days-1))
       const toKey=(d)=>d.toLocaleDateString('en-CA')
-      prevM=entries.filter(e=>e.entry_date>=toKey(prevFrom)&&e.entry_date<=toKey(prevTo)&&passesAdv(e))
+      prevM=entries.filter(e=>bookDate(e)>=toKey(prevFrom)&&bookDate(e)<=toKey(prevTo)&&passesAdv(e))
     }else{
-      thisM=entries.filter(e=>(e.entry_date||'').startsWith(plMonth)&&passesAdv(e))
-      prevM=(()=>{const[y,m]=plMonth.split('-').map(Number);const d=new Date(y,m-2,1);const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;return entries.filter(e=>(e.entry_date||'').startsWith(key)&&passesAdv(e))})()
+      thisM=entries.filter(e=>bookDate(e).startsWith(plMonth)&&passesAdv(e))
+      prevM=(()=>{const[y,m]=plMonth.split('-').map(Number);const d=new Date(y,m-2,1);const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;return entries.filter(e=>bookDate(e).startsWith(key)&&passesAdv(e))})()
     }
     const sumBy=(arr,type)=>{const map={};arr.filter(e=>e.type===type).forEach(e=>{map[e.category]=(map[e.category]||0)+Number(e.amount)});return map}
     const thisInc=sumBy(thisM,'Income'),thisExp=sumBy(thisM,'Expense'),prevInc=sumBy(prevM,'Income'),prevExp=sumBy(prevM,'Expense')
@@ -2757,13 +2745,24 @@ function Accounts({role,userId}){
   const plDatewise=useMemo(()=>{
     const map={}
     for(const e of plData.thisMEntries){
-      const d=e.entry_date
+      const d=bookDate(e)
       if(!map[d])map[d]={date:d,income:0,expense:0}
       if(e.type==='Income')map[d].income+=Number(e.amount)
       else if(e.type==='Expense')map[d].expense+=Number(e.amount)
     }
     return Object.values(map).sort((a,b)=>a.date<b.date?-1:1) // oldest first, matches from-date to-date reading order
   },[plData])
+
+  // Esc closes the open pop-up
+  useEffect(()=>{
+    if(!showPL&&!viewReceipt&&!receiptMemoEntry)return
+    const onKey=e=>{
+      if(e.key!=='Escape')return
+      if(viewReceipt)closeReceipt();else if(receiptMemoEntry)setReceiptMemoEntry(null);else setShowPL(false)
+    }
+    window.addEventListener('keydown',onKey)
+    return()=>window.removeEventListener('keydown',onKey)
+  },[showPL,viewReceipt,receiptMemoEntry,closeReceipt])
 
   // human-readable period label used in the P&L modal header and printout
   const plPeriodLabel=useMemo(()=>{
@@ -2775,11 +2774,16 @@ function Accounts({role,userId}){
   },[plRangeMode,plDateFrom,plDateTo,plMonth])
 
   const thisMonth=today.slice(0,7)
-  const monthlyExpenses=useMemo(()=>{
-    const map={}
-    entries.filter(e=>isConfirmed(e)&&e.type==='Expense'&&monthKey(e.entry_date)===thisMonth).forEach(e=>{map[e.category]=(map[e.category]||0)+Number(e.amount)})
-    return map
+  // This month and last month by category — deliberately not plData, which follows
+  // whatever month and filters are picked in the P&L window.
+  const {thisMonthTotals,lastMonthTotals}=useMemo(()=>{
+    const confirmed=entries.filter(isConfirmed)
+    return{thisMonthTotals:monthTotals(confirmed,thisMonth),lastMonthTotals:monthTotals(confirmed,previousMonth(thisMonth))}
   },[entries,thisMonth])
+  const monthlyExpenses=thisMonthTotals.expense
+  const budgetCats=useMemo(
+    ()=>budgetCategories({budgets,spent:monthlyExpenses,prev:lastMonthTotals.expense,choices:entryCategoryOptions,editing:editBudgets}),
+    [budgets,monthlyExpenses,lastMonthTotals,entryCategoryOptions,editBudgets])
 
   // ── Accounts v3: cash flow & forecasting (admin only) ────────────────────
   // Three independent pieces, all derived from the same confirmed-entries
@@ -2795,22 +2799,13 @@ function Accounts({role,userId}){
   //      expense, based on the trailing 3-6 months' average.
   const recurringForecast = useMemo(()=>{
     if(!isAdmin||recurringTemplates.length===0)return[]
-    const thisMonthEntries=entries.filter(e=>isConfirmed(e)&&monthKey(e.entry_date)===thisMonth)
-    return recurringTemplates.map(t=>{
-      // "Logged already" = any confirmed entry this month of the same
-      // type+category whose amount is at least close to what's expected —
-      // a template isn't linked 1:1 to a specific entry, so this is a
-      // best-effort match rather than a hard foreign key.
-      const matched=thisMonthEntries.filter(e=>e.type===t.type&&e.category===t.category)
-      const loggedTotal=matched.reduce((s,e)=>s+Number(e.amount),0)
-      const outstanding=Math.max(t.expected_amount-loggedTotal,0)
-      return {...t,loggedTotal,outstanding,isLogged:loggedTotal>=t.expected_amount}
-    }).sort((a,b)=>(a.day_of_month||99)-(b.day_of_month||99))
+    const thisMonthEntries=entries.filter(e=>isConfirmed(e)&&monthKey(bookDate(e))===thisMonth)
+    return allocateRecurring(recurringTemplates,thisMonthEntries)
   },[isAdmin,recurringTemplates,entries,thisMonth])
 
   const monthEndProjection = useMemo(()=>{
     if(!isAdmin)return null
-    const thisMonthEntries=entries.filter(e=>isConfirmed(e)&&monthKey(e.entry_date)===thisMonth)
+    const thisMonthEntries=entries.filter(e=>isConfirmed(e)&&monthKey(bookDate(e))===thisMonth)
     const incomeSoFar=thisMonthEntries.filter(e=>e.type==='Income').reduce((s,e)=>s+Number(e.amount),0)
     const expenseSoFar=thisMonthEntries.filter(e=>e.type==='Expense').reduce((s,e)=>s+Number(e.amount),0)
     const outstandingIncome=recurringForecast.filter(t=>t.type==='Income').reduce((s,t)=>s+t.outstanding,0)
@@ -2835,7 +2830,7 @@ function Accounts({role,userId}){
       return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`
     })
     const monthlyTotals=trailing.map(mk=>{
-      const monthEntries=entries.filter(e=>isConfirmed(e)&&monthKey(e.entry_date)===mk)
+      const monthEntries=entries.filter(e=>isConfirmed(e)&&monthKey(bookDate(e))===mk)
       return {
         month:mk,
         income:monthEntries.filter(e=>e.type==='Income').reduce((s,e)=>s+Number(e.amount),0),
@@ -2869,8 +2864,8 @@ function Accounts({role,userId}){
   // newest first — powers the checklist in the Reconciliation tab
   const reconEntries = useMemo(()=>{
     if(!isAdmin)return[]
-    return entries.filter(e=>acctOf(e)===reconAcctType&&isConfirmed(e)&&monthKey(e.entry_date)===thisMonth)
-      .sort((a,b)=>b.entry_date<a.entry_date?-1:b.entry_date>a.entry_date?1:0)
+    return entries.filter(e=>acctOf(e)===reconAcctType&&isConfirmed(e)&&monthKey(bookDate(e))===thisMonth)
+      .sort((a,b)=>bookDate(b)<bookDate(a)?-1:bookDate(b)>bookDate(a)?1:0)
   },[isAdmin,entries,reconAcctType,thisMonth])
 
   // Every account type × the last 12 months, each flagged locked/open, so
@@ -3019,11 +3014,7 @@ function Accounts({role,userId}){
     const months=[]
     const now=new Date()
     for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);months.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`)} // day 1: no month skipped on the 29th–31st
-    return months.map(m=>{
-      const row={month:m}
-      EXPENSE_CATEGORIES.forEach(cat=>{row[cat]=entries.filter(e=>isConfirmed(e)&&e.type==='Expense'&&e.category===cat&&monthKey(e.entry_date)===m).reduce((s,e)=>s+Number(e.amount),0);row[`${cat}_budget`]=Number(budgets[cat])||0})
-      return row
-    })
+    return budgetVsActual(entries.filter(isConfirmed),budgets,months)
   },[entries,budgets])
 
   const fraudSummary=useMemo(()=>{
@@ -3034,7 +3025,7 @@ function Accounts({role,userId}){
       medium:all.filter(f=>f.severity==='medium').length,
       flaggedEntries:entries.filter(e=>fraudFlags[e.id]?.length>0),
       freqAnomalies:detectFrequencyAnomalies(entries,today),
-      phantoms:deletedRows.filter(e=>e.entry_date===today&&e.deleted_at?.startsWith(today)),
+      phantoms:deletedRows.filter(e=>e.entry_date===today&&localDay(e.deleted_at)===today),
     }
   },[fraudFlags,entries,deletedRows,isAdmin,today])
 
@@ -3052,7 +3043,7 @@ function Accounts({role,userId}){
   // sources — just surfaces what's already tracked, in one glance.
   const overBudgetCategories=useMemo(()=>{
     if(!isAdmin)return[]
-    return EXPENSE_CATEGORIES
+    return Object.keys(budgets)
       .map(cat=>{
         const limit=Number(budgets[cat])||0
         const spent=monthlyExpenses[cat]||0
@@ -3064,7 +3055,7 @@ function Accounts({role,userId}){
 
   const recentDeletesToday=useMemo(()=>{
     if(!isAdmin)return[]
-    return deletedRows.filter(e=>e.deleted_at?.startsWith(today))
+    return deletedRows.filter(e=>localDay(e.deleted_at)===today)
   },[deletedRows,today,isAdmin])
 
   const digestItems=useMemo(()=>{
@@ -3193,7 +3184,7 @@ function Accounts({role,userId}){
       </div>
 
       {/* hero quick figures */}
-      <div style={{display:'grid',gridTemplateColumns: isMobile ? 'repeat(2,minmax(0,1fr))' : 'repeat(4,minmax(0,1fr))',gap: isMobile ? 8 : 12,marginTop: isMobile ? 16 : 22}}>
+      {activeTab==='home'&&<div style={{display:'grid',gridTemplateColumns: isMobile ? 'repeat(2,minmax(0,1fr))' : 'repeat(4,minmax(0,1fr))',gap: isMobile ? 8 : 12,marginTop: isMobile ? 16 : 22}}>
         {[
           {l:'Net balance',v:fmt(totalIncome-totalExpense),sub:'Confirmed, all-time',tone:(totalIncome-totalExpense)>=0?'#fff':'#fca5a5'},
           {l:'Total income',v:fmt(totalIncome),sub:`Today ${fmt(todayIncome)}`,tone:'#86efac'},
@@ -3206,7 +3197,7 @@ function Accounts({role,userId}){
             <div style={{fontSize:11,color:'rgba(255,255,255,.55)',marginTop:5,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{h.sub}</div>
           </div>
         ))}
-      </div>
+      </div>}
     </section>
 
     {/* ── Expenditure v2: always-visible pending-approval widget (admin only) ──
@@ -3232,7 +3223,7 @@ function Accounts({role,userId}){
               <div key={req.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,backgroundColor:'white',borderRadius:8,padding:'8px 12px',fontSize:12}}>
                 <div style={{minWidth:0}}>
                   <strong style={{color:'#14213d'}}>{fmt(req.amount)}</strong> — {req.accounts?.category||'—'}{req.accounts?.note?` · ${req.accounts.note}`:''}
-                  <div style={{fontSize:11,color:'#8a93a6'}}>by {req.requested_by} · {req.reason==='both'?'role + amount':req.reason==='role'?'role':'amount'}</div>
+                  <div style={{fontSize:11,color:'#667085'}}>by {req.requested_by} · {req.reason==='both'?'role + amount':req.reason==='role'?'role':'amount'}</div>
                 </div>
                 <div style={{display:'flex',gap:6,flexShrink:0}}>
                   <button disabled={approvalBusyId===req.id} onClick={()=>approveExpenditure(req)} style={{...smallBtn('#f0fdf4','#16a34a'),fontSize:11}}>✓ Approve</button>
@@ -3252,33 +3243,9 @@ function Accounts({role,userId}){
       <StatCard label={isFiltered?'Expense (filtered)':'Total Expense'} value={isFiltered?filteredExpense:totalExpense} color="#dc2626" bg="#fee2e2" icon="📉" sub={isFiltered?`All-time: ${fmt(totalExpense)}`:null}/>
       <StatCard label={isFiltered?'Net (filtered)':'Net Balance'} value={isFiltered?filteredNet:totalIncome-totalExpense} color="#1e3a6e" bg="#eef2f9" icon="💼"/>
       <StatCard label="Transactions" value={entries.length} color="#a7771f" bg="#fbf3e0" icon="🧾" isCurrency={false}/>
-      <StatCard label="Pending" value={pendingCount} color="#f59e0b" bg="#fffbeb" icon="⏳" isCurrency={false} sub={pendingCount>0?'Uncleared entries':'All confirmed'}/>
+      <StatCard label="Pending" value={pendingCount} color="#b45309" bg="#fffbeb" icon="⏳" isCurrency={false} sub={pendingCount>0?'Uncleared entries':'All confirmed'}/>
     </div>
     )}
-
-    {/* ── today summary ── */}
-    <div className="ac-card" style={{padding: isMobile ? '14px' : '18px 20px',marginBottom:20}}>
-      <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:14,flexWrap:'wrap'}}>
-        <span style={{width:30,height:30,borderRadius:9,background:AC.goldLight,border:`1px solid ${AC.goldBorder}`,display:'inline-flex',alignItems:'center',justifyContent:'center',fontSize:14}}>📅</span>
-        <span style={{fontSize:17,fontWeight:600,color:AC.navy,fontFamily:AC.serif}}>Today's Summary</span>
-        {!isMobile && <span style={{fontSize:12,color:'#8a93a6'}}>{new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</span>}
-        {todayCount===0&&<span style={{marginLeft:'auto',fontSize:12,color:'#8a93a6',fontStyle:'italic'}}>No transactions today</span>}
-      </div>
-      <div style={{display:'grid',gridTemplateColumns:todayCols,gap: isMobile ? 10 : 12}}>
-        {[{label:"Today's Income",value:todayIncome,color:'#16a34a',bg:'#f0fdf4',icon:'⬆️',onClick:()=>setShowIncomeWhy(v=>!v),hint:showIncomeWhy?'Hide breakdown ▲':'Tap for breakdown ▼'},{label:"Today's Expense",value:todayExpense,color:'#dc2626',bg:'#fff5f5',icon:'⬇️',onClick:()=>setShowExpenseWhy(v=>!v),hint:showExpenseWhy?'Hide breakdown ▲':'Tap for breakdown ▼'},{label:"Today's Net",value:todayNet,color:todayNet>=0?'#1e3a6e':'#dc2626',bg:'#eef2f9',icon:todayNet>=0?'✅':'⚠️'},{label:"Today's Entries",value:todayCount,color:'#a7771f',bg:'#fbf6e8',icon:'🔢',isCurrency:false}].map(card=>(
-          <div key={card.label} onClick={card.onClick} role={card.onClick?'button':undefined} tabIndex={card.onClick?0:undefined} onKeyDown={card.onClick?(e=>{if(e.key==='Enter'||e.key===' ')card.onClick()}):undefined} style={{backgroundColor:card.bg,borderRadius:12,padding: isMobile ? '11px 12px' : '13px 16px',border:`1px solid ${card.color}1f`,position:'relative',overflow:'hidden',cursor:card.onClick?'pointer':'default'}}>
-            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:6,marginBottom:6}}>
-              <p style={{fontSize:11,color:card.color,fontWeight:700,margin:0,letterSpacing:'.04em'}}>{card.label}</p>
-              <span style={{fontSize: isMobile ? 13 : 15}}>{card.icon}</span>
-            </div>
-            <p style={{fontSize: isMobile ? 18 : 22,fontWeight:600,color:card.color,margin:0,fontFamily:AC.serif,fontVariantNumeric:'tabular-nums'}}>{card.isCurrency===false?card.value:fmt(card.value)}</p>
-            {card.hint&&<p style={{fontSize:10.5,color:card.color,opacity:.75,margin:'4px 0 0',fontWeight:600}}>{card.hint}</p>}
-          </div>
-        ))}
-      </div>
-      {showIncomeWhy&&<div style={{marginTop:12}}><TodayIncomeBreakdown onClose={()=>setShowIncomeWhy(false)}/></div>}
-      {showExpenseWhy&&<div style={{marginTop:12}}><TodayExpenseBreakdown rows={entries.filter(e=>isConfirmed(e)&&e.type==='Expense'&&e.entry_date===today)} vendors={vendors} date={today} onClose={()=>setShowExpenseWhy(false)}/></div>}
-    </div>
 
     {/* ── add/edit form ── */}
     {showForm&&(editEntry?canEditExpenditure:canAddEntry)&&(
@@ -3294,15 +3261,15 @@ function Accounts({role,userId}){
             <div key={i} style={{border:rows.length>1?'1px solid #e8e3d8':'none',borderRadius:10,padding:rows.length>1?16:0,marginBottom:rows.length>1?14:0}}>
               {rows.length>1&&<div style={{display:'flex',justifyContent:'space-between',marginBottom:10,alignItems:'center'}}><span style={{fontSize:13,fontWeight:600,color:'#1e3a6e'}}>Row {i+1}</span>{i>0&&<button type="button" onClick={()=>removeRow(i)} style={{backgroundColor:'#fee2e2',color:'#dc2626',border:'none',borderRadius:6,padding:'3px 10px',fontSize:12,cursor:'pointer'}}>✖ Remove</button>}</div>}
               <div style={{display:'grid',gridTemplateColumns:formCols,gap: isMobile ? 20 : isTablet ? 22 : 16}}>
-                <div><label style={lStyle}>Date {row.type==='Income'?'(Entered)':''} <span style={{color:'#dc2626'}}>*</span></label><input type="date" value={row.entry_date} max={today} onChange={e=>updateRow(i,'entry_date',e.target.value)} required style={formInput}/></div>
-                {row.type==='Income'&&<div><label style={lStyle}>💰 Actual Payment Date <span style={{color:'#dc2626'}}>*</span></label><input type="date" value={row.payment_date||row.entry_date} max={today} onChange={e=>updateRow(i,'payment_date',e.target.value)} required style={formInput}/></div>}
+                <div><label style={lStyle}>Date {row.type==='Income'?'(Entered)':''} <span style={{color:'#dc2626'}}>*</span></label><input aria-label="Date" type="date" value={row.entry_date} max={today} onChange={e=>updateRow(i,'entry_date',e.target.value)} required style={formInput}/></div>
+                {row.type==='Income'&&<div><label style={lStyle}>💰 Actual Payment Date <span style={{color:'#dc2626'}}>*</span></label><input aria-label="Actual Payment Date" type="date" value={row.payment_date||row.entry_date} max={today} onChange={e=>updateRow(i,'payment_date',e.target.value)} required style={formInput}/></div>}
                 <div><label style={lStyle}>Type <span style={{color:'#dc2626'}}>*</span></label>
-                  <select value={row.type} disabled={!canAddIncome} onChange={e=>{updateRow(i,'type',e.target.value);updateRow(i,'category','')}} required style={{...formInput,backgroundColor:!canAddIncome?'#faf8f3':'white'}}>
+                  <select aria-label="Type" value={row.type} disabled={!canAddIncome} onChange={e=>{updateRow(i,'type',e.target.value);updateRow(i,'category','')}} required style={{...formInput,backgroundColor:!canAddIncome?'#faf8f3':'white'}}>
                     {(canAddIncome||row.type==='Income')&&<option>Income</option>}<option>Expense</option>
                   </select>
                 </div>
                 <div><label style={lStyle}>Category <span style={{color:'#dc2626'}}>*</span></label>
-                  <select value={row.category} onChange={e=>{
+                  <select aria-label="Category" value={row.category} onChange={e=>{
                     if(e.target.value==='__add_new__'){addCustomExpenseCategory(i);return}
                     updateRow(i,'category',e.target.value)
                   }} required style={formInput}>
@@ -3314,7 +3281,7 @@ function Accounts({role,userId}){
                 </div>
                 {row.type==='Expense'&&(
                   <div><label style={lStyle}>Sub-category <span style={{color:'#dc2626'}}>*</span></label>
-                    <select value={row.sub_category||''} onChange={e=>{
+                    <select aria-label="Sub-category" value={row.sub_category||''} onChange={e=>{
                       if(e.target.value==='__add_new_sub__'){addCustomSubCategory(i,row.category);return}
                       updateRow(i,'sub_category',e.target.value)
                     }} required disabled={!row.category} style={{...formInput,backgroundColor:!row.category?'#faf8f3':'white'}}>
@@ -3326,7 +3293,7 @@ function Accounts({role,userId}){
                 )}
                 {row.type==='Expense'&&(
                   <div><label style={lStyle}>Vendor / Payee <span style={{color:'#dc2626'}}>*</span></label>
-                    <select value={row.vendor_id||''} onChange={e=>{
+                    <select aria-label="Vendor / Payee" value={row.vendor_id||''} onChange={e=>{
                       if(e.target.value==='__add_vendor__'){addNewVendor(i);return}
                       updateRow(i,'vendor_id',e.target.value)
                     }} required style={formInput}>
@@ -3337,8 +3304,8 @@ function Accounts({role,userId}){
                   </div>
                 )}
                 {row.type==='Income'&&(
-                  <div><label style={lStyle}>Payer / Source <span style={{fontWeight:400,color:'#8a93a6'}}>(optional)</span></label>
-                    <select value={row.payer_id||''} onChange={e=>{
+                  <div><label style={lStyle}>Payer / Source <span style={{fontWeight:400,color:'#667085'}}>(optional)</span></label>
+                    <select aria-label="Payer / Source" value={row.payer_id||''} onChange={e=>{
                       if(e.target.value==='__add_payer__'){addNewPayer(i);return}
                       updateRow(i,'payer_id',e.target.value)
                     }} style={formInput}>
@@ -3348,24 +3315,24 @@ function Accounts({role,userId}){
                     </select>
                   </div>
                 )}
-                <div><label style={lStyle}>Amount <span style={{color:'#dc2626'}}>*</span></label><input type="number" min="0.01" step="0.01" placeholder="0" value={row.amount} onChange={e=>updateRow(i,'amount',e.target.value)} required style={formInput}/>
+                <div><label style={lStyle}>Amount <span style={{color:'#dc2626'}}>*</span></label><input aria-label="Amount" type="number" min="0.01" step="0.01" placeholder="0" value={row.amount} onChange={e=>updateRow(i,'amount',e.target.value)} required style={formInput}/>
                 </div>
-                <div><label style={lStyle}>Payment Mode <span style={{fontWeight:400,color:'#8a93a6'}}>(default Cash)</span> <span style={{color:'#dc2626'}}>*</span></label>
-                  <select value={row.payment_mode} onChange={e=>updateRow(i,'payment_mode',e.target.value)} required style={formInput}>
+                <div><label style={lStyle}>Payment Mode <span style={{fontWeight:400,color:'#667085'}}>(default Cash)</span> <span style={{color:'#dc2626'}}>*</span></label>
+                  <select aria-label="Payment Mode" value={row.payment_mode} onChange={e=>updateRow(i,'payment_mode',e.target.value)} required style={formInput}>
                     <option value="">Select</option>
                     {PAYMENT_MODES.map(m=><option key={m}>{m}</option>)}
                   </select>
                 </div>
-                <div><label style={lStyle}>Account Type <span style={{fontWeight:400,color:'#8a93a6'}}>(automatic)</span></label>
-                  <input type="text" value={row.account_type||'Cash A/c'} readOnly disabled style={{...formInput,backgroundColor:'#faf8f3',color:'#5d6b82',fontWeight:600,cursor:'not-allowed'}}/>
+                <div><label style={lStyle}>Account Type <span style={{fontWeight:400,color:'#667085'}}>(automatic)</span></label>
+                  <input aria-label="Account Type" type="text" value={row.account_type||'Cash A/c'} readOnly disabled style={{...formInput,backgroundColor:'#faf8f3',color:'#5d6b82',fontWeight:600,cursor:'not-allowed'}}/>
                 </div>
                 {row.type==='Expense'&&controlsReady&&isDigitalMode(row.payment_mode)&&(
-                  <div><label style={lStyle}>Payment Reference <span style={{fontWeight:400,color:'#8a93a6'}}>(UTR / txn id)</span> <span style={{color:'#dc2626'}}>*</span></label>
-                    <input type="text" placeholder="e.g. 412345678901" value={row.txn_ref||''} onChange={e=>updateRow(i,'txn_ref',e.target.value)} style={formInput}/>
+                  <div><label style={lStyle}>Payment Reference <span style={{fontWeight:400,color:'#667085'}}>(UTR / txn id)</span> <span style={{color:'#dc2626'}}>*</span></label>
+                    <input aria-label="Payment Reference" type="text" placeholder="e.g. 412345678901" value={row.txn_ref||''} onChange={e=>updateRow(i,'txn_ref',e.target.value)} style={formInput}/>
                   </div>
                 )}
-                <div><label style={lStyle}>Voucher Head <span style={{fontWeight:400,color:'#8a93a6'}}>(who takes it)</span> <span style={{color:'#dc2626'}}>*</span></label>
-                  <select value={row.voucher_head||''} onChange={e=>{
+                <div><label style={lStyle}>Voucher Head <span style={{fontWeight:400,color:'#667085'}}>(who takes it)</span> <span style={{color:'#dc2626'}}>*</span></label>
+                  <select aria-label="Voucher Head" value={row.voucher_head||''} onChange={e=>{
                     if(e.target.value==='__add_staff__'){addNewStaffMember(i);return}
                     updateRow(i,'voucher_head',e.target.value)
                   }} required style={formInput}>
@@ -3375,10 +3342,10 @@ function Accounts({role,userId}){
                   </select>
                 </div>
                 <div><label style={lStyle}>Entered By</label>
-                  <input type="text" value={currentStaff?.name||role||'Unknown'} readOnly disabled style={{...formInput,backgroundColor:'#faf8f3',color:'#5d6b82',fontWeight:600,cursor:'not-allowed'}}/>
+                  <input aria-label="Entered By" type="text" value={currentStaff?.name||role||'Unknown'} readOnly disabled style={{...formInput,backgroundColor:'#faf8f3',color:'#5d6b82',fontWeight:600,cursor:'not-allowed'}}/>
                 </div>
-                <div><label style={lStyle}>Status <span style={{fontWeight:400,color:'#8a93a6'}}>(optional)</span></label>
-                  <select value={row.status||'Confirmed'} onChange={e=>updateRow(i,'status',e.target.value)} style={formInput}>
+                <div><label style={lStyle}>Status <span style={{fontWeight:400,color:'#667085'}}>(optional)</span></label>
+                  <select aria-label="Status" value={row.status||'Confirmed'} onChange={e=>updateRow(i,'status',e.target.value)} style={formInput}>
                     {STATUS_OPTIONS.map(s=><option key={s}>{s}</option>)}
                   </select>
                 </div>
@@ -3386,7 +3353,7 @@ function Accounts({role,userId}){
                   <input type="text" placeholder={row.type==='Expense'?'e.g. 7 bags rice (50 kg) for hostel kitchen, bill no. 214':'Transaction description'} value={row.note} onChange={e=>updateRow(i,'note',e.target.value)} required style={formInput}/>
                   {row.type==='Expense'&&(()=>{
                     const len=(row.note||'').trim().length
-                    if(!len)return <div style={{fontSize:11,color:'#8a93a6',marginTop:4}}>Say what was bought or paid for (at least 5 letters).</div>
+                    if(!len)return <div style={{fontSize:11,color:'#667085',marginTop:4}}>Say what was bought or paid for (at least 5 letters).</div>
                     return len<5
                       ?<div style={{fontSize:11,color:'#b45309',marginTop:4}}>Needs at least 5 characters (now {len}).</div>
                       :<div style={{fontSize:11,color:'#16a34a',marginTop:4}}>✓ Clear reason</div>
@@ -3396,10 +3363,10 @@ function Accounts({role,userId}){
             </div>
           ))}
           <div style={{marginTop:16}}>
-            <label style={lStyle}>🧾 Receipt / Attachment <span style={{fontWeight:400,color:'#8a93a6'}}>(optional)</span></label>
+            <label style={lStyle}>🧾 Receipt / Attachment <span style={{fontWeight:400,color:'#667085'}}>(optional)</span></label>
             <div style={{display:'flex',gap:10,alignItems:'center',marginTop:6,flexWrap:'wrap'}}>
-              <input ref={fileInputRef} type="file" accept="image/*,application/pdf" onChange={async e=>{const f=e.target.files[0]||null;setReceiptFile(f?(await compressImage(f,{maxDim:1800,quality:0.9,targetKB:300})).file:null)}} style={{fontSize:13,maxWidth:'100%'}}/>
-              {(rows[0]?.receipt_url||receiptFile)&&<button type="button" onClick={()=>setViewReceipt(receiptFile?URL.createObjectURL(receiptFile):rows[0].receipt_url)} style={{backgroundColor:'#eef2f9',color:'#1e3a6e',border:'1px solid #bfdbfe',borderRadius:6,padding:'5px 12px',fontSize:12,cursor:'pointer',fontWeight:500}}>👁 Preview</button>}
+              <input ref={fileInputRef} type="file" aria-label="Receipt or attachment" accept="image/*,application/pdf" onChange={async e=>{const f=e.target.files[0]||null;setReceiptFile(f?(await compressImage(f,{maxDim:1800,quality:0.9,targetKB:300})).file:null)}} style={{fontSize:13,maxWidth:'100%'}}/>
+              {(rows[0]?.receipt_url||receiptFile)&&<button type="button" onClick={()=>setViewReceipt(receiptFile?URL.createObjectURL(receiptFile)+(receiptFile.type==='application/pdf'?'#application/pdf':''):rows[0].receipt_url)} style={{backgroundColor:'#eef2f9',color:'#1e3a6e',border:'1px solid #bfdbfe',borderRadius:6,padding:'5px 12px',fontSize:12,cursor:'pointer',fontWeight:500}}>👁 Preview</button>}
               {rows[0]?.receipt_url&&!receiptFile&&<span style={{fontSize:12,color:'#16a34a'}}>✅ Receipt on file</span>}
             </div>
           </div>
@@ -3441,7 +3408,7 @@ function Accounts({role,userId}){
       const GROUPS=[
         {id:'home',label:'Home',sub:'Income, Expenditure & Admin'},
         {id:'entries',label:'Entries',sub:'Add & review daily entries'},
-        {id:'statements',label:'Statements',sub:'Reports, balance sheet, closing'},
+        {id:'statements',label:'Statements',sub:'Reports, balance sheet'},
         {id:'insights',label:'Insights',sub:'Trends, forecasts, spending'},
         {id:'budgets',label:'Budgets & Approvals',sub:'Limits and sign-off'},
         {id:'audit',label:'Audit',sub:'Alerts & activity (admin)'},
@@ -3472,7 +3439,7 @@ function Accounts({role,userId}){
       return (
         <div style={{marginBottom:18}}>
           {isMobile && createPortal(
-            <nav className="ac-bottom" role="tablist" aria-label="Accounts areas">
+            <nav className="ac-bottom" data-ti-skip role="tablist" aria-label="Accounts areas">
               <style>{`.ac-bottom{position:fixed;left:0;right:0;bottom:0;z-index:120;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:#132a4f;box-shadow:0 -8px 24px rgba(11,30,61,.4);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
 body:has(.ac-bottom){padding-bottom:76px}
 .ac-nb{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:3px 0;font:600 10.5px 'Plus Jakarta Sans',system-ui,sans-serif;color:#b9c3d6;cursor:pointer;position:relative}
@@ -3510,17 +3477,41 @@ body:has(.ac-bottom){padding-bottom:76px}
               )
             })}
           </div>}
-          <nav className="ac-tabs" role="tablist" style={{marginTop:isMobile?0:10}}>
+          {all.filter(t=>t.group===grp).length>1&&<nav className="ac-tabs" role="tablist" style={{marginTop:isMobile?0:10}}>
             {all.filter(t=>t.group===grp).map(t=>(
               <button key={t.id} role="tab" aria-selected={activeTab===t.id} className={'ac-tab'+(activeTab===t.id?' on':'')} onClick={()=>setActiveTab(t.id)}>
                 {t.label}{t.badge>0&&<span className="ac-badge" style={{marginLeft:6}}>{t.badge}</span>}
               </button>
             ))}
-          </nav>
+          </nav>}
           {TAB_HINTS[current.id]&&<p className="ac-hint" style={{margin:'8px 4px 0',fontSize:12.5,color:AC.muted}}>{TAB_HINTS[current.id]}</p>}
         </div>
       )
     })()}
+
+    {/* ── today summary ── */}
+    {activeTab==='home'&&<div className="ac-card" style={{padding: isMobile ? '14px' : '18px 20px',marginBottom:20}}>
+      <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:14,flexWrap:'wrap'}}>
+        <span style={{width:30,height:30,borderRadius:9,background:AC.goldLight,border:`1px solid ${AC.goldBorder}`,display:'inline-flex',alignItems:'center',justifyContent:'center',fontSize:14}}>📅</span>
+        <span style={{fontSize:17,fontWeight:600,color:AC.navy,fontFamily:AC.serif}}>Today's Summary</span>
+        {!isMobile && <span style={{fontSize:12,color:'#667085'}}>{new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</span>}
+        {todayCount===0&&<span style={{marginLeft:'auto',fontSize:12,color:'#667085',fontStyle:'italic'}}>No transactions today</span>}
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:todayCols,gap: isMobile ? 10 : 12}}>
+        {[{label:"Today's Income",value:todayIncome,color:'#16a34a',bg:'#f0fdf4',icon:'⬆️',onClick:()=>setShowIncomeWhy(v=>!v),hint:showIncomeWhy?'Hide breakdown ▲':'Tap for breakdown ▼'},{label:"Today's Expense",value:todayExpense,color:'#dc2626',bg:'#fff5f5',icon:'⬇️',onClick:()=>setShowExpenseWhy(v=>!v),hint:showExpenseWhy?'Hide breakdown ▲':'Tap for breakdown ▼'},{label:"Today's Net",value:todayNet,color:todayNet>=0?'#1e3a6e':'#dc2626',bg:'#eef2f9',icon:todayNet>=0?'✅':'⚠️'},{label:"Today's Entries",value:todayCount,color:'#a7771f',bg:'#fbf6e8',icon:'🔢',isCurrency:false}].map(card=>(
+          <div key={card.label} onClick={card.onClick} role={card.onClick?'button':undefined} tabIndex={card.onClick?0:undefined} onKeyDown={card.onClick?(e=>{if(e.key==='Enter'||e.key===' ')card.onClick()}):undefined} style={{backgroundColor:card.bg,borderRadius:12,padding: isMobile ? '11px 12px' : '13px 16px',border:`1px solid ${card.color}1f`,position:'relative',overflow:'hidden',cursor:card.onClick?'pointer':'default'}}>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:6,marginBottom:6}}>
+              <p style={{fontSize:11,color:card.color,fontWeight:700,margin:0,letterSpacing:'.04em'}}>{card.label}</p>
+              <span style={{fontSize: isMobile ? 13 : 15}}>{card.icon}</span>
+            </div>
+            <p style={{fontSize: isMobile ? 18 : 22,fontWeight:600,color:card.color,margin:0,fontFamily:AC.serif,fontVariantNumeric:'tabular-nums'}}>{card.isCurrency===false?card.value:fmt(card.value)}</p>
+            {card.hint&&<p style={{fontSize:10.5,color:card.color,opacity:.75,margin:'4px 0 0',fontWeight:600}}>{card.hint}</p>}
+          </div>
+        ))}
+      </div>
+      {showIncomeWhy&&<div style={{marginTop:12}}><TodayIncomeBreakdown onClose={()=>setShowIncomeWhy(false)}/></div>}
+      {showExpenseWhy&&<div style={{marginTop:12}}><TodayExpenseBreakdown rows={entries.filter(e=>isConfirmed(e)&&e.type==='Expense'&&e.entry_date===today)} vendors={vendors} date={today} onClose={()=>setShowExpenseWhy(false)}/></div>}
+    </div>}
 
     {activeTab==='home'&&<AccountsHome
       entries={entries}
@@ -3582,19 +3573,19 @@ body:has(.ac-bottom){padding-bottom:76px}
 
         {/* PAYMENT-DATE FILTER FIX: Income/Expense toggle + quick date range, so you can instantly see "how many paid on date X" */}
         <div style={{display:'flex',gap: isMobile ? 6 : 8,alignItems:'center',flexWrap:'wrap',backgroundColor:'white',border:`1px solid ${AC.line}`,borderRadius:'16px 16px 0 0',padding: isMobile ? '14px 14px 6px' : '16px 20px 8px',borderBottom:'none',boxShadow:'0 1px 2px rgba(19,42,79,.04)'}}>
-          <span style={{fontSize:10,color:'#8a93a6',fontWeight:800,letterSpacing:'.14em',textTransform:'uppercase'}}>Showing</span>
+          <span style={{fontSize:10,color:'#667085',fontWeight:800,letterSpacing:'.14em',textTransform:'uppercase'}}>Showing</span>
           <button onClick={()=>setDailyTypeFilter('Income')} style={{padding: isMobile ? '8px 14px' : '8px 18px',borderRadius:999,border:'1px solid',borderColor:dailyIsIncome?'#16a34a':'#bbf7d0',cursor:'pointer',fontSize:isMobile?11:12,fontWeight:700,backgroundColor:dailyIsIncome?'#16a34a':'#f0fdf4',color:dailyIsIncome?'white':'#16a34a'}}>📈 Income / Payments</button>
           <button onClick={()=>setDailyTypeFilter('Expense')} style={{padding: isMobile ? '8px 14px' : '8px 18px',borderRadius:999,border:'1px solid',borderColor:!dailyIsIncome?'#dc2626':'#fecaca',cursor:'pointer',fontSize:isMobile?11:12,fontWeight:700,backgroundColor:!dailyIsIncome?'#dc2626':'#fef2f2',color:!dailyIsIncome?'white':'#dc2626'}}>📉 Expense</button>
           {dailyIsIncome&&(
             <>
               <span style={{width:1,height:20,backgroundColor:'#e8e3d8',margin:'0 4px'}}/>
-              <span style={{fontSize:12,color:'#8a93a6',fontWeight:600}}>Filter by:</span>
+              <span style={{fontSize:12,color:'#667085',fontWeight:600}}>Filter by:</span>
               <button onClick={()=>setDailyDateMode('payment')} style={{padding: isMobile ? '8px 14px' : '8px 18px',borderRadius:999,border:'1px solid',borderColor:dailyDateMode==='payment'?'#1e3a6e':'#d9d2c2',cursor:'pointer',fontSize:isMobile?11:12,fontWeight:700,backgroundColor:dailyDateMode==='payment'?'#1e3a6e':'#f3f0e8',color:dailyDateMode==='payment'?'white':'#5d6b82'}}>💰 Payment Date</button>
               <button onClick={()=>setDailyDateMode('entry')} style={{padding: isMobile ? '8px 14px' : '8px 18px',borderRadius:999,border:'1px solid',borderColor:dailyDateMode==='entry'?'#1e3a6e':'#d9d2c2',cursor:'pointer',fontSize:isMobile?11:12,fontWeight:700,backgroundColor:dailyDateMode==='entry'?'#1e3a6e':'#f3f0e8',color:dailyDateMode==='entry'?'white':'#5d6b82'}}>🗓 Entry Date</button>
             </>
           )}
           <span style={{width:1,height:20,backgroundColor:'#e8e3d8',margin:'0 4px'}}/>
-          <span style={{fontSize:12,color:'#8a93a6',fontWeight:600}}>Quick:</span>
+          <span style={{fontSize:12,color:'#667085',fontWeight:600}}>Quick:</span>
           {[['today','Today'],['week','Week'],['month','Month'],['lastmonth','Last Mo.'],['year','Year']].map(([k,l])=>(
             <button key={k} style={qBtn(k)} onClick={()=>activeQuick===k?clearQuick():applyQuick(k)}>{l}</button>
           ))}
@@ -3603,8 +3594,8 @@ body:has(.ac-bottom){padding-bottom:76px}
 
         <div style={{display:'grid',gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(auto-fit,minmax(150px,1fr))',gap:10,marginBottom:22,alignItems:'center',backgroundColor:'white',border:`1px solid ${AC.line}`,borderTop:'none',borderRadius:'0 0 16px 16px',padding: isMobile ? '8px 14px 16px' : '8px 20px 18px',boxShadow:'0 10px 28px -18px rgba(19,42,79,.25)'}}>
           <input placeholder="🔍 Search…" value={dailySearch} onChange={e=>setDailySearch(e.target.value)} style={{...iStyle, gridColumn: isMobile ? 'span 2' : 'auto'}}/>
-          <select value={dailyAcctFilter} onChange={e=>setDailyAcctFilter(e.target.value)} style={iStyle}><option value="All">All Accounts</option>{ACCOUNT_TYPES.map(a=><option key={a}>{a}</option>)}</select>
-          <select value={dailyModeFilter} onChange={e=>setDailyModeFilter(e.target.value)} style={iStyle}><option value="All">All Modes</option>{PAYMENT_MODES.map(m=><option key={m}>{m}</option>)}</select>
+          <select aria-label="Account" value={dailyAcctFilter} onChange={e=>setDailyAcctFilter(e.target.value)} style={iStyle}><option value="All">All Accounts</option>{ACCOUNT_TYPES.map(a=><option key={a}>{a}</option>)}</select>
+          <select aria-label="Payment mode" value={dailyModeFilter} onChange={e=>setDailyModeFilter(e.target.value)} style={iStyle}><option value="All">All Modes</option>{PAYMENT_MODES.map(m=><option key={m}>{m}</option>)}</select>
           <input placeholder="Voucher head…" value={voucherHead} onChange={e=>setVoucherHead(e.target.value)} style={iStyle}/>
           <input type="date" value={dateFrom} onChange={e=>{setDateFrom(e.target.value);setActiveQuick('')}} title={dailyIsIncome&&dailyDateMode==='payment'?'Payment date from':'Entry date from'} style={iStyle}/>
           <input type="date" value={dateTo} onChange={e=>{setDateTo(e.target.value);setActiveQuick('')}} title={dailyIsIncome&&dailyDateMode==='payment'?'Payment date to':'Entry date to'} style={iStyle}/>
@@ -3612,7 +3603,7 @@ body:has(.ac-bottom){padding-bottom:76px}
             <button onClick={()=>{setDailySearch('');setDailyAcctFilter('All');setDailyModeFilter('All');setVoucherHead('');setDateFrom('');setDateTo('');setActiveQuick('')}} style={{...smallBtn('#fee2e2','#dc2626'),padding:'9px 14px',fontSize:12, gridColumn: isMobile ? 'span 2' : 'auto'}}>✖ Clear</button>}
         </div>
 
-        {dailyGroups.length===0?<div style={{textAlign:'center',padding:56,color:'#8a93a6',backgroundColor:'white',borderRadius:18,border:`1px dashed ${AC.line2}`,fontFamily:AC.serif,fontSize:17}}>No {dailyTypeFilter.toLowerCase()} entries found for this date range.</div>:(
+        {dailyGroups.length===0?<div style={{textAlign:'center',padding:56,color:'#667085',backgroundColor:'white',borderRadius:18,border:`1px dashed ${AC.line2}`,fontFamily:AC.serif,fontSize:17}}>No {dailyTypeFilter.toLowerCase()} entries found for this date range.</div>:(
           <TransactionsViewBanking
             dayRows={dailyFilteredEntries}
             dailyIsIncome={dailyIsIncome}
@@ -3671,7 +3662,7 @@ body:has(.ac-bottom){padding-bottom:76px}
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12,flexWrap:'wrap',gap:10}}>
             <div>
               <h3 style={{...chartTitle,fontSize:20,margin:0}}>Expenditure Report</h3>
-              <p style={{fontSize:12,color:'#8a93a6',margin:'4px 0 0'}}>Generates the same letterheaded report as the Reports tab, pre-filtered to Expense entries using the filters below.</p>
+              <p style={{fontSize:12,color:'#667085',margin:'4px 0 0'}}>Generates the same letterheaded report as the Reports tab, pre-filtered to Expense entries using the filters below.</p>
             </div>
             <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
               <button onClick={()=>generateReportPDF({entries:expenditureFilteredEntries,totals:expenditureTotals,byCategory:expenditureByCategory,title:'Expenditure Statement',filterSummary:expenditureFilterSummary,setBusy:setGeneratingExpReport,logLabel:`Report (PDF): Expenditure Statement / Expense`,dateFrom:expDateFrom,dateTo:expDateTo})} disabled={!!generatingExpReport} style={{backgroundColor:generatingExpReport==='pdf'?'#8a93a6':'#dc2626',color:'white',border:'none',borderRadius:8,padding:'9px 18px',fontWeight:700,cursor:generatingExpReport?'not-allowed':'pointer',fontSize:13}}>{generatingExpReport==='pdf'?'⏳ Generating…':'📄 PDF'}</button>
@@ -3683,16 +3674,16 @@ body:has(.ac-bottom){padding-bottom:76px}
           {/* ── filters (shared by the table below and the report export above) ── */}
           <div style={{display:'grid',gridTemplateColumns: isMobile ? '1fr 1fr' : isTablet ? 'repeat(3,1fr)' : 'repeat(6,1fr)',gap:12}}>
             <input placeholder="🔍 Search…" value={expSearch} onChange={e=>setExpSearch(e.target.value)} style={{...iStyle, gridColumn: isMobile ? 'span 2' : 'auto'}}/>
-            <select value={expCategory} onChange={e=>{setExpCategory(e.target.value);setExpSubCategory('All')}} style={iStyle}><option value="All">All Categories</option>{expenseCategoryOptions.map(c=><option key={c}>{c}</option>)}</select>
-            <select value={expSubCategory} onChange={e=>setExpSubCategory(e.target.value)} disabled={expCategory==='All'} style={{...iStyle,backgroundColor:expCategory==='All'?'#faf8f3':'white'}}><option value="All">All Sub-categories</option>{expCategory!=='All'&&subCategoryOptionsFor(expCategory).map(c=><option key={c}>{c}</option>)}</select>
-            <select value={expVendorFilter} onChange={e=>setExpVendorFilter(e.target.value)} style={iStyle}><option value="All">All Vendors</option>{vendors.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select>
-            <select value={expAcctFilter} onChange={e=>setExpAcctFilter(e.target.value)} style={iStyle}><option value="All">All Accounts</option>{ACCOUNT_TYPES.map(a=><option key={a}>{a}</option>)}</select>
-            <select value={expModeFilter} onChange={e=>setExpModeFilter(e.target.value)} style={iStyle}><option value="All">All Modes</option>{PAYMENT_MODES.map(m=><option key={m}>{m}</option>)}</select>
+            <select aria-label="Category" value={expCategory} onChange={e=>{setExpCategory(e.target.value);setExpSubCategory('All')}} style={iStyle}><option value="All">All Categories</option>{expenseCategoryOptions.map(c=><option key={c}>{c}</option>)}</select>
+            <select aria-label="Sub-category" value={expSubCategory} onChange={e=>setExpSubCategory(e.target.value)} disabled={expCategory==='All'} style={{...iStyle,backgroundColor:expCategory==='All'?'#faf8f3':'white'}}><option value="All">All Sub-categories</option>{expCategory!=='All'&&subCategoryOptionsFor(expCategory).map(c=><option key={c}>{c}</option>)}</select>
+            <select aria-label="Vendor" value={expVendorFilter} onChange={e=>setExpVendorFilter(e.target.value)} style={iStyle}><option value="All">All Vendors</option>{vendors.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select>
+            <select aria-label="Account" value={expAcctFilter} onChange={e=>setExpAcctFilter(e.target.value)} style={iStyle}><option value="All">All Accounts</option>{ACCOUNT_TYPES.map(a=><option key={a}>{a}</option>)}</select>
+            <select aria-label="Payment mode" value={expModeFilter} onChange={e=>setExpModeFilter(e.target.value)} style={iStyle}><option value="All">All Modes</option>{PAYMENT_MODES.map(m=><option key={m}>{m}</option>)}</select>
             <input type="date" value={expDateFrom} onChange={e=>{setExpDateFrom(e.target.value);setExpQuick('')}} title="Entry date from" style={iStyle}/>
             <input type="date" value={expDateTo} onChange={e=>{setExpDateTo(e.target.value);setExpQuick('')}} title="Entry date to" style={iStyle}/>
           </div>
           <div style={{display:'flex',gap:8,marginTop:12,alignItems:'center',flexWrap:'wrap'}}>
-            <span style={{fontSize:12,color:'#8a93a6',fontWeight:600}}>Quick:</span>
+            <span style={{fontSize:12,color:'#667085',fontWeight:600}}>Quick:</span>
             {[['today','Today'],['week','Week'],['month','Month'],['lastmonth','Last Mo.'],['year','Year']].map(([k,l])=>(
               <button key={k} style={{padding: isMobile?'7px 12px':'7px 15px',borderRadius:999,border:'none',cursor:'pointer',fontSize:isMobile?11:12,fontWeight:600,backgroundColor:expQuick===k?'#7f1d1d':'#f3f0e8',color:expQuick===k?'white':'#5d6b82'}} onClick={()=>expQuick===k?clearExpQuick():applyExpQuick(k)}>{l}</button>
             ))}
@@ -3711,19 +3702,19 @@ body:has(.ac-bottom){padding-bottom:76px}
             <div style={{display:'flex',justifyContent:'space-between',alignItems: isMobile?'flex-start':'center',flexDirection: isMobile?'column':'row',gap:10,marginBottom:18}}>
               <div>
                 <h3 style={{...chartTitle,marginBottom:3,fontSize:22}}>All Expense Categories</h3>
-                <p style={{fontSize:12,color:'#8a93a6',margin:0}}>Every category ever used across your expense entries, ranked by total spend</p>
+                <p style={{fontSize:12,color:'#667085',margin:0}}>Every category ever used across your expense entries, ranked by total spend</p>
               </div>
               <div style={{display:'flex',gap: isMobile?10:18,flexWrap:'wrap'}}>
                 <div style={{textAlign:'right'}}>
-                  <div style={{fontSize:10,fontWeight:700,color:'#8a93a6',textTransform:'uppercase',letterSpacing:'0.4px'}}>Categories</div>
+                  <div style={{fontSize:10,fontWeight:700,color:'#667085',textTransform:'uppercase',letterSpacing:'0.4px'}}>Categories</div>
                   <div style={{fontSize:18,fontWeight:800,color:'#1e3a6e'}}>{allExpenseCategorySummary.length}</div>
                 </div>
                 <div style={{textAlign:'right'}}>
-                  <div style={{fontSize:10,fontWeight:700,color:'#8a93a6',textTransform:'uppercase',letterSpacing:'0.4px'}}>Total Spend</div>
+                  <div style={{fontSize:10,fontWeight:700,color:'#667085',textTransform:'uppercase',letterSpacing:'0.4px'}}>Total Spend</div>
                   <div style={{fontSize:18,fontWeight:800,color:'#7f1d1d'}}>{fmt(grandTotal)}</div>
                 </div>
                 {topCat&&<div style={{textAlign:'right'}}>
-                  <div style={{fontSize:10,fontWeight:700,color:'#8a93a6',textTransform:'uppercase',letterSpacing:'0.4px'}}>Top Category</div>
+                  <div style={{fontSize:10,fontWeight:700,color:'#667085',textTransform:'uppercase',letterSpacing:'0.4px'}}>Top Category</div>
                   <div style={{fontSize:14,fontWeight:800,color:'#1e3a6e'}}>{catIcons[topCat.category]||'🏷️'} {topCat.category}</div>
                 </div>}
               </div>
@@ -3743,14 +3734,14 @@ body:has(.ac-bottom){padding-bottom:76px}
                           <span style={{fontSize:20,width:34,height:34,borderRadius:9,backgroundColor:`${color}1a`,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>{catIcons[c.category]||'🏷️'}</span>
                           <div style={{minWidth:0}}>
                             <div style={{fontWeight:700,color:'#14213d',fontSize:14,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{c.category}</div>
-                            <div style={{fontSize:11,color:'#8a93a6'}}>{c.count} entr{c.count===1?'y':'ies'} · last {c.lastDate}</div>
+                            <div style={{fontSize:11,color:'#667085'}}>{c.count} entr{c.count===1?'y':'ies'} · last {c.lastDate}</div>
                           </div>
                         </div>
-                        <span style={{fontSize:14,color:'#d9d2c2',flexShrink:0,marginLeft:6}}>{expanded?'▾':'▸'}</span>
+                        <span style={{fontSize:14,color:'#667085',flexShrink:0,marginLeft:6}}>{expanded?'▾':'▸'}</span>
                       </div>
                       <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',marginBottom:6}}>
                         <strong style={{fontSize:22,fontWeight:600,color:'#132a4f',fontFamily:AC.serif,letterSpacing:'-0.02em',fontVariantNumeric:'lining-nums tabular-nums'}}>{fmt(c.total)}</strong>
-                        <span style={{fontSize:11,fontWeight:700,color:'#8a93a6'}}>{pct.toFixed(1)}% of total</span>
+                        <span style={{fontSize:11,fontWeight:700,color:'#667085'}}>{pct.toFixed(1)}% of total</span>
                       </div>
                       <div style={{height:6,borderRadius:999,backgroundColor:'#f3f0e8',overflow:'hidden'}}>
                         <div style={{height:'100%',width:`${Math.max(pct,2)}%`,borderRadius:999,backgroundColor:color,transition:'width 0.3s ease'}}/>
@@ -3798,13 +3789,13 @@ body:has(.ac-bottom){padding-bottom:76px}
               <div>
                 <p style={{fontSize:10,fontWeight:800,letterSpacing:'.22em',textTransform:'uppercase',color:AC.gold,margin:'0 0 6px'}}>Payees</p>
                 <h3 style={{...chartTitle,fontSize: isMobile?20:24,marginBottom:3}}>Vendor / Payee Spend</h3>
-                <p style={{fontSize:12.5,color:'#8a93a6',margin:0}}>Who was paid, how much and when — ranked by total spend</p>
+                <p style={{fontSize:12.5,color:'#667085',margin:0}}>Who was paid, how much and when — ranked by total spend</p>
               </div>
               <div style={{display:'flex',gap: isMobile?14:26,flexWrap:'wrap'}}>
                 {[['Vendors',vendorSpendSummary.length,AC.navy2],['Total paid',fmt(vTotal),'#7f1d1d'],['Top payee',vTop.vendorName,AC.navy2]].map(([l,val,c])=>(
                   <div key={l} style={{textAlign: isMobile?'left':'right',minWidth:0}}>
-                    <div style={{fontSize:10,fontWeight:800,color:'#8a93a6',textTransform:'uppercase',letterSpacing:'.14em'}}>{l}</div>
-                    <div style={{fontSize: l==='Top payee'?15:22,fontWeight:600,color:c,fontFamily:AC.serif,letterSpacing:'-0.02em',fontVariantNumeric:'lining-nums tabular-nums',maxWidth:200,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{val}</div>
+                    <div style={{fontSize:10,fontWeight:800,color:'#667085',textTransform:'uppercase',letterSpacing:'.14em'}}>{l}</div>
+                    <div style={{fontSize: l==='Top payee'?15:22,fontWeight:600,color:c,fontFamily:AC.serif,letterSpacing:'-0.02em',fontVariantNumeric:'lining-nums tabular-nums',maxWidth:340,overflowWrap:'anywhere'}}>{val}</div>
                   </div>
                 ))}
               </div>
@@ -3823,14 +3814,14 @@ body:has(.ac-bottom){padding-bottom:76px}
                           <span style={{width:42,height:42,borderRadius:13,background:`${color}1f`,color,display:'flex',alignItems:'center',justifyContent:'center',fontFamily:AC.serif,fontSize:19,fontWeight:600,flexShrink:0}}>{initial}</span>
                           <div style={{minWidth:0}}>
                             <div style={{fontWeight:700,color:AC.navy,fontSize:15,wordBreak:'break-word'}}>{v.vendorName}</div>
-                            <div style={{fontSize:11.5,color:'#8a93a6',marginTop:2}}>{v.count} payment{v.count===1?'':'s'} · last on {v.lastDate}</div>
+                            <div style={{fontSize:11.5,color:'#667085',marginTop:2}}>{v.count} payment{v.count===1?'':'s'} · last on {v.lastDate}</div>
                           </div>
                         </div>
-                        <span style={{fontSize:10,fontWeight:800,color:AC.gold,letterSpacing:'.1em',flexShrink:0}}>#{idx+1} {expanded?'▾':'▸'}</span>
+                        <span style={{fontSize:10,fontWeight:800,color:'#8a6118',letterSpacing:'.1em',flexShrink:0}}>#{idx+1} {expanded?'▾':'▸'}</span>
                       </div>
                       <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',marginBottom:8}}>
                         <strong style={{fontSize:24,fontWeight:600,color:'#7f1d1d',fontFamily:AC.serif,letterSpacing:'-0.02em',fontVariantNumeric:'lining-nums tabular-nums'}}>{fmt(v.total)}</strong>
-                        <span style={{fontSize:11,fontWeight:700,color:'#8a93a6'}}>{pct.toFixed(1)}% of total</span>
+                        <span style={{fontSize:11,fontWeight:700,color:'#667085'}}>{pct.toFixed(1)}% of total</span>
                       </div>
                       <div style={{height:6,borderRadius:999,backgroundColor:'#f3f0e8',overflow:'hidden'}}>
                         <div style={{height:'100%',width:`${Math.max(pct,2)}%`,borderRadius:999,background:`linear-gradient(90deg,${color},${color}99)`,transition:'width .3s ease'}}/>
@@ -3867,7 +3858,7 @@ body:has(.ac-bottom){padding-bottom:76px}
         })()}
 
         {/* ── separate daily expenditure table ── */}
-        {expenditureGroups.length===0?<div style={{textAlign:'center',padding:48,color:'#8a93a6',backgroundColor:'white',borderRadius:12}}>No expenditure entries found for this date range.</div>:(
+        {expenditureGroups.length===0?<div style={{textAlign:'center',padding:48,color:'#667085',backgroundColor:'white',borderRadius:12}}>No expenditure entries found for this date range.</div>:(
           <TransactionsViewBanking
             dayRows={expenditureFilteredEntries}
             dailyIsIncome={false}
@@ -3898,7 +3889,7 @@ body:has(.ac-bottom){padding-bottom:76px}
     {/* ══ TAB: REPORT GENERATOR ══ */}
     {activeTab==='reports'&&(
       <div>
-        <div style={{backgroundColor:'#6b4a12',borderRadius:16,padding: isMobile ? '16px' : '20px 24px',marginBottom:20}}>
+        <div style={{background:`linear-gradient(135deg,#0e203f,${AC.navy} 60%,${AC.navy2})`,borderRadius:16,padding: isMobile ? '16px' : '20px 24px',marginBottom:20}}>
           <h2 style={{fontSize: isMobile ? 15 : 18,fontWeight:800,color:'white',margin:0}}>📑 Professional Report Generator</h2>
           <p style={{fontSize:12,color:'rgba(255,255,255,0.65)',margin:'4px 0 0'}}>Build a filtered financial report and export it as a letterheaded PDF, Word (DOCX), or Excel file — ready to print and sign.</p>
         </div>
@@ -3908,10 +3899,10 @@ body:has(.ac-bottom){padding-bottom:76px}
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10,flexWrap:'wrap',gap:10}}>
             <div>
               <h3 style={{...chartTitle,fontSize:15,margin:0}}>🗓️ Monthly Report — pick any month</h3>
-              <p style={{fontSize:12,color:'#8a93a6',margin:'4px 0 0'}}>{monthlyRptLabel} · {monthlyRptTotals.count} entries · no filters needed, one click</p>
+              <p style={{fontSize:12,color:'#667085',margin:'4px 0 0'}}>{monthlyRptLabel} · {monthlyRptTotals.count} entries · no filters needed, one click</p>
             </div>
             <div style={{display:'flex',gap:10,flexWrap:'wrap',alignItems:'center'}}>
-              <input type="month" value={monthlyRptMonth} max={today.slice(0,7)} onChange={e=>setMonthlyRptMonth(e.target.value)} style={{...iStyle,width:'auto'}}/>
+              <input type="month" value={monthlyRptMonth} max={today.slice(0,7)} aria-label="Report month" onChange={e=>e.target.value&&setMonthlyRptMonth(e.target.value)} style={{...iStyle,width:'auto'}}/>
               <button onClick={()=>generateMonthlyReport('PDF')} disabled={!!generatingReport} style={{backgroundColor:generatingReport==='pdf'?'#8a93a6':'#dc2626',color:'white',border:'none',borderRadius:8,padding:'9px 18px',fontWeight:700,cursor:generatingReport?'not-allowed':'pointer',fontSize:13}}>{generatingReport==='pdf'?'⏳ Generating…':'📄 PDF'}</button>
               <button onClick={()=>generateMonthlyReport('DOCX')} disabled={!!generatingReport} style={{backgroundColor:generatingReport==='docx'?'#8a93a6':'#1e3a6e',color:'white',border:'none',borderRadius:8,padding:'9px 18px',fontWeight:700,cursor:generatingReport?'not-allowed':'pointer',fontSize:13}}>{generatingReport==='docx'?'⏳ Generating…':'📝 DOCX'}</button>
               <button onClick={()=>generateMonthlyReport('Excel')} disabled={!!generatingReport} style={{backgroundColor:generatingReport==='excel'?'#8a93a6':'#16a34a',color:'white',border:'none',borderRadius:8,padding:'9px 18px',fontWeight:700,cursor:generatingReport?'not-allowed':'pointer',fontSize:13}}>{generatingReport==='excel'?'⏳ Generating…':'📊 Excel'}</button>
@@ -3938,7 +3929,7 @@ body:has(.ac-bottom){padding-bottom:76px}
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10,flexWrap:'wrap',gap:10}}>
             <div>
               <h3 style={{...chartTitle,fontSize:15,margin:0}}>🗓️ Weekly Report — for Admin's PA</h3>
-              <p style={{fontSize:12,color:'#8a93a6',margin:'4px 0 0'}}>{weeklyRange.from} to {weeklyRange.to} · {weeklyTotals.count} entries · always the last 7 days, no filters needed</p>
+              <p style={{fontSize:12,color:'#667085',margin:'4px 0 0'}}>{weeklyRange.from} to {weeklyRange.to} · {weeklyTotals.count} entries · always the last 7 days, no filters needed</p>
             </div>
             <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
               <button onClick={printWeeklyReport} style={{backgroundColor:'rgba(131,24,67,0.08)',color:'#6b4a12',border:'1px solid #fbcfe8',borderRadius:8,padding:'8px 12px',fontWeight:600,cursor:'pointer',fontSize:12}}>🖨 Print</button>
@@ -3966,7 +3957,7 @@ body:has(.ac-bottom){padding-bottom:76px}
         {/* ── report type ── */}
         <div style={{backgroundColor:'white',borderRadius:16,padding: isMobile ? 14 : 20,marginBottom:16,boxShadow:'0 1px 2px rgba(19,42,79,.05), 0 6px 18px -8px rgba(19,42,79,.14)'}}>
           <label style={lStyle}>Report Title</label>
-          <select value={rptReportType} onChange={e=>setRptReportType(e.target.value)} style={{...iStyle,maxWidth: isMobile ? '100%' : 360,fontWeight:600}}>
+          <select aria-label="Report Title" value={rptReportType} onChange={e=>setRptReportType(e.target.value)} style={{...iStyle,maxWidth: isMobile ? '100%' : 360,fontWeight:600}}>
             {REPORT_TYPES.map(t=><option key={t}>{t}</option>)}
           </select>
 
@@ -3974,7 +3965,7 @@ body:has(.ac-bottom){padding-bottom:76px}
           <div style={{display:'grid',gridTemplateColumns: isMobile ? '1fr 1fr' : isTablet ? 'repeat(3,1fr)' : 'repeat(5,1fr)',gap:12,marginTop:18}}>
             <div>
               <label style={lStyle}>Type</label>
-              <select value={rptType} onChange={e=>{setRptType(e.target.value);setRptCategory('All')}} style={iStyle}>
+              <select aria-label="Type" value={rptType} onChange={e=>{setRptType(e.target.value);setRptCategory('All')}} style={iStyle}>
                 <option value="All">All (Income + Expense)</option>
                 <option value="Income">Income only</option>
                 <option value="Expense">Expense only</option>
@@ -3982,55 +3973,55 @@ body:has(.ac-bottom){padding-bottom:76px}
             </div>
             <div>
               <label style={lStyle}>Category</label>
-              <select value={rptCategory} onChange={e=>setRptCategory(e.target.value)} style={iStyle}>
+              <select aria-label="Category" value={rptCategory} onChange={e=>setRptCategory(e.target.value)} style={iStyle}>
                 <option value="All">All Categories</option>
                 {rptCategoryOptions.map(c=><option key={c}>{c}</option>)}
               </select>
             </div>
             <div>
               <label style={lStyle}>Payment Mode</label>
-              <select value={rptMode} onChange={e=>setRptMode(e.target.value)} style={iStyle}>
+              <select aria-label="Payment Mode" value={rptMode} onChange={e=>setRptMode(e.target.value)} style={iStyle}>
                 <option value="All">All Modes</option>
                 {PAYMENT_MODES.map(m=><option key={m}>{m}</option>)}
               </select>
             </div>
             <div>
               <label style={lStyle}>Account Type</label>
-              <select value={rptAccount} onChange={e=>setRptAccount(e.target.value)} style={iStyle}>
+              <select aria-label="Account Type" value={rptAccount} onChange={e=>setRptAccount(e.target.value)} style={iStyle}>
                 <option value="All">All Accounts</option>
                 {ACCOUNT_TYPES.map(a=><option key={a}>{a}</option>)}
               </select>
             </div>
             <div>
               <label style={lStyle}>Status</label>
-              <select value={rptStatus} onChange={e=>setRptStatus(e.target.value)} style={iStyle}>
+              <select aria-label="Status" value={rptStatus} onChange={e=>setRptStatus(e.target.value)} style={iStyle}>
                 <option value="All">All Statuses</option>
                 {STATUS_OPTIONS.map(s=><option key={s}>{s}</option>)}
               </select>
             </div>
             <div>
               <label style={lStyle}>Voucher Head</label>
-              <input type="text" placeholder="e.g. Sir Arunkumar" value={rptVoucherHead} onChange={e=>setRptVoucherHead(e.target.value)} style={iStyle}/>
+              <input aria-label="Voucher Head" type="text" placeholder="e.g. Sir Arunkumar" value={rptVoucherHead} onChange={e=>setRptVoucherHead(e.target.value)} style={iStyle}/>
             </div>
             <div>
               <label style={lStyle}>Search</label>
-              <input type="text" placeholder="🔍 Category, note…" value={rptSearch} onChange={e=>setRptSearch(e.target.value)} style={iStyle}/>
+              <input aria-label="Search" type="text" placeholder="🔍 Category, note…" value={rptSearch} onChange={e=>setRptSearch(e.target.value)} style={iStyle}/>
             </div>
             <div>
               <label style={lStyle}>Date From</label>
-              <input type="date" value={rptDateFrom} onChange={e=>{setRptDateFrom(e.target.value);setRptQuick('')}} style={iStyle}/>
+              <input aria-label="Date From" type="date" value={rptDateFrom} onChange={e=>{setRptDateFrom(e.target.value);setRptQuick('')}} style={iStyle}/>
             </div>
             <div>
               <label style={lStyle}>Date To</label>
-              <input type="date" value={rptDateTo} onChange={e=>{setRptDateTo(e.target.value);setRptQuick('')}} style={iStyle}/>
+              <input aria-label="Date To" type="date" value={rptDateTo} onChange={e=>{setRptDateTo(e.target.value);setRptQuick('')}} style={iStyle}/>
             </div>
           </div>
 
           {/* ── quick range + reset ── */}
           <div style={{display:'flex',gap:8,marginTop:14,alignItems:'center',flexWrap:'wrap'}}>
-            <span style={{fontSize:12,color:'#8a93a6',fontWeight:600}}>Quick:</span>
+            <span style={{fontSize:12,color:'#667085',fontWeight:600}}>Quick:</span>
             {[['today','Today'],['week','Week'],['month','Month'],['lastmonth','Last Mo.'],['year','Year']].map(([k,l])=>(
-              <button key={k} style={{padding: isMobile?'5px 10px':'5px 12px',borderRadius:6,border:'none',cursor:'pointer',fontSize:isMobile?11:12,fontWeight:600,backgroundColor:rptQuick===k?'#6b4a12':'#f3f0e8',color:rptQuick===k?'white':'#5d6b82'}} onClick={()=>rptQuick===k?clearRptQuick():applyRptQuick(k)}>{l}</button>
+              <button key={k} style={{padding: isMobile?'5px 10px':'5px 12px',borderRadius:6,border:'none',cursor:'pointer',fontSize:isMobile?11:12,fontWeight:600,backgroundColor:rptQuick===k?'#1e3a6e':'#f3f0e8',color:rptQuick===k?'white':'#5d6b82'}} onClick={()=>rptQuick===k?clearRptQuick():applyRptQuick(k)}>{l}</button>
             ))}
             <button onClick={resetRptFilters} style={{...smallBtn('#fee2e2','#dc2626'),padding:'5px 12px',fontSize:12}}>✖ Reset Filters</button>
           </div>
@@ -4046,7 +4037,7 @@ body:has(.ac-bottom){padding-bottom:76px}
 
         {/* ── export actions ── */}
         <div style={{backgroundColor:'white',borderRadius:16,padding: isMobile ? 14 : 20,marginBottom:16,boxShadow:'0 1px 2px rgba(19,42,79,.05), 0 6px 18px -8px rgba(19,42,79,.14)'}}>
-          <p style={{fontSize:12,color:'#8a93a6',margin:'0 0 12px',fontWeight:600}}>EXPORT — every file includes the GNSI letterhead, applied filters, print date, and signature lines for "Prepared By" &amp; "Authorized Signature".</p>
+          <p style={{fontSize:12,color:'#667085',margin:'0 0 12px',fontWeight:600}}>EXPORT — every file includes the GNSI letterhead, applied filters, print date, and signature lines for "Prepared By" &amp; "Authorized Signature".</p>
           <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
             <button onClick={()=>generateReportPDF()} disabled={!!generatingReport} style={{backgroundColor:generatingReport==='pdf'?'#8a93a6':'#dc2626',color:'white',border:'none',borderRadius:8,padding: isMobile ? '10px 16px' : '11px 22px',fontWeight:700,cursor:generatingReport?'not-allowed':'pointer',fontSize:13,flex: isMobile ? '1 1 100%' : 'none'}}>{generatingReport==='pdf'?'⏳ Generating…':'📄 Generate PDF'}</button>
             <button onClick={()=>generateReportDOCX()} disabled={!!generatingReport} style={{backgroundColor:generatingReport==='docx'?'#8a93a6':'#1e3a6e',color:'white',border:'none',borderRadius:8,padding: isMobile ? '10px 16px' : '11px 22px',fontWeight:700,cursor:generatingReport?'not-allowed':'pointer',fontSize:13,flex: isMobile ? '1 1 100%' : 'none'}}>{generatingReport==='docx'?'⏳ Generating…':'📝 Generate Word (DOCX)'}</button>
@@ -4069,7 +4060,7 @@ body:has(.ac-bottom){padding-bottom:76px}
 
           {rptViewMode==='datewise'?(
             reportByDate.length===0?(
-              <p style={{color:'#8a93a6',textAlign:'center',padding:24}}>No entries match the selected filters.</p>
+              <p style={{color:'#667085',textAlign:'center',padding:24}}>No entries match the selected filters.</p>
             ):(
               <table style={{width:'100%',borderCollapse:'collapse',fontSize: isMobile ? 12 : 13}}>
                 <thead><tr style={{backgroundColor:'#faf8f3'}}>{['Date','Income','Expense','Net',''].map(h=><th key={h} style={{padding:'10px 12px',textAlign:'left',fontWeight:600,color:'#2e3b52',fontSize:12,borderBottom:'1px solid #e8e3d8'}}>{h}</th>)}</tr></thead>
@@ -4083,7 +4074,7 @@ body:has(.ac-bottom){padding-bottom:76px}
                           <td style={{...tdS,fontWeight:700,color:'#16a34a'}}>{fmt(d.income)}</td>
                           <td style={{...tdS,fontWeight:700,color:'#dc2626'}}>{fmt(d.expense)}</td>
                           <td style={{...tdS,fontWeight:700,color:net>=0?'#16a34a':'#dc2626'}}>{fmt(net)}</td>
-                          <td style={{...tdS,color:'#8a93a6',fontSize:11}}>{d.entries.length} entr{d.entries.length===1?'y':'ies'}</td>
+                          <td style={{...tdS,color:'#667085',fontSize:11}}>{d.entries.length} entr{d.entries.length===1?'y':'ies'}</td>
                         </tr>
                         {expanded&&d.entries.map((e,i)=>(
                           <tr key={i} style={{borderBottom:'1px solid #f3f0e8',backgroundColor:'#fafbfc'}}>
@@ -4107,14 +4098,14 @@ body:has(.ac-bottom){padding-bottom:76px}
             )
           ):(
           reportEntries.length===0?(
-            <p style={{color:'#8a93a6',textAlign:'center',padding:24}}>No entries match the selected filters.</p>
+            <p style={{color:'#667085',textAlign:'center',padding:24}}>No entries match the selected filters.</p>
           ):(
             <table style={{width:'100%',borderCollapse:'collapse',fontSize: isMobile ? 12 : 13}}>
               <thead><tr style={{backgroundColor:'#faf8f3'}}>{['Date','Type','Category','Account','Mode','Voucher Head','Status','Amount'].map(h=><th key={h} style={{padding:'10px 12px',textAlign:'left',fontWeight:600,color:'#2e3b52',fontSize:12,borderBottom:'1px solid #e8e3d8'}}>{h}</th>)}</tr></thead>
               <tbody>
                 {reportEntries.slice(0,8).map((e,i)=>(
                   <tr key={i} style={{borderBottom:'1px solid #f3f0e8'}}>
-                    <td style={tdS}>{e.entry_date}</td>
+                    <td style={tdS}>{bookDate(e)}</td>
                     <td style={tdS}><span style={{padding:'2px 8px',borderRadius:999,fontSize:11,fontWeight:600,backgroundColor:e.type==='Income'?'#dcfce7':'#fee2e2',color:e.type==='Income'?'#16a34a':'#dc2626'}}>{e.type}</span></td>
                     <td style={{...tdS,color:'#14213d',fontWeight:500}}>{e.category}</td>
                     <td style={tdS}>{e.account_type||'Cash A/c'}</td>
@@ -4136,13 +4127,6 @@ body:has(.ac-bottom){padding-bottom:76px}
     {activeTab==='analytics'&&(
       <div>
         {flowSwitch}
-        <div style={{backgroundColor:'#eef2f9',borderRadius:16,padding: isMobile ? 14 : 20,marginBottom:24,borderLeft:'4px solid #1e3a6e'}}>
-          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:insights?12:0,flexWrap:'wrap',gap:10}}>
-            <h3 style={{fontSize: isMobile ? 14 : 16,fontWeight:600,color:'#1e3a6e',margin:0}}>🤖 AI Financial Insights</h3>
-            <button onClick={getInsights} disabled={loadingAI} style={{backgroundColor:'#1e3a6e',color:'white',border:'none',borderRadius:8,padding:'8px 16px',fontWeight:600,cursor:loadingAI?'not-allowed':'pointer',fontSize:13}}>{loadingAI?'⏳ Analysing…':'✨ Get Insights'}</button>
-          </div>
-          {insights&&<div style={{fontSize:14,color:'#1e3a6e',lineHeight:1.7,whiteSpace:'pre-wrap'}}>{insights}</div>}
-        </div>
         <div style={{display:'grid',gridTemplateColumns:chartGridCols,gap:20,marginBottom:20}}>
           <div style={chartCard}><h3 style={chartTitle}>Monthly Income vs Expense</h3><ResponsiveContainer width="100%" height={isMobile?200:250}><BarChart data={monthlyChart}><CartesianGrid strokeDasharray="3 3" stroke="#f3f0e8"/><XAxis dataKey="month" tick={{fontSize:10}}/><YAxis tick={{fontSize:10}} tickFormatter={v=>`₹${(v/1000).toFixed(0)}k`}/><Tooltip formatter={v=>fmt(v)}/><Legend/><Bar dataKey="Income" fill="#16a34a" radius={[4,4,0,0]}/><Bar dataKey="Expense" fill="#dc2626" radius={[4,4,0,0]}/></BarChart></ResponsiveContainer></div>
           <div style={chartCard}><h3 style={chartTitle}>Net Balance Trend</h3><ResponsiveContainer width="100%" height={isMobile?200:250}><LineChart data={monthlyData.map(m=>({...m,Net:m.Income-m.Expense}))}><CartesianGrid strokeDasharray="3 3" stroke="#f3f0e8"/><XAxis dataKey="month" tick={{fontSize:10}}/><YAxis tick={{fontSize:10}} tickFormatter={v=>`₹${(v/1000).toFixed(0)}k`}/><Tooltip formatter={v=>fmt(v)}/><Line dataKey="Net" stroke="#1e3a6e" strokeWidth={2} dot={{r:4}}/></LineChart></ResponsiveContainer></div>
@@ -4155,16 +4139,16 @@ body:has(.ac-bottom){padding-bottom:76px}
           const thisMonthLabel=new Date(`${today.slice(0,7)}-01`).toLocaleDateString('en-IN',{month:'long',year:'numeric'})
           const lastMonthDate=(()=>{const [y,m]=today.slice(0,7).split('-').map(Number);return new Date(y,m-2,1)})()
           const lastMonthLabel=lastMonthDate.toLocaleDateString('en-IN',{month:'long',year:'numeric'})
-          const rows=[...INCOME_CATEGORIES.map(cat=>({cat,type:'Income',thisVal:plData.thisInc[cat]||0,prevVal:plData.prevInc[cat]||0})),...EXPENSE_CATEGORIES.map(cat=>({cat,type:'Expense',thisVal:plData.thisExp[cat]||0,prevVal:plData.prevExp[cat]||0}))].filter(r=>r.thisVal>0||r.prevVal>0)
-          const incomeRows=rows.filter(r=>r.type==='Income').sort((a,b)=>b.thisVal-a.thisVal)
-          const expenseRows=rows.filter(r=>r.type==='Expense').sort((a,b)=>b.thisVal-a.thisVal)
-          const netThis=plData.totalThisInc-plData.totalThisExp,netPrev=plData.totalPrevInc-plData.totalPrevExp
+          const incomeRows=compareRows(thisMonthTotals.income,lastMonthTotals.income)
+          const expenseRows=compareRows(thisMonthTotals.expense,lastMonthTotals.expense)
+          const rows=[...incomeRows,...expenseRows]
+          const netThis=thisMonthTotals.totalIncome-thisMonthTotals.totalExpense,netPrev=lastMonthTotals.totalIncome-lastMonthTotals.totalExpense
           const netDiff=netThis-netPrev,netPct=netPrev!==0?((netDiff/Math.abs(netPrev))*100):null
-          const marginThis=plData.totalThisInc>0?(netThis/plData.totalThisInc)*100:0
-          const marginPrev=plData.totalPrevInc>0?(netPrev/plData.totalPrevInc)*100:0
+          const margin=(net,income)=>income>0?`${((net/income)*100).toFixed(1)}%`:'—'
+          const marginThis=margin(netThis,thisMonthTotals.totalIncome),marginPrev=margin(netPrev,lastMonthTotals.totalIncome)
           const maxVal=Math.max(...rows.map(r=>Math.max(r.thisVal,r.prevVal)),1)
 
-          const Section=({label,sectionRows,totalThis,totalPrev,accent,icon})=>(
+          const renderSection=({label,sectionRows,totalThis,totalPrev,accent,icon})=>(
             <div style={{marginBottom:22}}>
               <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:10,paddingBottom:8,borderBottom:`2px solid ${accent}22`}}>
                 <span style={{fontSize:15}}>{icon}</span>
@@ -4179,29 +4163,29 @@ body:has(.ac-bottom){padding-bottom:76px}
                   // For expense categories a rise is unfavorable (shown red); for income a rise is favorable (green) — flip the color logic by section.
                   const favorable=label==='Income'?diff>=0:diff<=0
                   return(
-                    <div key={cat} style={{display:'grid',gridTemplateColumns: isMobile?'1fr':'1.4fr 100px 100px 90px 70px',gap: isMobile?6:14,alignItems:'center',padding:'9px 10px',borderRadius:8,transition:'background-color 0.15s ease'}}>
-                      <div style={{minWidth:0}}>
+                    <div key={cat} style={{display:'grid',gridTemplateColumns: isMobile?'repeat(3,minmax(0,1fr))':'1.4fr 100px 100px 90px 70px',gap: isMobile?6:14,alignItems:'center',padding:'9px 10px',borderRadius:8,transition:'background-color 0.15s ease'}}>
+                      <div style={{minWidth:0,gridColumn:isMobile?'1 / -1':'auto'}}>
                         <div style={{fontSize:13,fontWeight:600,color:'#14213d',marginBottom:4}}>{cat}</div>
                         <div style={{height:4,borderRadius:999,backgroundColor:'#f3f0e8',overflow:'hidden',maxWidth:220}}>
                           <div style={{height:'100%',width:`${Math.max((thisVal/maxVal)*100,thisVal>0?2:0)}%`,borderRadius:999,backgroundColor:accent,transition:'width 0.3s ease'}}/>
                         </div>
                       </div>
-                      <div style={{textAlign: isMobile?'left':'right',fontSize:13,fontWeight:700,color:accent}}>{fmt(thisVal)}</div>
-                      <div style={{textAlign: isMobile?'left':'right',fontSize:12,color:'#8a93a6'}}>{fmt(prevVal)}</div>
-                      <div style={{textAlign: isMobile?'left':'right',fontSize:12,fontWeight:700,color:hasHistory?(favorable?'#16a34a':'#dc2626'):'#8a93a6'}}>{diff>=0?'+':''}{fmt(diff)}</div>
-                      <div style={{display:'flex',alignItems:'center',gap:3,justifyContent: isMobile?'flex-start':'flex-end',fontSize:12,fontWeight:800,color:!hasHistory||prevVal===0?'#8a93a6':(favorable?'#16a34a':'#dc2626')}}>
+                      <div style={{textAlign: isMobile?'left':'right',fontSize:13,fontWeight:700,color:accent}}>{isMobile&&<div style={{fontSize:10.5,fontWeight:600,color:'#667085'}}>This month</div>}{fmt(thisVal)}</div>
+                      <div style={{textAlign: isMobile?'left':'right',fontSize:12,color:'#667085'}}>{isMobile&&<div style={{fontSize:10.5,fontWeight:600,color:'#667085'}}>Last month</div>}{fmt(prevVal)}</div>
+                      <div style={{textAlign: isMobile?'left':'right',fontSize:12,fontWeight:700,color:hasHistory?(favorable?'#16a34a':'#dc2626'):'#667085'}}>{isMobile&&<div style={{fontSize:10.5,fontWeight:600,color:'#667085'}}>Change</div>}{diff>=0?'+':''}{fmt(diff)}</div>
+                      <div style={{display:isMobile?'none':'flex',alignItems:'center',gap:3,justifyContent: isMobile?'flex-start':'flex-end',fontSize:12,fontWeight:800,color:!hasHistory||prevVal===0?'#8a93a6':(favorable?'#16a34a':'#dc2626')}}>
                         {prevVal>0&&!trendFlat&&(trendUp?'▲':'▼')}
                         {prevVal>0?`${Math.abs(pct).toFixed(1)}%`:'—'}
                       </div>
                     </div>
                   )
                 })}
-                <div style={{display:'grid',gridTemplateColumns: isMobile?'1fr':'1.4fr 100px 100px 90px 70px',gap: isMobile?6:14,alignItems:'center',padding:'10px',marginTop:4,backgroundColor:`${accent}0d`,borderRadius:8}}>
-                  <div style={{fontSize:12,fontWeight:800,color:accent,textTransform:'uppercase',letterSpacing:'0.3px'}}>Total {label}</div>
-                  <div style={{textAlign: isMobile?'left':'right',fontSize:14,fontWeight:800,color:accent}}>{fmt(totalThis)}</div>
-                  <div style={{textAlign: isMobile?'left':'right',fontSize:12,fontWeight:700,color:'#5d6b82'}}>{fmt(totalPrev)}</div>
-                  <div style={{textAlign: isMobile?'left':'right',fontSize:12,fontWeight:800,color:(label==='Income'?totalThis>=totalPrev:totalThis<=totalPrev)?'#16a34a':'#dc2626'}}>{totalThis-totalPrev>=0?'+':''}{fmt(totalThis-totalPrev)}</div>
-                  <div/>
+                <div style={{display:'grid',gridTemplateColumns: isMobile?'repeat(3,minmax(0,1fr))':'1.4fr 100px 100px 90px 70px',gap: isMobile?6:14,alignItems:'center',padding:'10px',marginTop:4,backgroundColor:`${accent}0d`,borderRadius:8}}>
+                  <div style={{gridColumn:isMobile?'1 / -1':'auto',fontSize:12,fontWeight:800,color:accent,textTransform:'uppercase',letterSpacing:'0.3px'}}>Total {label}</div>
+                  <div style={{textAlign: isMobile?'left':'right',fontSize:14,fontWeight:800,color:accent}}>{isMobile&&<div style={{fontSize:10.5,fontWeight:600,color:'#667085'}}>This month</div>}{fmt(totalThis)}</div>
+                  <div style={{textAlign: isMobile?'left':'right',fontSize:12,fontWeight:700,color:'#5d6b82'}}>{isMobile&&<div style={{fontSize:10.5,fontWeight:600,color:'#667085'}}>Last month</div>}{fmt(totalPrev)}</div>
+                  <div style={{textAlign: isMobile?'left':'right',fontSize:12,fontWeight:800,color:(label==='Income'?totalThis>=totalPrev:totalThis<=totalPrev)?'#16a34a':'#dc2626'}}>{isMobile&&<div style={{fontSize:10.5,fontWeight:600,color:'#667085'}}>Change</div>}{totalThis-totalPrev>=0?'+':''}{fmt(totalThis-totalPrev)}</div>
+                  {!isMobile&&<div/>}
                 </div>
               </div>
             </div>
@@ -4212,16 +4196,16 @@ body:has(.ac-bottom){padding-bottom:76px}
             <div style={{display:'flex',justifyContent:'space-between',alignItems: isMobile?'flex-start':'center',flexDirection: isMobile?'column':'row',gap:10,marginBottom:6}}>
               <div>
                 <h3 style={{...chartTitle,marginBottom:3}}>📑 Profit &amp; Loss Statement</h3>
-                <p style={{fontSize:12,color:'#8a93a6',margin:0}}>{thisMonthLabel} vs {lastMonthLabel} — by category</p>
+                <p style={{fontSize:12,color:'#667085',margin:0}}>{thisMonthLabel} vs {lastMonthLabel} — by category</p>
               </div>
               <div style={{display:'flex',gap:8}}>
                 <span style={{padding:'4px 12px',borderRadius:999,fontSize:11,fontWeight:700,backgroundColor:'#eef2f9',color:'#1e3a6e'}}>{thisMonthLabel}</span>
-                <span style={{padding:'4px 12px',borderRadius:999,fontSize:11,fontWeight:700,backgroundColor:'#faf8f3',color:'#8a93a6'}}>{lastMonthLabel}</span>
+                <span style={{padding:'4px 12px',borderRadius:999,fontSize:11,fontWeight:700,backgroundColor:'#faf8f3',color:'#667085'}}>{lastMonthLabel}</span>
               </div>
             </div>
 
             {!isMobile&&(
-              <div style={{display:'grid',gridTemplateColumns:'1.4fr 100px 100px 90px 70px',gap:14,padding:'14px 10px 8px',fontSize:11,fontWeight:700,color:'#8a93a6',textTransform:'uppercase',letterSpacing:'0.3px',borderBottom:'1px solid #f3f0e8',marginBottom:8}}>
+              <div style={{display:'grid',gridTemplateColumns:'1.4fr 100px 100px 90px 70px',gap:14,padding:'14px 10px 8px',fontSize:11,fontWeight:700,color:'#667085',textTransform:'uppercase',letterSpacing:'0.3px',borderBottom:'1px solid #f3f0e8',marginBottom:8}}>
                 <div>Category</div>
                 <div style={{textAlign:'right'}}>This Month</div>
                 <div style={{textAlign:'right'}}>Last Month</div>
@@ -4230,8 +4214,8 @@ body:has(.ac-bottom){padding-bottom:76px}
               </div>
             )}
 
-            {flow!=='Expense'&&<Section label="Income" sectionRows={incomeRows} totalThis={plData.totalThisInc} totalPrev={plData.totalPrevInc} accent="#16a34a" icon="💰"/>}
-            {flow!=='Income'&&<Section label="Expense" sectionRows={expenseRows} totalThis={plData.totalThisExp} totalPrev={plData.totalPrevExp} accent="#dc2626" icon="💸"/>}
+            {flow!=='Expense'&&renderSection({label:'Income',sectionRows:incomeRows,totalThis:thisMonthTotals.totalIncome,totalPrev:lastMonthTotals.totalIncome,accent:'#16a34a',icon:'💰'})}
+            {flow!=='Income'&&renderSection({label:'Expense',sectionRows:expenseRows,totalThis:thisMonthTotals.totalExpense,totalPrev:lastMonthTotals.totalExpense,accent:'#dc2626',icon:'💸'})}
 
             {/* ── Net result — headline card ── */}
             <div style={{marginTop:8,padding: isMobile?16:20,borderRadius:16,background:netThis>=0?'linear-gradient(135deg,#0f3d2e,#16653f)':'linear-gradient(135deg,#5c1414,#7f1d1d)',color:'white'}}>
@@ -4250,7 +4234,7 @@ body:has(.ac-bottom){padding-bottom:76px}
                 </div>
                 <div>
                   <div style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.65)',textTransform:'uppercase',letterSpacing:'0.4px',marginBottom:4}}>Net Margin</div>
-                  <div style={{fontSize: isMobile?18:22,fontWeight:800}}>{marginThis.toFixed(1)}%<span style={{fontSize:13,fontWeight:700,marginLeft:6,opacity:0.75}}>(was {marginPrev.toFixed(1)}%)</span></div>
+                  <div style={{fontSize: isMobile?18:22,fontWeight:800}}>{marginThis}<span style={{fontSize:13,fontWeight:700,marginLeft:6,opacity:0.75}}>(was {marginPrev})</span></div>
                 </div>
               </div>
             </div>
@@ -4266,28 +4250,28 @@ body:has(.ac-bottom){padding-bottom:76px}
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:20,flexWrap:'wrap',gap:10}}>
           <div>
             <p style={{color:'#5d6b82',fontSize:14,margin:0}}>Monthly budget limits per expense category</p>
-            {budgetMeta?.edited_by&&<p style={{fontSize:11,color:'#f59e0b',margin:'4px 0 0',fontWeight:600}}>✎ Last edited by <strong>{budgetMeta.edited_by}</strong></p>}
+            {budgetMeta?.edited_by&&<p style={{fontSize:11,color:'#b45309',margin:'4px 0 0',fontWeight:600}}>✎ Last edited by <strong>{budgetMeta.edited_by}</strong></p>}
           </div>
           {!editBudgets?canWrite&&<button onClick={()=>{setEditBudgets(true);setBudgetDraft(budgets)}} style={{backgroundColor:'#1e3a6e',color:'white',border:'none',borderRadius:8,padding:'8px 16px',fontWeight:600,cursor:'pointer',fontSize:13}}>✏️ Edit Budgets</button>
           :<div style={{display:'flex',gap:10,flexWrap:'wrap'}}><button onClick={saveBudgets} style={{backgroundColor:'#16a34a',color:'white',border:'none',borderRadius:8,padding:'8px 16px',fontWeight:600,cursor:'pointer',fontSize:13}}>✅ Save</button><button onClick={()=>setEditBudgets(false)} style={{backgroundColor:'#f3f0e8',color:'#5d6b82',border:'none',borderRadius:8,padding:'8px 16px',fontWeight:600,cursor:'pointer',fontSize:13}}>Cancel</button></div>}
         </div>
         {(()=>{
-          const totalSpent=EXPENSE_CATEGORIES.reduce((s,cat)=>s+(monthlyExpenses[cat]||0),0)
-          const totalLimit=EXPENSE_CATEGORIES.reduce((s,cat)=>s+(Number(budgets[cat])||0),0)
+          const totalSpent=thisMonthTotals.totalExpense
+          const totalLimit=Object.values(budgets).reduce((s,v)=>s+(Number(v)||0),0)
           return(
           <div style={{...chartCard,marginBottom:20}}>
             <div style={{display:'flex',justifyContent:'space-between',alignItems: isMobile?'flex-start':'center',flexDirection: isMobile?'column':'row',gap:10,marginBottom:4}}>
               <div>
                 <h3 style={{...chartTitle,marginBottom:3}}>💰 Monthly Budgets</h3>
-                <p style={{fontSize:12,color:'#8a93a6',margin:0}}>Spend limits per expense category, with month-over-month comparison and full transaction detail</p>
+                <p style={{fontSize:12,color:'#667085',margin:0}}>Spend limits per expense category, with month-over-month comparison and full transaction detail</p>
               </div>
               <div style={{display:'flex',gap: isMobile?10:18,flexWrap:'wrap'}}>
                 <div style={{textAlign:'right'}}>
-                  <div style={{fontSize:10,fontWeight:700,color:'#8a93a6',textTransform:'uppercase',letterSpacing:'0.4px'}}>Total Spent</div>
+                  <div style={{fontSize:10,fontWeight:700,color:'#667085',textTransform:'uppercase',letterSpacing:'0.4px'}}>Total Spent</div>
                   <div style={{fontSize:18,fontWeight:800,color:'#7f1d1d'}}>{fmt(totalSpent)}</div>
                 </div>
                 <div style={{textAlign:'right'}}>
-                  <div style={{fontSize:10,fontWeight:700,color:'#8a93a6',textTransform:'uppercase',letterSpacing:'0.4px'}}>Total Budgeted</div>
+                  <div style={{fontSize:10,fontWeight:700,color:'#667085',textTransform:'uppercase',letterSpacing:'0.4px'}}>Total Budgeted</div>
                   <div style={{fontSize:18,fontWeight:800,color:'#1e3a6e'}}>{totalLimit>0?fmt(totalLimit):'—'}</div>
                 </div>
               </div>
@@ -4296,12 +4280,12 @@ body:has(.ac-bottom){padding-bottom:76px}
           )
         })()}
         <div style={{display:'grid',gridTemplateColumns:budgetGridCols,gap:16,marginBottom:28}}>
-          {EXPENSE_CATEGORIES.map((cat,idx)=>{
+          {budgetCats.map((cat,idx)=>{
             const catIcons={Salary:'💼',Electricity:'💡',Stationery:'📎',Maintenance:'🔧',Transport:'🚌',Event:'🎉',Other:'🏷️'}
             const limit=Number(budgets[cat])||0,spent=monthlyExpenses[cat]||0,pct=limit>0?Math.min((spent/limit)*100,100):0,over=limit>0&&spent>limit,barColor=over?'#dc2626':pct>75?'#f59e0b':'#16a34a'
             const catEntries=monthlyExpensesByCategory[cat]||[]
             const isExpanded=expandedBudgetCat===cat
-            const prevSpent=plData?.prevExp?.[cat]||0
+            const prevSpent=lastMonthTotals.expense[cat]||0
             const momDiff=spent-prevSpent
             const momPct=prevSpent>0?((momDiff/prevSpent)*100):(spent>0?100:0)
             const avgEntry=catEntries.length>0?spent/catEntries.length:0
@@ -4313,18 +4297,18 @@ body:has(.ac-bottom){padding-bottom:76px}
                   <span style={{fontSize:20,width:38,height:38,borderRadius:10,backgroundColor:`${accent}1a`,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>{catIcons[cat]||'🏷️'}</span>
                   <div>
                     <div style={{fontWeight:700,color:'#14213d',fontSize:15}}>{cat}</div>
-                    <div style={{fontSize:11,color:'#8a93a6'}}>{catEntries.length} entr{catEntries.length===1?'y':'ies'} this month{avgEntry>0?` · avg ${fmt(avgEntry)}`:''}</div>
+                    <div style={{fontSize:11,color:'#667085'}}>{catEntries.length} entr{catEntries.length===1?'y':'ies'} this month{avgEntry>0?` · avg ${fmt(avgEntry)}`:''}</div>
                   </div>
                 </div>
                 {over&&<span style={{fontSize:11,fontWeight:800,color:'#dc2626',backgroundColor:'#fee2e2',padding:'3px 9px',borderRadius:999,flexShrink:0}}>⚠ OVER</span>}
               </div>
 
-              {editBudgets&&canWrite&&<input type="number" min="0" value={budgetDraft[cat]||''} placeholder="Set budget limit" onChange={e=>setBudgetDraft({...budgetDraft,[cat]:e.target.value})} style={{...iStyle,marginBottom:12}}/>}
+              {editBudgets&&canWrite&&<input type="number" min="0" aria-label={`Monthly limit for ${cat}`} value={budgetDraft[cat]||''} placeholder="Set budget limit" onChange={e=>setBudgetDraft({...budgetDraft,[cat]:e.target.value})} style={{...iStyle,marginBottom:12}}/>}
 
               <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',marginBottom:8}}>
                 <div>
                   <span style={{fontSize:20,fontWeight:800,color:over?'#dc2626':'#14213d'}}>{fmt(spent)}</span>
-                  <span style={{fontSize:12,color:'#8a93a6',marginLeft:6}}>of {limit>0?fmt(limit):'no limit set'}</span>
+                  <span style={{fontSize:12,color:'#667085',marginLeft:6}}>of {limit>0?fmt(limit):'no limit set'}</span>
                 </div>
                 {momPct!==0&&(
                   <span style={{fontSize:11,fontWeight:700,display:'flex',alignItems:'center',gap:2,color:momDiff>=0?'#dc2626':'#16a34a'}}>
@@ -4336,13 +4320,13 @@ body:has(.ac-bottom){padding-bottom:76px}
               {limit>0?(
                 <>
                   <div style={{backgroundColor:'#f3f0e8',borderRadius:999,height:8,overflow:'hidden'}}><div style={{width:`${pct}%`,height:'100%',backgroundColor:barColor,borderRadius:999,transition:'width .4s'}}/></div>
-                  <div style={{display:'flex',justifyContent:'space-between',fontSize:11,color:'#8a93a6',marginTop:5}}>
+                  <div style={{display:'flex',justifyContent:'space-between',fontSize:11,color:'#667085',marginTop:5}}>
                     <span>{pct.toFixed(0)}% used</span>
                     <span>{over?`${fmt(spent-limit)} over budget`:`${fmt(limit-spent)} remaining`}</span>
                   </div>
                 </>
               ):(
-                <div style={{fontSize:11,color:'#d9d2c2',fontStyle:'italic',padding:'4px 0'}}>No budget limit set for this category</div>
+                <div style={{fontSize:11,color:'#667085',fontStyle:'italic',padding:'4px 0'}}>No budget limit set for this category</div>
               )}
 
               <button onClick={()=>setExpandedBudgetCat(isExpanded?null:cat)} style={{marginTop:14,width:'100%',backgroundColor:isExpanded?'#eef2f9':'#faf8f3',color:'#1e3a6e',border:'1px solid #e8e3d8',borderRadius:8,padding:'8px 10px',fontSize:12,fontWeight:700,cursor:'pointer'}}>
@@ -4351,13 +4335,13 @@ body:has(.ac-bottom){padding-bottom:76px}
               {isExpanded&&(
                 <div style={{marginTop:10,maxHeight:260,overflowY:'auto',borderTop:'1px solid #f3f0e8',paddingTop:8}}>
                   {catEntries.length===0?(
-                    <p style={{fontSize:12,color:'#8a93a6',textAlign:'center',padding:'12px 0'}}>No expense entries for {cat} this month.</p>
+                    <p style={{fontSize:12,color:'#667085',textAlign:'center',padding:'12px 0'}}>No expense entries for {cat} this month.</p>
                   ):(
                     catEntries.map(e=>(
                       <div key={e.id} style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:8,padding:'8px 0',borderBottom:'1px solid #faf8f3'}}>
                         <div style={{minWidth:0}}>
                           <p style={{margin:0,fontSize:12.5,fontWeight:600,color:'#14213d',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{e.note||e.voucher_head||'—'}</p>
-                          <p style={{margin:'2px 0 0',fontSize:11,color:'#8a93a6'}}>{e.entry_date} · {e.payment_mode}{e.account_type?` · ${e.account_type}`:''}{e.sub_category?` · ${e.sub_category}`:''}</p>
+                          <p style={{margin:'2px 0 0',fontSize:11,color:'#667085'}}>{e.entry_date} · {e.payment_mode}{e.account_type?` · ${e.account_type}`:''}{e.sub_category?` · ${e.sub_category}`:''}</p>
                         </div>
                         <span style={{fontSize:12.5,fontWeight:700,color:'#dc2626',flexShrink:0}}>{fmt(e.amount)}</span>
                       </div>
@@ -4370,8 +4354,8 @@ body:has(.ac-bottom){padding-bottom:76px}
         </div>
         <div style={chartCard}>
           <h3 style={chartTitle}>Budget vs Actual — Last 6 Months</h3>
-          <ResponsiveContainer width="100%" height={isMobile?200:280}><BarChart data={budgetChartData} barCategoryGap="20%"><CartesianGrid strokeDasharray="3 3" stroke="#f3f0e8"/><XAxis dataKey="month" tick={{fontSize:10}}/><YAxis tick={{fontSize:10}} tickFormatter={v=>`₹${(v/1000).toFixed(0)}k`}/><Tooltip formatter={v=>fmt(v)}/><Legend/>{EXPENSE_CATEGORIES.filter(cat=>Number(budgets[cat])>0).map((cat,idx)=><Bar key={cat} dataKey={cat} fill={CHART_COLORS[idx%CHART_COLORS.length]} radius={[3,3,0,0]}/>)}</BarChart></ResponsiveContainer>
-          {EXPENSE_CATEGORIES.filter(cat=>Number(budgets[cat])>0).length===0&&<p style={{textAlign:'center',color:'#8a93a6',fontSize:14,padding:32}}>Set budget limits above to see this chart</p>}
+          <p style={{fontSize:12,color:'#667085',margin:'-8px 0 12px'}}>Today's limits against what was spent, for the categories that have a limit.</p>
+          {Object.values(budgets).some(v=>Number(v)>0)?<ResponsiveContainer width="100%" height={isMobile?200:280}><BarChart data={budgetChartData} barCategoryGap="20%"><CartesianGrid strokeDasharray="3 3" stroke="#f3f0e8"/><XAxis dataKey="month" tick={{fontSize:10}}/><YAxis tick={{fontSize:10}} tickFormatter={v=>`₹${(v/1000).toFixed(0)}k`}/><Tooltip formatter={v=>fmt(v)}/><Legend/><Bar dataKey="Budget" fill="#d4ae58" radius={[3,3,0,0]}/><Bar dataKey="Actual" fill="#1e3a6e" radius={[3,3,0,0]}/></BarChart></ResponsiveContainer>:<p style={{textAlign:'center',color:'#667085',fontSize:14,padding:32,margin:0}}>Set a budget limit above to see this chart.</p>}
         </div>
       </div>
     )}
@@ -4393,7 +4377,7 @@ body:has(.ac-bottom){padding-bottom:76px}
           ):(
             <div style={{display:'flex',flexDirection:'column',gap:10}}>
               {digestItems.map((item,i)=>{
-                const sevColor={high:'#dc2626',medium:'#d97706',low:'#5d6b82'}[item.severity]
+                const sevColor={high:'#dc2626',medium:'#b45309',low:'#5d6b82'}[item.severity]
                 const sevBg={high:'#fee2e2',medium:'#fef3c7',low:'#f3f0e8'}[item.severity]
                 return(
                   <div key={i} onClick={()=>setActiveTab(item.tab)} style={{display:'flex',gap:12,alignItems:'flex-start',padding:'12px 14px',backgroundColor:sevBg,borderRadius:10,borderLeft:`4px solid ${sevColor}`,cursor:'pointer'}}>
@@ -4411,7 +4395,7 @@ body:has(.ac-bottom){padding-bottom:76px}
         </div>
 
         <div style={{display:'grid',gridTemplateColumns:fraudGridCols,gap: isMobile ? 10 : 14,marginBottom:24}}>
-          {[{label:'High Risk',value:fraudSummary.high||0,color:'#dc2626',bg:'#fee2e2',icon:'🚨'},{label:'Medium Risk',value:fraudSummary.medium||0,color:'#d97706',bg:'#fef3c7',icon:'⚠️'},{label:'Deleted Today',value:fraudSummary.phantoms?.length||0,color:'#a7771f',bg:'#fbf3e0',icon:'👻'},{label:'CSV Exports',value:exportLog.length,color:'#1e3a6e',bg:'#eef2f9',icon:'📤'}].map(c=>(
+          {[{label:'High Risk',value:fraudSummary.high||0,color:'#dc2626',bg:'#fee2e2',icon:'🚨'},{label:'Medium Risk',value:fraudSummary.medium||0,color:'#b45309',bg:'#fef3c7',icon:'⚠️'},{label:'Deleted Today',value:fraudSummary.phantoms?.length||0,color:'#a7771f',bg:'#fbf3e0',icon:'👻'},{label:'CSV Exports',value:exportLog.length,color:'#1e3a6e',bg:'#eef2f9',icon:'📤'}].map(c=>(
             <div key={c.label} style={{backgroundColor:c.bg,borderRadius:16,padding:16,borderLeft:`4px solid ${c.color}`}}>
               <div style={{fontSize:20,marginBottom:4}}>{c.icon}</div>
               <p style={{fontSize:12,color:c.color,fontWeight:600,margin:0}}>{c.label}</p>
@@ -4420,18 +4404,18 @@ body:has(.ac-bottom){padding-bottom:76px}
           ))}
         </div>
         <div style={{...chartCard,marginBottom:20,borderLeft:'4px solid #d97706',overflowX:'auto'}}>
-          <h3 style={{...chartTitle,color:'#d97706'}}>🛡️ Superintendent Edits — Pending Verification</h3>
-          <p style={{fontSize:12,color:'#8a93a6',margin:'-8px 0 12px'}}>Superintendent role can edit existing entries only (no add/delete). Every such edit is logged here permanently; mark it Verified once you've reviewed it.</p>
-          {superintendentFlags.filter(f=>!f.verified).length===0?<p style={{color:'#8a93a6',fontSize:14}}>No pending superintendent edits.</p>:(
+          <h3 style={{...chartTitle,color:'#b45309'}}>🛡️ Superintendent Edits — Pending Verification</h3>
+          <p style={{fontSize:12,color:'#667085',margin:'-8px 0 12px'}}>Superintendent role can edit existing entries only (no add/delete). Every such edit is logged here permanently; mark it Verified once you've reviewed it.</p>
+          {superintendentFlags.filter(f=>!f.verified).length===0?<p style={{color:'#667085',fontSize:14}}>No pending superintendent edits.</p>:(
             <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
               <thead><tr style={{backgroundColor:'#fffbeb'}}>{['Edited At','Edited By','Entry ID','Old Amount','New Amount','Reason','Verify'].map(h=><th key={h} style={{padding:'10px 12px',textAlign:'left',fontWeight:600,color:'#92400e',fontSize:12,borderBottom:'1px solid #fde68a'}}>{h}</th>)}</tr></thead>
               <tbody>{superintendentFlags.filter(f=>!f.verified).map(f=>(<tr key={f.id} style={{borderBottom:'1px solid #fffbeb'}}>
-                <td style={tdS}>{f.edited_at?new Date(f.edited_at).toLocaleString('en-IN'):''}</td>
+                <td style={tdS}>{(f.edited_at||f.created_at)?new Date(f.edited_at||f.created_at).toLocaleString('en-IN'):'—'}</td>
                 <td style={tdS}><strong>{f.edited_by}</strong></td>
-                <td style={{...tdS,fontSize:11,color:'#8a93a6'}}>{f.entry_id}</td>
-                <td style={{...tdS,color:'#8a93a6'}}>{f.old_values?.amount!=null?fmt(f.old_values.amount):'-'}</td>
+                <td style={{...tdS,fontSize:11,color:'#667085'}}>{f.entry_id}</td>
+                <td style={{...tdS,color:'#667085'}}>{f.old_values?.amount!=null?fmt(f.old_values.amount):'-'}</td>
                 <td style={{...tdS,fontWeight:600}}>{f.new_values?.amount!=null?fmt(f.new_values.amount):'-'}</td>
-                <td style={{...tdS,maxWidth:220,whiteSpace:'normal'}}>{f.reason||<span style={{color:'#d9d2c2'}}>—</span>}</td>
+                <td style={{...tdS,maxWidth:220,whiteSpace:'normal'}}>{f.reason||<span style={{color:'#667085'}}>—</span>}</td>
                 <td style={tdS}><button onClick={async()=>{
                   const ok=await mutateAccountsTable(
                     ()=>supabase.from('superintendent_edit_flags').update({verified:true,verified_by:role,verified_at:new Date().toISOString()}).eq('id',f.id),
@@ -4445,7 +4429,7 @@ body:has(.ac-bottom){padding-bottom:76px}
         </div>
         <div style={{...chartCard,marginBottom:20,borderLeft:'4px solid #dc2626',overflowX:'auto'}}>
           <h3 style={{...chartTitle,color:'#dc2626'}}>🚨 Flagged Transactions</h3>
-          {(fraudSummary.flaggedEntries||[]).length===0?<p style={{color:'#8a93a6',fontSize:14}}>No flagged transactions.</p>:(
+          {(fraudSummary.flaggedEntries||[]).length===0?<p style={{color:'#667085',fontSize:14}}>No flagged transactions.</p>:(
             <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
               <thead><tr style={{backgroundColor:'#fef2f2'}}>{['Date','Type','Category','Amount','Added by','Flags'].map(h=><th key={h} style={{padding:'10px 12px',textAlign:'left',fontWeight:600,color:'#991b1b',fontSize:12,borderBottom:'1px solid #fecaca'}}>{h}</th>)}</tr></thead>
               <tbody>{(fraudSummary.flaggedEntries||[]).map(item=>(<tr key={item.id} style={{borderBottom:'1px solid #fff1f2'}}>
@@ -4479,7 +4463,7 @@ body:has(.ac-bottom){padding-bottom:76px}
             <h3 style={{...chartTitle,color:'#a7771f',margin:0}}>👻 Deleted Entries</h3>
             <button onClick={fetchDeletedRows} style={{...smallBtn('#fbf3e0','#a7771f'),fontSize:12}}>↻ Refresh</button>
           </div>
-          {deletedRows.length===0?<p style={{color:'#8a93a6',fontSize:14}}>No deleted entries.</p>:(
+          {deletedRows.length===0?<p style={{color:'#667085',fontSize:14}}>No deleted entries.</p>:(
             <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
               <thead><tr style={{backgroundColor:'#fbf6e8'}}>{['Date','Type','Category','Amount','Deleted by','Deleted at','Restore','Purge'].map(h=><th key={h} style={{padding:'10px 12px',textAlign:'left',fontWeight:600,color:'#8a6118',fontSize:12,borderBottom:'1px solid #eadbb2'}}>{h}</th>)}</tr></thead>
               <tbody>{deletedRows.map(item=>(<tr key={item.id} style={{borderBottom:'1px solid #fbf6e8'}}>
@@ -4496,8 +4480,8 @@ body:has(.ac-bottom){padding-bottom:76px}
           )}
         </div>
         <div style={{...chartCard,borderLeft:'4px solid #8a6118',overflowX:'auto'}}>
-          <h3 style={{...chartTitle,color:'#8a6118'}}>📤 CSV Export Activity</h3>
-          {exportLog.length===0?<p style={{color:'#8a93a6',fontSize:14}}>No exports recorded.</p>:(
+          <h3 style={{...chartTitle,color:'#8a6118'}}>📤 Export Activity</h3>
+          {exportLog.length===0?<p style={{color:'#667085',fontSize:14}}>No exports recorded.</p>:(
             <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
               <thead><tr style={{backgroundColor:'#fdf2f8'}}>{['Exported by','Date/Time','Filter','Rows'].map(h=><th key={h} style={{padding:'10px 12px',textAlign:'left',fontWeight:600,color:'#9d174d',fontSize:12,borderBottom:'1px solid #fbcfe8'}}>{h}</th>)}</tr></thead>
               <tbody>{exportLog.map((log,i)=>(<tr key={i} style={{borderBottom:'1px solid #fdf2f8'}}>
@@ -4515,7 +4499,7 @@ body:has(.ac-bottom){padding-bottom:76px}
     {/* ══ TAB: SAVINGS TRACKER (admin only) ══ */}
     {activeTab==='forecast'&&isAdmin&&(
       <div>
-        <div style={{backgroundColor:'#0c4a6e',borderRadius:16,padding: isMobile ? '16px' : '20px 24px',marginBottom:20}}>
+        <div style={{background:`linear-gradient(135deg,#0e203f,${AC.navy} 60%,${AC.navy2})`,borderRadius:16,padding: isMobile ? '16px' : '20px 24px',marginBottom:20}}>
           <h2 style={{fontSize: isMobile ? 15 : 18,fontWeight:800,color:'white',margin:0}}>📈 Cash Flow & Forecast</h2>
           <p style={{fontSize:12,color:'rgba(255,255,255,0.65)',margin:'4px 0 0'}}>Where this month is headed, what recurring items are still outstanding, and a trend-based estimate for next month.</p>
         </div>
@@ -4526,10 +4510,10 @@ body:has(.ac-bottom){padding-bottom:76px}
             <h3 style={{...chartTitle,fontSize:15}}>🎯 Month-End Projection — {new Date(thisMonth+'-01').toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</h3>
             <div style={{display:'grid',gridTemplateColumns: isMobile?'1fr 1fr':'repeat(3,1fr)',gap: isMobile?10:14,marginBottom:16}}>
               <StatCard label="Confirmed So Far" value={monthEndProjection.netSoFar} color={monthEndProjection.netSoFar>=0?'#16a34a':'#dc2626'} bg={monthEndProjection.netSoFar>=0?'#dcfce7':'#fee2e2'} icon="✅" sub={`${fmt(monthEndProjection.incomeSoFar)} in · ${fmt(monthEndProjection.expenseSoFar)} out`}/>
-              <StatCard label="Still Outstanding" value={monthEndProjection.outstandingIncome-monthEndProjection.outstandingExpense} color="#f59e0b" bg="#fffbeb" icon="⏳" sub={`${fmt(monthEndProjection.outstandingIncome)} in · ${fmt(monthEndProjection.outstandingExpense)} out`}/>
+              <StatCard label="Still Outstanding" value={monthEndProjection.outstandingIncome-monthEndProjection.outstandingExpense} color="#b45309" bg="#fffbeb" icon="⏳" sub={`${fmt(monthEndProjection.outstandingIncome)} in · ${fmt(monthEndProjection.outstandingExpense)} out`}/>
               <StatCard label="Projected Month-End" value={monthEndProjection.projectedNet} color={monthEndProjection.projectedNet>=0?'#16a34a':'#dc2626'} bg={monthEndProjection.projectedNet>=0?'#dcfce7':'#fee2e2'} icon="🎯" sub={`${fmt(monthEndProjection.projectedIncome)} in · ${fmt(monthEndProjection.projectedExpense)} out`}/>
             </div>
-            <p style={{fontSize:11,color:'#8a93a6',margin:0}}>"Still Outstanding" is drawn from recurring items below that haven't been fully logged yet this month — set these up so the projection reflects reality.</p>
+            <p style={{fontSize:11,color:'#667085',margin:0}}>"Still Outstanding" is drawn from recurring items below that haven't been fully logged yet this month — set these up so the projection reflects reality.</p>
           </div>
         )}
 
@@ -4557,14 +4541,14 @@ body:has(.ac-bottom){padding-bottom:76px}
           )}
 
           {recurringForecast.length===0?(
-            <p style={{color:'#8a93a6',textAlign:'center',padding:24,fontSize:13}}>No recurring items set up yet. Add rent, salary, or standing donations here so the month-end projection knows what's still expected.</p>
+            <p style={{color:'#667085',textAlign:'center',padding:24,fontSize:13}}>No recurring items set up yet. Add rent, salary, or standing donations here so the month-end projection knows what's still expected.</p>
           ):(
             <div style={{display:'flex',flexDirection:'column',gap:8}}>
               {recurringForecast.map(t=>(
                 <div key={t.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'10px 14px',border:'1px solid #f3f0e8',borderRadius:8}}>
                   <div>
                     <strong style={{color:'#14213d',fontSize:13}}>{t.label}</strong>
-                    <span style={{fontSize:11,color:'#8a93a6',marginLeft:8}}>{t.type} · {t.category}{t.day_of_month?` · around day ${t.day_of_month}`:''}</span>
+                    <span style={{fontSize:11,color:'#667085',marginLeft:8}}>{t.type} · {t.category}{t.day_of_month?` · around day ${t.day_of_month}`:''}</span>
                   </div>
                   <div style={{display:'flex',alignItems:'center',gap:10}}>
                     {t.isLogged?(
@@ -4584,7 +4568,7 @@ body:has(.ac-bottom){padding-bottom:76px}
         {trendProjection&&(
           <div style={{...chartCard,marginBottom:20}}>
             <h3 style={{...chartTitle,fontSize:15}}>📊 Trend Projection — {trendProjection.nextMonthLabel}</h3>
-            <p style={{fontSize:11,color:'#8a93a6',margin:'0 0 14px'}}>Based on the average of the last {trendProjection.monthsUsed} month{trendProjection.monthsUsed===1?'':'s'} with recorded activity.</p>
+            <p style={{fontSize:11,color:'#667085',margin:'0 0 14px'}}>Based on the average of the last {trendProjection.monthsUsed} month{trendProjection.monthsUsed===1?'':'s'} with recorded activity.</p>
             <div style={{display:'grid',gridTemplateColumns: isMobile?'1fr 1fr':'repeat(3,1fr)',gap: isMobile?10:14}}>
               <StatCard label="Projected Income" value={trendProjection.projectedIncome} color="#16a34a" bg="#dcfce7" icon="💰"/>
               <StatCard label="Projected Expense" value={trendProjection.projectedExpense} color="#dc2626" bg="#fee2e2" icon="💸"/>
@@ -4597,7 +4581,7 @@ body:has(.ac-bottom){padding-bottom:76px}
 
     {activeTab==='reconciliation'&&isAdmin&&(
       <div>
-        <div style={{backgroundColor:'#2e3b52',borderRadius:16,padding: isMobile ? '16px' : '20px 24px',marginBottom:20}}>
+        <div style={{background:`linear-gradient(135deg,#0e203f,${AC.navy} 60%,${AC.navy2})`,borderRadius:16,padding: isMobile ? '16px' : '20px 24px',marginBottom:20}}>
           <h2 style={{fontSize: isMobile ? 15 : 18,fontWeight:800,color:'white',margin:0}}>🔒 Reconciliation & Closing</h2>
           <p style={{fontSize:12,color:'rgba(255,255,255,0.65)',margin:'4px 0 0'}}>Match entries against your bank statement, close a month once it's settled, and check for backdated changes to closed history.</p>
         </div>
@@ -4613,19 +4597,19 @@ body:has(.ac-bottom){padding-bottom:76px}
         <div style={{...chartCard,marginBottom:20}}>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14,flexWrap:'wrap',gap:8}}>
             <h3 style={{...chartTitle,fontSize:15,marginBottom:0}}>🏦 Bank Reconciliation — {new Date(thisMonth+'-01').toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</h3>
-            <select value={reconAcctType} onChange={e=>setReconAcctType(e.target.value)} style={{...iStyle,width:'auto'}}>
+            <select aria-label="Account to reconcile" value={reconAcctType} onChange={e=>setReconAcctType(e.target.value)} style={{...iStyle,width:'auto'}}>
               {ACCOUNT_TYPES.map(a=><option key={a}>{a}</option>)}
             </select>
           </div>
           {reconEntries.length===0?(
-            <p style={{color:'#8a93a6',textAlign:'center',padding:24,fontSize:13}}>No confirmed entries for {reconAcctType} this month.</p>
+            <p style={{color:'#667085',textAlign:'center',padding:24,fontSize:13}}>No confirmed entries for {reconAcctType} this month.</p>
           ):(
             <div style={{display:'flex',flexDirection:'column',gap:0,maxHeight:420,overflowY:'auto'}}>
               {reconEntries.map(e=>(
-                <label key={e.id} style={{display:'flex',alignItems:'center',gap:10,padding:'9px 4px',borderBottom:'1px solid #faf8f3',cursor:reconBusyId===e.id?'wait':'pointer',opacity:reconBusyId===e.id?0.6:1}}>
+                <label key={e.id} style={{display:'flex',alignItems:'center',gap:10,padding:'9px 4px',borderBottom:'1px solid #faf8f3',letterSpacing:'normal',cursor:reconBusyId===e.id?'wait':'pointer',opacity:reconBusyId===e.id?0.6:1}}>
                   <input type="checkbox" checked={!!e.reconciled} disabled={reconBusyId===e.id} onChange={()=>toggleReconciled(e)}/>
-                  <span style={{fontSize:12,color:'#5d6b82',minWidth:80}}>{e.entry_date}</span>
-                  <span style={{fontSize:12,color:'#14213d',flex:1,minWidth:0,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{e.category}{e.note?` — ${e.note}`:''}</span>
+                  <span style={{fontSize:12,color:'#5d6b82',minWidth:80}}>{bookDate(e)}</span>
+                  <span style={{fontSize:12,color:'#14213d',flex:1,minWidth:0,whiteSpace:isMobile?'normal':'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{e.category}{e.note?` — ${e.note}`:''}</span>
                   <strong style={{fontSize:13,color:e.type==='Income'?'#16a34a':'#dc2626',flexShrink:0}}>{e.type==='Income'?'+':'−'}{fmt(e.amount)}</strong>
                 </label>
               ))}
@@ -4636,7 +4620,7 @@ body:has(.ac-bottom){padding-bottom:76px}
         {/* ── month-end close / lock ── */}
         <div style={{...chartCard,marginBottom:20}}>
           <h3 style={{...chartTitle,fontSize:15}}>📅 Month-End Close</h3>
-          <p style={{fontSize:11,color:'#8a93a6',margin:'0 0 14px'}}>Closing a month blocks non-admin staff from adding or editing entries dated in it. You can always reopen it here.</p>
+          <p style={{fontSize:11,color:'#667085',margin:'0 0 14px'}}>Closing a month blocks non-admin staff from adding or editing entries dated in it. You can always reopen it here.</p>
           {monthLockGrid.map(g=>(
             <div key={g.account_type} style={{marginBottom:16}}>
               <div style={{fontSize:12,fontWeight:700,color:'#2e3b52',marginBottom:8}}>{g.account_type}</div>
@@ -4667,7 +4651,7 @@ body:has(.ac-bottom){padding-bottom:76px}
               ))}
             </div>
           )}
-          <p style={{fontSize:11,color:'#8a93a6',margin:'12px 0 0'}}>This check only compares months that have been closed at least once (closing a month records its balance snapshot above).</p>
+          <p style={{fontSize:11,color:'#667085',margin:'12px 0 0'}}>This check only compares months that have been closed at least once (closing a month records its balance snapshot above).</p>
         </div>
       </div>
     )}
@@ -4686,7 +4670,7 @@ body:has(.ac-bottom){padding-bottom:76px}
               {trialBalance.length===0
                 ?<div style={{backgroundColor:'#f0fdf4',border:'1px solid #bbf7d0',borderRadius:8,padding:'14px 18px'}}>
                   <p style={{color:'#047857',fontSize:13,margin:0,fontWeight:500}}>📋 No journal entries yet.</p>
-                  <p style={{color:'#5d6b82',fontSize:12,margin:'6px 0 0'}}>Run the Phase 4 SQL migration in your Supabase SQL editor. New transactions added after migration will auto-generate DR/CR journal lines via the <code>sync_journal_entry</code> trigger.</p>
+                  <p style={{color:'#5d6b82',fontSize:12,margin:'6px 0 0'}}>The trial balance and balance sheet fill in once journal entries are recorded. If entries exist but this stays empty, ask your system administrator to check the journal setup.</p>
                 </div>
                 :<div style={{overflowX:'auto'}}>
                   <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
@@ -4752,18 +4736,18 @@ body:has(.ac-bottom){padding-bottom:76px}
                   <div key={sec.title} style={{backgroundColor:'white',borderRadius:16,padding:18,boxShadow:'0 1px 2px rgba(19,42,79,.05), 0 6px 18px -8px rgba(19,42,79,.14)',borderLeft:`4px solid ${sec.color}`}}>
                     <h3 style={{fontSize:14,fontWeight:700,color:sec.color,marginBottom:14,borderBottom:`2px solid ${sec.bg}`,paddingBottom:8}}>{sec.title}</h3>
                     {rows.length===0
-                      ?<p style={{color:'#8a93a6',fontSize:13,fontStyle:'italic'}}>No entries yet</p>
+                      ?<p style={{color:'#667085',fontSize:13,fontStyle:'italic'}}>No entries yet</p>
                       :<table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
                         <tbody>
                           {rows.map((r,i)=>(
                             <tr key={i} style={{borderBottom:'1px solid #f3f0e8'}}>
                               <td style={{padding:'7px 0',color:'#2e3b52'}}>{r.account_head}</td>
-                              <td style={{padding:'7px 0',textAlign:'right',fontWeight:600,color:sec.color}}>{fmt(Math.abs(Number(r.balance)))}</td>
+                              <td style={{padding:'7px 0',textAlign:'right',fontWeight:600,color:sec.color}}>{fmt(sec.title==='Assets'?Number(r.balance):Math.abs(Number(r.balance)))}</td>
                             </tr>
                           ))}
                           <tr style={{borderTop:`2px solid ${sec.color}`}}>
                             <td style={{padding:'8px 0',fontWeight:700,color:'#14213d'}}>Total {sec.title}</td>
-                            <td style={{padding:'8px 0',textAlign:'right',fontWeight:700,color:sec.color}}>{fmt(Math.abs(total))}</td>
+                            <td style={{padding:'8px 0',textAlign:'right',fontWeight:700,color:sec.color}}>{fmt(sec.title==='Assets'?total:Math.abs(total))}</td>
                           </tr>
                         </tbody>
                       </table>
@@ -4797,19 +4781,19 @@ body:has(.ac-bottom){padding-bottom:76px}
             <div style={{display:'flex',justifyContent:'space-between',alignItems: isMobile?'flex-start':'center',flexDirection: isMobile?'column':'row',gap:10,marginBottom:18}}>
               <div>
                 <h3 style={{...chartTitle,marginBottom:3}}>📂 All Income Categories</h3>
-                <p style={{fontSize:12,color:'#8a93a6',margin:0}}>Every category ever used across your income entries, with this month's collection target</p>
+                <p style={{fontSize:12,color:'#667085',margin:0}}>Every category ever used across your income entries, with this month's collection target</p>
               </div>
               <div style={{display:'flex',gap: isMobile?10:18,flexWrap:'wrap'}}>
                 <div style={{textAlign:'right'}}>
-                  <div style={{fontSize:10,fontWeight:700,color:'#8a93a6',textTransform:'uppercase',letterSpacing:'0.4px'}}>Categories</div>
+                  <div style={{fontSize:10,fontWeight:700,color:'#667085',textTransform:'uppercase',letterSpacing:'0.4px'}}>Categories</div>
                   <div style={{fontSize:18,fontWeight:800,color:'#1e3a6e'}}>{allIncomeCategorySummary.length}</div>
                 </div>
                 <div style={{textAlign:'right'}}>
-                  <div style={{fontSize:10,fontWeight:700,color:'#8a93a6',textTransform:'uppercase',letterSpacing:'0.4px'}}>Total Collected</div>
+                  <div style={{fontSize:10,fontWeight:700,color:'#667085',textTransform:'uppercase',letterSpacing:'0.4px'}}>Total Collected</div>
                   <div style={{fontSize:18,fontWeight:800,color:'#047857'}}>{fmt(grandTotal)}</div>
                 </div>
                 {topCat&&<div style={{textAlign:'right'}}>
-                  <div style={{fontSize:10,fontWeight:700,color:'#8a93a6',textTransform:'uppercase',letterSpacing:'0.4px'}}>Top Category</div>
+                  <div style={{fontSize:10,fontWeight:700,color:'#667085',textTransform:'uppercase',letterSpacing:'0.4px'}}>Top Category</div>
                   <div style={{fontSize:14,fontWeight:800,color:'#1e3a6e'}}>{catIcons[topCat.category]||'🏷️'} {topCat.category}</div>
                 </div>}
               </div>
@@ -4820,7 +4804,7 @@ body:has(.ac-bottom){padding-bottom:76px}
                 const expanded=catAllIncDrilldown===c.category
                 const pct=grandTotal>0?(c.total/grandTotal)*100:0
                 const color=CHART_COLORS[idx%CHART_COLORS.length]
-                const catEntries=expanded?entries.filter(e=>e.type==='Income'&&isConfirmed(e)&&(e.category||'Uncategorized')===c.category).sort((a,b)=>b.entry_date<a.entry_date?-1:b.entry_date>a.entry_date?1:0):[]
+                const catEntries=expanded?entries.filter(e=>e.type==='Income'&&isConfirmed(e)&&(e.category||'Uncategorized')===c.category).sort((a,b)=>bookDate(b)<bookDate(a)?-1:bookDate(b)>bookDate(a)?1:0):[]
                 const editingTarget=editIncTarget===c.category
                 return (
                   <div key={c.category} style={{border:'1px solid #f3f0e8',borderRadius:10,overflow:'hidden',backgroundColor:expanded?'#fafbfc':'white',transition:'background-color 0.2s ease',gridColumn: expanded&&!isMobile?'1 / -1':undefined}}>
@@ -4831,14 +4815,14 @@ body:has(.ac-bottom){padding-bottom:76px}
                             <span style={{fontSize:20,width:34,height:34,borderRadius:9,backgroundColor:`${color}1a`,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>{catIcons[c.category]||'🏷️'}</span>
                             <div style={{minWidth:0}}>
                               <div style={{fontWeight:700,color:'#14213d',fontSize:14,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{c.category}</div>
-                              <div style={{fontSize:11,color:'#8a93a6'}}>{c.count} entr{c.count===1?'y':'ies'} · last {c.lastDate}</div>
+                              <div style={{fontSize:11,color:'#667085'}}>{c.count} entr{c.count===1?'y':'ies'} · last {c.lastDate}</div>
                             </div>
                           </div>
-                          <span style={{fontSize:14,color:'#d9d2c2',flexShrink:0,marginLeft:6}}>{expanded?'▾':'▸'}</span>
+                          <span style={{fontSize:14,color:'#667085',flexShrink:0,marginLeft:6}}>{expanded?'▾':'▸'}</span>
                         </div>
                         <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',marginBottom:6}}>
                           <strong style={{fontSize:17,fontWeight:800,color:'#1e3a6e'}}>{fmt(c.total)}</strong>
-                          <span style={{fontSize:11,fontWeight:700,color:'#8a93a6'}}>{pct.toFixed(1)}% of total</span>
+                          <span style={{fontSize:11,fontWeight:700,color:'#667085'}}>{pct.toFixed(1)}% of total</span>
                         </div>
                         <div style={{height:6,borderRadius:999,backgroundColor:'#f3f0e8',overflow:'hidden'}}>
                           <div style={{height:'100%',width:`${Math.max(pct,2)}%`,borderRadius:999,backgroundColor:color,transition:'width 0.3s ease'}}/>
@@ -4873,7 +4857,7 @@ body:has(.ac-bottom){padding-bottom:76px}
                         <div style={{display:'flex',flexDirection:'column',gap:0,marginTop:10}}>
                           {(showAllDrilldown.has(`inccat:${c.category}`)?catEntries:catEntries.slice(0,10)).map(e=>(
                             <div key={e.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'7px 0',fontSize:12,borderBottom:'1px solid #faf8f3'}}>
-                              <span style={{color:'#5d6b82'}}>{e.entry_date}{e.note?` — ${e.note}`:''}</span>
+                              <span style={{color:'#5d6b82'}}>{bookDate(e)}{e.note?` — ${e.note}`:''}</span>
                               <strong style={{color:'#16a34a',flexShrink:0,marginLeft:8}}>{fmt(e.amount)}</strong>
                             </div>
                           ))}
@@ -4906,7 +4890,7 @@ body:has(.ac-bottom){padding-bottom:76px}
                     <div onClick={()=>setPayerDrilldown(expanded?null:p.payer_id)} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'10px 14px',cursor:'pointer'}}>
                       <div>
                         <strong style={{color:'#14213d'}}>{expanded?'▾':'▸'} {p.payerName}</strong>
-                        <span style={{fontSize:11,color:'#8a93a6',marginLeft:8}}>{p.count} payment{p.count===1?'':'s'} · last on {p.lastDate}</span>
+                        <span style={{fontSize:11,color:'#667085',marginLeft:8}}>{p.count} payment{p.count===1?'':'s'} · last on {p.lastDate}</span>
                       </div>
                       <strong style={{color:'#047857'}}>{fmt(p.total)}</strong>
                     </div>
@@ -4914,7 +4898,7 @@ body:has(.ac-bottom){padding-bottom:76px}
                       <div style={{padding:'0 14px 12px',borderTop:'1px solid #faf8f3'}}>
                         {(showAllDrilldown.has(`payer:${p.payer_id}`)?p.entries:p.entries.slice(0,10)).map(e=>(
                           <div key={e.id} style={{display:'flex',justifyContent:'space-between',padding:'6px 0',fontSize:12,borderBottom:'1px solid #faf8f3'}}>
-                            <span style={{color:'#5d6b82'}}>{e.entry_date} · {e.category}{e.note?` — ${e.note}`:''}</span>
+                            <span style={{color:'#5d6b82'}}>{bookDate(e)} · {e.category}{e.note?` — ${e.note}`:''}</span>
                             <strong style={{color:'#16a34a'}}>{fmt(e.amount)}</strong>
                           </div>
                         ))}
@@ -4939,20 +4923,20 @@ body:has(.ac-bottom){padding-bottom:76px}
         <div style={{backgroundColor:'white',borderRadius:16,padding: isMobile ? 14 : 20,boxShadow:'0 1px 2px rgba(19,42,79,.05), 0 6px 18px -8px rgba(19,42,79,.14)',marginBottom:20}}>
           <h3 style={{fontSize:16,fontWeight:700,color:'#1e3a6e',marginBottom:16}}>🕐 Activity Timeline</h3>
           {auditLog.length===0
-            ? <p style={{color:'#8a93a6',textAlign:'center',padding:32}}>No activity recorded yet.</p>
+            ? <p style={{color:'#667085',textAlign:'center',padding:32}}>No activity recorded yet.</p>
             : auditLog.map((log,i)=>{
-                const actionColor={insert:'#16a34a',update:'#f59e0b',delete:'#dc2626',restore:'#a7771f',bulk_delete:'#dc2626',budget_edit:'#0891b2',expenditure_approved:'#16a34a',expenditure_rejected:'#dc2626'}[log.action]||'#5d6b82'
-                const actionIcon={insert:'➕',update:'✏️',delete:'🗑',restore:'↩️',bulk_delete:'🗑',budget_edit:'💰',expenditure_approved:'✅',expenditure_rejected:'🚫'}[log.action]||'•'
+                const actionColor={insert:'#16a34a',update:'#f59e0b',delete:'#dc2626',restore:'#a7771f',bulk_delete:'#dc2626',permanent_delete:'#7f1d1d',budget_edit:'#0891b2',expenditure_approved:'#16a34a',expenditure_rejected:'#dc2626'}[log.action]||'#5d6b82'
+                const actionIcon={insert:'➕',update:'✏️',delete:'🗑',restore:'↩️',bulk_delete:'🗑',permanent_delete:'⛔',budget_edit:'💰',expenditure_approved:'✅',expenditure_rejected:'🚫'}[log.action]||'•'
                 return(
                   <div key={i} style={{display:'flex',gap:14,paddingBottom:16,borderBottom:'1px solid #f3f0e8',marginBottom:16}}>
                     <div style={{width:36,height:36,borderRadius:'50%',backgroundColor:actionColor+'20',display:'flex',alignItems:'center',justifyContent:'center',fontSize:16,flexShrink:0}}>{actionIcon}</div>
                     <div style={{flex:1,minWidth:0}}>
                       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:4}}>
                         <span style={{fontWeight:700,fontSize:13,color:'#14213d',textTransform:'capitalize'}}>{log.action.replace(/_/g,' ')}</span>
-                        <span style={{fontSize:11,color:'#8a93a6'}}>{log.created_at?new Date(log.created_at).toLocaleString('en-IN'):''}</span>
+                        <span style={{fontSize:11,color:'#667085'}}>{log.created_at?new Date(log.created_at).toLocaleString('en-IN'):''}</span>
                       </div>
                       <div style={{fontSize:12,color:'#5d6b82',marginTop:2}}>By <strong style={{color:actionColor}}>{log.changed_by||'system'}</strong>{log.target_id?` · ID: ${log.target_id}`:''}</div>
-                      {log.new_values&&<div style={{fontSize:11,color:'#8a93a6',marginTop:4,fontFamily: "'IBM Plex Mono','SF Mono',Menlo,monospace",background:'#faf8f3',padding:'4px 8px',borderRadius:4,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{log.new_values}</div>}
+                      {log.new_values&&<div style={{fontSize:11,color:'#667085',marginTop:4,fontFamily: "'IBM Plex Mono','SF Mono',Menlo,monospace",background:'#faf8f3',padding:'4px 8px',borderRadius:4,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{log.new_values}</div>}
                     </div>
                   </div>
                 )
@@ -4971,8 +4955,8 @@ body:has(.ac-bottom){padding-bottom:76px}
             <h3 style={{fontSize:16,fontWeight:700,color:'#7f1d1d',margin:0}}>💵 Expenditure Audit Trail</h3>
             <button onClick={fetchExpAuditLog} style={{...smallBtn('#fef2f2','#7f1d1d'),fontSize:12}}>↻ Refresh</button>
           </div>
-          <p style={{fontSize:12,color:'#8a93a6',margin:'0 0 16px'}}>Every insert/edit/delete/restore touching an Expense entry, with a before/after diff for edits.</p>
-          {expAuditLog.length===0?<p style={{color:'#8a93a6',textAlign:'center',padding:24}}>No expenditure edits/deletes recorded yet.</p>:(
+          <p style={{fontSize:12,color:'#667085',margin:'0 0 16px'}}>Every insert/edit/delete/restore touching an Expense entry, with a before/after diff for edits.</p>
+          {expAuditLog.length===0?<p style={{color:'#667085',textAlign:'center',padding:24}}>No expenditure edits/deletes recorded yet.</p>:(
             expAuditLog.map((log,i)=>{
               let ov=null,nv=null
               try{ov=log.old_values?JSON.parse(log.old_values):null}catch{ /* ignore */ }
@@ -4982,7 +4966,7 @@ body:has(.ac-bottom){padding-bottom:76px}
                 <div key={i} style={{borderBottom:'1px solid #fef2f2',paddingBottom:14,marginBottom:14}}>
                   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:4}}>
                     <span style={{fontWeight:700,fontSize:13,color:'#7f1d1d',textTransform:'capitalize'}}>{log.action.replace(/_/g,' ')}</span>
-                    <span style={{fontSize:11,color:'#8a93a6'}}>{log.created_at?new Date(log.created_at).toLocaleString('en-IN'):''}</span>
+                    <span style={{fontSize:11,color:'#667085'}}>{log.created_at?new Date(log.created_at).toLocaleString('en-IN'):''}</span>
                   </div>
                   <div style={{fontSize:12,color:'#5d6b82',margin:'2px 0 6px'}}>By <strong>{log.changed_by||'system'}</strong> · ID: {log.target_id}</div>
                   {changedFields.length>0?(
@@ -5019,13 +5003,13 @@ body:has(.ac-bottom){padding-bottom:76px}
         {spendVelocityAlerts.length>0&&(
           <div style={{...chartCard,marginBottom:20,borderLeft:'4px solid #dc2626'}}>
             <h3 style={{...chartTitle,color:'#dc2626'}}>📈 Spend-Velocity Alerts</h3>
-            <p style={{fontSize:12,color:'#8a93a6',margin:'-8px 0 12px'}}>A category or voucher head running well above its own recent average — independent of any fixed budget limit.</p>
+            <p style={{fontSize:12,color:'#667085',margin:'-8px 0 12px'}}>A category or voucher head running well above its own recent average — independent of any fixed budget limit.</p>
             <div style={{display:'flex',flexDirection:'column',gap:8}}>
               {spendVelocityAlerts.map((a,i)=>(
                 <div key={i} style={{display:'flex',justifyContent:'space-between',alignItems:'center',backgroundColor:'#fef2f2',borderRadius:8,padding:'10px 14px'}}>
                   <div>
                     <strong style={{color:'#14213d'}}>{a.label}</strong>
-                    <span style={{fontSize:11,color:'#8a93a6',marginLeft:8}}>{a.scope==='category'?'category · this month vs prior 3-month avg':'voucher head · this week vs prior 4-week avg'}</span>
+                    <span style={{fontSize:11,color:'#667085',marginLeft:8}}>{a.scope==='category'?'category · this month vs prior 3-month avg':'voucher head · this week vs prior 4-week avg'}</span>
                   </div>
                   <div style={{textAlign:'right'}}>
                     <div style={{fontWeight:800,color:'#dc2626'}}>{fmt(a.current)} <span style={{fontSize:11,fontWeight:600}}>vs avg {fmt(a.baseline)}</span></div>
@@ -5039,7 +5023,7 @@ body:has(.ac-bottom){padding-bottom:76px}
 
         <div style={{...chartCard,overflowX:'auto'}}>
           <h3 style={chartTitle}>By Staff Member</h3>
-          {perStaffExpenditure.length===0?<p style={{color:'#8a93a6',fontSize:14}}>No expenditure entries yet.</p>:(
+          {perStaffExpenditure.length===0?<p style={{color:'#667085',fontSize:14}}>No expenditure entries yet.</p>:(
             <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
               <thead><tr style={{backgroundColor:'#faf8f3'}}>{['Staff','Total (All Time)','Entries','This Month','Last Month','Change','Top Category'].map(h=><th key={h} style={{padding:'10px 12px',textAlign:'left',fontWeight:600,color:'#2e3b52',fontSize:12,borderBottom:'1px solid #e8e3d8'}}>{h}</th>)}</tr></thead>
               <tbody>{perStaffExpenditure.map(s=>{
@@ -5064,7 +5048,7 @@ body:has(.ac-bottom){padding-bottom:76px}
     {/* ══ RECEIPT MEMO MODAL (auto-shown after saving a new entry) ══ */}
     {receiptMemoEntry&&(
       <div onClick={()=>setReceiptMemoEntry(null)} style={{position:'fixed',inset:0,backgroundColor:'rgba(0,0,0,0.55)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:9999,padding: isMobile ? 12 : 0}}>
-        <div onClick={e=>e.stopPropagation()} style={{backgroundColor:'white',borderRadius:14,padding: isMobile ? 20 : 28,width: isMobile ? '100%' : 420,maxWidth:'95vw',boxShadow:'0 20px 60px rgba(0,0,0,0.3)',textAlign:'center'}}>
+        <div role="dialog" aria-modal="true" aria-label="Entry saved" onClick={e=>e.stopPropagation()} style={{backgroundColor:'white',borderRadius:14,padding: isMobile ? 20 : 28,width: isMobile ? '100%' : 420,maxWidth:'95vw',boxShadow:'0 20px 60px rgba(0,0,0,0.3)',textAlign:'center'}}>
           <div style={{fontSize:36,marginBottom:8}}>✅</div>
           <h2 style={{fontSize:17,fontWeight:800,color:'#1e3a6e',margin:'0 0 6px'}}>Entry Saved</h2>
           <p style={{fontSize:13,color:'#5d6b82',margin:'0 0 20px'}}>
@@ -5081,12 +5065,12 @@ body:has(.ac-bottom){padding-bottom:76px}
     {/* ══ P&L MODAL ══ */}
     {showPL&&(
       <div onClick={()=>setShowPL(false)} style={{position:'fixed',inset:0,backgroundColor:'rgba(0,0,0,0.55)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:9999,padding: isMobile ? 12 : 0}}>
-        <div onClick={e=>e.stopPropagation()} style={{backgroundColor:'white',borderRadius:14,padding: isMobile ? 16 : 28,width: isMobile ? '100%' : 680,maxWidth:'95vw',maxHeight:'90vh',overflow:'auto',boxShadow:'0 20px 60px rgba(0,0,0,0.3)'}}>
+        <div role="dialog" aria-modal="true" aria-label="P&L Statement" onClick={e=>e.stopPropagation()} style={{backgroundColor:'white',borderRadius:14,padding: isMobile ? 16 : 28,width: isMobile ? '100%' : 680,maxWidth:'95vw',maxHeight:'90vh',overflow:'auto',boxShadow:'0 20px 60px rgba(0,0,0,0.3)'}}>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16,flexWrap:'wrap',gap:10}}>
             <div><h2 style={{fontSize: isMobile ? 16 : 20,fontWeight:700,color:'#1e3a6e',margin:0}}>📋 P&L Statement</h2><p style={{fontSize:13,color:'#5d6b82',margin:'4px 0 0'}}>Income &amp; Expenditure Report · {plPeriodLabel}</p></div>
             <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
               <button onClick={printPL} style={{backgroundColor:'#1e3a6e',color:'white',border:'none',borderRadius:8,padding:'8px 16px',fontWeight:600,cursor:'pointer',fontSize:13}}>🖨 Print</button>
-              <button onClick={()=>setShowPL(false)} style={{backgroundColor:'#fee2e2',color:'#dc2626',border:'none',borderRadius:8,padding:'8px 12px',fontWeight:600,cursor:'pointer',fontSize:13}}>✖</button>
+              <button aria-label="Close" onClick={()=>setShowPL(false)} style={{backgroundColor:'#fee2e2',color:'#dc2626',border:'none',borderRadius:8,padding:'8px 12px',fontWeight:600,cursor:'pointer',fontSize:13}}>✖</button>
             </div>
           </div>
 
@@ -5097,11 +5081,11 @@ body:has(.ac-bottom){padding-bottom:76px}
               <button onClick={()=>setPlRangeMode('range')} style={{padding:'8px 14px',fontSize:12,fontWeight:600,cursor:'pointer',border:'none',backgroundColor:plRangeMode==='range'?'#1e3a6e':'#faf8f3',color:plRangeMode==='range'?'white':'#5d6b82'}}>Custom Range</button>
             </div>
             {plRangeMode==='month'
-              ? <input type="month" value={plMonth} onChange={e=>setPlMonth(e.target.value)} style={{...iStyle,width: isMobile ? '100%' : 160}}/>
+              ? <input type="month" value={plMonth} aria-label="Statement month" onChange={e=>e.target.value&&setPlMonth(e.target.value)} style={{...iStyle,width: isMobile ? '100%' : 160}}/>
               : <>
-                  <input type="date" value={plDateFrom} onChange={e=>setPlDateFrom(e.target.value)} style={{...iStyle,width: isMobile ? '48%' : 150}}/>
-                  <span style={{color:'#8a93a6',fontSize:13}}>to</span>
-                  <input type="date" value={plDateTo} onChange={e=>setPlDateTo(e.target.value)} style={{...iStyle,width: isMobile ? '48%' : 150}}/>
+                  <input type="date" value={plDateFrom} aria-label="From date" onChange={e=>setPlDateFrom(e.target.value)} style={{...iStyle,width: isMobile ? '48%' : 150}}/>
+                  <span style={{color:'#667085',fontSize:13}}>to</span>
+                  <input type="date" value={plDateTo} aria-label="To date" onChange={e=>setPlDateTo(e.target.value)} style={{...iStyle,width: isMobile ? '48%' : 150}}/>
                 </>
             }
             <button onClick={()=>setShowPlFilters(s=>!s)} style={{backgroundColor: showPlFilters?'#eef2f9':'#faf8f3',color:'#132a4f',border:'1px solid #e0e7ff',borderRadius:8,padding:'8px 12px',fontWeight:600,cursor:'pointer',fontSize:12}}>⚙ Advanced Filters{(plAccountType!=='All'||plPaymentMode!=='All'||plStatus!=='All')?' •':''}</button>
@@ -5112,21 +5096,21 @@ body:has(.ac-bottom){padding-bottom:76px}
             <div style={{display:'grid',gridTemplateColumns: isMobile ? '1fr' : 'repeat(3,1fr)',gap:10,marginBottom:16,backgroundColor:'#faf8f3',borderRadius:10,padding:14,border:'1px solid #e8e3d8'}}>
               <div>
                 <label style={lStyle}>Account Type</label>
-                <select value={plAccountType} onChange={e=>setPlAccountType(e.target.value)} style={iStyle}>
+                <select aria-label="Account Type" value={plAccountType} onChange={e=>setPlAccountType(e.target.value)} style={iStyle}>
                   <option value="All">All Accounts</option>
                   {ACCOUNT_TYPES.map(a=><option key={a} value={a}>{a}</option>)}
                 </select>
               </div>
               <div>
                 <label style={lStyle}>Payment Mode</label>
-                <select value={plPaymentMode} onChange={e=>setPlPaymentMode(e.target.value)} style={iStyle}>
+                <select aria-label="Payment Mode" value={plPaymentMode} onChange={e=>setPlPaymentMode(e.target.value)} style={iStyle}>
                   <option value="All">All Modes</option>
                   {PAYMENT_MODES.map(m=><option key={m} value={m}>{m}</option>)}
                 </select>
               </div>
               <div>
                 <label style={lStyle}>Status</label>
-                <select value={plStatus} onChange={e=>setPlStatus(e.target.value)} style={iStyle}>
+                <select aria-label="Status" value={plStatus} onChange={e=>setPlStatus(e.target.value)} style={iStyle}>
                   <option value="All">All Statuses</option>
                   {STATUS_OPTIONS.map(s=><option key={s} value={s}>{s}</option>)}
                 </select>
@@ -5181,7 +5165,7 @@ body:has(.ac-bottom){padding-bottom:76px}
             <div>
               <h3 style={{fontSize:14,fontWeight:700,color:'#1e3a6e',marginBottom:10,borderBottom:'2px solid #eef2f9',paddingBottom:6}}>Date-wise Income &amp; Expenditure — {plPeriodLabel}</h3>
               {plDatewise.length===0?(
-                <p style={{color:'#8a93a6',textAlign:'center',padding:20}}>No entries in this period.</p>
+                <p style={{color:'#667085',textAlign:'center',padding:20}}>No entries in this period.</p>
               ):(
                 <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
                   <thead><tr style={{backgroundColor:'#faf8f3'}}>{['Date','Income','Expenditure','Net'].map(h=><th key={h} style={{padding:'8px 10px',textAlign:h==='Date'?'left':'right',fontWeight:600,color:'#2e3b52',fontSize:12,borderBottom:'1px solid #e8e3d8'}}>{h}</th>)}</tr></thead>
@@ -5215,7 +5199,7 @@ body:has(.ac-bottom){padding-bottom:76px}
                 <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
                   <tbody>
                     {Object.entries(sec.data).map(([k,v])=><tr key={k} style={{borderBottom:'1px solid #f3f0e8'}}><td style={{padding:'7px 0',color:'#2e3b52'}}>{k}</td><td style={{padding:'7px 0',textAlign:'right',fontWeight:600,color:sec.color}}>{fmt(v)}</td></tr>)}
-                    {Object.keys(sec.data).length===0&&<tr><td colSpan={2} style={{padding:'12px 0',color:'#8a93a6',textAlign:'center'}}>No {sec.title.toLowerCase()} in this period</td></tr>}
+                    {Object.keys(sec.data).length===0&&<tr><td colSpan={2} style={{padding:'12px 0',color:'#667085',textAlign:'center'}}>No {sec.title.toLowerCase()} in this period</td></tr>}
                     <tr style={{borderTop:`2px solid ${sec.color}`}}><td style={{padding:'8px 0',fontWeight:700,color:'#14213d'}}>Total</td><td style={{padding:'8px 0',textAlign:'right',fontWeight:700,color:sec.color}}>{fmt(sec.total)}</td></tr>
                   </tbody>
                 </table>
@@ -5229,13 +5213,13 @@ body:has(.ac-bottom){padding-bottom:76px}
 
     {/* ══ RECEIPT MODAL ══ */}
     {viewReceipt&&(
-      <div onClick={()=>setViewReceipt(null)} style={{position:'fixed',inset:0,backgroundColor:'rgba(0,0,0,0.65)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:9999,padding: isMobile ? 8 : 0}}>
-        <div onClick={e=>e.stopPropagation()} style={{backgroundColor:'white',borderRadius:16,padding: isMobile ? 14 : 20,maxWidth:720,width:'100%',maxHeight:'90vh',overflow:'auto',boxShadow:'0 20px 60px rgba(0,0,0,0.3)'}}>
+      <div onClick={closeReceipt} style={{position:'fixed',inset:0,backgroundColor:'rgba(0,0,0,0.65)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:9999,padding: isMobile ? 8 : 0}}>
+        <div role="dialog" aria-modal="true" aria-label="Receipt preview" onClick={e=>e.stopPropagation()} style={{backgroundColor:'white',borderRadius:16,padding: isMobile ? 14 : 20,maxWidth:720,width:'100%',maxHeight:'90vh',overflow:'auto',boxShadow:'0 20px 60px rgba(0,0,0,0.3)'}}>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16,flexWrap:'wrap',gap:8}}>
             <h3 style={{fontSize:16,fontWeight:600,color:'#1e3a6e',margin:0}}>🧾 Receipt Preview</h3>
             <div style={{display:'flex',gap:10}}>
               <a href={viewReceipt} target="_blank" rel="noopener noreferrer" style={{backgroundColor:'#eef2f9',color:'#1e3a6e',borderRadius:6,padding:'6px 14px',fontSize:13,fontWeight:600,textDecoration:'none'}}>↗ Open</a>
-              <button onClick={()=>setViewReceipt(null)} style={{backgroundColor:'#fee2e2',color:'#dc2626',border:'none',borderRadius:6,padding:'6px 12px',fontSize:13,fontWeight:600,cursor:'pointer'}}>✖</button>
+              <button aria-label="Close" onClick={closeReceipt} style={{backgroundColor:'#fee2e2',color:'#dc2626',border:'none',borderRadius:6,padding:'6px 12px',fontSize:13,fontWeight:600,cursor:'pointer'}}>✖</button>
             </div>
           </div>
           {(viewReceipt.toLowerCase().endsWith('.pdf')||viewReceipt.includes('application/pdf'))?<iframe src={viewReceipt} title="Receipt PDF" style={{width:'100%',height: isMobile ? 320 : 520,border:'none',borderRadius:8}}/>:<img src={viewReceipt} alt="Receipt" style={{width:'100%',borderRadius:8,objectFit:'contain',maxHeight: isMobile ? 400 : 600}}/>}
