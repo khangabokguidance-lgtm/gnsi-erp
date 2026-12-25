@@ -795,7 +795,7 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:2p
   const renderItems = x => {
     const out = []; let run = []
     const flush = () => { if (!run.length) return; const same = run.every(q => q.question === run[0].question), ins = same && String(run[0].question || '').trim()
-      const dir = !run.some(q => String(q.question || '').trim()) ? '<div class="fgi"><b>Directions:</b> In each question the figures ${figStacked ? 'in the strip' : 'on the left'} form a series; the last box is empty (?). Choose from the answer figures (A)–(D) ${figStacked ? 'below it' : 'on the right'} the one that completes the series.</div>' : ''
+      const dir = !run.some(q => String(q.question || '').trim()) ? `<div class="fgi"><b>Directions:</b> In each question the figures ${figStacked ? 'in the strip' : 'on the left'} form a series; the last box is empty (?). Choose from the answer figures (A)–(D) ${figStacked ? 'below it' : 'on the right'} the one that completes the series.</div>` : ''
       out.push(`<div class="figgrid">${dir}${ins ? `<div class="fgi">${mathToHtml(splitStatementLines(run[0].question))}</div>` : ''}<div class="fgh"><span></span><span>Question figures</span><span>Answer figures</span></div>${run.map(q => (!same && String(q.question || '').trim() ? `<div class="fgi" style="margin:0 0 1mm">${mathToHtml(splitStatementLines(q.question))}</div>` : '') + figRow(q)).join('')}</div>`); run = [] }
     x.items.forEach((q, i) => {
       if (isFigQ(q)) { run.push(q); return }
