@@ -326,10 +326,10 @@ function CashBookView() {
   return (
     <div style={S.card}>
       <p style={{ fontSize: 12, color: '#94a3b8', margin: '0 0 14px' }}>
-        View only — entries are added and edited from the Accounts module.
+        View only — entries are added and edited from the Accounts module. Deleted and pending entries are not counted.
       </p>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
-        <input type="month" value={month} onChange={e => setMonth(e.target.value)} style={S.input} />
+        <input type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} style={S.input} />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 16 }}>
@@ -362,7 +362,7 @@ function CashBookView() {
                   <td style={S.td}>{fmtRupee(r.amount)}</td>
                   <td style={S.td}>{r.payment_mode}</td>
                   <td style={S.td}>{r.note || '—'}</td>
-                  <td style={S.td}>{r.status}</td>
+                  <td style={S.td}>{r.status || 'Confirmed'}</td>
                 </tr>
               ))}
               {!rows.length && <tr><td colSpan="7" style={{ padding: 32, textAlign: 'center', color: '#94a3b8' }}>No entries for this month.</td></tr>}

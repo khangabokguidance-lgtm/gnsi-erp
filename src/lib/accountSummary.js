@@ -6,6 +6,12 @@
 // came in (payment date), expenses on their entry date.
 export const bookDate = e => String((e.type === 'Income' ? e.payment_date || e.entry_date : e.entry_date) || '').slice(0, 10)
 const monthOf = e => bookDate(e).slice(0, 7)
+
+// Rows for a month's Cash Book: real money only (not deleted, not pending; a blank
+// status is an old confirmed entry), newest first.
+export const cashBookRows = (rows, month) => rows
+  .filter(r => !r.is_soft_deleted && (r.status == null || r.status === '' || r.status === 'Confirmed') && monthOf(r) === month)
+  .sort((a, b) => bookDate(b).localeCompare(bookDate(a)))
 const catOf = e => e.category || 'Other'
 const sum = map => Object.values(map).reduce((s, v) => s + v, 0)
 
