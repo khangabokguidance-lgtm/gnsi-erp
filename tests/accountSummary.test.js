@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bookDate, previousMonth, monthTotals, compareRows, budgetCategories, cleanBudgets, budgetVsActual, allocateRecurring } from '../src/lib/accountSummary.js'
+import { bookDate, cashBookRows, previousMonth, monthTotals, compareRows, budgetCategories, cleanBudgets, budgetVsActual, allocateRecurring } from '../src/lib/accountSummary.js'
 
 const x = (entry_date, category, amount, type = 'Expense') => ({ entry_date, category, amount, type })
 const entries = [
@@ -53,4 +53,14 @@ test('income counts on the day it was paid, expenses on their entry date', () =>
   assert.equal(bookDate({ ...late, type: 'Expense' }), '2027-01-02')
   assert.equal(monthTotals([late], '2026-12').totalIncome, 300)
   assert.equal(monthTotals([late], '2027-01').totalIncome, 0)
+})
+
+test('cash book leaves out deleted, pending and other-month entries', () => {
+  const row = (id, extra) => ({ ...x('2027-01-05', 'Rent', 10), id, ...extra })
+  const rows = [
+    row(1, { status: 'Confirmed' }), row(2, { status: null }), row(3, { status: 'Pending' }),
+    row(4, { is_soft_deleted: true }), row(5, { entry_date: '2027-02-01' }),
+    row(6, { type: 'Income', payment_date: '2026-12-31' }), row(7, { type: 'Income', entry_date: '2027-02-02', payment_date: '2027-01-30' }),
+  ]
+  assert.deepEqual(cashBookRows(rows, '2027-01').map(r => r.id), [7, 1, 2])
 })
