@@ -1,11 +1,10 @@
 // incomeReconcile.js — explains "today's income": which Accounts entries make
 // it up and how it compares with the fee payments recorded in the fee tables.
 //
-// Accounts' Today's Income counts every confirmed Income row RECORDED today
-// (entry_date). Fees' Today's Fee Collection counts fee payments PAID today
-// (pay_date in the fee tables). They differ when Accounts has other income
-// (store sales, manual entries, online payments), when income for an earlier
-// day was entered today, or when a fee entry and its fee record disagree.
+// Both go by the day the money was PAID: Accounts' Today's Income counts every
+// confirmed Income row by payment date, Fees' Today's Fee Collection counts the
+// fee tables by pay_date. They differ when Accounts has other income (store
+// sales, manual entries) or when a fee entry and its fee record disagree.
 import { supabase } from './supabase'
 
 export const FEE_SOURCES = new Set(['adm_fee', 'flat_fee', 'course_fee', 'advance_fee', 'fee_payment'])
@@ -27,10 +26,10 @@ export async function loadTodayIncome(date = new Date().toLocaleDateString('en-C
   if (err) throw new Error(err.message)
 
   const rows = (acc.data || []).map(r => ({ ...r, amount: Number(r.amount) || 0, paidOn: d10(r.payment_date || r.entry_date), recordedOn: d10(r.entry_date), fee: FEE_SOURCES.has(r.source_type), receipt: receiptIn(r.note) }))
-  const pending = rows.filter(r => !isConfirmed(r) && r.recordedOn === date)
+  const pending = rows.filter(r => !isConfirmed(r) && r.paidOn === date)
   const live = rows.filter(isConfirmed)
-  const recorded = live.filter(r => r.recordedOn === date)          // = Accounts "Today's Income"
-  const received = live.filter(r => r.paidOn === date)              // money that actually came in today
+  const received = live.filter(r => r.paidOn === date)              // = Accounts "Today's Income"
+  const earlier = live.filter(r => r.recordedOn === date && r.paidOn !== date) // typed in today, counted on its own day
 
   const feePays = [
     ...(adm.data || []).map(r => ({ amount: Number(r.amount_paid) || 0, receipt: r.receipt_no, name: r.student_name, gcc: r.adm_app_id })),
@@ -42,18 +41,17 @@ export async function loadTodayIncome(date = new Date().toLocaleDateString('en-C
   const acctReceipts = new Set(acctFeeToday.map(r => r.receipt).filter(Boolean))
 
   const groups = [
-    { key: 'fee', label: 'Fee payments received today', tone: '#047857', rows: recorded.filter(r => r.fee && r.paidOn === date) },
-    { key: 'feeLate', label: 'Fee entries recorded today for an earlier date', tone: '#9a5b00', rows: recorded.filter(r => r.fee && r.paidOn !== date) },
-    { key: 'store', label: 'Store sales', tone: '#0e7490', rows: recorded.filter(r => r.source_type === 'store_sale') },
-    { key: 'manual', label: 'Manual income entries received today', tone: '#1d3a78', rows: recorded.filter(r => !r.source_type && r.paidOn === date) },
-    { key: 'manualLate', label: 'Manual income entered today for money received earlier', tone: '#b42318', rows: recorded.filter(r => !r.source_type && r.paidOn !== date) },
-    { key: 'other', label: 'Other income', tone: '#475569', rows: recorded.filter(r => r.source_type && !r.fee && r.source_type !== 'store_sale') },
+    { key: 'fee', label: 'Fee payments', tone: '#047857', rows: received.filter(r => r.fee) },
+    { key: 'store', label: 'Store sales', tone: '#0e7490', rows: received.filter(r => r.source_type === 'store_sale') },
+    { key: 'manual', label: 'Manual income entries', tone: '#1d3a78', rows: received.filter(r => !r.source_type) },
+    { key: 'other', label: 'Other income', tone: '#475569', rows: received.filter(r => r.source_type && !r.fee && r.source_type !== 'store_sale') },
   ].map(g => ({ ...g, total: sum(g.rows) })).filter(g => g.rows.length)
 
   return {
     date, groups, pending, pendingTotal: sum(pending),
-    recordedTotal: sum(recorded), recordedCount: recorded.length,
-    receivedTotal: sum(received), feeTableTotal: sum(feePays), feeTableCount: feePays.length,
+    receivedTotal: sum(received), receivedCount: received.length,
+    earlierTotal: sum(earlier), earlierCount: earlier.length,
+    feeTableTotal: sum(feePays), feeTableCount: feePays.length,
     acctFeeTotal: sum(acctFeeToday),
     // Cross-checks between the fee records and Accounts for today.
     inAccountsNotFees: acctFeeToday.filter(r => r.receipt && !feeReceipts.has(r.receipt)),

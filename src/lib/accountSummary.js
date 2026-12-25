@@ -1,7 +1,11 @@
 // Month totals for Accounts (Budgets, Analytics P&L, Forecast), built from the
 // entries themselves so a category can never be missing from a list yet counted
 // in its total. Every function expects entries that are already confirmed.
-const monthOf = e => String(e.entry_date || '').slice(0, 7)
+
+// The day an entry counts on, everywhere in Accounts: income on the day the money
+// came in (payment date), expenses on their entry date.
+export const bookDate = e => String((e.type === 'Income' ? e.payment_date || e.entry_date : e.entry_date) || '').slice(0, 10)
+const monthOf = e => bookDate(e).slice(0, 7)
 const catOf = e => e.category || 'Other'
 const sum = map => Object.values(map).reduce((s, v) => s + v, 0)
 

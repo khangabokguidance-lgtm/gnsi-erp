@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { previousMonth, monthTotals, compareRows, budgetCategories, cleanBudgets, budgetVsActual, allocateRecurring } from '../src/lib/accountSummary.js'
+import { bookDate, previousMonth, monthTotals, compareRows, budgetCategories, cleanBudgets, budgetVsActual, allocateRecurring } from '../src/lib/accountSummary.js'
 
 const x = (entry_date, category, amount, type = 'Expense') => ({ entry_date, category, amount, type })
 const entries = [
@@ -44,4 +44,13 @@ test('two recurring items in one category do not both claim the same payment', (
   const r = allocateRecurring(t, [x('2027-01-01', 'Rent', 1000)])
   assert.deepEqual(r.map(i => [i.id, i.loggedTotal, i.outstanding, i.isLogged]), [[1, 1000, 0, true], [2, 0, 400, false]])
   assert.equal(allocateRecurring([t[1]], [x('2027-01-01', 'Rent', 1500)])[0].loggedTotal, 1500)
+})
+
+test('income counts on the day it was paid, expenses on their entry date', () => {
+  const late = { ...x('2027-01-02', 'Fees', 300, 'Income'), payment_date: '2026-12-31' }
+  assert.equal(bookDate(late), '2026-12-31')
+  assert.equal(bookDate({ ...late, payment_date: null }), '2027-01-02')
+  assert.equal(bookDate({ ...late, type: 'Expense' }), '2027-01-02')
+  assert.equal(monthTotals([late], '2026-12').totalIncome, 300)
+  assert.equal(monthTotals([late], '2027-01').totalIncome, 0)
 })

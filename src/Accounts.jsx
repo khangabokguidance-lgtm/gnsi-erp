@@ -19,7 +19,7 @@ import { printAccountVoucher } from './premiumReceipt'
 import TodayIncomeBreakdown from './TodayIncomeBreakdown'
 import TodayExpenseBreakdown from './TodayExpenseBreakdown'
 import { accountTypes, autoAccountType } from './lib/accountTypes'
-import { previousMonth, monthTotals, compareRows, budgetCategories, cleanBudgets, budgetVsActual, allocateRecurring } from './lib/accountSummary'
+import { bookDate, previousMonth, monthTotals, compareRows, budgetCategories, cleanBudgets, budgetVsActual, allocateRecurring } from './lib/accountSummary'
 import IncomeExpenditureRegister from './IncomeExpenditureRegister'
 import ExpenditureControls from './ExpenditureControls'
 import { CONTROL_DEFAULTS, EXPENSE_HEADS, isDigitalMode, validateExpenseRow, natureOf, NATURES, entryCategoryChoices, reasonProblems, isGenericText, isPlaceholderName, suggestHead, categoryKey } from './lib/expenditureRules'
@@ -526,10 +526,6 @@ function Accounts({role,userId}){
   // staff list — powers the Voucher Head "who takes it" field
   const [staffList,   setStaffList]   = useState([])
   const [staffLoaded, setStaffLoaded] = useState(false)
-
-  // AI insights
-  const [insights,  setInsights]  = useState('')
-  const [loadingAI, setLoadingAI] = useState(false)
 
   // P&L modal
   const [showPL,  setShowPL]  = useState(false)
@@ -1089,9 +1085,11 @@ function Accounts({role,userId}){
     // reopened). Checked here rather than only at insert time so an edit
     // that MOVES an entry INTO a locked month is caught too.
     // …and an edit that moves an entry OUT of a closed month (its original date) is blocked too.
-    const lockedRow=rows.find(r=>isMonthLocked(r.account_type,r.entry_date))||(editEntry&&isMonthLocked(acctOf(editEntry),editEntry.entry_date)?{account_type:acctOf(editEntry),entry_date:editEntry.entry_date}:null)
+    // Both dates count: totals go by the payment date, the entry itself by its entry date.
+    const lockedDate=e=>[e.entry_date,bookDate(e)].find(d=>isMonthLocked(acctOf(e),d))
+    const lockedRow=[...rows,editEntry].filter(Boolean).map(e=>({account_type:acctOf(e),date:lockedDate(e)})).find(l=>l.date)
     if(lockedRow){
-      alert(`${monthKey(lockedRow.entry_date)} is closed for ${lockedRow.account_type}. Ask an admin to reopen that month before adding or editing entries in it.`)
+      alert(`${monthKey(lockedRow.date)} is closed for ${lockedRow.account_type}. Ask an admin to reopen that month before adding or editing entries in it.`)
       return
     }
     setSaving(true)
@@ -1510,9 +1508,9 @@ function Accounts({role,userId}){
     fetchMonthLocks()
     // Record the closing balance snapshot at the moment of closing, so a
     // later month's opening balance can be checked against it.
-    const monthEntries=entries.filter(e=>acctOf(e)===accountType&&isConfirmed(e)&&monthKey(e.entry_date)<=monthStr)
+    const monthEntries=entries.filter(e=>acctOf(e)===accountType&&isConfirmed(e)&&monthKey(bookDate(e))<=monthStr)
     const closingBalance=monthEntries.reduce((s,e)=>s+(e.type==='Income'?Number(e.amount):-Number(e.amount)),0)
-    const priorMonthEntries=entries.filter(e=>acctOf(e)===accountType&&isConfirmed(e)&&monthKey(e.entry_date)<monthStr)
+    const priorMonthEntries=entries.filter(e=>acctOf(e)===accountType&&isConfirmed(e)&&monthKey(bookDate(e))<monthStr)
     const openingBalance=priorMonthEntries.reduce((s,e)=>s+(e.type==='Income'?Number(e.amount):-Number(e.amount)),0)
     await supabase.from('month_opening_balances').upsert({account_type:accountType,month:monthStr,opening_balance:openingBalance,closing_balance:closingBalance},{onConflict:'account_type,month'})
     fetchOpeningBalances()
@@ -1553,7 +1551,7 @@ function Accounts({role,userId}){
   const csvCell=(v)=>`"${String(v??'').replace(/"/g,'""')}"`
   const exportCSV=async()=>{
     const header=['Date','Type','Category','Amount','Mode','Account','Voucher Head','Status','Note']
-    const rows_=filteredEntries.map(e=>[e.entry_date,e.type,e.category,e.amount,e.payment_mode,e.account_type||'Cash A/c',e.voucher_head||'',e.status||'Confirmed',e.note||''])
+    const rows_=filteredEntries.map(e=>[bookDate(e),e.type,e.category,e.amount,e.payment_mode,e.account_type||'Cash A/c',e.voucher_head||'',e.status||'Confirmed',e.note||''])
     const csv=[header,...rows_].map(r=>r.map(csvCell).join(',')).join('\n')
     const blob=new Blob([csv],{type:'text/csv'}),url=URL.createObjectURL(blob)
     const a=Object.assign(document.createElement('a'),{href:url,download:'accounts.csv'})
@@ -1893,7 +1891,7 @@ function Accounts({role,userId}){
       autoTable(doc,{
         startY:y,
         head:[['#','Date','Type','Category','Account','Mode','Voucher Head','Particulars / Note','Entered By','Receipt','Status','Amount']],
-        body:entriesData.map((e,i)=>[i+1,e.entry_date,e.type,e.category,e.account_type||'Cash A/c',e.payment_mode,e.voucher_head||'-',e.note||'-',e.added_by||e.edited_by||'admin',e.receipt_url?'Yes':'No',e.status||'Confirmed',`${e.type==='Income'?'+':'-'} ${fmtPdf(e.amount)}`]),
+        body:entriesData.map((e,i)=>[i+1,bookDate(e),e.type,e.category,e.account_type||'Cash A/c',e.payment_mode,e.voucher_head||'-',e.note||'-',e.added_by||e.edited_by||'admin',e.receipt_url?'Yes':'No',e.status||'Confirmed',`${e.type==='Income'?'+':'-'} ${fmtPdf(e.amount)}`]),
         ...PDF_TABLE_STYLES,
         bodyStyles:{...PDF_TABLE_STYLES.bodyStyles,fontSize:7.5},
         columnStyles:{0:{cellWidth:20},7:{cellWidth:110},11:{halign:'right'}},
@@ -2004,7 +2002,7 @@ function Accounts({role,userId}){
         })),
       })
       const dataRows=entriesData.map((e,i)=>new TableRow({
-        children:[String(i+1),e.entry_date,e.type,e.category,e.account_type||'Cash A/c',e.payment_mode,e.voucher_head||'-',e.note||'-',e.added_by||e.edited_by||'admin',e.receipt_url?'Yes':'No',e.status||'Confirmed',`${e.type==='Income'?'+':'-'} ${fmt(e.amount)}`]
+        children:[String(i+1),bookDate(e),e.type,e.category,e.account_type||'Cash A/c',e.payment_mode,e.voucher_head||'-',e.note||'-',e.added_by||e.edited_by||'admin',e.receipt_url?'Yes':'No',e.status||'Confirmed',`${e.type==='Income'?'+':'-'} ${fmt(e.amount)}`]
           .map((val,ci)=>new TableCell({
             shading:i%2===1?{type:ShadingType.CLEAR,fill:'F8FAFC'}:undefined,
             children:[new Paragraph({
@@ -2094,7 +2092,7 @@ function Accounts({role,userId}){
       wsData.push(['#','Date','Type','Category','Account','Mode','Voucher Head','Particulars / Note','Entered By','Receipt','Status','Amount'])
       const firstDataRowIdx=wsData.length
       entriesData.forEach((e,i)=>{
-        wsData.push([i+1,e.entry_date,e.type,e.category,e.account_type||'Cash A/c',e.payment_mode,e.voucher_head||'-',e.note||'-',e.added_by||e.edited_by||'admin',e.receipt_url?'Yes':'No',e.status||'Confirmed',e.type==='Income'?Number(e.amount):-Number(e.amount)])
+        wsData.push([i+1,bookDate(e),e.type,e.category,e.account_type||'Cash A/c',e.payment_mode,e.voucher_head||'-',e.note||'-',e.added_by||e.edited_by||'admin',e.receipt_url?'Yes':'No',e.status||'Confirmed',e.type==='Income'?Number(e.amount):-Number(e.amount)])
       })
       const lastDataRowIdx=wsData.length-1
       wsData.push(['','','','','','','','','','','NET TOTAL',totalsData.net])
@@ -2164,23 +2162,6 @@ function Accounts({role,userId}){
     setBusy('')
   }
 
-  // PHASE 1 FIX: AI insights routed through /api/ai-insights serverless function
-  const getInsights=async()=>{
-    setLoadingAI(true);setInsights('')
-    const summary={totalIncome,totalExpense,netBalance:totalIncome-totalExpense,pendingCount,
-      topExpenseCategories:categoryData.filter(c=>c.type==='Expense').slice(0,3),
-      monthlyTrend:monthlyData.slice(-3),
-      budgetAlerts:Object.entries(budgets).filter(([cat,limit])=>limit>0&&(monthlyExpenses[cat]||0)>limit).map(([cat])=>cat),
-    }
-    try{
-      const res=await fetch('/api/ai-insights',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({summary})})
-      const data=await res.json()
-      setInsights(data.content?.[0]?.text||'No insights available.')
-    }catch{setInsights('Failed to load AI insights.')}
-    setLoadingAI(false)
-  }
-
   const toggleSort=(field)=>{if(sortField===field)setSortDir(d=>d==='asc'?'desc':'asc');else{setSortField(field);setSortDir('asc')};setPage(1)}
   const sortArrow=(field)=>sortField===field?(sortDir==='asc'?' ▲':' ▼'):''
 
@@ -2191,12 +2172,12 @@ function Accounts({role,userId}){
       if(modeFilter!=='All'&&item.payment_mode!==modeFilter)return false
       if(statusFilter!=='All'&&(item.status||'Confirmed')!==statusFilter)return false
       if(acctFilter!=='All'&&acctOf(item)!==acctFilter)return false
-      if(dateFrom&&item.entry_date<dateFrom)return false
-      if(dateTo&&item.entry_date>dateTo)return false
+      if(dateFrom&&bookDate(item)<dateFrom)return false
+      if(dateTo&&bookDate(item)>dateTo)return false
       const q=search.toLowerCase()
       return(item.category||'').toLowerCase().includes(q)||(item.payment_mode||'').toLowerCase().includes(q)||(item.note||'').toLowerCase().includes(q)||(item.type||'').toLowerCase().includes(q)||(item.voucher_head||'').toLowerCase().includes(q)
     })
-    return[...list].sort((a,b)=>{let av=a[sortField],bv=b[sortField];if(sortField==='amount'){av=Number(av);bv=Number(bv)};if(av<bv)return sortDir==='asc'?-1:1;if(av>bv)return sortDir==='asc'?1:-1;return 0})
+    return[...list].sort((a,b)=>{let av=sortField==='entry_date'?bookDate(a):a[sortField],bv=sortField==='entry_date'?bookDate(b):b[sortField];if(sortField==='amount'){av=Number(av);bv=Number(bv)};if(av<bv)return sortDir==='asc'?-1:1;if(av>bv)return sortDir==='asc'?1:-1;return 0})
   },[entries,search,typeFilter,modeFilter,statusFilter,acctFilter,dateFrom,dateTo,sortField,sortDir])
 
   // ── Report Generator memos ───────────────────────────────────────────────
@@ -2216,13 +2197,13 @@ function Accounts({role,userId}){
       if(rptAccount!=='All'&&acctOf(item)!==rptAccount)return false
       if(rptStatus!=='All'&&(item.status||'Confirmed')!==rptStatus)return false
       if(rptVoucherHead&&!(item.voucher_head||'').toLowerCase().includes(rptVoucherHead.toLowerCase()))return false
-      if(rptDateFrom&&item.entry_date<rptDateFrom)return false
-      if(rptDateTo&&item.entry_date>rptDateTo)return false
+      if(rptDateFrom&&bookDate(item)<rptDateFrom)return false
+      if(rptDateTo&&bookDate(item)>rptDateTo)return false
       const q=rptSearch.toLowerCase()
       if(!q)return true
       return(item.category||'').toLowerCase().includes(q)||(item.note||'').toLowerCase().includes(q)||(item.voucher_head||'').toLowerCase().includes(q)
     })
-    return [...list].sort((a,b)=>a.entry_date<b.entry_date?-1:a.entry_date>b.entry_date?1:0)
+    return [...list].sort((a,b)=>bookDate(a)<bookDate(b)?-1:bookDate(a)>bookDate(b)?1:0)
   },[entries,rptType,rptCategory,rptMode,rptAccount,rptStatus,rptVoucherHead,rptSearch,rptDateFrom,rptDateTo])
 
   const reportTotals = useMemo(()=>{
@@ -2237,7 +2218,7 @@ function Accounts({role,userId}){
   const reportByDate = useMemo(()=>{
     const map = {}
     for(const e of reportEntries){
-      const d = e.entry_date
+      const d = bookDate(e)
       if(!map[d]) map[d] = { date:d, income:0, expense:0, entries:[] }
       if(e.type==='Income') map[d].income += Number(e.amount)
       else if(e.type==='Expense') map[d].expense += Number(e.amount)
@@ -2261,7 +2242,7 @@ function Accounts({role,userId}){
   const allEntriesByCategory = useMemo(()=>byTypeCategory(entries.filter(isConfirmed)),[entries])
 
   const sortedAllEntries = useMemo(
-    ()=>entries.filter(isConfirmed).sort((a,b)=>a.entry_date<b.entry_date?-1:a.entry_date>b.entry_date?1:0),
+    ()=>entries.filter(isConfirmed).sort((a,b)=>bookDate(a)<bookDate(b)?-1:bookDate(a)>bookDate(b)?1:0),
     [entries]
   )
 
@@ -2301,8 +2282,8 @@ function Accounts({role,userId}){
 
   const weeklyEntries = useMemo(()=>{
     return entries
-      .filter(e=>isConfirmed(e)&&e.entry_date>=weeklyRange.from&&e.entry_date<=weeklyRange.to)
-      .sort((a,b)=>a.entry_date<b.entry_date?-1:a.entry_date>b.entry_date?1:0)
+      .filter(e=>isConfirmed(e)&&bookDate(e)>=weeklyRange.from&&bookDate(e)<=weeklyRange.to)
+      .sort((a,b)=>bookDate(a)<bookDate(b)?-1:bookDate(a)>bookDate(b)?1:0)
   },[entries,weeklyRange])
 
   const weeklyTotals = useMemo(()=>{
@@ -2389,8 +2370,8 @@ function Accounts({role,userId}){
   // Reports tab's date range each time.
   const monthlyRptEntries = useMemo(()=>{
     return entries
-      .filter(e=>isConfirmed(e)&&monthKey(e.entry_date)===monthlyRptMonth)
-      .sort((a,b)=>a.entry_date<b.entry_date?-1:a.entry_date>b.entry_date?1:0)
+      .filter(e=>isConfirmed(e)&&monthKey(bookDate(e))===monthlyRptMonth)
+      .sort((a,b)=>bookDate(a)<bookDate(b)?-1:bookDate(a)>bookDate(b)?1:0)
   },[entries,monthlyRptMonth])
 
   const monthlyRptTotals = useMemo(()=>{
@@ -2512,13 +2493,13 @@ function Accounts({role,userId}){
     entries.filter(e=>e.type==='Income'&&isConfirmed(e)&&e.payer_id).forEach(e=>{
       if(!map[e.payer_id])map[e.payer_id]={payer_id:e.payer_id,total:0,count:0,lastDate:null,entries:[]}
       map[e.payer_id].total+=Number(e.amount);map[e.payer_id].count+=1
-      if(!map[e.payer_id].lastDate||e.entry_date>map[e.payer_id].lastDate)map[e.payer_id].lastDate=e.entry_date
+      if(!map[e.payer_id].lastDate||bookDate(e)>map[e.payer_id].lastDate)map[e.payer_id].lastDate=bookDate(e)
       map[e.payer_id].entries.push(e)
     })
     return Object.values(map).map(p=>({
       ...p,
       payerName:payers.find(x=>x.id===p.payer_id)?.name||'Unknown payer',
-      entries:p.entries.sort((a,b)=>b.entry_date<a.entry_date?-1:b.entry_date>a.entry_date?1:0),
+      entries:p.entries.sort((a,b)=>bookDate(b)<bookDate(a)?-1:bookDate(b)>bookDate(a)?1:0),
     })).sort((a,b)=>b.total-a.total)
   },[entries,payers])
 
@@ -2530,11 +2511,11 @@ function Accounts({role,userId}){
       const cat=e.category||'Uncategorized'
       if(!map[cat])map[cat]={category:cat,total:0,count:0,lastDate:null}
       map[cat].total+=Number(e.amount);map[cat].count+=1
-      if(!map[cat].lastDate||e.entry_date>map[cat].lastDate)map[cat].lastDate=e.entry_date
+      if(!map[cat].lastDate||bookDate(e)>map[cat].lastDate)map[cat].lastDate=bookDate(e)
     })
     const thisMonthStr=today.slice(0,7)
     return Object.values(map).map(c=>{
-      const monthTotal=entries.filter(e=>e.type==='Income'&&isConfirmed(e)&&(e.category||'Uncategorized')===c.category&&monthKey(e.entry_date)===thisMonthStr).reduce((s,e)=>s+Number(e.amount),0)
+      const monthTotal=entries.filter(e=>e.type==='Income'&&isConfirmed(e)&&(e.category||'Uncategorized')===c.category&&monthKey(bookDate(e))===thisMonthStr).reduce((s,e)=>s+Number(e.amount),0)
       const target=incTargets.find(t=>t.category===c.category)?.target_amount||0
       return {...c,monthTotal,target,pctOfTarget:target>0?(monthTotal/target)*100:null}
     }).sort((a,b)=>b.total-a.total)
@@ -2588,7 +2569,7 @@ function Accounts({role,userId}){
 
   // ACTUAL PAYMENT DATE FIX: resolves which date field the Daily register filters/groups by
   const getDailyDate = useCallback((e)=>{
-    if(dailyTypeFilter==='Income'&&dailyDateMode==='payment')return e.payment_date||e.entry_date
+    if(dailyTypeFilter==='Income'&&dailyDateMode==='payment')return bookDate(e)
     return e.entry_date
   },[dailyTypeFilter,dailyDateMode])
 
@@ -2629,7 +2610,7 @@ function Accounts({role,userId}){
   // above; an uncleared entry hasn't actually moved money yet, so it
   // shouldn't shift a running account balance.
   const runningBalanceMap=useMemo(()=>{
-    const sorted=[...entries].filter(e=>(e.status||'Confirmed')==='Confirmed').sort((a,b)=>a.entry_date<b.entry_date?-1:a.entry_date>b.entry_date?1:0)
+    const sorted=[...entries].filter(e=>(e.status||'Confirmed')==='Confirmed').sort((a,b)=>bookDate(a)<bookDate(b)?-1:bookDate(a)>bookDate(b)?1:0)
     let balance=0;const map={}
     sorted.forEach(e=>{balance+=e.type==='Income'?Number(e.amount):-Number(e.amount);map[e.id]=balance})
     return map
@@ -2676,10 +2657,10 @@ function Accounts({role,userId}){
   // same "Confirmed only" rule everywhere, filtered or not.
   const totalIncome     = entries.filter(e=>isConfirmed(e)&&e.type==='Income').reduce((s,e)=>s+Number(e.amount),0)
   const totalExpense    = entries.filter(e=>isConfirmed(e)&&e.type==='Expense').reduce((s,e)=>s+Number(e.amount),0)
-  const todayIncome     = entries.filter(e=>isConfirmed(e)&&e.type==='Income'&&e.entry_date===today).reduce((s,e)=>s+Number(e.amount),0)
+  const todayIncome     = entries.filter(e=>isConfirmed(e)&&e.type==='Income'&&bookDate(e)===today).reduce((s,e)=>s+Number(e.amount),0)
   const todayExpense    = entries.filter(e=>isConfirmed(e)&&e.type==='Expense'&&e.entry_date===today).reduce((s,e)=>s+Number(e.amount),0)
   const todayNet        = todayIncome-todayExpense
-  const todayCount      = entries.filter(e=>e.entry_date===today).length
+  const todayCount      = entries.filter(e=>bookDate(e)===today).length
   const isFiltered      = dateFrom||dateTo||typeFilter!=='All'||modeFilter!=='All'||statusFilter!=='All'||acctFilter!=='All'||search
 
   // BUGFIX (audit): surfaces any entry whose status is neither 'Confirmed',
@@ -2699,7 +2680,7 @@ function Accounts({role,userId}){
 
   const monthlyData=useMemo(()=>{
     const map={}
-    entries.filter(e=>(e.status||'Confirmed')==='Confirmed').forEach(e=>{const m=monthKey(e.entry_date);if(!m)return;if(!map[m])map[m]={month:m,Income:0,Expense:0};map[m][e.type]+=Number(e.amount)})
+    entries.filter(e=>(e.status||'Confirmed')==='Confirmed').forEach(e=>{const m=monthKey(bookDate(e));if(!m)return;if(!map[m])map[m]={month:m,Income:0,Expense:0};map[m][e.type]+=Number(e.amount)})
     return Object.values(map).sort((a,b)=>a.month.localeCompare(b.month)).slice(-12)
   },[entries])
 
@@ -2730,17 +2711,17 @@ function Accounts({role,userId}){
     const passesAdv=(e)=>(plAccountType==='All'||acctOf(e)===plAccountType)&&(plPaymentMode==='All'||e.payment_mode===plPaymentMode)&&(plStatus==='All'||plStatus==='Confirmed'?isConfirmed(e):e.status===plStatus)
     let thisM,prevM
     if(plRangeMode==='range'&&plDateFrom&&plDateTo){
-      thisM=entries.filter(e=>e.entry_date>=plDateFrom&&e.entry_date<=plDateTo&&passesAdv(e))
+      thisM=entries.filter(e=>bookDate(e)>=plDateFrom&&bookDate(e)<=plDateTo&&passesAdv(e))
       // previous period = equal-length window immediately preceding the selected range
       const from=new Date(plDateFrom+'T00:00:00'),to=new Date(plDateTo+'T00:00:00')
       const days=Math.round((to-from)/86400000)+1
       const prevTo=new Date(from);prevTo.setDate(prevTo.getDate()-1)
       const prevFrom=new Date(prevTo);prevFrom.setDate(prevFrom.getDate()-(days-1))
       const toKey=(d)=>d.toLocaleDateString('en-CA')
-      prevM=entries.filter(e=>e.entry_date>=toKey(prevFrom)&&e.entry_date<=toKey(prevTo)&&passesAdv(e))
+      prevM=entries.filter(e=>bookDate(e)>=toKey(prevFrom)&&bookDate(e)<=toKey(prevTo)&&passesAdv(e))
     }else{
-      thisM=entries.filter(e=>(e.entry_date||'').startsWith(plMonth)&&passesAdv(e))
-      prevM=(()=>{const[y,m]=plMonth.split('-').map(Number);const d=new Date(y,m-2,1);const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;return entries.filter(e=>(e.entry_date||'').startsWith(key)&&passesAdv(e))})()
+      thisM=entries.filter(e=>bookDate(e).startsWith(plMonth)&&passesAdv(e))
+      prevM=(()=>{const[y,m]=plMonth.split('-').map(Number);const d=new Date(y,m-2,1);const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;return entries.filter(e=>bookDate(e).startsWith(key)&&passesAdv(e))})()
     }
     const sumBy=(arr,type)=>{const map={};arr.filter(e=>e.type===type).forEach(e=>{map[e.category]=(map[e.category]||0)+Number(e.amount)});return map}
     const thisInc=sumBy(thisM,'Income'),thisExp=sumBy(thisM,'Expense'),prevInc=sumBy(prevM,'Income'),prevExp=sumBy(prevM,'Expense')
@@ -2764,7 +2745,7 @@ function Accounts({role,userId}){
   const plDatewise=useMemo(()=>{
     const map={}
     for(const e of plData.thisMEntries){
-      const d=e.entry_date
+      const d=bookDate(e)
       if(!map[d])map[d]={date:d,income:0,expense:0}
       if(e.type==='Income')map[d].income+=Number(e.amount)
       else if(e.type==='Expense')map[d].expense+=Number(e.amount)
@@ -2818,13 +2799,13 @@ function Accounts({role,userId}){
   //      expense, based on the trailing 3-6 months' average.
   const recurringForecast = useMemo(()=>{
     if(!isAdmin||recurringTemplates.length===0)return[]
-    const thisMonthEntries=entries.filter(e=>isConfirmed(e)&&monthKey(e.entry_date)===thisMonth)
+    const thisMonthEntries=entries.filter(e=>isConfirmed(e)&&monthKey(bookDate(e))===thisMonth)
     return allocateRecurring(recurringTemplates,thisMonthEntries)
   },[isAdmin,recurringTemplates,entries,thisMonth])
 
   const monthEndProjection = useMemo(()=>{
     if(!isAdmin)return null
-    const thisMonthEntries=entries.filter(e=>isConfirmed(e)&&monthKey(e.entry_date)===thisMonth)
+    const thisMonthEntries=entries.filter(e=>isConfirmed(e)&&monthKey(bookDate(e))===thisMonth)
     const incomeSoFar=thisMonthEntries.filter(e=>e.type==='Income').reduce((s,e)=>s+Number(e.amount),0)
     const expenseSoFar=thisMonthEntries.filter(e=>e.type==='Expense').reduce((s,e)=>s+Number(e.amount),0)
     const outstandingIncome=recurringForecast.filter(t=>t.type==='Income').reduce((s,t)=>s+t.outstanding,0)
@@ -2849,7 +2830,7 @@ function Accounts({role,userId}){
       return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`
     })
     const monthlyTotals=trailing.map(mk=>{
-      const monthEntries=entries.filter(e=>isConfirmed(e)&&monthKey(e.entry_date)===mk)
+      const monthEntries=entries.filter(e=>isConfirmed(e)&&monthKey(bookDate(e))===mk)
       return {
         month:mk,
         income:monthEntries.filter(e=>e.type==='Income').reduce((s,e)=>s+Number(e.amount),0),
@@ -2883,8 +2864,8 @@ function Accounts({role,userId}){
   // newest first — powers the checklist in the Reconciliation tab
   const reconEntries = useMemo(()=>{
     if(!isAdmin)return[]
-    return entries.filter(e=>acctOf(e)===reconAcctType&&isConfirmed(e)&&monthKey(e.entry_date)===thisMonth)
-      .sort((a,b)=>b.entry_date<a.entry_date?-1:b.entry_date>a.entry_date?1:0)
+    return entries.filter(e=>acctOf(e)===reconAcctType&&isConfirmed(e)&&monthKey(bookDate(e))===thisMonth)
+      .sort((a,b)=>bookDate(b)<bookDate(a)?-1:bookDate(b)>bookDate(a)?1:0)
   },[isAdmin,entries,reconAcctType,thisMonth])
 
   // Every account type × the last 12 months, each flagged locked/open, so
@@ -4124,7 +4105,7 @@ body:has(.ac-bottom){padding-bottom:76px}
               <tbody>
                 {reportEntries.slice(0,8).map((e,i)=>(
                   <tr key={i} style={{borderBottom:'1px solid #f3f0e8'}}>
-                    <td style={tdS}>{e.entry_date}</td>
+                    <td style={tdS}>{bookDate(e)}</td>
                     <td style={tdS}><span style={{padding:'2px 8px',borderRadius:999,fontSize:11,fontWeight:600,backgroundColor:e.type==='Income'?'#dcfce7':'#fee2e2',color:e.type==='Income'?'#16a34a':'#dc2626'}}>{e.type}</span></td>
                     <td style={{...tdS,color:'#14213d',fontWeight:500}}>{e.category}</td>
                     <td style={tdS}>{e.account_type||'Cash A/c'}</td>
@@ -4146,13 +4127,6 @@ body:has(.ac-bottom){padding-bottom:76px}
     {activeTab==='analytics'&&(
       <div>
         {flowSwitch}
-        <div style={{backgroundColor:'#eef2f9',borderRadius:16,padding: isMobile ? 14 : 20,marginBottom:24,borderLeft:'4px solid #1e3a6e'}}>
-          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:insights?12:0,flexWrap:'wrap',gap:10}}>
-            <h3 style={{fontSize: isMobile ? 14 : 16,fontWeight:600,color:'#1e3a6e',margin:0}}>🤖 AI Financial Insights</h3>
-            <button onClick={getInsights} disabled={loadingAI} style={{backgroundColor:'#1e3a6e',color:'white',border:'none',borderRadius:8,padding:'8px 16px',fontWeight:600,cursor:loadingAI?'not-allowed':'pointer',fontSize:13}}>{loadingAI?'⏳ Analysing…':'✨ Get Insights'}</button>
-          </div>
-          {insights&&<div style={{fontSize:14,color:'#1e3a6e',lineHeight:1.7,whiteSpace:'pre-wrap'}}>{insights}</div>}
-        </div>
         <div style={{display:'grid',gridTemplateColumns:chartGridCols,gap:20,marginBottom:20}}>
           <div style={chartCard}><h3 style={chartTitle}>Monthly Income vs Expense</h3><ResponsiveContainer width="100%" height={isMobile?200:250}><BarChart data={monthlyChart}><CartesianGrid strokeDasharray="3 3" stroke="#f3f0e8"/><XAxis dataKey="month" tick={{fontSize:10}}/><YAxis tick={{fontSize:10}} tickFormatter={v=>`₹${(v/1000).toFixed(0)}k`}/><Tooltip formatter={v=>fmt(v)}/><Legend/><Bar dataKey="Income" fill="#16a34a" radius={[4,4,0,0]}/><Bar dataKey="Expense" fill="#dc2626" radius={[4,4,0,0]}/></BarChart></ResponsiveContainer></div>
           <div style={chartCard}><h3 style={chartTitle}>Net Balance Trend</h3><ResponsiveContainer width="100%" height={isMobile?200:250}><LineChart data={monthlyData.map(m=>({...m,Net:m.Income-m.Expense}))}><CartesianGrid strokeDasharray="3 3" stroke="#f3f0e8"/><XAxis dataKey="month" tick={{fontSize:10}}/><YAxis tick={{fontSize:10}} tickFormatter={v=>`₹${(v/1000).toFixed(0)}k`}/><Tooltip formatter={v=>fmt(v)}/><Line dataKey="Net" stroke="#1e3a6e" strokeWidth={2} dot={{r:4}}/></LineChart></ResponsiveContainer></div>
@@ -4634,7 +4608,7 @@ body:has(.ac-bottom){padding-bottom:76px}
               {reconEntries.map(e=>(
                 <label key={e.id} style={{display:'flex',alignItems:'center',gap:10,padding:'9px 4px',borderBottom:'1px solid #faf8f3',letterSpacing:'normal',cursor:reconBusyId===e.id?'wait':'pointer',opacity:reconBusyId===e.id?0.6:1}}>
                   <input type="checkbox" checked={!!e.reconciled} disabled={reconBusyId===e.id} onChange={()=>toggleReconciled(e)}/>
-                  <span style={{fontSize:12,color:'#5d6b82',minWidth:80}}>{e.entry_date}</span>
+                  <span style={{fontSize:12,color:'#5d6b82',minWidth:80}}>{bookDate(e)}</span>
                   <span style={{fontSize:12,color:'#14213d',flex:1,minWidth:0,whiteSpace:isMobile?'normal':'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{e.category}{e.note?` — ${e.note}`:''}</span>
                   <strong style={{fontSize:13,color:e.type==='Income'?'#16a34a':'#dc2626',flexShrink:0}}>{e.type==='Income'?'+':'−'}{fmt(e.amount)}</strong>
                 </label>
@@ -4830,7 +4804,7 @@ body:has(.ac-bottom){padding-bottom:76px}
                 const expanded=catAllIncDrilldown===c.category
                 const pct=grandTotal>0?(c.total/grandTotal)*100:0
                 const color=CHART_COLORS[idx%CHART_COLORS.length]
-                const catEntries=expanded?entries.filter(e=>e.type==='Income'&&isConfirmed(e)&&(e.category||'Uncategorized')===c.category).sort((a,b)=>b.entry_date<a.entry_date?-1:b.entry_date>a.entry_date?1:0):[]
+                const catEntries=expanded?entries.filter(e=>e.type==='Income'&&isConfirmed(e)&&(e.category||'Uncategorized')===c.category).sort((a,b)=>bookDate(b)<bookDate(a)?-1:bookDate(b)>bookDate(a)?1:0):[]
                 const editingTarget=editIncTarget===c.category
                 return (
                   <div key={c.category} style={{border:'1px solid #f3f0e8',borderRadius:10,overflow:'hidden',backgroundColor:expanded?'#fafbfc':'white',transition:'background-color 0.2s ease',gridColumn: expanded&&!isMobile?'1 / -1':undefined}}>
@@ -4883,7 +4857,7 @@ body:has(.ac-bottom){padding-bottom:76px}
                         <div style={{display:'flex',flexDirection:'column',gap:0,marginTop:10}}>
                           {(showAllDrilldown.has(`inccat:${c.category}`)?catEntries:catEntries.slice(0,10)).map(e=>(
                             <div key={e.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'7px 0',fontSize:12,borderBottom:'1px solid #faf8f3'}}>
-                              <span style={{color:'#5d6b82'}}>{e.entry_date}{e.note?` — ${e.note}`:''}</span>
+                              <span style={{color:'#5d6b82'}}>{bookDate(e)}{e.note?` — ${e.note}`:''}</span>
                               <strong style={{color:'#16a34a',flexShrink:0,marginLeft:8}}>{fmt(e.amount)}</strong>
                             </div>
                           ))}
@@ -4924,7 +4898,7 @@ body:has(.ac-bottom){padding-bottom:76px}
                       <div style={{padding:'0 14px 12px',borderTop:'1px solid #faf8f3'}}>
                         {(showAllDrilldown.has(`payer:${p.payer_id}`)?p.entries:p.entries.slice(0,10)).map(e=>(
                           <div key={e.id} style={{display:'flex',justifyContent:'space-between',padding:'6px 0',fontSize:12,borderBottom:'1px solid #faf8f3'}}>
-                            <span style={{color:'#5d6b82'}}>{e.entry_date} · {e.category}{e.note?` — ${e.note}`:''}</span>
+                            <span style={{color:'#5d6b82'}}>{bookDate(e)} · {e.category}{e.note?` — ${e.note}`:''}</span>
                             <strong style={{color:'#16a34a'}}>{fmt(e.amount)}</strong>
                           </div>
                         ))}

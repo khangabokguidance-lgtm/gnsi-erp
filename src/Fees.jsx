@@ -1,5 +1,6 @@
 import { authFetch } from './apiFetch'
 import TodayIncomeBreakdown from './TodayIncomeBreakdown'
+import { bookDate } from './lib/accountSummary'
 import { supabase } from './supabase'
 import { razorpayEnabled, razorpayKeyId, whatsappEnabled, useSystemSettings } from './systemSettings'
 import { LedgerLink, LedgerButton } from './LedgerLinks'
@@ -1972,13 +1973,13 @@ function FeeDashboardTab({ students, adm_fee_collections, adm_flat_fees, adm_cou
   useEffect(() => {
     let cancelled = false
     const todayLocal = new Date().toLocaleDateString('en-CA')
-    supabase.from('accounts').select('amount,type,entry_date,status')
-      .eq('is_soft_deleted', false).eq('type', 'Income').eq('entry_date', todayLocal)
+    supabase.from('accounts').select('amount,type,entry_date,payment_date,status')
+      .eq('is_soft_deleted', false).eq('type', 'Income').or(`payment_date.eq.${todayLocal},entry_date.eq.${todayLocal}`)
       .then(({ data, error }) => {
         if (cancelled) return
         if (error) { console.error('todayAccountsIncome fetch error:', error.message); setTodayAccountsIncome(0); return }
         // Confirmed only (blank = legacy confirmed) — same rule as Accounts' Today's Income.
-        setTodayAccountsIncome((data || []).filter(r => r.status == null || r.status === '' || r.status === 'Confirmed').reduce((s, r) => s + (Number(r.amount) || 0), 0))
+        setTodayAccountsIncome((data || []).filter(r => bookDate(r) === todayLocal).filter(r => r.status == null || r.status === '' || r.status === 'Confirmed').reduce((s, r) => s + (Number(r.amount) || 0), 0))
       })
     return () => { cancelled = true }
   }, [])

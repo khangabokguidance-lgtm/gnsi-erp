@@ -9,6 +9,8 @@
 // Salary.jsx / Accounts.jsx so there is exactly one source of truth for
 // each figure.
 
+import { loadCashBookMonth } from './cashBookMonth'
+import { bookDate } from './lib/accountSummary'
 import React, { useEffect, useState, useCallback, useMemo } from 'react'
 import { supabase } from './supabase'
 import FaceEnroll, { FaceApprovalQueue, FaceEnrollReport } from './FaceEnroll'
@@ -21,7 +23,7 @@ import AdminControlCenter from './AdminControlCenter'
 import { SlipModal, buildSlipHTML as buildSalarySlipHTML, printSlip as printSalarySlip } from './Salary'
 import { tabHasSettings } from './premiumSettings'
 import { COLOR, FONT, RADIUS, SHADOW, ledger, Seal, injectLedgerGlobalStyles } from './ledgerTheme.jsx'
-import { useAttendanceRange, useAttendanceToday, classifyRows, computeDeductions, monthEnd, isPresentLike, normalizeStatus, STATUS_KEYS } from './attendanceData'
+import { useAttendanceRange, useAttendanceToday, classifyRows, computeDeductions, isPresentLike, normalizeStatus, STATUS_KEYS } from './attendanceData'
 
 const S = {
   page:  ledger.page,
@@ -2747,16 +2749,7 @@ function CashBookView() {
 
   const fetchRows = useCallback(async () => {
     setLoading(true)
-    // Same real-last-day-of-month math as attendanceData.js's monthEnd() —
-    // used here directly since this reads `accounts`, not
-    // staff_geo_attendance, so it isn't a useAttendanceRange consumer, but
-    // it shares the same date-range helper to avoid re-deriving it.
-    const { data, error } = await supabase
-      .from('accounts')
-      .select('*')
-      .gte('entry_date', `${month}-01`)
-      .lte('entry_date', monthEnd(month))
-      .order('entry_date', { ascending: false })
+    const { data, error } = await loadCashBookMonth(month)
     if (!error) setRows(data || [])
     setLoading(false)
   }, [month])
@@ -2801,7 +2794,7 @@ function CashBookView() {
             <tbody>
               {rows.map(r => (
                 <tr key={r.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                  <td style={S.td}>{fmtDate(r.entry_date)}</td>
+                  <td style={S.td}>{fmtDate(bookDate(r))}</td>
                   <td style={{ ...S.td, fontWeight: 700, color: r.type === 'Income' ? COLOR.sageDeep : COLOR.danger }}>{r.type}</td>
                   <td style={S.td}>{r.category}</td>
                   <td style={S.td}>{fmtRupee(r.amount)}</td>

@@ -6,6 +6,7 @@
 
 import { useMemo, useState } from 'react'
 import { rebrandReport } from './reportKit'
+import { bookDate } from './lib/accountSummary'
 import {
   BarChart, Bar, LineChart, Line, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Treemap
@@ -143,8 +144,8 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
       if (vhFilter && !(e.voucher_head || '').toLowerCase().includes(vhFilter.toLowerCase())) return false
       if (feeTypeFilter !== 'All' && parsed.feeType !== feeTypeFilter) return false
       if (feeMonthFilter !== 'All' && parsed.feeMonth !== feeMonthFilter) return false
-      if (dateFrom && e.entry_date < dateFrom) return false
-      if (dateTo && e.entry_date > dateTo) return false
+      if (dateFrom && bookDate(e) < dateFrom) return false
+      if (dateTo && bookDate(e) > dateTo) return false
       return true
     })
   }, [incomeEntries, catFilter, modeFilter, acctFilter, statusFilter, vhFilter, feeTypeFilter, feeMonthFilter, dateFrom, dateTo])
@@ -156,9 +157,9 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
   const isFiltered     = catFilter!=='All'||modeFilter!=='All'||acctFilter!=='All'||statusFilter!=='All'||vhFilter||feeTypeFilter!=='All'||feeMonthFilter!=='All'||dateFrom||dateTo
 
   // ── today ─────────────────────────────────────────────────────────────
-  const todayIncome = incomeEntries.filter(e => e.entry_date === today).reduce((s,e) => s + Number(e.amount), 0)
+  const todayIncome = incomeEntries.filter(e => bookDate(e) === today).reduce((s,e) => s + Number(e.amount), 0)
   const thisMonth   = today.slice(0,7)
-  const monthIncome = incomeEntries.filter(e => monthKey(e.entry_date) === thisMonth).reduce((s,e) => s + Number(e.amount), 0)
+  const monthIncome = incomeEntries.filter(e => monthKey(bookDate(e)) === thisMonth).reduce((s,e) => s + Number(e.amount), 0)
 
   // ── Last 7 Days — always-visible default view, independent of the
   // dateFrom/dateTo filters above (which default to empty/all-time). Same
@@ -179,8 +180,8 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
 
   const last7Entries = useMemo(
     () => incomeEntries
-      .filter(e => e.entry_date >= last7Range.from && e.entry_date <= last7Range.to)
-      .sort((a, b) => (a.entry_date < b.entry_date ? -1 : a.entry_date > b.entry_date ? 1 : 0)),
+      .filter(e => bookDate(e) >= last7Range.from && bookDate(e) <= last7Range.to)
+      .sort((a, b) => (bookDate(a) < bookDate(b) ? -1 : bookDate(a) > bookDate(b) ? 1 : 0)),
     [incomeEntries, last7Range]
   )
   const last7Total = last7Entries.reduce((s, e) => s + Number(e.amount || 0), 0)
@@ -191,7 +192,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
     const w = window.open('', '_blank')
     if (!w) return
     const rows = last7Entries.map((e, i) =>
-      `<tr><td>${i + 1}</td><td style="font-size:11px;color:#888">${e.entry_date}</td><td>${e.category || '—'}</td><td>${(e.note || '').replace(/</g, '&lt;')}</td><td>${e.payment_mode || ''}</td><td style="text-align:right;font-weight:600">${fmt(e.amount)}</td></tr>`
+      `<tr><td>${i + 1}</td><td style="font-size:11px;color:#888">${bookDate(e)}</td><td>${e.category || '—'}</td><td>${(e.note || '').replace(/</g, '&lt;')}</td><td>${e.payment_mode || ''}</td><td style="text-align:right;font-weight:600">${fmt(e.amount)}</td></tr>`
     ).join('')
     w.document.write(rebrandReport(`<html><head><title>Last 7 Days Income — GNSI Portal</title><style>
       body{font-family:Arial,sans-serif;padding:24px;font-size:12px;color:#1a2535}
@@ -286,7 +287,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
   const byMonth = useMemo(() => {
     const map = {}
     filtered.forEach(e => {
-      const m = monthKey(e.entry_date)
+      const m = monthKey(bookDate(e))
       if (!m) return
       if (!map[m]) map[m] = { month: m, amount: 0, count: 0 }
       map[m].amount += Number(e.amount)
@@ -301,8 +302,8 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
     const map = {}
     days.forEach(d => { map[d] = { name: d, amount: 0, count: 0 } })
     filtered.forEach(e => {
-      if (!e.entry_date) return
-      const d = days[new Date(e.entry_date).getDay()]
+      if (!bookDate(e)) return
+      const d = days[new Date(bookDate(e)).getDay()]
       map[d].amount += Number(e.amount)
       map[d].count++
     })
@@ -405,13 +406,13 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
 
   // ── cross: voucher head × month ───────────────────────────────────────
   const crossVhMonth = useMemo(() => {
-    const months = [...new Set(filtered.map(e => monthKey(e.entry_date)).filter(Boolean))].sort()
+    const months = [...new Set(filtered.map(e => monthKey(bookDate(e))).filter(Boolean))].sort()
     const vhs    = [...new Set(filtered.map(e => e.voucher_head || '(Not specified)'))].slice(0, 8)
     return vhs.map(vh => {
       const row = { vh }
       months.forEach(m => {
         row[m] = filtered
-          .filter(e => (e.voucher_head||'(Not specified)') === vh && monthKey(e.entry_date) === m)
+          .filter(e => (e.voucher_head||'(Not specified)') === vh && monthKey(bookDate(e)) === m)
           .reduce((s,e) => s + Number(e.amount), 0)
       })
       row._total = filtered.filter(e => (e.voucher_head||'(Not specified)') === vh).reduce((s,e) => s + Number(e.amount), 0)
@@ -440,7 +441,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
 
   const modes = [...new Set(filtered.map(e => e.payment_mode))]
   const accts = [...new Set(filtered.map(e => e.account_type||'Cash A/c'))]
-  const months = [...new Set(filtered.map(e => monthKey(e.entry_date)).filter(Boolean))].sort()
+  const months = [...new Set(filtered.map(e => monthKey(bookDate(e))).filter(Boolean))].sort()
 
   // ══════════════════════════════════════════════════════════════════════
   return (
@@ -964,7 +965,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
                   return byMonth.map(m => {
                     const row = { month: m.month }
                     cats.forEach(cat => {
-                      row[cat] = filtered.filter(e => monthKey(e.entry_date) === m.month && e.category === cat).reduce((s, e) => s + Number(e.amount), 0)
+                      row[cat] = filtered.filter(e => monthKey(bookDate(e)) === m.month && e.category === cat).reduce((s, e) => s + Number(e.amount), 0)
                     })
                     return row
                   })
@@ -1019,7 +1020,7 @@ export default function IncomeAnalysis({ entries = [], today = '', isMobile = fa
                       return (
                         <tr key={e.id} style={{ borderBottom: '1px solid #f1f5f9', backgroundColor: i % 2 === 0 ? 'white' : '#fafafa' }}>
                           <td style={{ padding: '8px 10px', color: '#667085', fontSize: 11 }}>{i + 1}</td>
-                          <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', color: '#374151' }}>{e.entry_date}</td>
+                          <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', color: '#374151' }}>{bookDate(e)}</td>
                           <td style={{ padding: '8px 10px', color: '#1e293b', fontWeight: 500 }}>{e.category}</td>
                           <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: '#16a34a', whiteSpace: 'nowrap' }}>{fmt(e.amount)}</td>
                           <td style={{ padding: '8px 10px', color: '#374151' }}>{e.payment_mode}</td>

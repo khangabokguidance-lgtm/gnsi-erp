@@ -11,6 +11,7 @@
 // Render only when isAdmin: {isAdmin && activeTab==='audit' && <AuditMonitor entries={entries} isMobile={isMobile} />}
 
 import { useMemo, useState } from 'react'
+import { bookDate } from './lib/accountSummary'
 
 // ── constants ────────────────────────────────────────────────────────────
 const fmt = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN')
@@ -105,9 +106,9 @@ export default function AuditMonitor({ entries = [], isMobile = false }) {
   const dayWiseRows = useMemo(() => {
     const map = {}
     entries
-      .filter(e => (e.status == null || e.status === '' || e.status === 'Confirmed') && e.entry_date >= dwFrom && e.entry_date <= dwTo) // confirmed only, like every Accounts total
+      .filter(e => (e.status == null || e.status === '' || e.status === 'Confirmed') && bookDate(e) >= dwFrom && bookDate(e) <= dwTo) // confirmed only, like every Accounts total
       .forEach(e => {
-        const d = e.entry_date
+        const d = bookDate(e)
         if (!map[d]) map[d] = { date: d, income: 0, expense: 0, incomeCount: 0, expenseCount: 0 }
         const amt = Number(e.amount || 0)
         if (e.type === 'Income') { map[d].income += amt; map[d].incomeCount += 1 }

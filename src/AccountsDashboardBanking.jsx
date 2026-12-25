@@ -14,6 +14,7 @@
 
 import React, { useMemo, useState } from 'react'
 import { rebrandReport } from './reportKit'
+import { bookDate } from './lib/accountSummary'
 
 // ── Type system ────────────────────────────────────────────────────────────
 // Fraunces (a characterful, slightly ink-trapped serif) carries the "private
@@ -151,8 +152,8 @@ export const AccountsDashboardBanking = ({
         // a duplicate marked Superseded within the last 7 days would
         // otherwise still count toward this week's income/expense totals.
         .filter(isConfirmedEntry)
-        .filter((e) => e.entry_date >= last7Range.from && e.entry_date <= last7Range.to)
-        .sort((a, b) => (a.entry_date < b.entry_date ? -1 : a.entry_date > b.entry_date ? 1 : 0)),
+        .filter((e) => bookDate(e) >= last7Range.from && bookDate(e) <= last7Range.to)
+        .sort((a, b) => (bookDate(a) < bookDate(b) ? -1 : bookDate(a) > bookDate(b) ? 1 : 0)),
     [entries, last7Range]
   )
 
@@ -173,9 +174,9 @@ export const AccountsDashboardBanking = ({
   const dayWiseRows = useMemo(() => {
     const map = {}
     entries
-      .filter((e) => isConfirmedEntry(e) && e.entry_date >= dwFrom && e.entry_date <= dwTo)
+      .filter((e) => isConfirmedEntry(e) && bookDate(e) >= dwFrom && bookDate(e) <= dwTo)
       .forEach((e) => {
-        const d = e.entry_date
+        const d = bookDate(e)
         if (!map[d]) map[d] = { date: d, income: 0, expense: 0, count: 0 }
         const amt = Number(e.amount || 0)
         if (e.type === 'Income') map[d].income += amt
@@ -202,7 +203,7 @@ export const AccountsDashboardBanking = ({
     const rows = last7Entries
       .map(
         (e, i) =>
-          `<tr><td>${i + 1}</td><td style="font-size:11px;color:#888">${e.entry_date}</td><td style="color:${e.type === 'Income' ? '#16a34a' : '#dc2626'};font-weight:600">${e.type}</td><td>${e.category || '—'}</td><td>${(e.note || '').replace(/</g, '&lt;')}</td><td>${e.payment_mode || ''}</td><td style="text-align:right;font-weight:600">${fmt(e.amount)}</td></tr>`
+          `<tr><td>${i + 1}</td><td style="font-size:11px;color:#888">${bookDate(e)}</td><td style="color:${e.type === 'Income' ? '#16a34a' : '#dc2626'};font-weight:600">${e.type}</td><td>${e.category || '—'}</td><td>${(e.note || '').replace(/</g, '&lt;')}</td><td>${e.payment_mode || ''}</td><td style="text-align:right;font-weight:600">${fmt(e.amount)}</td></tr>`
       )
       .join('')
     w.document.write(rebrandReport(`<html><head><title>Last 7 Days — GNSI Portal</title><style>
@@ -238,7 +239,7 @@ export const AccountsDashboardBanking = ({
   const sortedEntries = useMemo(
     () =>
       [...entries].sort(
-        (a, b) => new Date(b.entry_date || 0) - new Date(a.entry_date || 0)
+        (a, b) => new Date(bookDate(b) || 0) - new Date(bookDate(a) || 0)
       ),
     [entries]
   )
@@ -253,8 +254,8 @@ export const AccountsDashboardBanking = ({
           .some((f) => String(f).toLowerCase().includes(q))
         if (!matchesText) return false
       }
-      if (filterDateFrom && e.entry_date < filterDateFrom) return false
-      if (filterDateTo && e.entry_date > filterDateTo) return false
+      if (filterDateFrom && bookDate(e) < filterDateFrom) return false
+      if (filterDateTo && bookDate(e) > filterDateTo) return false
       if (filterCategory !== 'All' && e.category !== filterCategory) return false
       if (filterMode !== 'All' && e.payment_mode !== filterMode) return false
       if (filterAccount !== 'All' && (e.account_type || 'Cash A/c') !== filterAccount) return false
@@ -440,7 +441,7 @@ export const AccountsDashboardBanking = ({
                           margin: '4px 0 0 0',
                         }}
                       >
-                        {entry.entry_date} · {entry.payment_mode || 'Unknown'}
+                        {bookDate(entry)} · {entry.payment_mode || 'Unknown'}
                       </p>
                       {(() => {
                         const party = isIncome
@@ -1695,7 +1696,7 @@ export const AccountsDashboardBanking = ({
                       color: '#16171B',
                     }}
                   >
-                    {selectedTxn.entry_date}
+                    {bookDate(selectedTxn)}
                   </p>
                 </div>
                 <div>

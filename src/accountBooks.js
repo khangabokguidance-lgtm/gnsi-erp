@@ -10,12 +10,12 @@ import { fetchAllPages } from './StudyMaterialBridge'
 import { fmt, fmtDate, escH } from './feeLedgerModel'
 import { instNameHTML } from './systemSettings'
 import { rebrandReport } from './reportKit'
+import { bookDate } from './lib/accountSummary'
 
 // Same rule as Accounts.jsx: absent status = legacy Confirmed; anything but
 // 'Confirmed' (Pending, Void, …) is not real money.
 export const isConfirmed = e => e.status == null || e.status === '' || e.status === 'Confirmed'
-// Income counts on the day the money actually came in; expenses on their entry date.
-export const bookDate = e => String((e.type === 'Income' ? e.payment_date || e.entry_date : e.entry_date) || '').slice(0, 10)
+export { bookDate }
 export const isCash = e => String(e.mode ?? e.payment_mode ?? '').toLowerCase() === 'cash'
 
 export async function loadAccountRows() {
