@@ -26,7 +26,12 @@
 .ad27-dates>div+div{border-left:1px solid rgba(242,193,78,.3)}
 .ad27-dates small{font-size:.58rem;letter-spacing:.08em;text-transform:uppercase;color:#F2C14E;font-weight:700}
 .ad27-dates b{font-size:.74rem;font-weight:700;color:#fff}
-.ad27-ph{background:#FFE600;color:#1A2340!important;border-radius:4px;padding:0 .2rem;font-size:.66rem!important}
+.ad27-gcet{margin:.35rem 0 0;font-size:.66rem;color:rgba(251,247,236,.8)}
+.ad27-offers{margin-top:.55rem;display:grid;grid-template-columns:1fr 1fr;gap:.4rem}
+.ad27-offers>div{display:flex;align-items:center;gap:.45rem;text-align:left;background:linear-gradient(120deg,#F7D98A,#F2C14E);color:#081F45;border-radius:10px;padding:.4rem .55rem}
+.ad27-offers b{font-family:'Bebas Neue',Oswald,Impact,sans-serif;font-weight:400;font-size:1.7rem;line-height:1;letter-spacing:.02em}
+.ad27-offers span{font-size:.62rem;font-weight:600;line-height:1.25}
+.ad27-offers strong{font-weight:800}
 .ad27-note{margin:.55rem 0 0;font-size:.72rem;color:rgba(251,247,236,.85);line-height:1.4}
 .ad27-cta{display:flex;gap:.5rem;margin-top:.7rem}
 .ad27-go{flex:1.6;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:.75rem .8rem;border-radius:999px;text-decoration:none;font-weight:800;font-size:.9rem;color:#081F45;background:linear-gradient(120deg,#F7D98A 0%,#F2C14E 40%,#C9950C 100%);box-shadow:0 10px 24px -10px rgba(242,193,78,.7)}
@@ -45,6 +50,8 @@
   .ad27-courses{display:flex;flex-wrap:wrap;justify-content:center}
   .ad27-courses li{flex:0 0 calc(33.333% - .2rem)}
   .ad27-dates b{font-size:.68rem}
+  .ad27-dates small{letter-spacing:.02em}
+  .ad27-offers{grid-template-columns:1fr}
 }
 @keyframes ad27Fade{from{opacity:0}to{opacity:1}}
 @keyframes ad27Pop{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}

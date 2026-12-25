@@ -10,12 +10,13 @@ import './AdmissionAdPopup.css';
 
 const SEEN_KEY = 'gnsi_admission_ad_2027_28';
 
+// Seat numbers are left out on purpose (owner, Dec 2026: no seat mentions in public items).
 const COURSES = [
-  { n: 'Foundation', s: 'Class 4', seats: '60' },
-  { n: 'Navodaya', s: 'JNVST', seats: '80' },
-  { n: 'Sainik School', s: 'AISSEE', seats: '80' },
-  { n: 'RMS', s: 'Rashtriya Military School', seats: '20' },
-  { n: 'Combined', s: 'Sainik + Navodaya', seats: null },
+  { n: 'Foundation', s: 'Class 4', test: 'Personal Test' },
+  { n: 'Navodaya', s: 'JNVST', test: 'GCET' },
+  { n: 'Sainik School', s: 'AISSEE', test: 'GCET' },
+  { n: 'RMS', s: 'Rashtriya Military School', test: 'GCET' },
+  { n: 'Combined', s: 'Sainik + Navodaya', test: 'Entrance test' },
 ];
 
 export default function AdmissionAdPopup({ brochure, suppress = false }) {
@@ -80,18 +81,25 @@ export default function AdmissionAdPopup({ brochure, suppress = false }) {
             <li key={c.n}>
               <b>{c.n}</b>
               <small>{c.s}</small>
-              <em>{c.seats ? c.seats + ' seats' : 'Entrance test'}</em>
+              <em>{c.test}</em>
             </li>
           ))}
         </ul>
 
         <div className="ad27-dates">
-          <div><small>Forms</small><b>10 – 25 Dec 2026</b></div>
-          <div><small>Entrance test</small><b className="ad27-ph">[date to be announced]</b></div>
-          <div><small>Classes begin</small><b>1st week Jan 2027</b></div>
+          <div><small>Forms till</small><b>30 Dec 2026</b></div>
+          <div><small>GCET</small><b>3 Jan 2027</b></div>
+          <div><small>Class 4 test</small><b>4 – 8 Jan 2027</b></div>
         </div>
 
-        <p className="ad27-note">Merit-based fee concessions · Special incentives for IDP students · Limited seats</p>
+        <p className="ad27-gcet">GCET: Guidance Common Entrance Test, 10 AM at Guidance, Khangabok</p>
+
+        <div className="ad27-offers">
+          <div><b>FREE</b><span>admission fee, certificate and memento for <strong>GCET Rank 1 to 5</strong></span></div>
+          <div><b>FREE</b><span>admission fee, certificate and memento for the <strong>Foundation Top 3</strong></span></div>
+        </div>
+
+        <p className="ad27-note">91 cleared the Sainik entrance · 22 selected in Navodaya, 2026<br />Special incentives for IDP students</p>
 
         <div className="ad27-cta">
           {brochure && (
