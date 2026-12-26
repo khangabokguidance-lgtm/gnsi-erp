@@ -3,6 +3,13 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-26', title: 'Chapter Analysis → Teacher plan',
+    items: [
+      { type: 'new', module: 'exams', text: 'Chapter Analysis → Teacher plan: for each Sainik teacher, the groups and subjects they take, the weak chapters of each group with names, and one chapter for each teaching day, with a printout for each teacher and a CSV download. It uses the Sainik A–E groups saved for the Roll call and the time table in HR → Timetable.' },
+      { type: 'improved', module: 'timetable', text: 'The standard time table now matches the Master Time Table 2026–27 for periods 1–6. A time table already saved in HR → Timetable is not changed.' },
+    ],
+  },
+  {
     date: '2026-12-23', title: 'Pre Mock Analyser → Chapter Analysis',
     items: [
       { type: 'new', module: 'exams', text: 'Pre Mock Analyser has a new “Chapter Analysis” tab for the Mission Sainik Pre Mock series: every student’s weak chapters (weakest first), the weakest chapters of all students with names, a printout for each student and a CSV download. It uses the saved marks and the chapter planned for each test in Mission Sainik → Syllabus.' },

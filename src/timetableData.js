@@ -38,21 +38,21 @@ export const TIMETABLE_ROWS = [
   {
     from: '8:00 AM', to: '8:50 AM',
     cells: [
-      ['Mathematics', 'Sir Sunder'], ['Grammar', 'Sir Manglemba'], ['Vocabulary', 'Sir Pawan'], ['Mathematics', 'Sir Kabiraj'], ['Science', 'Sir Basanta'],
+      ['Mathematics', 'Sir Sunder'], ['GK', 'Sir Deepak'], ['Vocabulary', 'Sir Pawan'], ['Grammar', 'Sir Bidyachandra'], ['Science', 'Sir Basanta'],
       ['Reasoning', 'Sir Roshan'], ['EVS (Nav)', 'Sir Arjun'],
     ],
   },
   {
     from: '8:50 AM', to: '9:40 AM',
     cells: [
-      ['Reasoning', 'Sir Johny'], ['GK', 'Sir Deepak'], ['Grammar', 'Sir Chetan'], ['Science', 'Sir Arunkumar'], ['Mathematics', 'Sir Sumanta'],
+      ['Reasoning', 'Sir Johny'], ['Grammar', 'Sir Manglemba'], ['Grammar', 'Sir Chetan'], ['Reasoning', 'Sir Roshan'], ['Mathematics', 'Sir Sumanta'],
       ['Maths I', 'Sir Lenin'], ['Meitei Mayek', 'Madam Sandhya'],
     ],
   },
   {
     from: '9:40 AM', to: '10:30 AM',
     cells: [
-      ['GK', 'Sir Deepak'], ['Vocabulary', 'Sir Pawan'], ['Science', 'Sir Arunkumar'], ['Reasoning', 'Sir Roshan'], ['Grammar', 'Sir Chetan'],
+      ['GK', 'Sir Deepak'], ['Vocabulary', 'Sir Pawan'], ['Science', 'Sir Arunkumar'], ['GK', 'Sir Sunder'], ['Grammar', 'Sir Chetan'],
       ['Meitei Mayek', 'Madam Sandhya'], ['Maths I', 'Sir Lenin'],
     ],
   },
@@ -60,22 +60,22 @@ export const TIMETABLE_ROWS = [
   {
     from: '11:30 AM', to: '12:20 PM',
     cells: [
-      ['Vocabulary', 'Sir Pawan'], ['Mathematics', 'Sir Sumanta'], ['Reasoning', 'Sir Johny'], ['Vocabulary', 'Sir Lenin'], ['Reasoning', 'Sir Roshan'],
+      ['Vocabulary', 'Sir Pawan'], ['Mathematics', 'Sir Sumanta'], ['Reasoning', 'Sir Johny'], ['Science', 'Sir Chetan'], ['Reasoning', 'Sir Roshan'],
       ['Grammar', 'Sir Manglemba'], ['Maths II', 'Sir Kabiraj'],
     ],
   },
   {
     from: '12:20 PM', to: '1:10 PM',
     cells: [
-      ['Science', 'Sir Arunkumar'], ['Reasoning', 'Sir Johny'], ['Mathematics', 'Sir Sumanta'], ['GK', 'Sir Sunder'], ['Vocabulary', 'Sir Arjun'],
-      ['Maths II', 'Sir Kabiraj'], ['Grammar', 'Sir Adison'],
+      ['Science', 'Sir Arunkumar'], ['Reasoning', 'Sir Johny'], ['GK', 'Sir Sunder'], ['Mathematics', 'Sir Kabiraj'], ['GK', 'Sir Deepak'],
+      ['EVS (Nav)', 'Sir Arjun'], ['Grammar', 'Sir Adison'],
     ],
   },
   {
     from: '1:10 PM', to: '2:00 PM',
     cells: [
-      ['Grammar', 'Sir Manglemba'], ['Science', 'Sir Arunkumar'], ['GK', 'Sir Sunder'], ['Grammar', 'Sir Chetan'], ['GK', 'Sir Deepak'],
-      ['EVS (Nav)', 'Sir Arjun'], ['Reasoning', 'Sir Umesh'],
+      ['Grammar', 'Sir Manglemba'], ['Science', 'Sir Arunkumar'], ['Mathematics', 'Sir Sumanta'], ['Vocabulary', 'Sir Lenin'], ['Vocabulary', 'Sir Arjun'],
+      ['Maths II', 'Sir Kabiraj'], ['Reasoning', 'Sir Umesh'],
     ],
   },
   // ── Boarder Time Table (Winter Session) ──
