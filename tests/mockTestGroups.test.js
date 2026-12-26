@@ -146,3 +146,16 @@ test('an admin-set class language wins over the class name, and puts the class i
   assert.equal(mix.groups[6].n, 4)
   assert.equal(classGroups(rows, { languages })[2].language, 'English')   // Lakshya A (sorted third)
 })
+
+import { mathsEnglishGroups, mathsEnglishRow } from '../src/lib/mockTestGroups.js';
+test('Maths + English: 5 even groups on the two marks added together, Passage counting as English', () => {
+  const max_marks = { Mathematics: 25, Passage: 25, EVS: 25 };
+  const rows = Array.from({ length: 11 }, (_, i) => ({ sid: `s${i}`, student_name: `S${i}`, batch: 'A', test_no: 1, marks: { Mathematics: i * 2, Passage: 5, EVS: 25 - i }, max_marks, total: 0, max_total: 75 }));
+  rows.push({ sid: 'x', student_name: 'X', batch: 'A', test_no: 1, marks: { EVS: 20 }, max_marks, total: 20, max_total: 75 });
+  const [c] = mathsEnglishGroups(rows);
+  assert.deepEqual(c.groups.map((g) => g.students.length), [3, 2, 2, 2, 2]);
+  assert.equal(c.groups[0].students[0].sid, 's0');
+  assert.equal(c.groups[4].students[1].pct, 50);
+  assert.deepEqual(c.missing, ['X']);
+  assert.equal(mathsEnglishRow({ marks: { Mathematics: 10 }, max_marks }), null);
+});
