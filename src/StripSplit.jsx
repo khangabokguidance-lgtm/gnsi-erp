@@ -104,6 +104,7 @@ export async function splitSeriesPageAuto(file, carry = null) {
       }
     } else det.rows.forEach(r => make(r.question, r.options, r.exact))
     rows.carry = pending
+    rows.skipped = det.odd || 0   // rows of boxes on the page that could not be read
     return rows
   } finally { URL.revokeObjectURL(url) }
 }

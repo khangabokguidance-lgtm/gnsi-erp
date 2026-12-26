@@ -3,6 +3,12 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-26', title: 'Figure series pages from guide books',
+    items: [
+      { type: 'fixed', module: 'exams', text: '“Add series pages” now reads pages with four question boxes and four answer boxes in a row (Arihant and similar guides). Before, the question figure came in as two plain lines or was missing.' },
+    ],
+  },
+  {
     date: '2026-12-26', title: 'Mission Sainik analysers: OMR results only',
     items: [
       { type: 'fixed', module: 'exams', text: 'Mission Sainik → Pre analyzer and Mega analyzer open in the 2027 series and ask for OMR sheets, not Excel uploads, when nothing is saved. The data tab is now “OMR Data” and is read-only there, and a note shows how many OMR results are not counted because the student is in no result class.' },
