@@ -165,3 +165,11 @@ test('Maths + English on Mission Sainik marks: Mathematics + English Grammar + V
   const r = mathsEnglishRow({ marks: { Mathematics: 40, Reasoning: 50, Science: 50, 'General Knowledge': 50, 'English Grammar': 30, Vocabulary: 20 }, max_marks });
   assert.deepEqual([r.total, r.max_total], [90, 150]);
 });
+
+test('mixed ability deals 5 groups from the top, 1-5 then 5-1, so their averages match', () => {
+  const max_marks = { Mathematics: 100, Passage: 100 };
+  const rows = Array.from({ length: 10 }, (_, i) => ({ sid: `s${i}`, student_name: `S${i}`, batch: 'A', test_no: 1, marks: { Mathematics: i * 10, Passage: i * 10 }, max_marks, total: 0, max_total: 200 }));
+  const [c] = mathsEnglishGroups(rows, { mixedAbility: true });
+  assert.deepEqual(c.groups.map((g) => g.students.map((s) => s.pct)), [[90, 0], [80, 10], [70, 20], [60, 30], [50, 40]]);
+  assert.deepEqual(c.groups.map((g) => g.avg), [45, 45, 45, 45, 45]);
+});

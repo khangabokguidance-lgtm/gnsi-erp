@@ -1488,12 +1488,14 @@ function GroupsView({ rows, institute, series, seriesName, canEdit = false, who 
   const classes = useMemo(() => classGroups(viewRows, { language, batch: layout === 'mix' ? '' : batch, mode, basis, overrides, mix: layout === 'mix', classes: mixPick, topN, languages }), [viewRows, language, batch, mode, basis, overrides, layout, mixPick, topN, languages]);
   // The same groups without any manual moves — to show where manually moved students started.
   const autoClasses = useMemo(() => classGroups(viewRows, { language, batch: layout === 'mix' ? '' : batch, mode, basis, overrides: EMPTY_OBJ, mix: layout === 'mix', classes: mixPick, topN, languages }), [viewRows, language, batch, mode, basis, layout, mixPick, topN, languages]);
+  const [mixedAbility, setMixedAbility] = useState(false);
   // Maths + English: 5 groups, with the same class / language / house choices as the groups above.
-  const meClasses = useMemo(() => mathsEnglishGroups(viewRows, { language, batch: layout === 'mix' ? '' : batch, mix: layout === 'mix', classes: mixPick, languages }), [viewRows, language, batch, layout, mixPick, languages]);
+  const meClasses = useMemo(() => mathsEnglishGroups(viewRows, { language, batch: layout === 'mix' ? '' : batch, mix: layout === 'mix', classes: mixPick, languages, mixedAbility }), [viewRows, language, batch, layout, mixPick, languages, mixedAbility]);
+  const meNote = mixedAbility ? 'Mixed ability: every group has strong, middle and weak students' : 'Group 1 is the weakest, Group 5 the strongest';
   const meRows = () => meClasses.flatMap((c) => c.groups.flatMap((g) => g.students.map((s) => ({
     Set: c.batch, Group: g.name, GCC: s.gcc, Name: s.name, Class: s.batch, 'Maths %': r1(s.maths), 'English %': r1(s.english), 'Maths + English %': r1(s.pct), 'Tests counted': s.tests,
   }))));
-  const printMe = () => printPremium(`<h1>Maths + English — 5 groups — ${escH(series)}</h1><p>${escH(institute?.name || '')} · Group 1 is the weakest, Group 5 the strongest</p>${meClasses.map((c) => `<h2>${escH(c.batch)}${c.classes ? ` (${escH(c.classes.join(' + '))})` : ''}</h2>${c.groups.filter((g) => g.students.length).map((g) => `<h3>${g.name} · ${g.students.length} students</h3><table class="t"><thead><tr><th>GCC</th><th class="l">Name</th><th>Class</th><th>Maths %</th><th>English %</th><th>Combined %</th></tr></thead><tbody>${g.students.map((s) => `<tr><td>${escH(s.gcc)}</td><td class="l">${escH(s.name)}</td><td>${escH(s.batch)}</td><td>${fx(s.maths)}</td><td>${fx(s.english)}</td><td><b>${fx(s.pct)}</b></td></tr>`).join('')}</tbody></table>`).join('')}${c.missing.length ? `<p><b>No Maths + English marks:</b> ${c.missing.map(escH).join(', ')}</p>` : ''}`).join('')}`, { title: 'Maths + English groups', institute, docLabel: 'Maths + English groups' });
+  const printMe = () => printPremium(`<h1>Maths + English — 5 groups — ${escH(series)}</h1><p>${escH(institute?.name || '')} · ${meNote}</p>${meClasses.map((c) => `<h2>${escH(c.batch)}${c.classes ? ` (${escH(c.classes.join(' + '))})` : ''}</h2>${c.groups.filter((g) => g.students.length).map((g) => `<h3>${g.name} · ${g.students.length} students · average ${fx(g.avg)}%</h3><table class="t"><thead><tr><th>GCC</th><th class="l">Name</th><th>Class</th><th>Maths %</th><th>English %</th><th>Combined %</th></tr></thead><tbody>${g.students.map((s) => `<tr><td>${escH(s.gcc)}</td><td class="l">${escH(s.name)}</td><td>${escH(s.batch)}</td><td>${fx(s.maths)}</td><td>${fx(s.english)}</td><td><b>${fx(s.pct)}</b></td></tr>`).join('')}</tbody></table>`).join('')}${c.missing.length ? `<p><b>No Maths + English marks:</b> ${c.missing.map(escH).join(', ')}</p>` : ''}`).join('')}`, { title: 'Maths + English groups', institute, docLabel: 'Maths + English groups' });
   const exportMe = async () => {
     const XLSX = await import('xlsx');
     const wb = XLSX.utils.book_new();
@@ -1576,6 +1578,12 @@ function GroupsView({ rows, institute, series, seriesName, canEdit = false, who 
       {view === 'me' ? (
         <>
           <div style={{ ...ui.card, display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <Field label="Type of group">
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button style={chip(!mixedAbility)} onClick={() => setMixedAbility(false)}>By level</button>
+                <button style={chip(mixedAbility)} onClick={() => setMixedAbility(true)}>Mixed ability</button>
+              </div>
+            </Field>
             <Field label="Group students">
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 <button style={chip(layout === 'class')} onClick={() => setLayout('class')}>Within each class</button>
@@ -1598,7 +1606,7 @@ function GroupsView({ rows, institute, series, seriesName, canEdit = false, who 
             ) : null}
             <button style={ui.ghost} onClick={printMe} disabled={!meClasses.length}>🖨 Print</button>
             <button style={ui.ghost} onClick={exportMe} disabled={!meClasses.length}>⬇ Excel</button>
-            <div style={{ flex: '1 1 100%', fontSize: 12.5, color: '#5d6b82' }}>Mathematics and English marks (English Grammar + Vocabulary, or the Passage paper) added together, averaged over the tests in view. Group 1 is the weakest, Group 5 the strongest.</div>
+            <div style={{ flex: '1 1 100%', fontSize: 12.5, color: '#5d6b82' }}>Mathematics and English marks (English Grammar + Vocabulary, or the Passage paper) added together, averaged over the tests in view. {meNote}.</div>
           </div>
           {meClasses.map((c) => (
             <div key={c.batch} style={ui.card}>
@@ -1606,10 +1614,10 @@ function GroupsView({ rows, institute, series, seriesName, canEdit = false, who 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 10 }}>
                 {c.groups.map((g) => (
                   <div key={g.no} style={{ border: '1px solid #e8e3d8', borderRadius: 12, background: '#fff', overflow: 'hidden', alignSelf: 'start' }}>
-                    <div style={{ padding: '8px 10px', background: NAVY, color: '#fff', fontWeight: 700 }}>{g.name} · {g.students.length}</div>
+                    <div style={{ padding: '8px 10px', background: NAVY, color: '#fff', fontWeight: 700 }}>{g.name} · {g.students.length}{g.students.length ? ` · avg ${fx(g.avg)}%` : ''}</div>
                     {g.students.map((s) => (
                       <div key={s.sid} style={{ padding: '6px 10px', borderTop: '1px solid #eee', fontSize: 12.5, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                        <span style={{ minWidth: 0 }}><b>{s.name}</b><small style={{ display: 'block', color: '#5d6b82' }}>{s.gcc || '—'} · M {fx(s.maths)} · E {fx(s.english)}</small></span><b>{fx(s.pct)}%</b>
+                        <span style={{ minWidth: 0 }}><b>{s.name}</b><small style={{ display: 'block', color: '#5d6b82' }}>{s.gcc || '—'} · {s.batch} · M {fx(s.maths)} · E {fx(s.english)}</small></span><b>{fx(s.pct)}%</b>
                       </div>
                     ))}
                   </div>

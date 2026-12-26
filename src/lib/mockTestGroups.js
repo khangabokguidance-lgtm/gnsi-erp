@@ -161,7 +161,9 @@ export function mathsEnglishRow(row) {
 
 // The same options as classGroups. Group 1 is the weakest, Group 5 the strongest. Students with no test carrying
 // both marks are listed in `missing`.
-export function mathsEnglishGroups(rows, { language = '', batch = '', mix = false, classes = [], languages = null } = {}) {
+// mixedAbility: every group gets strong, middle and weak students (dealt 1-5 then 5-1 from the top), so the groups
+// are about equal; students are then listed strongest first.
+export function mathsEnglishGroups(rows, { language = '', batch = '', mix = false, classes = [], languages = null, mixedAbility = false } = {}) {
   const everyone = studentAverages(rows, languages);
   const scored = new Map(studentAverages(rows.map(mathsEnglishRow).filter(Boolean), languages).map((s) => [s.sid, s]));
   const part = (s, test) => mean(Object.entries(s.subj).filter(([k]) => test(k)).map(([, v]) => v));
@@ -173,7 +175,10 @@ export function mathsEnglishGroups(rows, { language = '', batch = '', mix = fals
       .map((s) => { const m = scored.get(s.sid); return { sid: s.sid, name: s.name, gcc: s.gcc, batch: s.batch, pct: m.avg, maths: part(m, isMaths), english: part(m, isEnglish), tests: m.tests }; })
       .sort((a, b) => a.pct - b.pct || String(a.name).localeCompare(String(b.name)));
     const groups = Array.from({ length: ME_GROUP_COUNT }, (_, i) => ({ no: i + 1, name: `Group ${i + 1}`, students: [] }));
-    sorted.forEach((s, i) => groups[Math.floor((i * ME_GROUP_COUNT) / sorted.length)].students.push(s));
+    if (mixedAbility) {
+      [...sorted].reverse().forEach((s, i) => { const k = i % ME_GROUP_COUNT; groups[Math.floor(i / ME_GROUP_COUNT) % 2 ? ME_GROUP_COUNT - 1 - k : k].students.push(s); });
+    } else sorted.forEach((s, i) => groups[Math.floor((i * ME_GROUP_COUNT) / sorted.length)].students.push(s));
+    groups.forEach((g) => { g.avg = g.students.length ? mean(g.students.map((s) => s.pct)) : null; });
     return { count: sorted.length, groups, missing: list.filter((s) => !scored.has(s.sid)).map((s) => s.name) };
   };
   if (mix) {
