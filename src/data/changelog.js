@@ -3,6 +3,12 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-26', title: 'Mission Sainik analysers: OMR results only',
+    items: [
+      { type: 'fixed', module: 'exams', text: 'Mission Sainik → Pre analyzer and Mega analyzer open in the 2027 series and ask for OMR sheets, not Excel uploads, when nothing is saved. The data tab is now “OMR Data” and is read-only there, and a note shows how many OMR results are not counted because the student is in no result class.' },
+    ],
+  },
+  {
     date: '2026-12-26', title: 'Chapter Analysis → Teacher plan',
     items: [
       { type: 'new', module: 'exams', text: 'Chapter Analysis → Teacher plan: for each Sainik teacher, the groups and subjects they take, the weak chapters of each group with names, and one chapter for each teaching day, with a printout for each teacher and a CSV download. It uses the Sainik A–E groups saved for the Roll call and the time table in HR → Timetable.' },
