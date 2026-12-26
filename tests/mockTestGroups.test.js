@@ -159,3 +159,9 @@ test('Maths + English: 5 even groups on the two marks added together, Passage co
   assert.deepEqual(c.missing, ['X']);
   assert.equal(mathsEnglishRow({ marks: { Mathematics: 10 }, max_marks }), null);
 });
+
+test('Maths + English on Mission Sainik marks: Mathematics + English Grammar + Vocabulary, nothing else', () => {
+  const max_marks = { Mathematics: 50, Reasoning: 50, Science: 50, 'General Knowledge': 50, 'English Grammar': 50, Vocabulary: 50 };
+  const r = mathsEnglishRow({ marks: { Mathematics: 40, Reasoning: 50, Science: 50, 'General Knowledge': 50, 'English Grammar': 30, Vocabulary: 20 }, max_marks });
+  assert.deepEqual([r.total, r.max_total], [90, 150]);
+});

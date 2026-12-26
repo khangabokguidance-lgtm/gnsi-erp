@@ -1598,7 +1598,7 @@ function GroupsView({ rows, institute, series, seriesName, canEdit = false, who 
             ) : null}
             <button style={ui.ghost} onClick={printMe} disabled={!meClasses.length}>🖨 Print</button>
             <button style={ui.ghost} onClick={exportMe} disabled={!meClasses.length}>⬇ Excel</button>
-            <div style={{ flex: '1 1 100%', fontSize: 12.5, color: '#5d6b82' }}>Mathematics and English (the Passage paper) marks added together, averaged over the tests in view. Group 1 is the weakest, Group 5 the strongest.</div>
+            <div style={{ flex: '1 1 100%', fontSize: 12.5, color: '#5d6b82' }}>Mathematics and English marks (English Grammar + Vocabulary, or the Passage paper) added together, averaged over the tests in view. Group 1 is the weakest, Group 5 the strongest.</div>
           </div>
           {meClasses.map((c) => (
             <div key={c.batch} style={ui.card}>
