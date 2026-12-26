@@ -6,6 +6,7 @@ import { downloadCsv } from './lib/missionSainikExport'
 import { chapterAnalysis, chapterMatrix, planMap, PLAN_SERIES, comingTests, GAP, DROP, revisionList, revisionGroups, classComparison, averagesOf, teacherNeeds, NEED } from './lib/chapterAnalysis'
 import { passFor } from './lib/mockTestEngine'
 import { TESTS } from './missionSainikData'
+import MockTeacherPlan from './MockTeacherPlan'
 
 const NAVY = '#132a4f'
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -101,9 +102,9 @@ export default function MockChapterAnalysis({ rows, series, seriesName, passPct 
         <h3>Chapter-wise weak analysis</h3>
         <div className="meta">Each subject of a Pre Mock Test is set on its planned chapter, so its marks show how the student did in that chapter. Weak means below the pass mark. A chapter tested only once is an early sign, not a final verdict.</div>
         <div className="row">
-          {[['students', 'Every student'], ['class', 'Class comparison'], ['groups', 'Revision groups'], ['needs', 'Teacher needs']].map(([k, l]) => <button key={k} type="button" className={'chip' + (view === k ? ' on' : '')} aria-pressed={view === k} onClick={() => setView(k)}>{l}</button>)}
-          <select aria-label="Class" value={batch} onChange={e => setBatch(e.target.value)}><option value="">All classes</option>{batches.map(b => <option key={b}>{b}</option>)}</select>
-          <select aria-label="Subject" value={subject} onChange={e => setSubject(e.target.value)}><option value="">All subjects</option>{subjects.map(b => <option key={b}>{b}</option>)}</select>
+          {[['students', 'Every student'], ['class', 'Class comparison'], ['groups', 'Revision groups'], ['needs', 'Teacher needs'], ['plan', 'Teacher plan']].map(([k, l]) => <button key={k} type="button" className={'chip' + (view === k ? ' on' : '')} aria-pressed={view === k} onClick={() => setView(k)}>{l}</button>)}
+          {view !== 'plan' && <><select aria-label="Class" value={batch} onChange={e => setBatch(e.target.value)}><option value="">All classes</option>{batches.map(b => <option key={b}>{b}</option>)}</select>
+          <select aria-label="Subject" value={subject} onChange={e => setSubject(e.target.value)}><option value="">All subjects</option>{subjects.map(b => <option key={b}>{b}</option>)}</select></>}
         </div>
       </div>
       {full.unplanned.length > 0 && <div className="adv">No chapter is planned for {full.unplanned.slice(0, 8).join(', ')}{full.unplanned.length > 8 ? ` and ${full.unplanned.length - 8} more` : ''}. Those marks are left out until the chapter is added in Mission Sainik → Syllabus.</div>}
@@ -161,6 +162,8 @@ export default function MockChapterAnalysis({ rows, series, seriesName, passPct 
             {!groups.length && <tr><td colSpan={5} className="meta">No student is below the pass mark here.</td></tr>}</tbody>
         </table></div>
       </div>}
+
+      {view === 'plan' && <MockTeacherPlan students={full.students} coming={coming} series={series} institute={institute} />}
 
       {view === 'needs' && <>
         <div className="card">
