@@ -355,14 +355,71 @@ export function planStackedPage(lum, w, h) {
   return { stacked: items.some(i => i.kind === 'a'), items }
 }
 
+// ───────────────────────── A BOXED SERIES PAGE (four question boxes, then four answer boxes) ─────────────────────────
+// Figure-series books (Arihant, Navodaya guides) print every question as one row: four question boxes ending in "?", then four answer
+// boxes (1)–(4). Either group may touch (one long ruled strip) or stand apart, and the answer boxes are often smaller than the question
+// boxes, so there is no common box size to look for. Instead every drawn frame is taken as one connected shape: a long strip counts as
+// as many boxes as it is times wider than tall. A row with exactly eight boxes is a question.
+// → { rows: [{ question, options: [box ×4], exact: true }], found, odd } (odd = rows that have several boxes but not eight)
+export function planBoxSeriesPage(lum, w, h, { dark = 170 } = {}) {
+  const seen = new Uint8Array(w * h), stack = new Int32Array(w * h), shapes = []
+  const minH = h * 0.035, maxH = h * 0.2
+  for (let start = 0; start < w * h; start++) {
+    if (seen[start] || lum[start] >= dark) continue
+    let top = 0, x0 = w, x1 = 0, y0 = h, y1 = 0
+    stack[top++] = start; seen[start] = 1
+    while (top) {
+      const i = stack[--top], x = i % w, y = (i - x) / w
+      if (x < x0) x0 = x
+      if (x > x1) x1 = x
+      if (y < y0) y0 = y
+      if (y > y1) y1 = y
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
+        const j = ny * w + nx
+        if (!seen[j] && lum[j] < dark) { seen[j] = 1; stack[top++] = j }
+      }
+    }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1
+    if (bh >= minH && bh <= maxH && bw >= bh * 0.8) shapes.push({ x0, x1: x1 + 1, y0, y1: y1 + 1 })
+  }
+  // a figure drawn inside a box is not a box of its own
+  const inside = (a, b) => a !== b && a.x0 >= b.x0 && a.x1 <= b.x1 && a.y0 >= b.y0 && a.y1 <= b.y1
+  const frames = shapes.filter(a => !shapes.some(b => inside(a, b))).sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1))
+  const lines = []
+  for (const f of frames) {
+    const mid = (f.y0 + f.y1) / 2, line = lines.find(l => mid > l.y0 && mid < l.y1)
+    if (line) { line.list.push(f); line.y0 = Math.min(line.y0, f.y0); line.y1 = Math.max(line.y1, f.y1) } else lines.push({ y0: f.y0, y1: f.y1, list: [f] })
+  }
+  const pad = 2, grow = b => ({ x0: Math.max(0, b.x0 - pad), x1: Math.min(w, b.x1 + pad), y0: Math.max(0, b.y0 - pad), y1: Math.min(h, b.y1 + pad) })
+  const rows = []; let odd = 0
+  for (const line of lines) {
+    const boxes = []
+    for (const f of line.list.sort((a, b) => a.x0 - b.x0)) {
+      const ratio = (f.x1 - f.x0) / (f.y1 - f.y0), n = Math.max(1, Math.round(ratio))
+      if (Math.abs(ratio - n) > 0.25) continue                       // not a box or a strip of boxes
+      for (let k = 0; k < n; k++) boxes.push({ x0: f.x0 + Math.round((k * (f.x1 - f.x0)) / n), x1: f.x0 + Math.round(((k + 1) * (f.x1 - f.x0)) / n), y0: f.y0, y1: f.y1 })
+    }
+    if (boxes.length !== 8) { if (boxes.length >= 5) odd++; continue }
+    const q = boxes.slice(0, 4)
+    rows.push({ question: grow({ x0: q[0].x0, x1: q[3].x1, y0: Math.min(...q.map(b => b.y0)), y1: Math.max(...q.map(b => b.y1)) }), options: boxes.slice(4).map(grow), exact: true })
+  }
+  return { rows, found: rows.length, odd }
+}
+
 // ───────────────────────── SMART DETECTOR: which layout is this page, and is every picture usable? ─────────────────────────
 // detectFigurePage tries the layouts from the most exact to the loosest and says which one it used:
+//   boxes    — every question is one row of eight printed boxes (four question figures + four answers)
 //   frame    — every question is one row of five printed boxes (problem figure + four answers)
 //   stacked  — "Question Figure" above, "Answer Figures" below (items in reading order: questions and answer rows, see planStackedPage)
 //   series   — question figure(s) on the left, four answer figures on the right
 // figureIssues then inspects a cut-out question + four options and reports what is wrong, in words a setter understands, so a blank or
 // cut-off picture is never saved as if it were fine.
 export function detectFigurePage(lum, w, h) {
+  // asked first: the five-box reader below would otherwise take one question box and four answers out of a row of eight
+  const boxed = planBoxSeriesPage(lum, w, h)
+  if (boxed.found >= 2 && boxed.found > boxed.odd) return { layout: 'boxes', rows: boxed.rows, odd: boxed.odd }
   const framed = planFramePage(lum, w, h)
   if (framed.found >= 2) return { layout: 'frame', rows: framed.rows.map(r => ({ question: r.question, options: r.options, exact: true })) }
   const st = planStackedPage(lum, w, h)

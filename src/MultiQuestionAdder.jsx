@@ -398,7 +398,7 @@ export default function MultiQuestionAdder({ start = null, onStarted, cards, set
     setBulkMsg(`Reading ${list.length} page${list.length === 1 ? '' : 's'}…`)
     const made = [], problems = []; let guessed = 0, carry = null
     for (const f of list) {
-      try { const rows = await splitSeriesPageAuto(f, carry); carry = rows.carry || null; rows.forEach(r => { if (!r.checked) guessed++; if (r.issues?.length) problems.push(`#${made.length + 1} (${f.name.replace(/\.[^.]+$/, '')}): ${r.issues.join(', ')}`); made.push({ ...blankCard(), type: 'nonverbal', question: stem, topic: chapters.length === 1 ? chapters[0] : '', image: r.image, a: withPicture('', r.options[0]), b: withPicture('', r.options[1]), c: withPicture('', r.options[2]), d: withPicture('', r.options[3]) }) }) }
+      try { const rows = await splitSeriesPageAuto(f, carry); carry = rows.carry || null; if (rows.skipped) problems.push(`${rows.skipped} row${rows.skipped === 1 ? '' : 's'} on ${f.name.replace(/\.[^.]+$/, '')} not read: add by hand`); rows.forEach(r => { if (!r.checked) guessed++; if (r.issues?.length) problems.push(`#${made.length + 1} (${f.name.replace(/\.[^.]+$/, '')}): ${r.issues.join(', ')}`); made.push({ ...blankCard(), type: 'nonverbal', question: stem, topic: chapters.length === 1 ? chapters[0] : '', image: r.image, a: withPicture('', r.options[0]), b: withPicture('', r.options[1]), c: withPicture('', r.options[2]), d: withPicture('', r.options[3]) }) }) }
       catch (er) { setImgErr(f.name + ': ' + er.message) }
     }
     if (!made.length) return setBulkMsg('No rows were found. Use a straight, well-lit picture of ONE page: question figures on the left, answer figures on the right.')

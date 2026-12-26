@@ -271,3 +271,37 @@ test('a strip page is detected as the series layout', () => {
   const { lum, w, h } = strip({ div: 200 })
   assert.equal(detectFigurePage(lum, w, h).layout === 'stacked', false)
 })
+
+// ── boxed series pages: four question boxes, then four smaller answer boxes, row after row ──
+import { planBoxSeriesPage } from '../src/lib/stripSplit.js'
+function boxedPage(rows = 3, { answers = 4 } = {}) {
+  const w = 1000, h = 1300, lum = new Uint8Array(w * h).fill(255)
+  const fill = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) lum[y * w + x] = 0 }
+  const box = (x0, y0, x1, y1) => { fill(x0, y0, x1, y0 + 2); fill(x0, y1 - 2, x1, y1); fill(x0, y0, x0 + 2, y1); fill(x1 - 2, y0, x1, y1) }
+  for (let r = 0; r < rows; r++) {
+    const y = 100 + r * 200
+    for (let k = 0; k < 4; k++) box(80 + k * 90, y, 80 + k * 90 + 92, y + 92)          // question boxes touch: one strip
+    for (let k = 0; k < answers; k++) { box(560 + k * 90, y, 560 + k * 90 + 70, y + 70); fill(560 + k * 90 + 25, y + 85, 560 + k * 90 + 45, y + 97) }   // answers stand apart, "(1)" below
+    fill(100, y + 30, 140, y + 33)                                                      // a figure inside the first box
+    fill(40, y + 5, 55, y + 20)                                                         // the question number
+  }
+  return { lum, w, h }
+}
+
+test('boxed series page: each row gives one question strip and four options', () => {
+  const { lum, w, h } = boxedPage()
+  const det = detectFigurePage(lum, w, h)
+  assert.equal(det.layout, 'boxes')
+  assert.equal(det.rows.length, 3)
+  const r = det.rows[0]
+  assert.ok(r.question.x0 <= 80 && r.question.x1 >= 442 && r.question.x1 < 560, 'all four question boxes, no answer')
+  assert.equal(r.options.length, 4)
+  assert.ok(r.options.every(o => o.y1 < 182), 'the "(1)" captions are not kept')
+})
+
+test('boxed series page: a row without eight boxes is counted, not guessed', () => {
+  const { lum, w, h } = boxedPage(2, { answers: 3 })
+  const p = planBoxSeriesPage(lum, w, h)
+  assert.equal(p.found, 0)
+  assert.equal(p.odd, 2)
+})
