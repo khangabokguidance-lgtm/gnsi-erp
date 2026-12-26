@@ -575,6 +575,12 @@ section.pad-alt h2.st,.papers-section h2.st,.calendar-section h2.st,.helpdesk-se
 .faculty-card .role{color:var(--goldLL);font-family:var(--sans);font-weight:700;font-size:clamp(0.78rem,1.8vw,0.86rem);text-transform:uppercase;margin-bottom:.65rem}
 .faculty-card .subj{color:rgba(255,255,255,.82);font-size:clamp(0.9rem,2.1vw,0.97rem);padding-top:.6rem;border-top:1px solid rgba(217,119,6,.22)}
 .faculty-card .exp{font-family:var(--sans);font-size:clamp(0.68rem,1.7vw,0.76rem);text-transform:uppercase;color:rgba(255,255,255,.75);margin-top:.5rem}
+.faculty-card .fc-badge{position:absolute;top:.7rem;right:.7rem;z-index:3;background:var(--gold);color:var(--navy);font-family:var(--sans);font-weight:700;font-size:.6rem;letter-spacing:.02em;text-transform:uppercase;padding:.22rem .55rem;border-radius:999px;max-width:calc(100% - 1.4rem);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Group headings inside #facultyGrid (Leadership, Heads of Department, Incharges…) */
+.fc-group-hd{grid-column:1/-1;display:flex;align-items:center;gap:.6rem;margin:1.2rem 0 -.4rem;font-family:var(--sans);font-weight:700;font-size:.82rem;letter-spacing:.06em;text-transform:uppercase;color:var(--navy)}
+.fc-group-hd:first-child{margin-top:0}
+.fc-group-hd::after{content:"";flex:1;height:1px;background:var(--navy4)}
+.fc-group-hd b{order:2;font-size:.7rem;color:var(--mist);font-weight:600}
 
 /* COURSES */
 .courses-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1.2rem}
@@ -1518,6 +1524,8 @@ table,.cal-table,.result-number,.kpi strong,.tl-date{font-variant-numeric:tabula
   .faculty-card .role{font-size:.52rem;letter-spacing:0;margin-bottom:0;line-height:1.2}
   .faculty-card .subj{font-size:.58rem;padding-top:.2rem;margin-top:.2rem;line-height:1.2}
   .faculty-card .exp{display:none}
+  .faculty-card .fc-badge{top:.3rem;right:.3rem;font-size:.42rem;padding:.12rem .3rem}
+  .fc-group-hd{font-size:.68rem;margin:.8rem 0 0}
 }
 
 /* ── NAV: Parents Login visible on mobile too ── */
