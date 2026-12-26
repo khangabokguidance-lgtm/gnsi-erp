@@ -20,7 +20,7 @@ import { EXAMS, EXAM_IDS, examOfBatch, examStudents, qualifyProbability, qualify
 import ResponsiveTables from './ResponsiveTables';
 import { toSainikClasses } from './useSainikRoster';
 import { loadAll, loadSettings, saveSettings, saveRows, deleteTest, resetSeries, resetAll, migrateLocalToCloud, localCount, loadFixes, migrateLocalFixes, localFixCount, loadGroupChoices, saveGroupChoice, clearGroupChoices, GROUP_BASIS_ALL, loadGroupMentors, saveGroupMentor, mentorKey, loadClassLanguages, saveClassLanguage, loadRemoved, saveRemoved, loadCustomGroups, saveCustomGroup, deleteCustomGroup, newGroupId, loadSchedule, saveScheduleEntry, resetSchedule, loadExamConfig, saveExamConfig } from './lib/mockTestStore';
-import { OMR_SOURCE } from './lib/missionSainikExam.js';
+import { OMR_SOURCE, EXAM_KINDS, isOmrRow } from './lib/missionSainikExam.js';
 import { applyFixes } from './lib/studentFixEngine';
 import { classGroups, subjectsOf, languageOfBatch, LANGUAGES, GROUP_META, mathsEnglishGroups } from './lib/mockTestGroups';
 import { loadHouseDirectory } from './houseDirectory';
@@ -109,7 +109,8 @@ const MOBILE_CSS = `
 // scope: 'pre' = the Pre Mock Test tab, 'mega' = the Mega Mock Test tab. Each keeps its own series.
 export default function MockTestAnalyzer({ institute, currentUser, canUpload = true, canDelete = false, scope = 'pre', omrOnly = false }) {
   const mega = scope === 'mega';
-  const homeSeries = mega ? MEGA_SERIES : DEFAULT_SERIES;
+  // Mission Sainik saves its OMR marks into its own series, so it opens there even before the first sheet is saved.
+  const homeSeries = omrOnly ? EXAM_KINDS[scope].series : mega ? MEGA_SERIES : DEFAULT_SERIES;
   const [tab, setTab] = useState('overview');
   const [allRows, setAllRows] = useState([]);
   const [mode, setMode] = useState('cloud');
@@ -145,10 +146,16 @@ export default function MockTestAnalyzer({ institute, currentUser, canUpload = t
   const [fixMode, setFixMode] = useState('cloud');
 
   // Mission Sainik Results: only Achiever, Champion and Leader (Combined students placed in the old class division join their class)
-  const loadMine = useCallback(async () => { const r = await loadAll(); return omrOnly ? toSainikClasses(r) : r; }, [omrOnly]);
+  const loadMine = useCallback(async () => {
+    const all = await loadAll();
+    if (!omrOnly) return all;
+    const r = await toSainikClasses(all);
+    return { ...r, leftOut: all.rows.filter(isOmrRow).length - r.rows.filter(isOmrRow).length };
+  }, [omrOnly]);
+  const [leftOut, setLeftOut] = useState(0);
   const apply = useCallback((r) => {
     if (omrOnly) r = { ...r, rows: r.rows.filter((x) => x.source_file === OMR_SOURCE) };   // Mission Sainik Results: only marks checked in the OMR tab
-    setAllRows(r.rows); setMode(r.mode); setNote(r.note); setErr('');
+    setAllRows(r.rows); setMode(r.mode); setNote(r.note); setErr(''); setLeftOut(r.leftOut || 0);
     const names = [...new Set(r.rows.map((x) => x.series))].filter((n) => inScope(n, scope));
     setSeries((cur) => (names.length && !names.includes(cur) ? names[0] : cur));
   }, [scope, omrOnly]);
@@ -217,6 +224,7 @@ export default function MockTestAnalyzer({ institute, currentUser, canUpload = t
       {note ? <div style={{ ...ui.card, background: '#FFFBEB', borderColor: '#FCD34D', fontSize: 13, color: '#92400E' }}>⚠️ {note}</div> : null}
       {err ? <div style={{ ...ui.card, background: '#FEF2F2', borderColor: '#FCA5A5', fontSize: 13, color: '#991B1B' }}>❌ {err}</div> : null}
       {header}
+      {leftOut > 0 ? <div style={{ ...ui.card, background: '#FFFBEB', borderColor: '#FCD34D', fontSize: 13, color: '#92400E' }}>⚠️ {leftOut} OMR result{leftOut === 1 ? ' is' : 's are'} not counted here: the student is not in Achiever, Champion or Leader.</div> : null}
       {resolved.length ? (
         <div className="mta-courses" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 12 }}>
           {[{ id: '', label: 'All courses', icon: '📚', color: NAVY, hint: 'Sainik + Navodaya + Foundation' }, ...COURSES, ...(counts.other ? [OTHER_COURSE] : [])].map((c) => {
@@ -233,7 +241,7 @@ export default function MockTestAnalyzer({ institute, currentUser, canUpload = t
       {scoped.length ? <FilterPanel filter={filter} setFilter={setFilter} metaAll={metaAll} resolved={scoped} shown={rows.length} total={scoped.length} /> : null}
       <div className="mta-tabs" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '0 0 12px', padding: '2px 0 6px' }}>
         {SUBTABS.filter((t) => (!t.only || t.only === scope) && (resolved.length || t.id === 'data')).map((t) => (
-          <button key={t.id} className="mta-tab" onClick={() => setTab(t.id)} style={{ ...ui.ghost, flex: '0 1 auto', borderRadius: 999, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 9, padding: '6px 16px 6px 7px', ...(tab === t.id ? { background: NAVY, color: '#fff', border: `1px solid ${NAVY}`, boxShadow: '0 4px 10px rgba(19,42,79,.25)' } : {}) }}><span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 28, height: 28, borderRadius: 999, flexShrink: 0, color: tab === t.id ? '#f3d58a' : t.color, background: tab === t.id ? 'rgba(255,255,255,.16)' : `${t.color}1F` }}><ExamIcon id={t.icon} size={17} stroke={2} /></span>{t.label}</button>
+          <button key={t.id} className="mta-tab" onClick={() => setTab(t.id)} style={{ ...ui.ghost, flex: '0 1 auto', borderRadius: 999, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 9, padding: '6px 16px 6px 7px', ...(tab === t.id ? { background: NAVY, color: '#fff', border: `1px solid ${NAVY}`, boxShadow: '0 4px 10px rgba(19,42,79,.25)' } : {}) }}><span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 28, height: 28, borderRadius: 999, flexShrink: 0, color: tab === t.id ? '#f3d58a' : t.color, background: tab === t.id ? 'rgba(255,255,255,.16)' : `${t.color}1F` }}><ExamIcon id={t.icon} size={17} stroke={2} /></span>{omrOnly && t.id === 'data' ? 'OMR Data' : t.label}</button>
         ))}
       </div>
       {!rows.length && tab !== 'data' && tab !== 'revision' ? (
@@ -247,9 +255,9 @@ export default function MockTestAnalyzer({ institute, currentUser, canUpload = t
         ) : (
         <div style={{ ...ui.card, textAlign: 'center', padding: 36 }}>
           <div style={{ fontSize: 34 }}>📊</div>
-          <div style={{ fontWeight: 700, margin: '6px 0' }}>No mock-test results for “{series}” yet</div>
-          <div style={{ color: '#5d6b82', fontSize: 13, marginBottom: 12 }}>{mega ? 'Upload the Mega Mock Test Excel result sheets to start analysing.' : 'Upload the Excel result sheets (or load the built-in Pre Mock Test 2026 data) to start analysing.'}</div>
-          <button style={ui.btn} onClick={() => setTab('data')}>Go to Upload &amp; Data</button>
+          <div style={{ fontWeight: 700, margin: '6px 0' }}>No {omrOnly ? 'OMR' : 'mock-test'} results for “{series}” yet</div>
+          <div style={{ color: '#5d6b82', fontSize: 13, marginBottom: 12 }}>{omrOnly ? 'Scan the answer sheets in Mission Sainik → OMR sheets and save them to Mock marks. They appear here.' : mega ? 'Upload the Mega Mock Test Excel result sheets to start analysing.' : 'Upload the Excel result sheets (or load the built-in Pre Mock Test 2026 data) to start analysing.'}</div>
+          {omrOnly ? null : <button style={ui.btn} onClick={() => setTab('data')}>Go to Upload &amp; Data</button>}
         </div>
         )
       ) : null}
@@ -263,7 +271,7 @@ export default function MockTestAnalyzer({ institute, currentUser, canUpload = t
       {tab === 'revision' ? <MockRevisionPlan key={`${series}|${viewKey}`} rows={rows} series={seriesLabel} passPct={passPct} institute={institute} /> : null}
       {tab === 'data' ? (
         <DataView scope={scope} allRows={allRows} rawRows={seriesRaw} rows={resolved} fixes={fixes} fixMode={fixMode} series={series} setSeries={changeSeries} mode={mode} meta={metaFull} who={who}
-          canUpload={canUpload} canDelete={canDelete} reload={reload} />
+          canUpload={canUpload} canDelete={canDelete && !omrOnly} omrOnly={omrOnly} reload={reload} />
       ) : null}
     </div></ResponsiveTables>
   );
@@ -1021,7 +1029,7 @@ function BatchView({ rows, meta, passPct, passBy, institute, series }) {
 const SEED_SUBJECTS = ['Mental Ability', 'EVS', 'Mathematics', 'Passage'];
 const ordinal = (n) => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 
-function DataView({ scope, allRows, rawRows, rows, fixes, fixMode, series, setSeries, mode, meta, who, canUpload, canDelete, reload }) {
+function DataView({ scope, allRows, rawRows, rows, fixes, fixMode, series, setSeries, mode, meta, who, canUpload, canDelete, omrOnly = false, reload }) {
   const [files, setFiles] = useState([]);
   const [seriesEdit, setNewSeries] = useState(null);
   const newSeries = seriesEdit ?? series;
@@ -1202,7 +1210,9 @@ function DataView({ scope, allRows, rawRows, rows, fixes, fixMode, series, setSe
           ))}
           {files.length ? <div style={{ marginTop: 12 }}><button style={ui.btn} disabled={!!busy || !files.some(valid)} onClick={saveAll}>💾 Save {files.filter(valid).length} sheet(s) to records</button></div> : null}
         </div>
-      ) : <div style={{ ...ui.card, fontSize: 13, color: '#5d6b82' }}>You do not have permission to upload results.</div>}
+      ) : <div style={{ ...ui.card, fontSize: 13, color: '#5d6b82' }}>{omrOnly ? 'These results come only from checked OMR sheets. To add or correct marks, scan the sheets again in Mission Sainik → OMR sheets and save them to Mock marks.' : 'You do not have permission to upload results.'}</div>}
+
+      {omrOnly && meta.tests.length ? <div style={ui.card}><button style={ui.ghost} onClick={exportAll}>⬇️ Export this series (Excel)</button></div> : null}
 
       {canUpload && scope === 'mega' ? (
         <div style={{ ...ui.card, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
