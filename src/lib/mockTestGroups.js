@@ -142,3 +142,48 @@ export function classGroups(rows, { language = '', mode = 'equal', batch = '', b
 
 // Every subject present in the rows (for the subject-wise picker).
 export const subjectsOf = (rows) => [...new Set(rows.flatMap((r) => Object.keys(r.marks || {})))];
+
+// ── Maths + English: 5 groups ─────────────────────────────────────────────────
+// Every class (or one mixed set) is split into 5 groups of (nearly) equal size by the marks of Mathematics and
+// English added together. The Pre / Mega Mock sheets call the English paper "Passage" (Meitei Mayek for that medium).
+export const ME_GROUP_COUNT = 5;
+const isMaths = (s) => /math/i.test(s);
+const isEnglish = (s) => !isMaths(s) && /english|passage|grammar|vocab/i.test(s);
+
+// One row cut down to Maths + English, or null when the row does not have a mark in both.
+export function mathsEnglishRow(row) {
+  const picked = Object.keys(row.marks || {}).filter((s) => (isMaths(s) || isEnglish(s)) && num(row.marks[s]) !== null && num(row.max_marks?.[s]));
+  if (!picked.some(isMaths) || !picked.some(isEnglish)) return null;
+  const marks = {}, max_marks = {};
+  picked.forEach((s) => { marks[s] = row.marks[s]; max_marks[s] = row.max_marks[s]; });
+  return { ...row, marks, max_marks, total: picked.reduce((a, s) => a + num(marks[s]), 0), max_total: picked.reduce((a, s) => a + num(max_marks[s]), 0) };
+}
+
+// The same options as classGroups. Group 1 is the weakest, Group 5 the strongest. Students with no test carrying
+// both marks are listed in `missing`.
+// mixedAbility: every group gets strong, middle and weak students (dealt 1-5 then 5-1 from the top), so the groups
+// are about equal; students are then listed strongest first.
+export function mathsEnglishGroups(rows, { language = '', batch = '', mix = false, classes = [], languages = null, mixedAbility = false } = {}) {
+  const everyone = studentAverages(rows, languages);
+  const scored = new Map(studentAverages(rows.map(mathsEnglishRow).filter(Boolean), languages).map((s) => [s.sid, s]));
+  const part = (s, test) => mean(Object.entries(s.subj).filter(([k]) => test(k)).map(([, v]) => v));
+  const batches = [...new Set(everyone.map((s) => s.batch))].sort()
+    .filter((b) => (!batch || b === batch) && (!language || languageOfBatch(b, languages) === language));
+  const build = (inSet) => {
+    const list = everyone.filter((s) => inSet.includes(s.batch));
+    const sorted = list.filter((s) => scored.has(s.sid))
+      .map((s) => { const m = scored.get(s.sid); return { sid: s.sid, name: s.name, gcc: s.gcc, batch: s.batch, pct: m.avg, maths: part(m, isMaths), english: part(m, isEnglish), tests: m.tests }; })
+      .sort((a, b) => a.pct - b.pct || String(a.name).localeCompare(String(b.name)));
+    const groups = Array.from({ length: ME_GROUP_COUNT }, (_, i) => ({ no: i + 1, name: `Group ${i + 1}`, students: [] }));
+    if (mixedAbility) {
+      [...sorted].reverse().forEach((s, i) => { const k = i % ME_GROUP_COUNT; groups[Math.floor(i / ME_GROUP_COUNT) % 2 ? ME_GROUP_COUNT - 1 - k : k].students.push(s); });
+    } else sorted.forEach((s, i) => groups[Math.floor((i * ME_GROUP_COUNT) / sorted.length)].students.push(s));
+    groups.forEach((g) => { g.avg = g.students.length ? mean(g.students.map((s) => s.pct)) : null; });
+    return { count: sorted.length, groups, missing: list.filter((s) => !scored.has(s.sid)).map((s) => s.name) };
+  };
+  if (mix) {
+    const picked = classes.length ? batches.filter((b) => classes.includes(b)) : batches;
+    return picked.length ? [{ batch: 'Mixed classes', classes: picked, ...build(picked) }] : [];
+  }
+  return batches.map((b) => ({ batch: b, ...build([b]) }));
+}

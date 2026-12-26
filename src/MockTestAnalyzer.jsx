@@ -22,7 +22,7 @@ import { toSainikClasses } from './useSainikRoster';
 import { loadAll, loadSettings, saveSettings, saveRows, deleteTest, resetSeries, resetAll, migrateLocalToCloud, localCount, loadFixes, migrateLocalFixes, localFixCount, loadGroupChoices, saveGroupChoice, clearGroupChoices, GROUP_BASIS_ALL, loadGroupMentors, saveGroupMentor, mentorKey, loadClassLanguages, saveClassLanguage, loadRemoved, saveRemoved, loadCustomGroups, saveCustomGroup, deleteCustomGroup, newGroupId, loadSchedule, saveScheduleEntry, resetSchedule, loadExamConfig, saveExamConfig } from './lib/mockTestStore';
 import { OMR_SOURCE } from './lib/missionSainikExam.js';
 import { applyFixes } from './lib/studentFixEngine';
-import { classGroups, subjectsOf, languageOfBatch, LANGUAGES, GROUP_META } from './lib/mockTestGroups';
+import { classGroups, subjectsOf, languageOfBatch, LANGUAGES, GROUP_META, mathsEnglishGroups } from './lib/mockTestGroups';
 import { loadHouseDirectory } from './houseDirectory';
 import MockGroupReport from './MockGroupReport';
 import MockDutyDesk from './MockDutyDesk';
@@ -1488,6 +1488,20 @@ function GroupsView({ rows, institute, series, seriesName, canEdit = false, who 
   const classes = useMemo(() => classGroups(viewRows, { language, batch: layout === 'mix' ? '' : batch, mode, basis, overrides, mix: layout === 'mix', classes: mixPick, topN, languages }), [viewRows, language, batch, mode, basis, overrides, layout, mixPick, topN, languages]);
   // The same groups without any manual moves — to show where manually moved students started.
   const autoClasses = useMemo(() => classGroups(viewRows, { language, batch: layout === 'mix' ? '' : batch, mode, basis, overrides: EMPTY_OBJ, mix: layout === 'mix', classes: mixPick, topN, languages }), [viewRows, language, batch, mode, basis, layout, mixPick, topN, languages]);
+  const [mixedAbility, setMixedAbility] = useState(false);
+  // Maths + English: 5 groups, with the same class / language / house choices as the groups above.
+  const meClasses = useMemo(() => mathsEnglishGroups(viewRows, { language, batch: layout === 'mix' ? '' : batch, mix: layout === 'mix', classes: mixPick, languages, mixedAbility }), [viewRows, language, batch, layout, mixPick, languages, mixedAbility]);
+  const meNote = mixedAbility ? 'Mixed ability: every group has strong, middle and weak students' : 'Group 1 is the weakest, Group 5 the strongest';
+  const meRows = () => meClasses.flatMap((c) => c.groups.flatMap((g) => g.students.map((s) => ({
+    Set: c.batch, Group: g.name, GCC: s.gcc, Name: s.name, Class: s.batch, 'Maths %': r1(s.maths), 'English %': r1(s.english), 'Maths + English %': r1(s.pct), 'Tests counted': s.tests,
+  }))));
+  const printMe = () => printPremium(`<h1>Maths + English — 5 groups — ${escH(series)}</h1><p>${escH(institute?.name || '')} · ${meNote}</p>${meClasses.map((c) => `<h2>${escH(c.batch)}${c.classes ? ` (${escH(c.classes.join(' + '))})` : ''}</h2>${c.groups.filter((g) => g.students.length).map((g) => `<h3>${g.name} · ${g.students.length} students · average ${fx(g.avg)}%</h3><table class="t"><thead><tr><th>GCC</th><th class="l">Name</th><th>Class</th><th>Maths %</th><th>English %</th><th>Combined %</th></tr></thead><tbody>${g.students.map((s) => `<tr><td>${escH(s.gcc)}</td><td class="l">${escH(s.name)}</td><td>${escH(s.batch)}</td><td>${fx(s.maths)}</td><td>${fx(s.english)}</td><td><b>${fx(s.pct)}</b></td></tr>`).join('')}</tbody></table>`).join('')}${c.missing.length ? `<p><b>No Maths + English marks:</b> ${c.missing.map(escH).join(', ')}</p>` : ''}`).join('')}`, { title: 'Maths + English groups', institute, docLabel: 'Maths + English groups' });
+  const exportMe = async () => {
+    const XLSX = await import('xlsx');
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(meRows()), 'Maths + English');
+    XLSX.writeFile(wb, `${series} - Maths + English 5 groups.xlsx`);
+  };
   const layoutLabel = layout === 'mix' ? `Mixed classes${language ? ` · ${language}` : ''}` : `Class-wise${language ? ` · ${language}` : ''}`;
   const langCount = (l) => everything.filter((c) => c.language === l).length;
   const unlabelled = everything.filter((c) => !c.language).map((c) => c.batch);
@@ -1542,7 +1556,7 @@ function GroupsView({ rows, institute, series, seriesName, canEdit = false, who 
             <button style={{ ...ui.ghost, background: 'rgba(255,255,255,.12)', color: '#fff', border: '1px solid rgba(255,255,255,.3)', padding: '6px 12px' }} onClick={() => (guideOpen ? closeGuide() : setGuideOpen(true))} aria-expanded={guideOpen}>❓ How it works</button>
           </div>
           <div role="tablist" aria-label="Self-study views" style={{ display: 'flex', gap: 6, marginTop: 12, flexWrap: 'wrap' }}>
-            {[['groups', '👥 Groups'], ['duty', `🧑‍🏫 Duty desk${duties.length ? ` (${duties.length})` : ''}`], ['report', '📑 Reports']].map(([id, label]) => (
+            {[['groups', '👥 Groups'], ['me', '➗ Maths + English · 5 groups'], ['duty', `🧑‍🏫 Duty desk${duties.length ? ` (${duties.length})` : ''}`], ['report', '📑 Reports']].map(([id, label]) => (
               <button key={id} role="tab" aria-selected={view === id} onClick={() => setView(id)} style={{ padding: '8px 16px', borderRadius: 999, border: 'none', fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit', background: view === id ? '#fff' : 'rgba(255,255,255,.14)', color: view === id ? NAVY : '#fff' }}>{label}</button>
             ))}
           </div>
@@ -1560,6 +1574,60 @@ function GroupsView({ rows, institute, series, seriesName, canEdit = false, who 
         ) : null}
       </div>
       {saveMsg ? <div role="alert" style={{ fontSize: 12.5, color: '#991B1B', background: '#fef2f2', border: '1px solid #fbd5d5', borderRadius: 10, padding: '6px 12px', margin: '0 0 10px' }}>{saveMsg}</div> : null}
+
+      {view === 'me' ? (
+        <>
+          <div style={{ ...ui.card, display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <Field label="Type of group">
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button style={chip(!mixedAbility)} onClick={() => setMixedAbility(false)}>By level</button>
+                <button style={chip(mixedAbility)} onClick={() => setMixedAbility(true)}>Mixed ability</button>
+              </div>
+            </Field>
+            <Field label="Group students">
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button style={chip(layout === 'class')} onClick={() => setLayout('class')}>Within each class</button>
+                <button style={chip(layout === 'mix')} onClick={() => { setLayout('mix'); setMixPick([]); }}>All classes together</button>
+              </div>
+            </Field>
+            <Field label="Language">
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button style={chip(!language)} onClick={() => { setLanguage(''); setBatch(''); setMixPick([]); }}>All</button>
+                {LANGUAGES.map((l) => <button key={l} style={chip(language === l)} onClick={() => { setLanguage(l); setBatch(''); setMixPick([]); }}>{l}</button>)}
+              </div>
+            </Field>
+            {layout === 'class' ? (
+              <Field label="Class">
+                <select style={ui.input} value={batch} onChange={(e) => setBatch(e.target.value)} aria-label="Class">
+                  <option value="">All classes</option>
+                  {pickable.map((c) => <option key={c.batch} value={c.batch}>{c.batch}</option>)}
+                </select>
+              </Field>
+            ) : null}
+            <button style={ui.ghost} onClick={printMe} disabled={!meClasses.length}>🖨 Print</button>
+            <button style={ui.ghost} onClick={exportMe} disabled={!meClasses.length}>⬇ Excel</button>
+            <div style={{ flex: '1 1 100%', fontSize: 12.5, color: '#5d6b82' }}>Mathematics and English marks (English Grammar + Vocabulary, or the Passage paper) added together, averaged over the tests in view. {meNote}.</div>
+          </div>
+          {meClasses.map((c) => (
+            <div key={c.batch} style={ui.card}>
+              <h3 style={{ margin: '0 0 10px' }}>{c.batch} <span style={{ fontSize: 12.5, fontWeight: 400, color: '#5d6b82' }}>{c.classes ? `${c.classes.join(' + ')} · ` : ''}{c.count} students</span></h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 10 }}>
+                {c.groups.map((g) => (
+                  <div key={g.no} style={{ border: '1px solid #e8e3d8', borderRadius: 12, background: '#fff', overflow: 'hidden', alignSelf: 'start' }}>
+                    <div style={{ padding: '8px 10px', background: NAVY, color: '#fff', fontWeight: 700 }}>{g.name} · {g.students.length}{g.students.length ? ` · avg ${fx(g.avg)}%` : ''}</div>
+                    {g.students.map((s) => (
+                      <div key={s.sid} style={{ padding: '6px 10px', borderTop: '1px solid #eee', fontSize: 12.5, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                        <span style={{ minWidth: 0 }}><b>{s.name}</b><small style={{ display: 'block', color: '#5d6b82' }}>{s.gcc || '—'} · {s.batch} · M {fx(s.maths)} · E {fx(s.english)}</small></span><b>{fx(s.pct)}%</b>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+              {c.missing.length ? <p style={{ fontSize: 12.5, color: '#5d6b82' }}><b>No Maths + English marks:</b> {c.missing.join(', ')}</p> : null}
+            </div>
+          ))}
+        </>
+      ) : null}
 
       {view === 'groups' ? (
         <>
