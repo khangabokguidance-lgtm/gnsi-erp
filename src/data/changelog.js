@@ -3,6 +3,12 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-27', title: 'Ink-saving report cards and feedback forms',
+    items: [
+      { type: 'improved', module: 'exams', text: 'The report cards for parents and the printed feedback form no longer have solid dark headers. The heading, the logo box and the table headings are now coloured text and thin lines on white, so they use much less ink.' },
+    ],
+  },
+  {
     date: '2026-12-27', title: 'Repeated tests on report cards',
     items: [
       { type: 'fixed', module: 'exams', text: 'A Mock Test saved more than once was listed again for every save (for example PMT-05 three times), and it also changed the average and the rank. Each student now has one result per test, the latest one saved, on report cards and in every other mock result screen.' },

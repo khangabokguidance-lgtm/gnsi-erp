@@ -191,8 +191,8 @@ body{margin:0;font-family:'Inter','Noto Sans Meetei Mayek',Arial,sans-serif;colo
 .card:last-child{break-after:auto;page-break-after:auto}
 .inner{flex:1;min-height:0;border:2px solid #0f2d5e;outline:1px solid #b8923a;outline-offset:-5px;padding:5mm 6mm 4mm;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:10px}
-.crest{width:17mm;height:21mm;border-radius:6px;background:#0f2d5e;border:1px solid #b8923a;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
-.crest img{width:13mm;max-height:18mm;object-fit:contain}
+.crest{width:17mm;height:21mm;border-radius:6px;border:1px solid #b8923a;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.crest img{width:13mm;max-height:18mm;object-fit:contain;filter:drop-shadow(.5px 0 0 #0f2d5e) drop-shadow(-.5px 0 0 #0f2d5e) drop-shadow(0 .5px 0 #0f2d5e) drop-shadow(0 -.5px 0 #0f2d5e)}
 .crest.ghost{visibility:hidden}
 .qr{width:21mm;flex:0 0 auto;text-align:center;font-size:7px;line-height:1.2;color:#475467;font-weight:700}
 .qr img{width:17mm;height:17mm;display:block;margin:0 auto}
@@ -217,8 +217,8 @@ em{font-style:normal;color:#667085;font-size:.9em}
 h3{margin:2.6mm 0 1.2mm;font-size:9.5px;text-transform:uppercase;letter-spacing:1.4px;color:#0f2d5e;border-left:3px solid #b8923a;padding-left:6px}
 .marks{font-size:10px}
 .marks td{white-space:nowrap}
-.marks th,.sub th{background:#0f2d5e;color:#fff;border-color:#0f2d5e;font-size:8.8px;text-transform:uppercase;letter-spacing:.3px}
-.marks th i{display:block;font-style:normal;font-weight:400;font-size:8px;opacity:.75;text-transform:none}
+.marks th,.sub th{color:#0f2d5e;border-color:#0f2d5e;font-size:8.8px;text-transform:uppercase;letter-spacing:.3px}
+.marks th i{display:block;font-style:normal;font-weight:400;font-size:8px;color:#475467;text-transform:none}
 tbody tr:nth-child(even){background:#f6f8fb}
 .ab{color:#b42318;font-weight:800;letter-spacing:4px}
 .tight .marks td{padding:.5px 3px;font-size:9.2px;line-height:1.25}
