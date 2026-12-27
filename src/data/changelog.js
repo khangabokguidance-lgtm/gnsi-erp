@@ -3,6 +3,12 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-27', title: 'Report cards for one test',
+    items: [
+      { type: 'new', module: 'exams', text: 'Student results → Report cards for parents: choose “All tests” or one test, then print. It applies to a whole batch and to one student’s “Report card”.' },
+    ],
+  },
+  {
     date: '2026-12-27', title: 'Mission Sainik results: five faults',
     items: [
       { type: 'fixed', module: 'exams', text: 'Saving a test again from the OMR tab no longer deletes the saved marks of a student who has since left that class.' },
