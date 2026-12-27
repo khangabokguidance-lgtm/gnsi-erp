@@ -126,7 +126,7 @@ function cardHtml(c, { institute, programme, logo, credit, issued }) {
 <tr><th>Student’s name</th><td colspan="3" class="name">${esc(st.name)}</td></tr>
 <tr><th>GCC No.</th><td>${esc(st.gcc || '—')}</td><th>Batch</th><td>${esc(st.batch || '—')}</td></tr>
 <tr><th>Date of issue</th><td>${esc(issued)}</td><th>Tests appeared</th><td>${s.sat} of ${tests.length}</td></tr>
-</table><div class="photo">${st.photo ? `<img src="${esc(st.photo)}" alt="">` : '<span>Affix<br>photograph</span>'}</div></div>
+</table><div class="photo">${st.photo ? `<img src="${esc(st.photo)}" alt="Photo of ${esc(st.name)}" onerror="this.outerHTML='<span>Affix<br>photograph</span>'">` : '<span>Affix<br>photograph</span>'}</div></div>
 <h3>Test-wise marks</h3>
 <table class="marks"><thead><tr><th class="l">Test</th><th>Date</th>${labels.map(l => `<th>${esc(l)}${fixed[l] ? `<i>Max ${fixed[l]}</i>` : ''}</th>`).join('')}<th>Total</th><th>%</th><th>Grade</th><th>Rank</th></tr></thead><tbody>${body}</tbody></table>
 <div class="sum">${box('Average', s.avg == null ? '—' : r1(s.avg) + '%')}${box('Overall grade', gradeOf(s.avg))}${box('Position in batch', position ? position.rank : '—', position ? `out of ${position.of}` : '')}${box('Best test', s.best ? s.best.pct + '%' : '—', s.best ? esc(s.best.name) : '')}</div>
@@ -209,7 +209,6 @@ svg text{font-size:7.5px;fill:#667085}
 .planned .two svg{max-height:27mm}
 .planned .two .sub td{padding:.5px 4px}
 .planned .id th,.planned .id td{padding:2px 4px}
-.planned .photo{height:22mm;width:19mm}
 .planned.tight .marks td{padding:0 3px;font-size:9px;line-height:1.3}
 .rem p{margin:0;min-height:6mm;border-bottom:1px dotted #98a2b3;line-height:6mm}
 .rem p.auto{font-size:10px;line-height:1.45;padding-bottom:2px}
@@ -220,7 +219,7 @@ svg text{font-size:7.5px;fill:#667085}
 footer{margin-top:1.5mm;text-align:center;font-size:7.5px;color:#98a2b3}
 @media print{body{background:#fff}.bar{display:none}.card{margin:0 auto}}
 </style></head><body>
-<div class="bar"><button onclick="${printNow}">Print / Save as PDF</button>${cards.length} report card${cards.length === 1 ? '' : 's'} · one A4 page each</div>
+<div class="bar"><button onclick="Promise.all([].map.call(document.images,function(i){return i.complete?1:new Promise(function(r){i.addEventListener('load',r);i.addEventListener('error',r)})})).then(function(){${printNow}})">Print / Save as PDF</button>${cards.length} report card${cards.length === 1 ? '' : 's'} · one A4 page each</div>
 ${cards.map(c => cardHtml(c, { institute, programme, logo, credit, issued })).join('\n')}
 </body></html>`
 }

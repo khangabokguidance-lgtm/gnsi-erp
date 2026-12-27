@@ -41,6 +41,8 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
     w.document.write('<p style="font-family:sans-serif">Preparing report cards…</p>')
     const withPhotos = await withPhotoLinks(cards.map(c => c.student))
     cards.forEach((c, i) => { c.student = withPhotos[i] })
+    const noPhoto = cards.filter(c => !c.student.photo).length
+    if (noPhoto) setMsg?.(`✅ ${cards.length} report card${cards.length === 1 ? '' : 's'} ready · ${noPhoto} without a saved photo`)
     w.document.open()
     w.document.write(reportCardsHtml(cards, { institute: institute || {}, programme, logo: logoSrc(institute), credit: DESIGN_CREDIT, fonts: FONT_LINKS, printNow: PRINT_NOW })); w.document.close()
   }

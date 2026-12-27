@@ -33,3 +33,9 @@ test('target 250: subject targets add up to 250 and never pass full marks', () =
   assert.equal(planFor([paper([45, 45, 45, 45, 45, 45])]).need, 0)
   assert.equal(planFor([paper([10, 10], 50)]), null)   // not a 300-mark paper
 })
+
+test('report cards: the student photo is printed, with an empty box when there is none', () => {
+  const html = reportCardsHtml(reportCards(rows, [{ ...students[1], photo: 'https://x/a.jpg' }, students[0]], 'Pre Mock'))
+  assert.equal(html.split('<img src="https://x/a.jpg"').length - 1, 1)
+  assert.ok(html.includes('<div class="photo"><span>Affix'))
+})
