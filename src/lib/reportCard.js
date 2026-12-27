@@ -94,20 +94,20 @@ export function areasFor(tests) {
 const person = c => (c ? `<b>${esc(c.name)}</b>${c.phone ? `<br>${esc(c.phone)}` : ''}` : '—')
 const contactRow = (labels, contacts, extra = '') => (labels.some(l => contacts?.subjects?.[l]) ? `<tr class="who-row"><td class="l"><b>Teacher to contact</b></td>${labels.map(l => `<td>${person(contacts.subjects[l])}</td>`).join('')}${extra}</tr>` : '')
 
-function areasHtml(areas, contacts) {
+function areasHtml(areas, contacts, one) {
   if (!areas.length) return ''
   const weak = [...areas].sort((a, b) => a.recent - b.recent).filter(x => x.level !== 'Good').slice(0, 3)
   const steps = weak.map(x => `<b>${esc(x.label)}:</b> ${habitFor(x.label)}.`)
   steps.push(weak.length ? 'Redo every wrong question within two days, and ask the teacher about any that are still not clear.' : 'Every subject is going well. Keep revising so it stays that way.')
   return `<div class="plan"><h3>Areas of improvement</h3>
 <table class="sub"><thead><tr><th class="l">Subject</th>${areas.map(x => `<th>${esc(x.label)}</th>`).join('')}</tr></thead><tbody>
-<tr><td class="l">All tests: % and grade</td>${areas.map(x => `<td>${x.all} <b>${gradeOf(x.all)}</b></td>`).join('')}</tr>
-<tr><td class="l">Last 3 tests: %</td>${areas.map(x => `<td>${x.recent}${Math.abs(x.change) >= 3 ? ` <em>${x.change > 0 ? '▲' : '▼'}${Math.abs(x.change)}</em>` : ''}</td>`).join('')}</tr>
+<tr><td class="l">${one ? 'This test' : 'All tests'}: % and grade</td>${areas.map(x => `<td>${x.all} <b>${gradeOf(x.all)}</b></td>`).join('')}</tr>
+${one ? '' : `<tr><td class="l">Last 3 tests: %</td>${areas.map(x => `<td>${x.recent}${Math.abs(x.change) >= 3 ? ` <em>${x.change > 0 ? '▲' : '▼'}${Math.abs(x.change)}</em>` : ''}</td>`).join('')}</tr>`}
 <tr><td class="l"><b>Status</b></td>${areas.map(x => `<td class="lv ${x.level}">${x.level}</td>`).join('')}</tr>${contactRow(areas.map(x => x.label), contacts)}</tbody></table>
 <ol>${steps.map(x => `<li>${x}</li>`).join('')}</ol></div>`
 }
 
-function strategyHtml(plan, overall, noNegative, contacts) {
+function strategyHtml(plan, overall, noNegative, contacts, one) {
   if (!plan) return ''
   const focus = [...plan.subjects].sort((a, b) => b.gain - a.gain || a.now / a.max - b.now / b.max).slice(0, 2)
   const steps = plan.need
@@ -117,8 +117,8 @@ function strategyHtml(plan, overall, noNegative, contacts) {
   steps.push(`${noNegative ? 'Attempt every question: there is no negative marking.' : 'Attempt every question and check the answers before handing in.'} Do the sure ones first, then return to the rest.`, 'Redo every wrong question within two days, and practise one full timed paper each week.')
   return `<div class="plan"><h3>How to score ${plan.target} out of 300</h3>
 <table class="sub"><thead><tr><th class="l">Marks</th>${plan.subjects.map(x => `<th>${esc(x.label)}</th>`).join('')}<th>Total</th></tr></thead><tbody>
-<tr><td class="l">All tests: % and grade</td>${plan.subjects.map(x => { const o = overall.find(y => y.label === x.label); return `<td>${o ? `${o.pct} <b>${gradeOf(o.pct)}</b>` : '—'}</td>` }).join('')}<td></td></tr>
-<tr><td class="l">Now (last 3 tests)</td>${plan.subjects.map(x => `<td>${x.now}<em>/${x.max}</em></td>`).join('')}<td><b>${plan.now}</b></td></tr>
+<tr><td class="l">${one ? 'This test' : 'All tests'}: % and grade</td>${plan.subjects.map(x => { const o = overall.find(y => y.label === x.label); return `<td>${o ? `${o.pct} <b>${gradeOf(o.pct)}</b>` : '—'}</td>` }).join('')}<td></td></tr>
+<tr><td class="l">${one ? 'Marks scored' : 'Now (last 3 tests)'}</td>${plan.subjects.map(x => `<td>${x.now}<em>/${x.max}</em></td>`).join('')}<td><b>${plan.now}</b></td></tr>
 <tr><td class="l"><b>Target</b></td>${plan.subjects.map(x => `<td><b>${x.target}</b></td>`).join('')}<td><b>${Math.max(plan.now, plan.target)}</b></td></tr>
 <tr><td class="l">To gain</td>${plan.subjects.map(x => `<td>${x.gain ? '+' + x.gain : '—'}</td>`).join('')}<td>${plan.need ? '+' + plan.need : '—'}</td></tr>${contactRow(plan.subjects.map(x => x.label), contacts, '<td></td>')}</tbody></table>
 <ol>${steps.map(x => `<li>${x}</li>`).join('')}</ol></div>`
@@ -156,6 +156,7 @@ function cardHtml(c, { institute, programme, logo, credit, issued, test, seriesN
   const subjects = [...s.subjects].sort((a, b) => labels.indexOf(a.label) - labels.indexOf(b.label))
   const plan = guidance === 'areas' ? null : planFor(tests), areas = guidance === 'areas' ? areasFor(tests) : []
   const guided = !!plan || areas.length > 0
+  const one = tests.length === 1                       // a card for a single test: no averages over tests and no progress graph
   return `<section class="card${tests.length > 12 ? ' tight' : ''}${guidance === 'areas' || planFor(tests) ? ' planned' : ''}${contacts?.main || Object.keys(contacts?.subjects || {}).length ? ' with-contacts' : ''}"><div class="inner">
 <header><div class="crest"><img src="${esc(logo)}" alt=""></div>${detailsHtml(institute)}${LEGACY_LOGO}${feedbackQr ? `<div class="qr"><img src="${esc(feedbackQr)}" alt="QR code for parent feedback"><span>Parents: scan to<br>send feedback</span></div>` : '<div class="crest ghost"></div>'}</header>
 <div class="ribbon"><h2>Progress Report Card</h2><span>${esc(programme)} • ${esc(seriesName)}</span></div>
@@ -166,17 +167,17 @@ function cardHtml(c, { institute, programme, logo, credit, issued, test, seriesN
 </table><div class="photo">${st.photo ? `<img src="${esc(st.photo)}" alt="Photo of ${esc(st.name)}" onerror="this.outerHTML='<span>Affix<br>photograph</span>'">` : '<span>Affix<br>photograph</span>'}</div></div>
 <h3>Test-wise marks</h3>
 <table class="marks"><thead><tr><th class="l">Test</th><th>Date</th>${labels.map(l => `<th>${esc(l)}${fixed[l] ? `<i>Max ${fixed[l]}</i>` : ''}</th>`).join('')}<th>Total</th><th>%</th><th>Grade</th><th>Rank</th></tr></thead><tbody>${body}</tbody></table>
-<div class="sum">${box('Average', s.avg == null ? '—' : r1(s.avg) + '%')}${box('Overall grade', gradeOf(s.avg))}${box('Position in batch', position ? position.rank : '—', position ? `out of ${position.of}` : '')}${box('Best test', s.best ? s.best.pct + '%' : '—', s.best ? esc(s.best.name) : '')}</div>
+<div class="sum">${box(one ? 'Score' : 'Average', s.avg == null ? '—' : r1(s.avg) + '%')}${box('Overall grade', gradeOf(s.avg))}${box('Position in batch', position ? position.rank : '—', position ? `out of ${position.of}` : '')}${one ? box('Marks', tests[0].absent ? '—' : tests[0].total, tests[0].absent ? '' : `out of ${tests[0].max}`) : box('Best test', s.best ? s.best.pct + '%' : '—', s.best ? esc(s.best.name) : '')}</div>
 ${guided ? '' : `<div class="two">
 <div><h3>Subject-wise performance</h3>${subjects.length ? `<table class="sub"><thead><tr><th class="l">Subject</th><th>Marks</th><th>%</th><th>Grade</th></tr></thead><tbody>${subjects.map(x => `<tr><td class="l">${esc(x.label)}</td><td>${x.got}<em>/${x.max}</em></td><td>${x.pct}</td><td><b>${gradeOf(x.pct)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="none">No subject marks.</p>'}</div>
-<div><h3>Progress (% in each ${esc(test)})</h3>${chart(tests)}</div>
+${one ? '' : `<div><h3>Progress (% in each ${esc(test)})</h3>${chart(tests)}</div>`}
 </div>`}
-${guidance === 'areas' ? areasHtml(areas, contacts) : strategyHtml(plan, subjects, noNegative, contacts)}${guided && tests.length <= 9 ? `<div class="wide"><h3>Progress (% in each ${esc(test)})</h3>${chart(tests)}</div>` : ''}
+${guidance === 'areas' ? areasHtml(areas, contacts, one) : strategyHtml(plan, subjects, noNegative, contacts, one)}${guided && !one && tests.length <= 9 ? `<div class="wide"><h3>Progress (% in each ${esc(test)})</h3>${chart(tests)}</div>` : ''}
 ${!guided && Object.keys(contacts?.subjects || {}).length ? `<p class="call"><b>Subject teachers:</b> ${Object.entries(contacts.subjects).map(([l, c]) => `${esc(l)} — ${esc(c.name)}${c.phone ? ` (${esc(c.phone)})` : ''}`).join('  •  ')}</p>` : ''}
 ${contacts?.main ? `<p class="call"><b>For improvement, please contact:</b> ${esc(contacts.main.name)}${contacts.main.phone ? ` — ${esc(contacts.main.phone)}` : ''}</p>` : ''}
 <p class="scale"><b>Grade scale:</b> ${GRADES.map((g, i) => `${g[0]} ${i === 0 ? '90 and above' : g[1] ? `${g[1]}–${GRADES[i - 1][1] - 1}` : 'below 40'}`).join('  •  ')}</p>
 <div class="end">
-<div class="rem"><h3>Remarks</h3><p class="auto">${esc(remarkFor(guidance === 'areas' ? { ...s, weakest: null } : s))}</p><p></p></div>
+<div class="rem"><h3>Remarks</h3><p class="auto">${esc(one && tests[0].absent ? 'Absent in this test. Regular attendance in the tests is necessary.' : remarkFor(guidance === 'areas' ? { ...s, weakest: null } : s))}</p><p></p></div>
 <div class="rem"><h3>Parent’s / Guardian’s comments</h3>${guided ? '<p></p>' : '<p></p><p></p>'}</div>
 <p class="seen">I have seen the above results of my ward.<span>Date: ______________</span></p>
 <div class="sig"><span>Signature of Parent / Guardian</span><span>Class Teacher</span><span>Principal / Director<br><em>(with seal)</em></span></div>

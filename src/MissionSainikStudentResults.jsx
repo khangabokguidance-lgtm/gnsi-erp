@@ -36,7 +36,7 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
   const st = (roster || []).find(s => String(s.id) === String(pick))
   const sheet = useMemo(() => (st && stored ? studentSheet(stored.rows, st) : null), [st, stored])
   const name = institute?.name || ''
-  const [cardBatch, setCardBatch] = useState(''), [cardSeries, setCardSeries] = useState('')
+  const [cardBatch, setCardBatch] = useState(''), [cardSeries, setCardSeries] = useState(''), [cardTest, setCardTest] = useState('')
   const [staff, setStaff] = useState([]), [chosen, setChosen] = useState({ main: '', subjects: {}, phones: {} })
   useEffect(() => {
     let live = true
@@ -51,6 +51,9 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
   }
   const seriesList = useMemo(() => preSeries(stored?.rows), [stored])
   const series = seriesList.includes(cardSeries) ? cardSeries : seriesList[0]
+  // the tests of the chosen series that have saved marks; '' = all of them on one card
+  const testList = useMemo(() => [...new Map((stored?.rows || []).filter(r => r.series === series).map(r => [String(Number(r.test_no)), { no: String(Number(r.test_no)), order: Number(r.order ?? r.test_no), name: r.test_name || `Test ${r.test_no}` }])).values()].sort((a, b) => a.order - b.order), [stored, series])
+  const one = testList.find(t => t.no === cardTest)
   const batches = useMemo(() => [...new Set((roster || []).map(r => r.batch).filter(Boolean))].sort(), [roster])
   // the paper form that goes home with the report card; blank when no students are given
   const printForms = async students => {
@@ -65,7 +68,7 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
   const printCards = async students => {
     if (!stored || !series) return setMsg?.(`❌ No ${cardOpts.test} marks are saved yet`)
     if (denyPrint()) return
-    const cards = reportCards(stored.rows, students, series, roster)
+    const cards = reportCards(one ? stored.rows.filter(r => String(Number(r.test_no)) === one.no) : stored.rows, students, series, roster)
     if (!cards.length) return setMsg?.(`❌ No ${cardOpts.test} marks are saved for these students`)
     const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')   // opened before the photo links are fetched, or the browser blocks it
     w.document.write('<p style="font-family:sans-serif">Preparing report cards…</p>')
@@ -75,7 +78,7 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
     if (noPhoto) setMsg?.(`✅ ${cards.length} report card${cards.length === 1 ? '' : 's'} ready · ${noPhoto} without a saved photo`)
     const feedbackQr = await QRCode.toDataURL(`${window.location.origin}/?portal=1`, { margin: 0, width: 220 }).catch(() => '')
     w.document.open()
-    w.document.write(reportCardsHtml(cards, { institute: fullInstitute(getInstitute({ phone: OFFICE_PHONES }), institute), programme, logo: logoSrc(institute), credit: DESIGN_CREDIT, fonts: FONT_LINKS, printNow: PRINT_NOW, ...cardOpts, feedbackQr, contacts: resolveContacts(chosen, staff) })); w.document.close()
+    w.document.write(reportCardsHtml(cards, { institute: fullInstitute(getInstitute({ phone: OFFICE_PHONES }), institute), programme, logo: logoSrc(institute), credit: DESIGN_CREDIT, fonts: FONT_LINKS, printNow: PRINT_NOW, ...cardOpts, ...(one ? { seriesName: one.name } : {}), feedbackQr, contacts: resolveContacts(chosen, staff) })); w.document.close()
   }
   const copy = async () => { try { await navigator.clipboard.writeText(studentMessage(st, sheet, name, noun)); setMsg?.('✅ Message copied — paste it into WhatsApp') } catch { setMsg?.('❌ The browser blocked copying') } }
   const print = () => {
@@ -93,13 +96,17 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
   const W = 520, H = 130, pad = 26, xy = (t, i) => [pad + (pts.length > 1 ? (i / (pts.length - 1)) * (W - 2 * pad) : (W - 2 * pad) / 2), H - pad - (t.pct / 100) * (H - 2 * pad)]
   return (
     <>
-      <PremiumCard title="Report cards for parents" subtitle={`Every ${cardOpts.test} of a student on one A4 page, with space for the parent’s signature`}>
+      <PremiumCard title="Report cards for parents" subtitle={`Every ${cardOpts.test}, or one chosen test, of a student on one A4 page, with space for the parent’s signature`}>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <select className="px-input" style={{ width: isMobile ? '100%' : 220 }} value={cardBatch} onChange={e => setCardBatch(e.target.value)} aria-label="Batch for report cards">
             <option value="">All batches</option>
             {batches.map(b => <option key={b} value={b}>{b}</option>)}
           </select>
-          {seriesList.length > 1 && <select className="px-input" style={{ width: isMobile ? '100%' : 220 }} value={series} onChange={e => setCardSeries(e.target.value)} aria-label="Test series">{seriesList.map(x => <option key={x} value={x}>{x}</option>)}</select>}
+          {seriesList.length > 1 && <select className="px-input" style={{ width: isMobile ? '100%' : 220 }} value={series} onChange={e => { setCardSeries(e.target.value); setCardTest('') }} aria-label="Test series">{seriesList.map(x => <option key={x} value={x}>{x}</option>)}</select>}
+          <select className="px-input" style={{ width: isMobile ? '100%' : 180 }} value={one ? one.no : ''} onChange={e => setCardTest(e.target.value)} aria-label="Test for report cards">
+            <option value="">All tests</option>
+            {testList.map(t => <option key={t.no} value={t.no}>{t.name} only</option>)}
+          </select>
           <button type="button" className="px-btn gold" disabled={!roster || !stored} onClick={() => printCards((roster || []).filter(r => !cardBatch || r.batch === cardBatch))}>{!roster || !stored ? 'Loading…' : '🖨 Print report cards'}</button>
           <button type="button" className="px-btn ghost" disabled={!roster} onClick={() => { const list = (roster || []).filter(r => !cardBatch || r.batch === cardBatch); if (list.length) printForms(list); else setMsg?.('❌ No students to print') }}>📝 Print feedback forms</button>
           <button type="button" className="px-hbtn" onClick={() => printForms([])}>Blank form</button>
