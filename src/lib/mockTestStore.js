@@ -7,6 +7,7 @@
 import { supabase } from '../supabase';
 import { pickInstruction, daysToText, daysFromText } from './dutyInstruction.js';
 import { fixTestName } from './mockTestEngine.js';
+import { splitRepeats } from './mockResultRows.js';
 
 const TABLE = 'mock_test_results';
 const LS_KEY = 'gnsi_mock_test_results_v1';
@@ -24,18 +25,46 @@ export async function loadAll() {
     const { data, error } = await supabase.from(TABLE).select('*').order('test_no').order('id').range(from, from + PAGE - 1);
     if (error) {
       if (missingTable(error)) {
-        return { rows: lsRead().map(fixTestName), mode: 'local', note: 'The mock_test_results table is not created in Supabase yet — run supabase/migrations/20261002_mock_test_results.sql. Until then results are saved in this browser only.' };
+        return { rows: splitRepeats(lsRead()).rows.map(fixTestName), mode: 'local', note: 'The mock_test_results table is not created in Supabase yet — run supabase/migrations/20261002_mock_test_results.sql. Until then results are saved in this browser only.' };
       }
       throw error;
     }
     rows.push(...data);
     if (data.length < PAGE) break;
   }
-  return { rows: rows.map(fixTestName), mode: 'cloud', note: '' };
+  return { rows: splitRepeats(rows).rows.map(fixTestName), mode: 'cloud', note: '' };
+}
+
+// Delete the rows of these tests that a newer save has replaced (see mockResultRows.js).
+async function removeRepeats(rows) {
+  const tests = new Map(rows.map((r) => [`${r.series}\u0001${r.test_no}`, r]));
+  for (const { series, test_no } of tests.values()) {
+    const all = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase.from(TABLE).select('id, series, test_no, batch, gcc_no, student_name, source_file, created_at')
+        .eq('series', series).eq('test_no', Number(test_no)).order('id').range(from, from + PAGE - 1);
+      if (error) throw error;
+      all.push(...data);
+      if (data.length < PAGE) break;
+    }
+    const ids = splitRepeats(all).repeats.map((r) => r.id);
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error } = await supabase.from(TABLE).delete().in('id', ids.slice(i, i + 100));
+      if (error) throw error;
+    }
+  }
 }
 
 // Replace every (series, test_no, batch) present in `newRows` with the new rows.
-export async function saveRows(newRows, mode, who = '') {
+// Saves run one after another: two at the same time would both delete the old rows first and then both insert.
+let lastSave = Promise.resolve();
+export function saveRows(newRows, mode, who = '') {
+  const run = lastSave.then(() => replaceRows(newRows, mode, who));
+  lastSave = run.catch(() => {});
+  return run;
+}
+
+async function replaceRows(newRows, mode, who) {
   const stamped = newRows.map((r) => {
     const c = { ...r, uploaded_by: who || r.uploaded_by || null };
     delete c.sid; delete c.id;
@@ -68,6 +97,8 @@ export async function saveRows(newRows, mode, who = '') {
     await restore();
     throw e;
   }
+  // the marks are saved by now; repeats that could not be deleted are still left out by loadAll
+  try { await removeRepeats(stamped); } catch { /* tried again at the next save */ }
 }
 
 export async function deleteTest(series, test_no, batch, mode) {
