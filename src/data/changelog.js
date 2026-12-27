@@ -3,6 +3,12 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-27', title: 'PMT report cards for parents',
+    items: [
+      { type: 'new', module: 'exams', text: 'Mission Sainik and Mission Foundation → Student results → “Report cards for parents”: every PMT of each student on one A4 page, with space for the parent’s signature. Print one batch, all batches, or one student.' },
+    ],
+  },
+  {
     date: '2026-12-26', title: 'Figure series pages from guide books',
     items: [
       { type: 'fixed', module: 'exams', text: '“Add series pages” now reads pages with four question boxes and four answer boxes in a row (Arihant and similar guides). Before, the question figure came in as two plain lines or was missing.' },
