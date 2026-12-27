@@ -1,4 +1,6 @@
 // feedbackForm.js — the printed parent's feedback form: one A4 page that goes home and comes back signed (pure, unit-tested).
+import { detailsHtml, sealHtml } from './printHead.js'
+
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
 // Kept to what matters, in large print, so that parents fill it in.
@@ -9,13 +11,13 @@ const box = label => `<span class="tick"><i></i>${esc(label)}</span>`
 const ask = (question, options) => `<div class="q"><b>${esc(question)}</b><div>${options.map(box).join('')}</div></div>`
 const write = (question, lines = 2) => `<div class="w"><b>${esc(question)}</b>${'<p></p>'.repeat(lines)}</div>`
 
-function sheet(student, { institute, programme, logo, qr }) {
+function sheet(student, { institute, programme, logo, seal, qr }) {
   const st = student || {}
-  const contact = [institute.address, institute.phone && 'Phone: ' + institute.phone, institute.email && 'Email: ' + institute.email].filter(Boolean).join('  •  ')
   return `<section class="card"><div class="inner">
 <header>
 <div class="seal">${logo ? `<img src="${esc(logo)}" alt="">` : ''}</div>
-<div class="mid"><h1>${esc(institute.name || 'Guidance Navodaya & Sainik Institute')}</h1>${institute.tagline ? `<p class="tag">${esc(institute.tagline)}</p>` : ''}${contact ? `<p>${esc(contact)}</p>` : ''}</div>
+${detailsHtml(institute)}
+${sealHtml(seal)}
 ${qr ? `<div class="qr"><img src="${esc(qr)}" alt="QR code for online feedback"><span>SEND ONLINE</span></div>` : '<div class="qr ghost"></div>'}
 </header>
 <div class="gold"></div>
@@ -35,7 +37,7 @@ ${ask('Do you want us to call you?', ['Yes', 'No'])}
 }
 
 // One page for each student; with no students, a single blank form.
-export function feedbackFormsHtml(students, { institute = {}, programme = '', logo = '', qr = '', fonts = '', printNow = 'window.print()' } = {}) {
+export function feedbackFormsHtml(students, { institute = {}, programme = '', logo = '', seal = '', qr = '', fonts = '', printNow = 'window.print()' } = {}) {
   const list = students?.length ? students : [null]
   return `<!doctype html><html><head><meta charset="utf-8"><title>Parent feedback form — ${esc(programme)}</title>${fonts}<style>
 @page{size:A4;margin:8mm}
@@ -46,11 +48,12 @@ body{margin:0;font-family:'Inter','Noto Sans Meetei Mayek',Arial,sans-serif;colo
 .card{width:194mm;height:279mm;margin:10px auto;background:#fff;display:flex;flex-direction:column;overflow:hidden;break-after:page;page-break-after:always}
 .card:last-child{break-after:auto;page-break-after:auto}
 .inner{flex:1;min-height:0;border:2px solid #0f2d5e;padding:4mm 6mm;display:flex;flex-direction:column}
-header{display:flex;align-items:center;gap:4mm;margin:-4mm -6mm 0;padding:5mm 6mm 4mm;color:#0f2d5e}
+header{display:flex;align-items:center;gap:3mm;margin:-4mm -6mm 0;padding:5mm 6mm 4mm;color:#0f2d5e}
 .seal{width:23mm;height:23mm;flex:0 0 auto;border-radius:50%;border:1.5px solid #b8923a;display:flex;align-items:center;justify-content:center}
 .seal img{width:17mm;height:19mm;object-fit:contain;filter:drop-shadow(.5px 0 0 #0f2d5e) drop-shadow(-.5px 0 0 #0f2d5e) drop-shadow(0 .5px 0 #0f2d5e) drop-shadow(0 -.5px 0 #0f2d5e)}
+.legacy{width:23mm;flex:0 0 auto}
 .mid{flex:1;text-align:center;min-width:0}
-h1{margin:0;font-family:'Fraunces',Georgia,serif;font-size:18px;line-height:1.25;letter-spacing:.3px;text-transform:uppercase}
+h1{margin:0;text-wrap:balance;font-family:'Fraunces',Georgia,serif;font-size:18px;line-height:1.25;letter-spacing:.3px;text-transform:uppercase}
 header p{margin:3px 0 0;font-size:10px;color:#475467}
 header p.tag{color:#92711f;font-style:italic;font-weight:600}
 .qr{width:23mm;flex:0 0 auto;text-align:center;font-size:7px;font-weight:800;letter-spacing:.8px;color:#92711f}
@@ -85,6 +88,6 @@ th,td{border:1px solid #bcc6d6;padding:3px 6px}
 @media print{body{background:#fff}.bar{display:none}.card{margin:0 auto}}
 </style></head><body>
 <div class="bar"><button onclick="Promise.all([].map.call(document.images,function(i){return i.complete?1:new Promise(function(r){i.addEventListener('load',r);i.addEventListener('error',r)})})).then(function(){${printNow}})">Print / Save as PDF</button>${list.length} form${list.length === 1 ? '' : 's'} · one A4 page each</div>
-${list.map(s => sheet(s, { institute, programme, logo, qr })).join('\n')}
+${list.map(s => sheet(s, { institute, programme, logo, seal, qr })).join('\n')}
 </body></html>`
 }

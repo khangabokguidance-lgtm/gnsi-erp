@@ -36,6 +36,7 @@ import MissionSainikNotices, { NoticeFlash, useSainikNotices } from './MissionSa
 import MissionSainikStudentResults from './MissionSainikStudentResults'
 import { marksAsResults } from './lib/omrFoundation'
 import { getInstitute } from './systemSettings'
+import { OFFICE_PHONES } from './lib/printHead'
 import { isMsDelegate, hasMsAdminRole } from './missionSainikData'
 import { buildTableDocx, downloadDocx } from './lib/missionSainikDocx'
 import {
@@ -400,7 +401,7 @@ function MissionFoundationInner({ currentUser }) {
                 students={arrStudents}
                 staffNames={staffDir.map(x => x.name)} staffInfo={staffDir} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} isMobile={isMobile} today={today} institute={getInstitute()} />}
               {tab === 'admit' && <MissionFoundationAdmit institute={getInstitute()} setMsg={flash} isMobile={isMobile} today={today} students={omrStudents} tests={tests} allPapersByTest={allPapersByTest} initialTest={activeTest} />}
-              {tab === 'studentres' && <MissionSainikStudentResults institute={getInstitute()} isMobile={isMobile} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} onGo={setTab} programme={MISSION_NAME} cardOpts={{ test: 'Monday Test', seriesName: 'Udaan & Pragati Monday Test series', noNegative: false, guidance: 'areas' }} contactKey="report_contacts_foundation" subjects={SUBJECTS.map(x => x.label)} students={studentResRoster} results={studentResRows} noun="Foundation" kindName={() => 'Test'} marksTab="marks" marksLabel="Marks entry" />}
+              {tab === 'studentres' && <MissionSainikStudentResults institute={getInstitute({ phone: OFFICE_PHONES })} isMobile={isMobile} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} onGo={setTab} programme={MISSION_NAME} cardOpts={{ test: 'Monday Test', seriesName: 'Udaan & Pragati Monday Test series', noNegative: false, guidance: 'areas' }} contactKey="report_contacts_foundation" subjects={SUBJECTS.map(x => x.label)} students={studentResRoster} results={studentResRows} noun="Foundation" kindName={() => 'Test'} marksTab="marks" marksLabel="Marks entry" />}
               {tab === 'guide' && <MissionFoundationGuide onGo={setTab} isMobile={isMobile} isAdmin={isAdmin} />}
               {tab === 'omr' && <MissionFoundationOmr {...{ tests, papersByTest, allPapersByTest, allMarks, isMobile, today, isAdmin: isOps }} students={omrStudents} institute={getInstitute()} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} audit={audit} who={me || ''} onSaved={loadMarks} />}
               {tab === 'results' && <ResultsTab {...{ allPapersByTest, tests, papersByTest, flash, today }} />}

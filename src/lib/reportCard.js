@@ -1,4 +1,5 @@
 // reportCard.js — the parents' report card: every PMT of one student on one A4 page, with space for signatures (pure, unit-tested).
+import { detailsHtml, sealHtml } from './printHead.js'
 import { studentSheet } from './missionSainikStudentResults.js'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -138,7 +139,7 @@ function chart(tests) {
 ${pts.map((t, i) => `<circle cx="${x(i)}" cy="${y(t.pct)}" r="2.4" fill="#b8923a"/>${i % every === 0 ? `<text x="${x(i)}" y="${H - 3}" text-anchor="middle">${t.no}</text>` : ''}`).join('')}</svg>`
 }
 
-function cardHtml(c, { institute, programme, logo, credit, issued, test, seriesName, noNegative, guidance, feedbackQr, contacts }) {
+function cardHtml(c, { institute, programme, logo, seal, credit, issued, test, seriesName, noNegative, guidance, feedbackQr, contacts }) {
   const { student: st, tests, summary: s, position } = c
   const labels = []; for (const t of tests) for (const x of t.subjects) if (!labels.includes(x.label)) labels.push(x.label)
   const maxOf = l => { const set = new Set(tests.flatMap(t => t.subjects.filter(x => x.label === l && x.max).map(x => x.max))); return set.size === 1 ? [...set][0] : null }
@@ -146,13 +147,12 @@ function cardHtml(c, { institute, programme, logo, credit, issued, test, seriesN
   const body = tests.map(t => `<tr><td class="l"><b>${esc(t.name)}</b></td><td>${day(t.date)}</td>${t.absent
     ? `<td class="ab" colspan="${labels.length + 4}">ABSENT</td>`
     : `${labels.map(l => { const x = t.subjects.find(y => y.label === l); return `<td>${x ? `${x.got}${!fixed[l] && x.max ? '/' + x.max : ''}` : '—'}</td>` }).join('')}<td><b>${t.total}</b><em>/${t.max}</em></td><td>${t.pct}</td><td><b>${gradeOf(t.pct)}</b></td><td>${t.rank}<em>/${t.of}</em></td>`}</tr>`).join('')
-  const contact = [institute.address, institute.phone && 'Phone: ' + institute.phone, institute.email && 'Email: ' + institute.email].filter(Boolean).join('  •  ')
   const box = (k, v, small = '') => `<div><small>${k}</small><b>${v}</b><i>${small}</i></div>`
   const subjects = [...s.subjects].sort((a, b) => labels.indexOf(a.label) - labels.indexOf(b.label))
   const plan = guidance === 'areas' ? null : planFor(tests), areas = guidance === 'areas' ? areasFor(tests) : []
   const guided = !!plan || areas.length > 0
   return `<section class="card${tests.length > 12 ? ' tight' : ''}${guidance === 'areas' || planFor(tests) ? ' planned' : ''}${contacts?.main || Object.keys(contacts?.subjects || {}).length ? ' with-contacts' : ''}"><div class="inner">
-<header><div class="crest"><img src="${esc(logo)}" alt=""></div><div class="mid"><h1>${esc(institute.name || 'Guidance Navodaya & Sainik Institute')}</h1>${institute.tagline ? `<p class="tag">${esc(institute.tagline)}</p>` : ''}${contact ? `<p>${esc(contact)}</p>` : ''}</div>${feedbackQr ? `<div class="qr"><img src="${esc(feedbackQr)}" alt="QR code for parent feedback"><span>Parents: scan to<br>send feedback</span></div>` : '<div class="crest ghost"></div>'}</header>
+<header><div class="crest"><img src="${esc(logo)}" alt=""></div>${detailsHtml(institute)}${sealHtml(seal)}${feedbackQr ? `<div class="qr"><img src="${esc(feedbackQr)}" alt="QR code for parent feedback"><span>Parents: scan to<br>send feedback</span></div>` : '<div class="crest ghost"></div>'}</header>
 <div class="ribbon"><h2>Progress Report Card</h2><span>${esc(programme)} • ${esc(seriesName)}</span></div>
 <div class="id"><table>
 <tr><th>Student’s name</th><td colspan="3" class="name">${esc(st.name)}</td></tr>
@@ -180,7 +180,7 @@ ${contacts?.main ? `<p class="call"><b>For improvement, please contact:</b> ${es
 }
 
 // A whole print document: one A4 page for each card.
-export function reportCardsHtml(cards, { institute = {}, programme = '', logo = '', credit = '', fonts = '', printNow = 'window.print()', test = 'PMT', seriesName = 'Pre Mock Test (PMT) series', noNegative = true, guidance = 'target', feedbackQr = '', contacts = null, issued = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) } = {}) {
+export function reportCardsHtml(cards, { institute = {}, programme = '', logo = '', seal = '', credit = '', fonts = '', printNow = 'window.print()', test = 'PMT', seriesName = 'Pre Mock Test (PMT) series', noNegative = true, guidance = 'target', feedbackQr = '', contacts = null, issued = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) } = {}) {
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(test)} report cards — ${esc(programme)}</title>${fonts}<style>
 @page{size:A4;margin:8mm}
 *{box-sizing:border-box}
@@ -190,14 +190,15 @@ body{margin:0;font-family:'Inter','Noto Sans Meetei Mayek',Arial,sans-serif;colo
 .card{width:194mm;height:279mm;margin:10px auto;background:#fff;display:flex;flex-direction:column;overflow:hidden;break-after:page;page-break-after:always}
 .card:last-child{break-after:auto;page-break-after:auto}
 .inner{flex:1;min-height:0;border:2px solid #0f2d5e;outline:1px solid #b8923a;outline-offset:-5px;padding:5mm 6mm 4mm;display:flex;flex-direction:column}
-header{display:flex;align-items:center;gap:10px}
+header{display:flex;align-items:center;gap:3mm}
 .crest{width:17mm;height:21mm;border-radius:6px;border:1px solid #b8923a;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
 .crest img{width:13mm;max-height:18mm;object-fit:contain;filter:drop-shadow(.5px 0 0 #0f2d5e) drop-shadow(-.5px 0 0 #0f2d5e) drop-shadow(0 .5px 0 #0f2d5e) drop-shadow(0 -.5px 0 #0f2d5e)}
+.legacy{width:20mm;flex:0 0 auto}
 .crest.ghost{visibility:hidden}
 .qr{width:21mm;flex:0 0 auto;text-align:center;font-size:7px;line-height:1.2;color:#475467;font-weight:700}
 .qr img{width:17mm;height:17mm;display:block;margin:0 auto}
-.mid{flex:1;text-align:center}
-h1{margin:0;font-family:'Fraunces',Georgia,serif;font-size:21px;color:#0f2d5e;letter-spacing:.3px}
+.mid{flex:1;min-width:0;text-align:center}
+h1{margin:0;font-family:'Fraunces',Georgia,serif;font-size:20px;line-height:1.15;color:#0f2d5e}
 header p{margin:2px 0 0;font-size:9.5px;color:#475467}
 header p.tag{color:#92711f;font-style:italic;font-weight:600}
 .ribbon{margin:3mm 0;border-top:2px solid #0f2d5e;border-bottom:2px solid #0f2d5e;text-align:center;padding:4px 0}
@@ -269,6 +270,6 @@ footer{margin-top:1.5mm;text-align:center;font-size:7.5px;color:#98a2b3}
 @media print{body{background:#fff}.bar{display:none}.card{margin:0 auto}}
 </style></head><body>
 <div class="bar"><button onclick="Promise.all([].map.call(document.images,function(i){return i.complete?1:new Promise(function(r){i.addEventListener('load',r);i.addEventListener('error',r)})})).then(function(){${printNow}})">Print / Save as PDF</button>${cards.length} report card${cards.length === 1 ? '' : 's'} · one A4 page each</div>
-${cards.map(c => cardHtml(c, { institute, programme, logo, credit, issued, test, seriesName, noNegative, guidance, feedbackQr, contacts })).join('\n')}
+${cards.map(c => cardHtml(c, { institute, programme, logo, seal, credit, issued, test, seriesName, noNegative, guidance, feedbackQr, contacts })).join('\n')}
 </body></html>`
 }
