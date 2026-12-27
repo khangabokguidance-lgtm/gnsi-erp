@@ -369,8 +369,14 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   }
   // checked scores → Mock marks (only the scanned students change; everyone else's saved marks stay)
   const canSaveMarks = isAdmin && P.canSave(kind)
+  const savingNow = useRef(false)   // OK pressed again during a save must not start a second one
   const saveMarks = async () => {
     if (!keyCount) return setMsg?.('Type or load the answer key first.')
+    if (savingNow.current) return setMsg?.('⏳ The marks are still being saved. Press OK again when this save is finished.')
+    savingNow.current = true
+    try { await saveChecked() } finally { savingNow.current = false }
+  }
+  const saveChecked = async () => {
     setSaving(true)
     try {
       const plan = await P.prepareSave({ kind, test, roster: roster || [], checked, who })

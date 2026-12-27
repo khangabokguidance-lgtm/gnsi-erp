@@ -3,6 +3,12 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-27', title: 'Repeated tests on report cards',
+    items: [
+      { type: 'fixed', module: 'exams', text: 'A Mock Test saved more than once was listed again for every save (for example PMT-05 three times), and it also changed the average and the rank. Each student now has one result per test, the latest one saved, on report cards and in every other mock result screen.' },
+    ],
+  },
+  {
     date: '2026-12-27', title: 'Teachers to contact on report cards',
     items: [
       { type: 'new', module: 'exams', text: 'Student results → “Teachers to contact”: choose a teacher for each subject and a main contact, separately for Mission Sainik and Mission Foundation. Their names and phone numbers are printed on the report cards; you can type or correct a teacher’s number there.' },
