@@ -11,10 +11,15 @@ const write = (question, lines = 2) => `<div class="w"><b>${esc(question)}</b>${
 
 function sheet(student, { institute, programme, logo, qr }) {
   const st = student || {}
-  const contact = [institute.address, institute.phone && 'Phone: ' + institute.phone].filter(Boolean).join('  •  ')
+  const contact = [institute.address, institute.phone && 'Phone: ' + institute.phone, institute.email && 'Email: ' + institute.email].filter(Boolean).join('  •  ')
   return `<section class="card"><div class="inner">
-<header>${logo ? `<img class="crest" src="${esc(logo)}" alt="">` : ''}<div class="mid"><h1>${esc(institute.name || 'Guidance Navodaya & Sainik Institute')}</h1>${contact ? `<p>${esc(contact)}</p>` : ''}</div>${qr ? `<div class="qr"><img src="${esc(qr)}" alt="QR code for online feedback"><span>or send online</span></div>` : '<div class="qr"></div>'}</header>
-<div class="ribbon"><h2>Parent’s Feedback Form</h2><span>${esc(programme)}</span></div>
+<header>
+<div class="seal">${logo ? `<img src="${esc(logo)}" alt="">` : ''}</div>
+<div class="mid"><h1>${esc(institute.name || 'Guidance Navodaya & Sainik Institute')}</h1>${institute.tagline ? `<p class="tag">${esc(institute.tagline)}</p>` : ''}${contact ? `<p>${esc(contact)}</p>` : ''}</div>
+${qr ? `<div class="qr"><img src="${esc(qr)}" alt="QR code for online feedback"><span>SEND ONLINE</span></div>` : '<div class="qr ghost"></div>'}
+</header>
+<div class="gold"></div>
+<div class="ribbon"><h2>Parent’s Feedback Form</h2><span>${esc(programme)}${institute.academicYear ? `  •  Session ${esc(institute.academicYear)}` : ''}</span></div>
 <div class="who"><table class="id"><tr><th>Student</th><td class="name">${esc(st.name)}</td><th>GCC No.</th><td>${esc(st.gcc)}</td><th>Batch</th><td>${esc(st.batch)}</td></tr>
 <tr><th>Parent’s name</th><td colspan="3"></td><th>Phone</th><td></td></tr></table><div class="photo">${st.photo ? `<img src="${esc(st.photo)}" alt="Photo of ${esc(st.name)}" onerror="this.outerHTML='<span>Affix<br>photograph</span>'">` : '<span>Affix<br>photograph</span>'}</div></div>
 <p class="hint">Please tick (✓) one box in each line and return this form to the class teacher.</p>
@@ -22,7 +27,7 @@ function sheet(student, { institute, programme, logo, qr }) {
 ${FORM_POINTS.map(i => `<tr><td class="l">${esc(i)}</td>${SCALE.map(() => '<td><i></i></td>').join('')}</tr>`).join('')}
 </tbody></table>
 ${ask('Which subject needs more help?', ['Maths', 'Reasoning', 'English', 'Science / EVS', 'GK'])}
-${write('Your suggestion', 8)}
+${write('Your suggestion', 7)}
 <div class="end">
 ${ask('Do you want us to call you?', ['Yes', 'No'])}
 <div class="sig"><span>Signature of Parent / Guardian</span><span>Date</span></div>
@@ -41,16 +46,19 @@ body{margin:0;font-family:'Inter','Noto Sans Meetei Mayek',Arial,sans-serif;colo
 .card{width:194mm;height:279mm;margin:10px auto;background:#fff;display:flex;flex-direction:column;overflow:hidden;break-after:page;page-break-after:always}
 .card:last-child{break-after:auto;page-break-after:auto}
 .inner{flex:1;min-height:0;border:2px solid #0f2d5e;padding:4mm 6mm;display:flex;flex-direction:column}
-header{display:flex;align-items:center;gap:10px}
-.crest{width:15mm;height:19mm;object-fit:contain;background:#0f2d5e;border-radius:6px;padding:4px}
-.mid{flex:1;text-align:center}
-h1{margin:0;font-family:'Fraunces',Georgia,serif;font-size:20px;color:#0f2d5e}
-header p{margin:2px 0 0;font-size:9.5px;color:#475467}
-.qr{width:19mm;text-align:center;font-size:7px;color:#475467;font-weight:700}
-.qr img{width:16mm;height:16mm;display:block;margin:0 auto}
-.ribbon{margin:2mm 0;border-top:2px solid #0f2d5e;border-bottom:2px solid #0f2d5e;text-align:center;padding:3px 0}
-.ribbon h2{margin:0;font-family:'Fraunces',Georgia,serif;font-size:14px;letter-spacing:3px;text-transform:uppercase;color:#0f2d5e}
-.ribbon span{font-size:9.5px;color:#92711f;font-weight:700}
+header{display:flex;align-items:center;gap:4mm;margin:-4mm -6mm 0;padding:5mm 6mm;background:linear-gradient(135deg,#0a1d42,#173a6d);color:#fff}
+.seal{width:23mm;height:23mm;flex:0 0 auto;border-radius:50%;background:#0a1d42;border:2px solid #c9a44a;outline:1px solid #c9a44a;outline-offset:2px;display:flex;align-items:center;justify-content:center}
+.seal img{width:17mm;height:19mm;object-fit:contain}
+.mid{flex:1;text-align:center;min-width:0}
+h1{margin:0;font-family:'Fraunces',Georgia,serif;font-size:18px;line-height:1.25;letter-spacing:.3px;text-transform:uppercase}
+header p{margin:3px 0 0;font-size:10px;color:#dbe4f5}
+header p.tag{color:#f0d58a;font-style:italic;font-weight:600}
+.qr{width:23mm;flex:0 0 auto;text-align:center;font-size:7px;font-weight:800;letter-spacing:.8px;color:#f0d58a}
+.qr img{width:18mm;height:18mm;display:block;margin:0 auto 1mm;background:#fff;padding:1.2mm;border-radius:4px;box-sizing:content-box}
+.gold{height:1.4mm;margin:0 -6mm;background:linear-gradient(90deg,#b8923a,#ecd38a,#b8923a)}
+.ribbon{text-align:center;margin:3mm 0 4mm}
+.ribbon h2{display:inline-block;margin:0;font-family:'Fraunces',Georgia,serif;font-size:17px;letter-spacing:3.5px;text-transform:uppercase;color:#0f2d5e;border-bottom:2.5px solid #b8923a;padding:0 6mm 1.5mm}
+.ribbon span{display:block;margin-top:1.5mm;font-size:10px;color:#475467;font-weight:700;letter-spacing:.6px}
 table{width:100%;border-collapse:collapse}
 th,td{border:1px solid #bcc6d6;padding:3px 6px}
 .id th{background:#f2f4f8;text-align:left;font-size:11px;color:#475467;white-space:nowrap}
