@@ -1,4 +1,5 @@
 // reportCard.js — the parents' report card: every PMT of one student on one A4 page, with space for signatures (pure, unit-tested).
+import { detailsHtml, LEGACY_LOGO } from './printHead.js'
 import { studentSheet } from './missionSainikStudentResults.js'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -146,13 +147,12 @@ function cardHtml(c, { institute, programme, logo, credit, issued, test, seriesN
   const body = tests.map(t => `<tr><td class="l"><b>${esc(t.name)}</b></td><td>${day(t.date)}</td>${t.absent
     ? `<td class="ab" colspan="${labels.length + 4}">ABSENT</td>`
     : `${labels.map(l => { const x = t.subjects.find(y => y.label === l); return `<td>${x ? `${x.got}${!fixed[l] && x.max ? '/' + x.max : ''}` : '—'}</td>` }).join('')}<td><b>${t.total}</b><em>/${t.max}</em></td><td>${t.pct}</td><td><b>${gradeOf(t.pct)}</b></td><td>${t.rank}<em>/${t.of}</em></td>`}</tr>`).join('')
-  const contact = [institute.address, institute.phone && 'Phone: ' + institute.phone, institute.email && 'Email: ' + institute.email].filter(Boolean).join('  •  ')
   const box = (k, v, small = '') => `<div><small>${k}</small><b>${v}</b><i>${small}</i></div>`
   const subjects = [...s.subjects].sort((a, b) => labels.indexOf(a.label) - labels.indexOf(b.label))
   const plan = guidance === 'areas' ? null : planFor(tests), areas = guidance === 'areas' ? areasFor(tests) : []
   const guided = !!plan || areas.length > 0
   return `<section class="card${tests.length > 12 ? ' tight' : ''}${guidance === 'areas' || planFor(tests) ? ' planned' : ''}${contacts?.main || Object.keys(contacts?.subjects || {}).length ? ' with-contacts' : ''}"><div class="inner">
-<header><div class="crest"><img src="${esc(logo)}" alt=""></div><div class="mid"><h1>${esc(institute.name || 'Guidance Navodaya & Sainik Institute')}</h1>${institute.tagline ? `<p class="tag">${esc(institute.tagline)}</p>` : ''}${contact ? `<p>${esc(contact)}</p>` : ''}</div>${feedbackQr ? `<div class="qr"><img src="${esc(feedbackQr)}" alt="QR code for parent feedback"><span>Parents: scan to<br>send feedback</span></div>` : '<div class="crest ghost"></div>'}</header>
+<header><div class="crest"><img src="${esc(logo)}" alt=""></div>${detailsHtml(institute)}${LEGACY_LOGO}${feedbackQr ? `<div class="qr"><img src="${esc(feedbackQr)}" alt="QR code for parent feedback"><span>Parents: scan to<br>send feedback</span></div>` : '<div class="crest ghost"></div>'}</header>
 <div class="ribbon"><h2>Progress Report Card</h2><span>${esc(programme)} • ${esc(seriesName)}</span></div>
 <div class="id"><table>
 <tr><th>Student’s name</th><td colspan="3" class="name">${esc(st.name)}</td></tr>
@@ -190,14 +190,15 @@ body{margin:0;font-family:'Inter','Noto Sans Meetei Mayek',Arial,sans-serif;colo
 .card{width:194mm;height:279mm;margin:10px auto;background:#fff;display:flex;flex-direction:column;overflow:hidden;break-after:page;page-break-after:always}
 .card:last-child{break-after:auto;page-break-after:auto}
 .inner{flex:1;min-height:0;border:2px solid #0f2d5e;outline:1px solid #b8923a;outline-offset:-5px;padding:5mm 6mm 4mm;display:flex;flex-direction:column}
-header{display:flex;align-items:center;gap:10px}
-.crest{width:17mm;height:21mm;border-radius:6px;background:#0f2d5e;border:1px solid #b8923a;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
-.crest img{width:13mm;max-height:18mm;object-fit:contain}
+header{display:flex;align-items:center;gap:3mm}
+.crest{width:17mm;height:21mm;border-radius:6px;border:1px solid #b8923a;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.crest img{width:13mm;max-height:18mm;object-fit:contain;filter:drop-shadow(.5px 0 0 #0f2d5e) drop-shadow(-.5px 0 0 #0f2d5e) drop-shadow(0 .5px 0 #0f2d5e) drop-shadow(0 -.5px 0 #0f2d5e)}
+.legacy{width:20mm;flex:0 0 auto}
 .crest.ghost{visibility:hidden}
 .qr{width:21mm;flex:0 0 auto;text-align:center;font-size:7px;line-height:1.2;color:#475467;font-weight:700}
 .qr img{width:17mm;height:17mm;display:block;margin:0 auto}
-.mid{flex:1;text-align:center}
-h1{margin:0;font-family:'Fraunces',Georgia,serif;font-size:21px;color:#0f2d5e;letter-spacing:.3px}
+.mid{flex:1;min-width:0;text-align:center}
+h1{margin:0;font-family:'Fraunces',Georgia,serif;font-size:20px;line-height:1.15;color:#0f2d5e}
 header p{margin:2px 0 0;font-size:9.5px;color:#475467}
 header p.tag{color:#92711f;font-style:italic;font-weight:600}
 .ribbon{margin:3mm 0;border-top:2px solid #0f2d5e;border-bottom:2px solid #0f2d5e;text-align:center;padding:4px 0}
@@ -217,8 +218,8 @@ em{font-style:normal;color:#667085;font-size:.9em}
 h3{margin:2.6mm 0 1.2mm;font-size:9.5px;text-transform:uppercase;letter-spacing:1.4px;color:#0f2d5e;border-left:3px solid #b8923a;padding-left:6px}
 .marks{font-size:10px}
 .marks td{white-space:nowrap}
-.marks th,.sub th{background:#0f2d5e;color:#fff;border-color:#0f2d5e;font-size:8.8px;text-transform:uppercase;letter-spacing:.3px}
-.marks th i{display:block;font-style:normal;font-weight:400;font-size:8px;opacity:.75;text-transform:none}
+.marks th,.sub th{color:#0f2d5e;border-color:#0f2d5e;font-size:8.8px;text-transform:uppercase;letter-spacing:.3px}
+.marks th i{display:block;font-style:normal;font-weight:400;font-size:8px;color:#475467;text-transform:none}
 tbody tr:nth-child(even){background:#f6f8fb}
 .ab{color:#b42318;font-weight:800;letter-spacing:4px}
 .tight .marks td{padding:.5px 3px;font-size:9.2px;line-height:1.25}
@@ -231,7 +232,7 @@ tbody tr:nth-child(even){background:#f6f8fb}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:5mm}
 .sub{font-size:9.5px}
 .sub td{padding:2px 4px}
-svg text{font-size:7.5px;fill:#667085}
+svg:not(.legacy) text{font-size:7.5px;fill:#667085}
 .none{color:#98a2b3;font-size:9.5px}
 .scale{margin:2mm 0 0;font-size:8px;color:#667085;text-align:center}
 .end{margin-top:auto}

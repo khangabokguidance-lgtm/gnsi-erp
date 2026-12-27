@@ -8,6 +8,7 @@
 import { esc, fmtDate, hallTicketNo, sectionRanges, examSections } from './entranceCore'
 
 import { getInstitute } from './systemSettings'
+import { OFFICE_PHONES } from './lib/printHead'
 
 // Follows System Settings → Basic Info.
 const inst = () => getInstitute()
@@ -109,7 +110,7 @@ export function hallTicketHtml(c, exam, { photo, qr } = {}) {
 // slip = true → "Registration confirmation": same page without roll number, room and seat, which are only printed
 // once staff issue the hall ticket. Logo + "11 Years of Legacy" seal come from /cert/logo.webp and
 // /brand/gnsi-11-years-seal.webp on the site itself.
-const BRAND_PHONES = '+91 76309 44831 · +91 98562 69094'
+const BRAND_PHONES = OFFICE_PHONES
 const BRAND_WEB = 'www.guidancekhangabok.in'
 const asset = path => (typeof location !== 'undefined' ? location.origin : '') + path
 const ADMIT_CSS = `
