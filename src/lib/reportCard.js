@@ -134,7 +134,7 @@ ${plan ? '' : `<div class="two">
 <div><h3>Subject-wise performance</h3>${subjects.length ? `<table class="sub"><thead><tr><th class="l">Subject</th><th>Marks</th><th>%</th><th>Grade</th></tr></thead><tbody>${subjects.map(x => `<tr><td class="l">${esc(x.label)}</td><td>${x.got}<em>/${x.max}</em></td><td>${x.pct}</td><td><b>${gradeOf(x.pct)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="none">No subject marks.</p>'}</div>
 <div><h3>Progress (% in each ${esc(test)})</h3>${chart(tests)}</div>
 </div>`}
-${strategyHtml(plan, subjects, noNegative)}
+${strategyHtml(plan, subjects, noNegative)}${plan && tests.length <= 9 ? `<div class="wide"><h3>Progress (% in each ${esc(test)})</h3>${chart(tests)}</div>` : ''}
 <p class="scale"><b>Grade scale:</b> ${GRADES.map((g, i) => `${g[0]} ${i === 0 ? '90 and above' : g[1] ? `${g[1]}–${GRADES[i - 1][1] - 1}` : 'below 40'}`).join('  •  ')}</p>
 <div class="end">
 <div class="rem"><h3>Remarks</h3><p class="auto">${esc(remarkFor(s))}</p><p></p></div>
@@ -202,6 +202,7 @@ svg text{font-size:7.5px;fill:#667085}
 .plan ol{margin:1.5mm 0 0;padding-left:5mm;font-size:9.5px;line-height:1.4}
 .plan .sub th,.plan .sub td{font-size:9px}
 .planned h3{margin:2mm 0 1mm}
+.wide svg{display:block;width:98mm;height:auto;margin:0 auto}
 .planned .rem p{min-height:5mm;line-height:5mm}
 .planned .rem p.auto{line-height:1.35}
 .planned .sig{margin-top:8mm}
