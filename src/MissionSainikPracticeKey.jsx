@@ -17,7 +17,7 @@ export default function MissionSainikPracticeKey({ subjects = [], optional = new
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState('')
   const [test, setTest] = useState(() => {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = new Date().toLocaleDateString('en-CA')
     return TESTS.find(t => t.date && t.date >= today)?.no ?? TESTS[0]?.no ?? 1
   })
   const [subj, setSubj] = useState('')   // '' = every subject

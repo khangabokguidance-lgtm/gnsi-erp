@@ -3,6 +3,17 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-27', title: 'Mission Sainik: paper, key and marks faults',
+    items: [
+      { type: 'fixed', module: 'exams', text: 'OMR answer key: with several sets switched on for Pre Mock, Set A, B… now use that set’s own questions.' },
+      { type: 'fixed', module: 'exams', text: 'OMR answer key and sheets follow the subject order of the paper settings and leave out unticked subjects.' },
+      { type: 'fixed', module: 'exams', text: 'Clear section deletes only the questions you are allowed to delete; other teachers’ questions are kept.' },
+      { type: 'fixed', module: 'exams', text: 'Class test marks: entering one more subject for a test and batch no longer wipes the subjects saved before.' },
+      { type: 'fixed', module: 'exams', text: 'Old class division: Undo also puts the admission record back, and an update stops if its undo copy cannot be saved.' },
+      { type: 'fixed', module: 'exams', text: 'Roll call, verification reset, study material search and the “today” date in Practice Maker: failures and large results are no longer missed.' },
+    ],
+  },
+  {
     date: '2026-12-27', title: 'Report cards for one test',
     items: [
       { type: 'new', module: 'exams', text: 'Student results → Report cards for parents: choose “All tests” or one test, then print. It applies to a whole batch and to one student’s “Report card”.' },

@@ -6,6 +6,7 @@ import { DESK_SERIES } from './lib/missionSainikDesk'
 import { EXAM_KINDS } from './lib/missionSainikExam'
 import { loadAll, saveRows } from './lib/mockTestStore'
 import { answerKeyFromBank } from './lib/omrKey'
+import { orderedSections, mergePaperConfig } from './lib/missionSainikPaper'
 import { planMockSave, planDailySave } from './lib/omrMarks'
 import { historyFor } from './lib/omrReport'
 import { readPlan } from './lib/missionSainikSeating'
@@ -37,12 +38,18 @@ export function sainikProgram({ settings = {} } = {}) {
     planOf: (kind, test) => (kind === 'daily' ? null : readPlan(settings[`arrange:${kind}:${test.no}`])),
     keyLocked: lockedUntilDay,
     canSave: () => true, canTrend: kind => kind !== 'daily',
+    // the subjects in the order the paper is printed, with unticked ones left out (paper settings of the builder)
+    async loadPaperOrder(kind) {
+      const { data, error } = await supabase.from('mission_sainik_paper_cfg').select('config').eq('series', kind).maybeSingle()
+      return error ? null : data?.config || null
+    },
+    arrangeSections: (sections, config) => (config ? orderedSections(sections, mergePaperConfig(sections, config)) : sections),
     async loadKey({ kind, test, sections, set, shuffleQ, shuffleOpts }) {
       const sel = () => supabase.from('mission_sainik_questions').select('*').eq('series', kind).eq('test_no', test.no).order('id')
       let { data, error } = await sel().is('deleted_at', null)
       if (error && /deleted_at/.test(error.message || '')) ({ data, error } = await sel())
       if (error) throw error
-      return answerKeyFromBank(sections, data || [], { series: kind, testNo: test.no, set, shuffleQ, shuffleOpts })
+      return answerKeyFromBank(sections, data || [], { series: kind, testNo: test.no, set, shuffleQ, shuffleOpts, byVersion: kind === 'pre' && settings.pre_versions === 'on' })
     },
     async loadHistory(kind, test, roster) { const r = await loadAll(); return historyFor(r.rows, roster || [], { series: EXAM_KINDS[kind].series, testNo: test.no }) },
     // → { matchedCount, unmatched, summary (for the confirm box), commit() }

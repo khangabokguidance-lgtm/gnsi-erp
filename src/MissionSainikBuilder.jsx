@@ -291,7 +291,7 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     const mine = chapterRule ? list.some(byMe) : list.every(byMe)
     return verifiersOf(t, s).some(isMe) && !mine
   }
-  const clearSignoff = async (t, s) => { if (signoff(t, s)) { await supabase.from('mission_sainik_signoffs').delete().eq('series', series).eq('test_no', t).eq('section', s); setSignoffs(a => a.filter(x => !(x.test_no === t && x.section === s))) } }
+  const clearSignoff = async (t, s) => { if (signoff(t, s)) { const { error } = await supabase.from('mission_sainik_signoffs').delete().eq('series', series).eq('test_no', t).eq('section', s); if (error) return setMsg('❌ The verification could not be reset: ' + error.message); setSignoffs(a => a.filter(x => !(x.test_no === t && x.section === s))) } }
   const verify = async (t, s) => {
     if (!canVerify(t, s)) return setMsg(isPractice ? '❌ Only an admin can verify Practice Maker sets.' : '❌ A different panel member (not the uploader) must verify.')
     if (chapterRule) {
@@ -458,10 +458,13 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     await clearSignoff(testNo, section); setMsg(`✅ ${ids.length} question${ids.length === 1 ? '' : 's'} tagged “${pl[0]}”`); load()
   }
   const clearSection = async () => {
-    const list = get(testNo, section)
-    if (!list.length || !canEdit(testNo, section)) return
-    if (!window.confirm(`Delete all ${list.length} questions of ${section} for ${tid(testNo)}?`)) return
-    await removeRows(x => { const r = x.eq('series', series).eq('test_no', testNo).eq('section', section); return soft ? r.is('deleted_at', null) : r }, `${series}:${testNo}:${section}`, list.length)
+    const all = get(testNo, section)
+    if (!all.length || !canEdit(testNo, section)) return
+    const list = all.filter(canModify), ids = list.map(q => q.id)   // only the questions this person may delete one by one
+    if (!ids.length) return setMsg('❌ None of these questions are yours to delete.')
+    const others = all.length - list.length
+    if (!window.confirm(`Delete ${others ? 'your' : 'all'} ${list.length} question${list.length === 1 ? '' : 's'} of ${section} for ${tid(testNo)}?${others ? `\n\n${others} question${others === 1 ? '' : 's'} set by others will be kept.` : ''}`)) return
+    await removeRows(x => x.in('id', ids), `${series}:${testNo}:${section}`, list.length)
   }
   const saveEdit = async () => {
     let d = editQ

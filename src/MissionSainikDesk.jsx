@@ -52,7 +52,8 @@ export default function MissionSainikDesk({ tasks = [], today = '', isMobile, se
     if (!window.confirm(`Change the answer of ${todo.length} question(s) in ${DESK_SERIES[series].tests().find(t => t.no === Number(keyTest))?.id} · ${secName}?\n\nThe section's verification is reset.`)) return
     setBusy(true)
     for (let i = 0; i < todo.length; i += 10) { const res = await Promise.all(todo.slice(i, i + 10).map(r => supabase.from('mission_sainik_questions').update({ answer: r.to }).eq('id', r.q.id))); const bad = res.find(x => x.error); if (bad) { setBusy(false); return setMsg?.('❌ ' + bad.error.message) } }
-    await supabase.from('mission_sainik_signoffs').delete().eq('series', series).eq('test_no', Number(keyTest)).eq('section', secName)
+    const so = await supabase.from('mission_sainik_signoffs').delete().eq('series', series).eq('test_no', Number(keyTest)).eq('section', secName)
+    if (so.error) { setBusy(false); load(); return setMsg?.('❌ Answers updated, but the verification could not be reset: ' + so.error.message) }
     audit('answer_key', `${series}:${keyTest}:${secName}`, { changed: todo.length })
     setBusy(false); setKeyText(''); setMsg?.(`✅ ${todo.length} answer(s) updated`); load()
   }
@@ -66,7 +67,7 @@ export default function MissionSainikDesk({ tasks = [], today = '', isMobile, se
     if (!window.confirm(`Replace “${fr.find}” with “${fr.repl}” in ${rp.hits.length} question(s) (${rp.total} place${rp.total === 1 ? '' : 's'})?\n\nDownload the backup first if you are not sure. Verification of the changed sections is reset.`)) return
     setBusy(true)
     for (let i = 0; i < rp.hits.length; i += 10) { const res = await Promise.all(rp.hits.slice(i, i + 10).map(h => supabase.from('mission_sainik_questions').update(h.patch).eq('id', h.q.id))); const bad = res.find(x => x.error); if (bad) { setBusy(false); return setMsg?.('❌ ' + bad.error.message + ' (some questions may already be changed — press Refresh)') } }
-    for (const k of new Set(rp.hits.map(h => h.q.test_no + '|' + h.q.section))) { const [t, sc] = k.split('|'); await supabase.from('mission_sainik_signoffs').delete().eq('series', series).eq('test_no', Number(t)).eq('section', sc) }
+    for (const k of new Set(rp.hits.map(h => h.q.test_no + '|' + h.q.section))) { const [t, sc] = k.split('|'); const so = await supabase.from('mission_sainik_signoffs').delete().eq('series', series).eq('test_no', Number(t)).eq('section', sc); if (so.error) { setBusy(false); load(); return setMsg?.('❌ Questions updated, but verification could not be reset: ' + so.error.message) } }
     audit('find_replace', series, { find: fr.find, replace: fr.repl, questions: rp.hits.length, places: rp.total })
     setBusy(false); setMsg?.(`✅ ${rp.hits.length} question(s) updated`); load()
   }
