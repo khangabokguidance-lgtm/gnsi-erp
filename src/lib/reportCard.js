@@ -165,7 +165,7 @@ ${guided ? '' : `<div class="two">
 ${guidance === 'areas' ? areasHtml(areas) : strategyHtml(plan, subjects, noNegative)}${guided && tests.length <= 9 ? `<div class="wide"><h3>Progress (% in each ${esc(test)})</h3>${chart(tests)}</div>` : ''}
 <p class="scale"><b>Grade scale:</b> ${GRADES.map((g, i) => `${g[0]} ${i === 0 ? '90 and above' : g[1] ? `${g[1]}–${GRADES[i - 1][1] - 1}` : 'below 40'}`).join('  •  ')}</p>
 <div class="end">
-<div class="rem"><h3>Remarks</h3><p class="auto">${esc(remarkFor(s))}</p><p></p></div>
+<div class="rem"><h3>Remarks</h3><p class="auto">${esc(remarkFor(guidance === 'areas' ? { ...s, weakest: null } : s))}</p><p></p></div>
 <div class="rem"><h3>Parent’s / Guardian’s comments</h3>${guided ? '<p></p>' : '<p></p><p></p>'}</div>
 <p class="seen">I have seen the above results of my ward.<span>Date: ______________</span></p>
 <div class="sig"><span>Signature of Parent / Guardian</span><span>Class Teacher</span><span>Principal / Director<br><em>(with seal)</em></span></div>
