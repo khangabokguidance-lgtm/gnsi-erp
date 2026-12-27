@@ -84,10 +84,17 @@ export function marksAsResults({ tests = [], allPapersByTest = {}, allMarks = []
   return [...rows.values()].map(e => ({ ...e, marks: inOrder(e.marks), max_marks: inOrder(e.max_marks) }))
 }
 
-// Tests whose day has come but which have no marks saved for anyone: they cannot appear in Student results or on report cards.
+// Tests whose day has come but which have no marks saved for a batch that sits them: they cannot appear in that batch's Student results or
+// report cards. The batch is named when only some batches have marks: "Knowledge Based Test I (Pragati)".
 // Empty while the marks are still loading (null).
 export function testsWithoutMarks({ tests = [], allMarks = null, today = '' } = {}) {
   if (!allMarks) return []
-  const have = new Set(allMarks.filter(m => m.absent || m.marks != null).map(m => m.test_id))
-  return (tests || []).filter(t => t.test_date && t.test_date <= today && !have.has(t.id)).map(t => t.title || `Test ${t.test_no}`)
+  const have = new Map()
+  for (const m of allMarks) if (m.absent || m.marks != null) have.set(m.test_id, (have.get(m.test_id) || new Set()).add(m.batch))
+  return (tests || []).filter(t => t.test_date && t.test_date <= today).flatMap(t => {
+    const name = t.title || `Test ${t.test_no}`, got = have.get(t.id)
+    if (!got) return [name]
+    const none = (t.batches || []).filter(b => !got.has(b))
+    return none.length ? [`${name} (${none.join(', ')})`] : []
+  })
 }

@@ -23,3 +23,9 @@ test('a mark of 0 or an absent entry counts as saved; an empty mark does not', (
 test('says nothing while the marks are loading', () => {
   assert.deepEqual(testsWithoutMarks({ tests, today, allMarks: null }), [])
 })
+
+test('names the batch when only the other batch has marks', () => {
+  const both = tests.slice(0, 2).map(t => ({ ...t, batches: ['Udaan', 'Pragati'] }))
+  const allMarks = [['a', 'Udaan'], ['b', 'Udaan'], ['b', 'Pragati']].map(([test_id, batch]) => ({ test_id, batch, marks: 9, absent: false }))
+  assert.deepEqual(testsWithoutMarks({ tests: both, today, allMarks }), ['Knowledge Based Test I (Pragati)'])
+})
