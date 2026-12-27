@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { loadAll } from './lib/mockTestStore'
-import { toSainikClasses } from './useSainikRoster'
+import { toSainikClasses, useSainikRoster } from './useSainikRoster'
+import { withPresentBatch } from './lib/missionSainikStudentResults'
 import { EXAM_KINDS, withOnlyOmr } from './lib/missionSainikExam'
 import { prizeList, prizeCsv } from './lib/missionSainikPrizes'
 import { downloadCsv } from './lib/missionSainikExport'
@@ -16,7 +17,8 @@ export default function MissionSainikPrizes({ institute, isMobile, setMsg, onGo 
   const [stored, setStored] = useState(null), [kind, setKind] = useState(hand0 ? hand0.kind : 'pre'), [testNo, setTestNo] = useState(hand0 ? hand0.testNo : 0), [topN, setTopN] = useState(3)
   useEffect(() => { loadAll().then(r => toSainikClasses(withOnlyOmr(r))).then(setStored).catch(e => { setStored({ rows: [] }); setMsg?.('❌ Could not load the saved marks: ' + (e.message || e)) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const series = EXAM_KINDS[kind].series
-  const rows = useMemo(() => (stored?.rows || []).filter(r => r.series === series), [stored, series])
+  const roster = useSainikRoster({ photos: false, resultClasses: true })
+  const rows = useMemo(() => withPresentBatch((stored?.rows || []).filter(r => r.series === series), roster), [stored, series, roster])
   const tests = useMemo(() => [...new Map(rows.map(r => [Number(r.test_no), r.test_name || `Test ${r.test_no}`])).entries()].sort((a, b) => a[0] - b[0]), [rows])
   const list = useMemo(() => prizeList(rows, { testNo: Number(testNo), topN: Math.max(1, Number(topN) || 3) }), [rows, testNo, topN])
   const groups = [...new Set(list.map(a => a.group))]
@@ -36,7 +38,7 @@ export default function MissionSainikPrizes({ institute, isMobile, setMsg, onGo 
         {onGo && <button type="button" className="px-hbtn" onClick={() => onGo('certs')}>🏆 Certificates</button>}
         {onGo && <button type="button" className="px-hbtn" onClick={() => { handOff('omr', kind, Number(testNo) || (tests.length ? tests[tests.length - 1][0] : 1)); onGo('omr') }} title="Scan and check the OMR sheets of this test">⭕ OMR sheets</button>}
       </div>
-      {!stored ? <div style={{ color: PX.sub }}>Loading…</div> : !list.length ? <div style={{ color: PX.sub, fontSize: 13 }}>No marks are saved for {EXAM_KINDS[kind].label} yet. Enter them in Mock marks or save them from the OMR tab.</div> : groups.map(g => (
+      {!stored || !roster ? <div style={{ color: PX.sub }}>Loading…</div> : !list.length ? <div style={{ color: PX.sub, fontSize: 13 }}>No marks are saved for {EXAM_KINDS[kind].label} yet. Enter them in Mock marks or save them from the OMR tab.</div> : groups.map(g => (
         <div key={g} style={{ marginBottom: 12 }}>
           <div style={{ fontWeight: 800, color: PX.navy, marginBottom: 4 }}>{g}</div>
           <div style={{ overflowX: 'auto', border: `1px solid ${PX.line}`, borderRadius: 10 }}>

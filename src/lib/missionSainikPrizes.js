@@ -43,7 +43,7 @@ export function prizeList(rows, { testNo = 0, topN = 3 } = {}) {
     if (gains.length) for (const g of gains.filter(x => x.gain === gains[0].gain)) out.push({ group: 'Most improved', award: 'Most improved', ...pick(g), detail: `+${g.gain} points`, order: 200 })
     // full attendance: appeared in every test of the series that someone of their batch sat
     const testsOfBatch = new Map(), mine = new Map()
-    for (const r of all) { const b = r.batch || ''; (testsOfBatch.get(b) || testsOfBatch.set(b, new Set()).get(b)).add(Number(r.test_no)); const e = mine.get(keyOf(r)) || { ...person(r), tests: new Set() }; e.tests.add(Number(r.test_no)); mine.set(e.key, e) }
+    for (const r of all) { const b = r.savedBatch ?? r.batch ?? ''; (testsOfBatch.get(b) || testsOfBatch.set(b, new Set()).get(b)).add(Number(r.test_no)); const e = mine.get(keyOf(r)) || { ...person(r), tests: new Set() }; e.tests.add(Number(r.test_no)); mine.set(e.key, e) }
     const full = [...mine.values()].filter(e => { const need = testsOfBatch.get(e.batch) || new Set(); return need.size >= 2 && [...need].every(n => e.tests.has(n)) })
     for (const f of full.sort((a, b) => a.name.localeCompare(b.name))) out.push({ group: 'Full attendance', award: 'Full attendance', ...pick(f), detail: `${f.tests.size} of ${f.tests.size} tests`, order: 300 })
   }

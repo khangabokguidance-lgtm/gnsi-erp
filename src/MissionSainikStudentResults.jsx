@@ -65,7 +65,7 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
   const printCards = async students => {
     if (!stored || !series) return setMsg?.(`❌ No ${cardOpts.test} marks are saved yet`)
     if (denyPrint()) return
-    const cards = reportCards(stored.rows, students, series)
+    const cards = reportCards(stored.rows, students, series, roster)
     if (!cards.length) return setMsg?.(`❌ No ${cardOpts.test} marks are saved for these students`)
     const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')   // opened before the photo links are fetched, or the browser blocks it
     w.document.write('<p style="font-family:sans-serif">Preparing report cards…</p>')
