@@ -1,6 +1,6 @@
 // reportCard.js — the parents' report card: every PMT of one student on one A4 page, with space for signatures (pure, unit-tested).
 import { detailsHtml, LEGACY_LOGO } from './printHead.js'
-import { studentSheet } from './missionSainikStudentResults.js'
+import { studentSheet, presentBatch } from './missionSainikStudentResults.js'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const r1 = n => Math.round(n * 10) / 10
@@ -16,22 +16,27 @@ export function preSeries(rows) {
 export const GRADES = [['A+', 90, 'Outstanding'], ['A', 80, 'Excellent'], ['B+', 70, 'Very good'], ['B', 60, 'Good'], ['C', 50, 'Fair'], ['D', 40, 'Needs work'], ['E', 0, 'Needs much work']]
 export const gradeOf = pct => (pct == null ? '—' : GRADES.find(g => pct >= g[1])[0])
 
-// Position in the batch by average percentage over the series (equal averages share a place).
-function batchPositions(rows) {
+// Position in the batch by average percentage over the series (equal averages share a place). A student is one entry, with every test of
+// the series, even when the marks are saved under two classes; each is placed in their present class (roster: the whole student list).
+function batchPositions(rows, roster) {
+  const digits = v => String(v || '').replace(/\D/g, '').replace(/^0+/, ''), letters = v => String(v || '').toLowerCase().replace(/[^a-z]/g, '')
   const by = new Map()
   for (const r of rows) {
     if (!Number(r.max_total)) continue
-    const id = String(r.gcc_no || '').replace(/\D/g, '').replace(/^0+/, '') || String(r.student_name || '').toLowerCase().replace(/[^a-z]/g, '')
-    const e = by.get(`${r.batch}|${id}`) || { batch: r.batch, id, sum: 0, n: 0 }
-    e.sum += (Number(r.total) / Number(r.max_total)) * 100; e.n++; by.set(`${r.batch}|${id}`, e)
+    const id = digits(r.gcc_no) || letters(r.student_name)
+    const e = by.get(id) || { id, st: { gcc: r.gcc_no, name: r.student_name }, sum: 0, n: 0 }
+    e.sum += (Number(r.total) / Number(r.max_total)) * 100; e.n++; by.set(id, e)
   }
-  const list = [...by.values()].map(e => ({ ...e, avg: r1(e.sum / e.n) }))
+  const listed = new Map()
+  for (const s of roster || []) listed.set(digits(s.gcc) || letters(s.name), s)
+  const list = [...by.values()].map(e => ({ id: e.id, avg: r1(e.sum / e.n), batch: presentBatch(rows, listed.get(e.id) || e.st) }))
   return student => {
-    const gcc = String(student.gcc || '').replace(/\D/g, '').replace(/^0+/, ''), name = String(student.name || '').toLowerCase().replace(/[^a-z]/g, '')
+    const gcc = digits(student.gcc), name = letters(student.name)
     const me = list.find(e => e.id === gcc && gcc) || list.find(e => e.id === name)
     if (!me) return null
-    const peers = list.filter(e => e.batch === me.batch)
-    return { rank: peers.filter(e => e.avg > me.avg).length + 1, of: peers.length }
+    const batch = presentBatch(rows, student)
+    const peers = list.filter(e => e !== me && e.batch === batch)
+    return { rank: peers.filter(e => e.avg > me.avg).length + 1, of: peers.length + 1 }
   }
 }
 
@@ -120,9 +125,9 @@ function strategyHtml(plan, overall, noNegative, contacts) {
 }
 
 // One card per student who has at least one test to report (appeared, or absent from a test their batch sat).
-export function reportCards(rows, students, series) {
+export function reportCards(rows, students, series, roster = students) {
   const mine = (rows || []).filter(r => r.series === series)
-  const position = batchPositions(mine)
+  const position = batchPositions(mine, roster)
   return (students || []).map(student => ({ student, position: position(student), ...studentSheet(mine, student) })).filter(c => c.tests.length)
     .sort((a, b) => String(a.student.batch || '').localeCompare(String(b.student.batch || '')) || String(a.student.name || '').localeCompare(String(b.student.name || '')))
 }

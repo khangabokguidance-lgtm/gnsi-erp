@@ -6,6 +6,14 @@ const r1 = n => Math.round(n * 10) / 10
 export const kindOfSeries = series => (/mega/i.test(series || '') ? 'mega' : 'pre')
 const sameStudent = (row, st) => (gk(st.gcc) && gk(row.gcc_no) ? gk(row.gcc_no) === gk(st.gcc) : nk(row.student_name) === nk(st.name))
 
+// The student's present class: the one on the student list, else (no saved marks carry that class) the class of their latest test.
+export function presentBatch(rows, st) {
+  if (st?.batch && (rows || []).some(r => r.batch === st.batch)) return st.batch
+  const when = r => `${r.test_date || ''}|${String(Number(r.order ?? r.test_no) || 0).padStart(4, '0')}`
+  const last = (rows || []).filter(r => sameStudent(r, st || {})).reduce((a, r) => (!a || when(r) > when(a) ? r : a), null)
+  return last?.batch || st?.batch || ''
+}
+
 // → { tests: [{ kind, series, no, name, date, total, max, pct, rank, of, subjects: [{ label, got, max, pct }], absent }], summary }
 export function studentSheet(rows, st) {
   const all = rows || [], mine = all.filter(r => sameStudent(r, st))
@@ -17,8 +25,8 @@ export function studentSheet(rows, st) {
     tests.push({ kind: kindOfSeries(r.series), series: r.series, no: Number(r.test_no), order: Number(r.order ?? r.test_no), name: r.test_name || `Test ${r.test_no}`, date: r.test_date || '', total: Number(r.total) || 0, max: Number(r.max_total) || 0,
       pct: Number(r.max_total) ? r1((Number(r.total) / Number(r.max_total)) * 100) : 0, rank: better + 1, of: peers.length, subjects, absent: false })
   }
-  // tests that this student's batch sat (someone of the same batch has marks) but the student has none
-  const have = new Set(tests.map(t => `${t.series}|${t.no}`)), batch = mine[0]?.batch || st.batch || ''
+  // tests that this student's present class sat (someone of the same batch has marks) but the student has none
+  const have = new Set(tests.map(t => `${t.series}|${t.no}`)), batch = presentBatch(all, st)
   if (batch) {
     const seen = new Map()
     for (const r of all) { const k = `${r.series}|${Number(r.test_no)}`; if (!have.has(k) && r.batch === batch && !seen.has(k)) seen.set(k, r) }

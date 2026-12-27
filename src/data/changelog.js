@@ -3,6 +3,12 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-27', title: 'Report cards of students who changed class',
+    items: [
+      { type: 'fixed', module: 'exams', text: 'A student whose test marks were saved under two classes could get a wrong “Position in batch”, and a missed test of their present class was not shown as Absent. Report cards and Student results now use the student’s present class (the old class where your class lists are switched on).' },
+    ],
+  },
+  {
     date: '2026-12-27', title: 'Mission Foundation: tests missing from results',
     items: [
       { type: 'fixed', module: 'exams', text: 'Mission Foundation could leave out some saved marks when there were more than 1000, or when the connection failed while they were loading. All marks are now loaded, a failed load is tried again and reported, and Refresh reloads the marks too.' },
