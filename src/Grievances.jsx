@@ -26,6 +26,7 @@ const CATEGORIES = [
   'Communication',
   'Attendance Handling',
   'Discipline',
+  'Parent Feedback',
   'Other',
 ];
 

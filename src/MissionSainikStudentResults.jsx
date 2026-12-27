@@ -13,6 +13,7 @@ import { downloadCsv } from './lib/missionSainikExport'
 import { preSeries, reportCards, reportCardsHtml } from './lib/reportCard'
 import { FONT_LINKS, PRINT_NOW, DESIGN_CREDIT, logoSrc } from './lib/printPremium'
 import { denyPrint } from './lib/printGuard'
+import QRCode from 'qrcode'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const tone = p => (p == null ? PX.sub : p < 40 ? '#b42318' : p >= 70 ? '#0f7a4c' : '#8a5a00')
@@ -43,8 +44,9 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
     cards.forEach((c, i) => { c.student = withPhotos[i] })
     const noPhoto = cards.filter(c => !c.student.photo).length
     if (noPhoto) setMsg?.(`✅ ${cards.length} report card${cards.length === 1 ? '' : 's'} ready · ${noPhoto} without a saved photo`)
+    const feedbackQr = await QRCode.toDataURL(`${window.location.origin}/?portal=1`, { margin: 0, width: 220 }).catch(() => '')
     w.document.open()
-    w.document.write(reportCardsHtml(cards, { institute: institute || {}, programme, logo: logoSrc(institute), credit: DESIGN_CREDIT, fonts: FONT_LINKS, printNow: PRINT_NOW, ...cardOpts })); w.document.close()
+    w.document.write(reportCardsHtml(cards, { institute: institute || {}, programme, logo: logoSrc(institute), credit: DESIGN_CREDIT, fonts: FONT_LINKS, printNow: PRINT_NOW, ...cardOpts, feedbackQr })); w.document.close()
   }
   const copy = async () => { try { await navigator.clipboard.writeText(studentMessage(st, sheet, name, noun)); setMsg?.('✅ Message copied — paste it into WhatsApp') } catch { setMsg?.('❌ The browser blocked copying') } }
   const print = () => {

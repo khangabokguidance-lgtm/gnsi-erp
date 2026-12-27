@@ -134,7 +134,7 @@ function chart(tests) {
 ${pts.map((t, i) => `<circle cx="${x(i)}" cy="${y(t.pct)}" r="2.4" fill="#b8923a"/>${i % every === 0 ? `<text x="${x(i)}" y="${H - 3}" text-anchor="middle">${t.no}</text>` : ''}`).join('')}</svg>`
 }
 
-function cardHtml(c, { institute, programme, logo, credit, issued, test, seriesName, noNegative, guidance }) {
+function cardHtml(c, { institute, programme, logo, credit, issued, test, seriesName, noNegative, guidance, feedbackQr }) {
   const { student: st, tests, summary: s, position } = c
   const labels = []; for (const t of tests) for (const x of t.subjects) if (!labels.includes(x.label)) labels.push(x.label)
   const maxOf = l => { const set = new Set(tests.flatMap(t => t.subjects.filter(x => x.label === l && x.max).map(x => x.max))); return set.size === 1 ? [...set][0] : null }
@@ -148,7 +148,7 @@ function cardHtml(c, { institute, programme, logo, credit, issued, test, seriesN
   const plan = guidance === 'areas' ? null : planFor(tests), areas = guidance === 'areas' ? areasFor(tests) : []
   const guided = !!plan || areas.length > 0
   return `<section class="card${tests.length > 12 ? ' tight' : ''}${guidance === 'areas' || planFor(tests) ? ' planned' : ''}"><div class="inner">
-<header><div class="crest"><img src="${esc(logo)}" alt=""></div><div class="mid"><h1>${esc(institute.name || 'Guidance Navodaya & Sainik Institute')}</h1>${institute.tagline ? `<p class="tag">${esc(institute.tagline)}</p>` : ''}${contact ? `<p>${esc(contact)}</p>` : ''}</div><div class="crest ghost"></div></header>
+<header><div class="crest"><img src="${esc(logo)}" alt=""></div><div class="mid"><h1>${esc(institute.name || 'Guidance Navodaya & Sainik Institute')}</h1>${institute.tagline ? `<p class="tag">${esc(institute.tagline)}</p>` : ''}${contact ? `<p>${esc(contact)}</p>` : ''}</div>${feedbackQr ? `<div class="qr"><img src="${esc(feedbackQr)}" alt="QR code for parent feedback"><span>Parents: scan to<br>send feedback</span></div>` : '<div class="crest ghost"></div>'}</header>
 <div class="ribbon"><h2>Progress Report Card</h2><span>${esc(programme)} • ${esc(seriesName)}</span></div>
 <div class="id"><table>
 <tr><th>Student’s name</th><td colspan="3" class="name">${esc(st.name)}</td></tr>
@@ -174,7 +174,7 @@ ${guidance === 'areas' ? areasHtml(areas) : strategyHtml(plan, subjects, noNegat
 }
 
 // A whole print document: one A4 page for each card.
-export function reportCardsHtml(cards, { institute = {}, programme = '', logo = '', credit = '', fonts = '', printNow = 'window.print()', test = 'PMT', seriesName = 'Pre Mock Test (PMT) series', noNegative = true, guidance = 'target', issued = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) } = {}) {
+export function reportCardsHtml(cards, { institute = {}, programme = '', logo = '', credit = '', fonts = '', printNow = 'window.print()', test = 'PMT', seriesName = 'Pre Mock Test (PMT) series', noNegative = true, guidance = 'target', feedbackQr = '', issued = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) } = {}) {
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(test)} report cards — ${esc(programme)}</title>${fonts}<style>
 @page{size:A4;margin:8mm}
 *{box-sizing:border-box}
@@ -188,6 +188,8 @@ header{display:flex;align-items:center;gap:10px}
 .crest{width:17mm;height:21mm;border-radius:6px;background:#0f2d5e;border:1px solid #b8923a;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
 .crest img{width:13mm;max-height:18mm;object-fit:contain}
 .crest.ghost{visibility:hidden}
+.qr{width:21mm;flex:0 0 auto;text-align:center;font-size:7px;line-height:1.2;color:#475467;font-weight:700}
+.qr img{width:17mm;height:17mm;display:block;margin:0 auto}
 .mid{flex:1;text-align:center}
 h1{margin:0;font-family:'Fraunces',Georgia,serif;font-size:21px;color:#0f2d5e;letter-spacing:.3px}
 header p{margin:2px 0 0;font-size:9.5px;color:#475467}
@@ -256,6 +258,6 @@ footer{margin-top:1.5mm;text-align:center;font-size:7.5px;color:#98a2b3}
 @media print{body{background:#fff}.bar{display:none}.card{margin:0 auto}}
 </style></head><body>
 <div class="bar"><button onclick="Promise.all([].map.call(document.images,function(i){return i.complete?1:new Promise(function(r){i.addEventListener('load',r);i.addEventListener('error',r)})})).then(function(){${printNow}})">Print / Save as PDF</button>${cards.length} report card${cards.length === 1 ? '' : 's'} · one A4 page each</div>
-${cards.map(c => cardHtml(c, { institute, programme, logo, credit, issued, test, seriesName, noNegative, guidance })).join('\n')}
+${cards.map(c => cardHtml(c, { institute, programme, logo, credit, issued, test, seriesName, noNegative, guidance, feedbackQr })).join('\n')}
 </body></html>`
 }
