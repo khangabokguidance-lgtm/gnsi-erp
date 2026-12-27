@@ -30,7 +30,7 @@ ${ask('Which subjects need more help?', ['Maths', 'Reasoning', 'English', 'Scien
 ${ask('Would you recommend us to other parents?', ['Yes', 'Not sure', 'No'])}
 ${write('What do you like most?')}
 ${write('What should we improve?')}
-${write('Your question or problem', 3)}
+${write('Your question or problem', 4)}
 <div class="end">
 ${ask('Do you want us to call you?', ['Yes — morning', 'Yes — afternoon', 'Yes — evening', 'No'])}
 <div class="sig"><span>Signature of Parent / Guardian</span><span>Date</span><span>Received by (office)</span></div>
@@ -67,7 +67,7 @@ th,td{border:1px solid #bcc6d6;padding:3px 6px}
 .hint{margin:2mm 0 1mm;font-size:10px;color:#475467}
 .rate th{background:#0f2d5e;color:#fff;border-color:#0f2d5e;font-size:9px;width:20mm}
 .rate th.l{width:auto}
-.rate td{text-align:center;padding:2px 6px}
+.rate td{text-align:center;padding:3px 6px}
 .l{text-align:left!important}
 .grp td{background:#eef1f6;text-align:left;font-weight:800;font-size:9px;text-transform:uppercase;letter-spacing:1px;color:#0f2d5e;padding:1px 6px}
 .rate i,.tick i{display:inline-block;width:3.4mm;height:3.4mm;border:1.2px solid #475467;border-radius:2px;vertical-align:-2px}
@@ -75,7 +75,7 @@ th,td{border:1px solid #bcc6d6;padding:3px 6px}
 .tick{display:inline-block;margin-left:10px;white-space:nowrap}
 .tick i{margin-right:4px}
 .w{margin-top:2.2mm}
-.w p{margin:0;height:6mm;border-bottom:1px dotted #98a2b3}
+.w p{margin:0;height:7.5mm;border-bottom:1px dotted #98a2b3}
 .end{margin-top:auto}
 .sig{display:flex;gap:10mm;margin-top:10mm}
 .sig span{flex:1;border-top:1.2px solid #101828;text-align:center;padding-top:3px;font-size:9px;text-transform:uppercase;font-weight:700}
