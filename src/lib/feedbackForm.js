@@ -1,11 +1,8 @@
 // feedbackForm.js — the printed parent's feedback form: one A4 page that goes home and comes back signed (pure, unit-tested).
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
-export const FORM_GROUPS = [
-  ['Studies', ['Quality of teaching', 'Doubt clearing and personal attention', 'Homework and daily practice', 'Tests and their results', 'My child’s progress']],
-  ['Care', ['Discipline and behaviour', 'Safety of students', 'Cleanliness, toilets and drinking water', 'Hostel stay (hostellers only)', 'Food (hostellers only)']],
-  ['Office', ['Information given to parents', 'Teachers and staff are easy to reach', 'Fee collection and office help', 'Transport (if used)']],
-]
+// Kept to what matters, in large print, so that parents fill it in.
+export const FORM_POINTS = ['Teaching', 'My child’s progress', 'Discipline and safety', 'Hostel and food (hostellers only)', 'Communication with parents']
 const SCALE = ['Very good', 'Good', 'Average', 'Poor']
 
 const box = label => `<span class="tick"><i></i>${esc(label)}</span>`
@@ -19,21 +16,17 @@ function sheet(student, { institute, programme, logo, qr }) {
 <header>${logo ? `<img class="crest" src="${esc(logo)}" alt="">` : ''}<div class="mid"><h1>${esc(institute.name || 'Guidance Navodaya & Sainik Institute')}</h1>${contact ? `<p>${esc(contact)}</p>` : ''}</div>${qr ? `<div class="qr"><img src="${esc(qr)}" alt="QR code for online feedback"><span>or send online</span></div>` : '<div class="qr"></div>'}</header>
 <div class="ribbon"><h2>Parent’s Feedback Form</h2><span>${esc(programme)}</span></div>
 <table class="id"><tr><th>Student</th><td class="name">${esc(st.name)}</td><th>GCC No.</th><td>${esc(st.gcc)}</td><th>Batch</th><td>${esc(st.batch)}</td></tr>
-<tr><th>Parent’s name</th><td></td><th>Relation</th><td></td><th>Phone</th><td></td></tr></table>
+<tr><th>Parent’s name</th><td colspan="3"></td><th>Phone</th><td></td></tr></table>
 <p class="hint">Please tick (✓) one box in each line and return this form to the class teacher.</p>
 <table class="rate"><thead><tr><th class="l">How do you find …</th>${SCALE.map(s => `<th>${s}</th>`).join('')}</tr></thead><tbody>
-${FORM_GROUPS.map(([group, items]) => `<tr class="grp"><td colspan="${SCALE.length + 1}">${group}</td></tr>${items.map(i => `<tr><td class="l">${esc(i)}</td>${SCALE.map(() => '<td><i></i></td>').join('')}</tr>`).join('')}`).join('')}
+${FORM_POINTS.map(i => `<tr><td class="l">${esc(i)}</td>${SCALE.map(() => '<td><i></i></td>').join('')}</tr>`).join('')}
 </tbody></table>
-${ask('How long does your child study at home each day?', ['Less than 1 hour', '1–2 hours', '2–3 hours', 'More than 3 hours'])}
-${ask('Is your child happy to come to the institute?', ['Yes', 'Sometimes', 'No'])}
-${ask('Which subjects need more help?', ['Maths', 'Reasoning', 'English', 'Science / EVS', 'GK', 'None'])}
-${ask('Would you recommend us to other parents?', ['Yes', 'Not sure', 'No'])}
-${write('What do you like most?')}
-${write('What should we improve?')}
+${ask('Which subject needs more help?', ['Maths', 'Reasoning', 'English', 'Science / EVS', 'GK'])}
 ${write('Your question or problem', 4)}
+${write('What should we improve?', 4)}
 <div class="end">
-${ask('Do you want us to call you?', ['Yes — morning', 'Yes — afternoon', 'Yes — evening', 'No'])}
-<div class="sig"><span>Signature of Parent / Guardian</span><span>Date</span><span>Received by (office)</span></div>
+${ask('Do you want us to call you?', ['Yes', 'No'])}
+<div class="sig"><span>Signature of Parent / Guardian</span><span>Date</span></div>
 </div></div></section>`
 }
 
@@ -43,7 +36,7 @@ export function feedbackFormsHtml(students, { institute = {}, programme = '', lo
   return `<!doctype html><html><head><meta charset="utf-8"><title>Parent feedback form — ${esc(programme)}</title>${fonts}<style>
 @page{size:A4;margin:8mm}
 *{box-sizing:border-box}
-body{margin:0;font-family:'Inter','Noto Sans Meetei Mayek',Arial,sans-serif;color:#101828;font-size:11px;background:#e9edf3;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font-family:'Inter','Noto Sans Meetei Mayek',Arial,sans-serif;color:#101828;font-size:14px;background:#e9edf3;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .bar{position:sticky;top:0;background:#0f2d5e;color:#fff;padding:10px;text-align:center;z-index:2}
 .bar button{padding:8px 20px;border:0;border-radius:8px;font-weight:800;color:#0f2d5e;background:#fff;cursor:pointer;margin-right:10px}
 .card{width:194mm;height:279mm;margin:10px auto;background:#fff;display:flex;flex-direction:column;overflow:hidden;break-after:page;page-break-after:always}
@@ -61,24 +54,23 @@ header p{margin:2px 0 0;font-size:9.5px;color:#475467}
 .ribbon span{font-size:9.5px;color:#92711f;font-weight:700}
 table{width:100%;border-collapse:collapse}
 th,td{border:1px solid #bcc6d6;padding:3px 6px}
-.id th{background:#f2f4f8;text-align:left;font-size:9px;color:#475467;white-space:nowrap}
-.id td{height:7mm;font-weight:700}
+.id th{background:#f2f4f8;text-align:left;font-size:11px;color:#475467;white-space:nowrap}
+.id td{height:11mm;font-weight:700}
 .id .name{width:34%;text-transform:uppercase}
-.hint{margin:2mm 0 1mm;font-size:10px;color:#475467}
-.rate th{background:#0f2d5e;color:#fff;border-color:#0f2d5e;font-size:9px;width:20mm}
+.hint{margin:6mm 0 2mm;font-size:12px;color:#475467}
+.rate th{background:#0f2d5e;color:#fff;border-color:#0f2d5e;font-size:11px;width:20mm}
 .rate th.l{width:auto}
-.rate td{text-align:center;padding:3px 6px}
+.rate td{text-align:center;padding:9px 8px}
 .l{text-align:left!important}
-.grp td{background:#eef1f6;text-align:left;font-weight:800;font-size:9px;text-transform:uppercase;letter-spacing:1px;color:#0f2d5e;padding:1px 6px}
-.rate i,.tick i{display:inline-block;width:3.4mm;height:3.4mm;border:1.2px solid #475467;border-radius:2px;vertical-align:-2px}
-.q{display:flex;justify-content:space-between;gap:8px;margin-top:2.2mm;flex-wrap:wrap}
+.rate i,.tick i{display:inline-block;width:5mm;height:5mm;border:1.2px solid #475467;border-radius:2px;vertical-align:-2px}
+.q{display:flex;justify-content:space-between;gap:8px;margin-top:7mm;flex-wrap:wrap}
 .tick{display:inline-block;margin-left:10px;white-space:nowrap}
 .tick i{margin-right:4px}
-.w{margin-top:2.2mm}
-.w p{margin:0;height:7.5mm;border-bottom:1px dotted #98a2b3}
+.w{margin-top:7mm}
+.w p{margin:0;height:9mm;border-bottom:1px dotted #98a2b3}
 .end{margin-top:auto}
 .sig{display:flex;gap:10mm;margin-top:10mm}
-.sig span{flex:1;border-top:1.2px solid #101828;text-align:center;padding-top:3px;font-size:9px;text-transform:uppercase;font-weight:700}
+.sig span{flex:1;border-top:1.2px solid #101828;text-align:center;padding-top:3px;font-size:11px;text-transform:uppercase;font-weight:700}
 @media print{body{background:#fff}.bar{display:none}.card{margin:0 auto}}
 </style></head><body>
 <div class="bar"><button onclick="${printNow}">Print / Save as PDF</button>${list.length} form${list.length === 1 ? '' : 's'} · one A4 page each</div>

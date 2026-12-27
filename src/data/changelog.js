@@ -5,7 +5,7 @@ export const CHANGELOG = [
   {
     date: '2026-12-27', title: 'Printed parent feedback form',
     items: [
-      { type: 'new', module: 'exams', text: 'Student results → “Print feedback forms”: a one-page A4 form for each student (or a blank one) covering studies, care, hostel, food, office, the parent’s question and a call request.' },
+      { type: 'new', module: 'exams', text: 'Student results → “Print feedback forms”: a one-page A4 form for each student (or a blank one) with five ratings, the subject needing help, the parent’s question, suggestions and a call request.' },
     ],
   },
   {
