@@ -78,7 +78,10 @@ export function marksAsResults({ tests = [], allPapersByTest = {}, allMarks = []
     e.total += Number(m.marks) || 0; e.max_total += paper ? maxMarks(paper) : 0
     rows.set(k, e)
   }
-  return [...rows.values()]
+  // subjects in the usual order (Mathematics I first), whatever order the marks were read in; the report card's columns follow it
+  const at = l => { const i = F_SUBJECTS.findIndex(x => x.label === l); return i < 0 ? F_SUBJECTS.length : i }
+  const inOrder = o => Object.fromEntries(Object.entries(o).sort(([a], [b]) => at(a) - at(b)))
+  return [...rows.values()].map(e => ({ ...e, marks: inOrder(e.marks), max_marks: inOrder(e.max_marks) }))
 }
 
 // Tests whose day has come but which have no marks saved for anyone: they cannot appear in Student results or on report cards.

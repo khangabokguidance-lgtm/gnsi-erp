@@ -43,3 +43,9 @@ test('an earlier test added later comes first on the report card', () => {
   const rows = marksAsResults({ tests: all, allMarks, allPapersByTest: { a: papers, b: papers } })
   assert.deepEqual(studentSheet(rows, { gcc: '1', name: 'A', batch: 'Udaan' }).tests.map(t => t.name), ['KBT I', 'Knowledge Based Test II'])
 })
+
+test('subjects come in their usual order, whatever order the marks are read in', () => {
+  const allMarks = [...SUBJECTS].reverse().map(s => ({ test_id: 'b', student_id: 's', student_name: 'A', gcc_no: '1', batch: 'Udaan', subject: s.label, marks: 10 }))
+  const rows = marksAsResults({ tests, allMarks, allPapersByTest: {} })
+  assert.deepEqual(studentSheet(rows, { gcc: '1', name: 'A', batch: 'Udaan' }).tests[0].subjects.map(x => x.label), SUBJECTS.map(s => s.label))
+})
