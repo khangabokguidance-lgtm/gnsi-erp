@@ -7,6 +7,7 @@ export const CHANGELOG = [
     items: [
       { type: 'fixed', module: 'exams', text: 'Mission Foundation could leave out some saved marks when there were more than 1000, or when the connection failed while they were loading. All marks are now loaded, a failed load is tried again and reported, and Refresh reloads the marks too.' },
       { type: 'improved', module: 'exams', text: 'Mission Foundation → Student results now names any past test that has no marks saved, so you know why it is not on the report cards.' },
+      { type: 'new', module: 'exams', text: 'Mission Foundation → Schedule and Marks entry → “Add a test” (admin): add a test that is missing, on any date and with its own name and number. Its subjects and full marks are copied from another test, and Marks entry opens for it. Report cards list the tests in date order.' },
     ],
   },
   {

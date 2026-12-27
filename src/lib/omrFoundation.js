@@ -67,11 +67,13 @@ export function foundationKit({ tests = [], papersByTest = {}, allMarks = [], al
 export function marksAsResults({ tests = [], allPapersByTest = {}, allMarks = [] } = {}) {
   allMarks = allMarks || []; tests = tests || []; allPapersByTest = allPapersByTest || {}   // null = marks still loading (a null here blanked the whole screen)
   const byTest = new Map(tests.map(t => [t.id, t])), rows = new Map()
+  // the place of each test by date: an earlier test added later has a higher number but still comes first
+  const place = new Map([...tests].sort((a, b) => String(a.test_date || '').localeCompare(String(b.test_date || '')) || a.test_no - b.test_no).map((t, i) => [t.id, i + 1]))
   for (const m of allMarks) {
     const t = byTest.get(m.test_id); if (!t || m.absent || m.marks == null) continue
     const papers = papersForClass(allPapersByTest[m.test_id] || [], m.batch), paper = papers.find(p => p.subject === m.subject)
     const k = `${m.test_id}|${m.student_id}`
-    const e = rows.get(k) || { series: 'Mission Foundation', test_no: t.test_no, test_name: t.title || `Test ${t.test_no}`, test_date: t.test_date || '', batch: m.batch || '', gcc_no: m.gcc_no, student_name: m.student_name, marks: {}, max_marks: {}, total: 0, max_total: 0 }
+    const e = rows.get(k) || { series: 'Mission Foundation', test_no: t.test_no, order: place.get(t.id), test_name: t.title || `Test ${t.test_no}`, test_date: t.test_date || '', batch: m.batch || '', gcc_no: m.gcc_no, student_name: m.student_name, marks: {}, max_marks: {}, total: 0, max_total: 0 }
     e.marks[m.subject] = Number(m.marks) || 0; e.max_marks[m.subject] = paper ? maxMarks(paper) : 0
     e.total += Number(m.marks) || 0; e.max_total += paper ? maxMarks(paper) : 0
     rows.set(k, e)

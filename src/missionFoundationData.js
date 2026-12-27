@@ -437,3 +437,39 @@ export function questionsForSet(all, { cls = '', kind = 'test', fallback = true 
   const ownSubjects = new Set(own.map(q => q.subject))
   return [...own, ...rows.filter(q => !q.class_name && !ownSubjects.has(q.subject))]
 }
+
+// ── Add one test on any date ──────────────────────────────────────────────────
+// The lowest test number not in use, so a deleted first test gets its number 1 back.
+export function freeTestNo(tests) {
+  const used = new Set((tests || []).map(t => Number(t.test_no)))
+  let n = 1; while (used.has(n)) n++
+  return n
+}
+
+// → { error } or { test, papers } ready to insert. The papers (class papers included) copy the subjects, questions, marks and teachers of
+// `source`, never its chapters; without a source the default six subjects are used. A test whose day has come is Conducted and its papers
+// Approved, so that they do not turn up as late work for the setters.
+export function newTestPlan({ title, date, no, batches, tests = [], source = null, sourcePapers = [], today }) {
+  const name = String(title || '').replace(/\s+/g, ' ').trim(), num = Number(no)
+  if (!name) return { error: 'Type the name of the test.' }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return { error: 'Choose the date of the test.' }
+  if (!Number.isInteger(num) || num < 1) return { error: 'The test number must be 1 or more.' }
+  const label = t => t.title || `Test ${t.test_no}`
+  const sameNo = tests.find(t => Number(t.test_no) === num)
+  if (sameNo) return { error: `Number ${num} is already used by ${label(sameNo)}.` }
+  if (tests.some(t => label(t).trim().toLowerCase() === name.toLowerCase())) return { error: `${name} is already in the list.` }
+  if (!batches?.length) return { error: 'Choose at least one batch.' }
+  const past = date <= today, status = past ? 'Approved' : 'Pending'
+  const kept = sourcePapers.filter(p => !p.class_name || batches.includes(p.class_name))
+  const papers = (kept.length ? kept : SUBJECTS.map(s => ({ subject: s.label, questions: s.questions, marks_each: s.marks_each }))).map(p => ({
+    subject: p.subject, questions: p.questions ?? null, marks_each: p.marks_each ?? null, setter: p.setter || null, verifier: p.verifier || null,
+    ...(p.setter2 ? { setter2: p.setter2 } : {}), ...(p.class_name ? { class_name: p.class_name } : {}), status,
+  }))
+  // PostgREST needs the same keys in every row of one insert
+  const keys = [...new Set(papers.flatMap(p => Object.keys(p)))]
+  const blank = { setter2: null, class_name: '' }
+  return {
+    test: { test_no: num, test_date: date, title: name, batches: [...batches], status: past ? 'Conducted' : 'Planned', duration_min: source?.duration_min || DEFAULT_TEST_MINUTES },
+    papers: papers.map(p => Object.fromEntries(keys.map(k => [k, p[k] ?? blank[k] ?? null]))),
+  }
+}

@@ -26,6 +26,7 @@ import TeacherPicker from './TeacherPicker'
 import { staffOptions, staffNameFor } from './lib/teacherPick'
 import { Faces, WithFace } from './MissionFoundationFaces'
 import MissionFoundationOmr from './MissionFoundationOmr'
+import AddTestCard from './MissionFoundationAddTest'
 import MissionFoundationAdmit from './MissionFoundationAdmit'
 import MissionFoundationGuide from './MissionFoundationGuide'
 import MissionFoundationPaperAccess from './MissionFoundationPaperAccess'
@@ -391,6 +392,7 @@ function MissionFoundationInner({ currentUser }) {
               {tab === 'teaching' && <TeachingTab {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, teaching, setTeaching, savePaper, me, flash, panel, isAdmin }} />}
               {tab === 'conduct' && <ConductTab {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, students, marksCount, saveTest, lockTest, me, isAdmin, flash, setTab }} />}
               {tab === 'prizes' && <PrizesTab {...{ tests, papersByTest, allPapersByTest, allMarks, prizes, setPrizes, me, flash, today }} />}
+              {(tab === 'schedule' || tab === 'marks') && isAdmin && <AddTestCard note={tab === 'marks' ? 'Save any marks typed below before you add a test.' : ''} {...{ tests, allPapersByTest, today, me, flash, audit, onAdded: (id, past) => { openWork(id); setTab(past ? 'marks' : 'schedule'); load() } }} />}
               {tab === 'schedule' && <ScheduleTab {...{ photoOf, allPapersByTest, classNames, classRows, batchOptions: [...new Set([...(students || []), ...unplaced].map(x => x.batchName).filter(Boolean))], reloadStudents, tests, papersByTest, panel, today, isAdmin, me, openTest, setOpenTest, savePaper, saveTest, peopleFor, load, flash }} />}
               {tab === 'students' && <StudentsTab {...{ students, unplaced, allMarks, tests, isAdmin, flash, reloadStudents }} />}
               {tab === 'maker' && <QuestionMakerTab key={activeTest || 'none'} {...askProps} {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, allPapersByTest, classNames, photoOf, me, isAdmin, paperCleared, flash, savePaper, isMobile }} />}
@@ -445,15 +447,6 @@ function ScheduleTab({ photoOf, allPapersByTest, classNames, classRows, batchOpt
     load()
   }
 
-  const addTest = async () => {
-    const date = window.prompt('Date of the new test (YYYY-MM-DD)', today)
-    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return
-    const no = lastNo + 1
-    const { data, error } = await supabase.from(T_TESTS).insert({ test_no: no, test_date: date, title: `Test ${String(no).padStart(2, '0')}`, batches: BATCHES, updated_by: me }).select('id').single()
-    if (error) return flash('Not added: ' + error.message, true)
-    setOpenTest(data.id); load()
-  }
-
   // Calendar file (Google / Apple / Outlook) and a printed schedule of every test.
   const exportIcs = () => downloadFile('Mission_Foundation_schedule.ics', buildIcs(tests.map(t => ({ uid: 'mf-' + t.test_no, date: t.test_date, title: `${t.title || 'Test ' + t.test_no} — ${MISSION_NAME}`, description: `All ${(papersByTest[t.id] || []).length || SUBJECTS.length} subjects · ${(t.batches || BATCHES).join(' & ')}${t.start_time ? ' · ' + t.start_time : ''}` })), MISSION_NAME), 'text/calendar;charset=utf-8')
   const printSchedule = () => printPremium(`<div class="title">${esc(MISSION_NAME)} · Test Schedule</div><div class="sub">${tests.length} tests · ${esc(fmt(tests[0]?.test_date))} to ${esc(fmt(tests[tests.length - 1]?.test_date))}</div>
@@ -493,8 +486,7 @@ function ScheduleTab({ photoOf, allPapersByTest, classNames, classRows, batchOpt
           <Btn onClick={printSchedule}>🖨 Print schedule</Btn>
         </div>)}
       {byMonth.map(g => (
-        <PremiumCard key={g.k} title={g.k} subtitle={`${g.list.length} tests · tap a test to edit its syllabus pattern and teachers`} bodyStyle={{ padding: 0 }}
-          right={isAdmin && g === byMonth[byMonth.length - 1] ? <Btn onClick={addTest}>＋ Add a test</Btn> : null}>
+        <PremiumCard key={g.k} title={g.k} subtitle={`${g.list.length} tests · tap a test to edit its syllabus pattern and teachers`} bodyStyle={{ padding: 0 }}>
           {g.list.map(t => {
             const ps = papersByTest[t.id] || []
             const open = openTest === t.id
