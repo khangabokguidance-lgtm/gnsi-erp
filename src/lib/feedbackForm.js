@@ -15,15 +15,14 @@ function sheet(student, { institute, programme, logo, qr }) {
   return `<section class="card"><div class="inner">
 <header>${logo ? `<img class="crest" src="${esc(logo)}" alt="">` : ''}<div class="mid"><h1>${esc(institute.name || 'Guidance Navodaya & Sainik Institute')}</h1>${contact ? `<p>${esc(contact)}</p>` : ''}</div>${qr ? `<div class="qr"><img src="${esc(qr)}" alt="QR code for online feedback"><span>or send online</span></div>` : '<div class="qr"></div>'}</header>
 <div class="ribbon"><h2>Parent’s Feedback Form</h2><span>${esc(programme)}</span></div>
-<table class="id"><tr><th>Student</th><td class="name">${esc(st.name)}</td><th>GCC No.</th><td>${esc(st.gcc)}</td><th>Batch</th><td>${esc(st.batch)}</td></tr>
-<tr><th>Parent’s name</th><td colspan="3"></td><th>Phone</th><td></td></tr></table>
+<div class="who"><table class="id"><tr><th>Student</th><td class="name">${esc(st.name)}</td><th>GCC No.</th><td>${esc(st.gcc)}</td><th>Batch</th><td>${esc(st.batch)}</td></tr>
+<tr><th>Parent’s name</th><td colspan="3"></td><th>Phone</th><td></td></tr></table><div class="photo">${st.photo ? `<img src="${esc(st.photo)}" alt="Photo of ${esc(st.name)}" onerror="this.outerHTML='<span>Affix<br>photograph</span>'">` : '<span>Affix<br>photograph</span>'}</div></div>
 <p class="hint">Please tick (✓) one box in each line and return this form to the class teacher.</p>
 <table class="rate"><thead><tr><th class="l">How do you find …</th>${SCALE.map(s => `<th>${s}</th>`).join('')}</tr></thead><tbody>
 ${FORM_POINTS.map(i => `<tr><td class="l">${esc(i)}</td>${SCALE.map(() => '<td><i></i></td>').join('')}</tr>`).join('')}
 </tbody></table>
 ${ask('Which subject needs more help?', ['Maths', 'Reasoning', 'English', 'Science / EVS', 'GK'])}
-${write('Your question or problem', 4)}
-${write('What should we improve?', 4)}
+${write('Your suggestion', 8)}
 <div class="end">
 ${ask('Do you want us to call you?', ['Yes', 'No'])}
 <div class="sig"><span>Signature of Parent / Guardian</span><span>Date</span></div>
@@ -57,6 +56,10 @@ th,td{border:1px solid #bcc6d6;padding:3px 6px}
 .id th{background:#f2f4f8;text-align:left;font-size:11px;color:#475467;white-space:nowrap}
 .id td{height:11mm;font-weight:700}
 .id .name{width:34%;text-transform:uppercase}
+.who{display:flex;gap:3mm}
+.who .id{flex:1}
+.photo{width:24mm;height:30mm;flex:0 0 auto;border:1px solid #bcc6d6;display:flex;align-items:center;justify-content:center;text-align:center;color:#98a2b3;font-size:9px;overflow:hidden}
+.photo img{width:100%;height:100%;object-fit:cover}
 .hint{margin:6mm 0 2mm;font-size:12px;color:#475467}
 .rate th{background:#0f2d5e;color:#fff;border-color:#0f2d5e;font-size:11px;width:20mm}
 .rate th.l{width:auto}
@@ -73,7 +76,7 @@ th,td{border:1px solid #bcc6d6;padding:3px 6px}
 .sig span{flex:1;border-top:1.2px solid #101828;text-align:center;padding-top:3px;font-size:11px;text-transform:uppercase;font-weight:700}
 @media print{body{background:#fff}.bar{display:none}.card{margin:0 auto}}
 </style></head><body>
-<div class="bar"><button onclick="${printNow}">Print / Save as PDF</button>${list.length} form${list.length === 1 ? '' : 's'} · one A4 page each</div>
+<div class="bar"><button onclick="Promise.all([].map.call(document.images,function(i){return i.complete?1:new Promise(function(r){i.addEventListener('load',r);i.addEventListener('error',r)})})).then(function(){${printNow}})">Print / Save as PDF</button>${list.length} form${list.length === 1 ? '' : 's'} · one A4 page each</div>
 ${list.map(s => sheet(s, { institute, programme, logo, qr })).join('\n')}
 </body></html>`
 }

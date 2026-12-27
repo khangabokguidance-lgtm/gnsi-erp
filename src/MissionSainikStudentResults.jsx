@@ -38,8 +38,10 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
   const printForms = async students => {
     if (denyPrint()) return
     const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
+    w.document.write('<p style="font-family:sans-serif">Preparing feedback forms…</p>')
     const qr = await QRCode.toDataURL(`${window.location.origin}/?portal=1`, { margin: 0, width: 220 }).catch(() => '')
-    const list = [...students].sort((a, b) => String(a.batch || '').localeCompare(String(b.batch || '')) || String(a.name || '').localeCompare(String(b.name || '')))
+    const list = [...await withPhotoLinks(students)].sort((a, b) => String(a.batch || '').localeCompare(String(b.batch || '')) || String(a.name || '').localeCompare(String(b.name || '')))
+    w.document.open()
     w.document.write(feedbackFormsHtml(list, { institute: institute || {}, programme, logo: logoSrc(institute), qr, fonts: FONT_LINKS, printNow: PRINT_NOW })); w.document.close()
   }
   const printCards = async students => {

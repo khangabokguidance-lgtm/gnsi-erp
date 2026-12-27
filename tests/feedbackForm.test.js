@@ -13,3 +13,9 @@ test('feedback form: one page per student, a blank one when there are none, name
   for (const i of FORM_POINTS) assert.ok(blank.includes(i))
   assert.ok(blank.includes('Signature of Parent / Guardian'))
 })
+
+test('feedback form: the student photo is printed, with an empty box when there is none', () => {
+  const html = feedbackFormsHtml([{ name: 'Asha', photo: 'https://x/a.jpg' }, { name: 'Bina' }])
+  assert.equal(html.split('<img src="https://x/a.jpg"').length - 1, 1)
+  assert.ok(html.includes('<div class="photo"><span>Affix') && html.includes('Your suggestion'))
+})
