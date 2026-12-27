@@ -202,7 +202,9 @@ svg text{font-size:7.5px;fill:#667085}
 .plan ol{margin:1.5mm 0 0;padding-left:5mm;font-size:9.5px;line-height:1.4}
 .plan .sub th,.plan .sub td{font-size:9px}
 .planned h3{margin:2mm 0 1mm}
-.wide svg{display:block;width:98mm;height:auto;margin:0 auto}
+.wide{flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.wide h3{flex:0 0 auto}
+.wide svg{flex:1 1 0;min-height:0;max-height:34mm;width:100%}
 .planned .rem p{min-height:5mm;line-height:5mm}
 .planned .rem p.auto{line-height:1.35}
 .planned .sig{margin-top:8mm}
