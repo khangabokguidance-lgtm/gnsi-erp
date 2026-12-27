@@ -35,7 +35,7 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
   const sheet = useMemo(() => (st && stored ? studentSheet(stored.rows, st) : null), [st, stored])
   const name = institute?.name || ''
   const [cardBatch, setCardBatch] = useState(''), [cardSeries, setCardSeries] = useState('')
-  const [staff, setStaff] = useState([]), [chosen, setChosen] = useState({ main: '', subjects: {} })
+  const [staff, setStaff] = useState([]), [chosen, setChosen] = useState({ main: '', subjects: {}, phones: {} })
   useEffect(() => {
     let live = true
     supabase.from('staff_profiles').select('id, name, phone, status').order('name').then(({ data }) => { if (live) setStaff((data || []).filter(x => x.name && !/inactive|left|resigned/i.test(x.status || ''))) })

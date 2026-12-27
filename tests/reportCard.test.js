@@ -53,5 +53,7 @@ test('report cards: the chosen teachers are printed, and a teacher who has left 
   assert.deepEqual(Object.keys(contacts.subjects), ['Maths'])
   const html = reportCardsHtml(reportCards(rows, students, 'Pre Mock'), { contacts })
   assert.ok(html.includes('Sir &lt;A&gt; (9000000001)') && html.includes('For improvement, please contact:</b> Ma’am B'))
-  assert.deepEqual(parseContacts('not json'), { main: '', subjects: {} })
+  assert.deepEqual(parseContacts('not json'), { main: '', subjects: {}, phones: {} })
+  const typed = resolveContacts(parseContacts('{"main":"1","phones":{"1":"9111111111"}}'), [{ id: 1, name: 'A', phone: '9000000001' }])
+  assert.equal(typed.main.phone, '9111111111')
 })
