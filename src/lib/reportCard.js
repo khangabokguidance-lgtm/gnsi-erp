@@ -45,6 +45,48 @@ export function remarkFor(summary) {
   return out.join(' ')
 }
 
+export const TARGET = 250
+const HABITS = [[/math/i, 'revise tables and formulae, then solve 20 sums daily against the clock'], [/reason|intellig/i, 'solve 20 figure and series questions daily'],
+  [/gram/i, 'learn one grammar rule daily and do 15 questions on it'], [/vocab|language|english/i, 'learn 10 new words daily and revise them on Sunday'],
+  [/scien/i, 'read one science chapter and write its key points daily'], [/gk|general/i, 'note 10 facts and current events daily'], [/hindi/i, 'read one passage and practise grammar daily']]
+const habitFor = label => (HABITS.find(([re]) => re.test(label)) || [null, 'practise 20 questions daily'])[1]
+
+// How to reach 250 of 300: where the student is now (average of the last three tests) and a mark to aim for in each subject.
+// The marks still needed are shared out by the room each subject has left, so no target is above full marks. null when the
+// papers are not out of 300.
+export function planFor(tests, target = TARGET) {
+  const sat = tests.filter(t => !t.absent)
+  if (!sat.length || sat[sat.length - 1].max !== 300) return null
+  const recent = sat.slice(-3), labels = [...new Set(recent.flatMap(t => t.subjects.map(x => x.label)))]
+  const subs = labels.map(label => {
+    const xs = recent.map(t => t.subjects.find(y => y.label === label)).filter(x => x && x.max)
+    return xs.length ? { label, max: xs[xs.length - 1].max, now: Math.round(xs.reduce((a, x) => a + x.got, 0) / xs.length) } : null
+  }).filter(Boolean)
+  if (subs.reduce((a, x) => a + x.max, 0) !== 300) return null
+  const now = subs.reduce((a, x) => a + x.now, 0), need = Math.max(0, target - now), room = 300 - now
+  const exact = subs.map(x => (need ? (need * (x.max - x.now)) / room : 0)), gain = exact.map(Math.floor)
+  // hand out the marks lost in rounding down, biggest fraction first, so the targets add up to exactly 250
+  exact.map((v, i) => [v - gain[i], i]).sort((a, b) => b[0] - a[0]).slice(0, need - gain.reduce((a, v) => a + v, 0)).forEach(([, i]) => gain[i]++)
+  return { now, need, target, subjects: subs.map((x, i) => ({ ...x, gain: gain[i], target: x.now + gain[i] })) }
+}
+
+function strategyHtml(plan, overall) {
+  if (!plan) return ''
+  const focus = [...plan.subjects].sort((a, b) => b.gain - a.gain || a.now / a.max - b.now / b.max).slice(0, 2)
+  const steps = plan.need
+    ? [`Gain the most in ${focus.map(f => `<b>${esc(f.label)}</b> (+${f.gain} marks, about ${Math.ceil(f.gain / 2)} more correct answers)`).join(' and ')}.`,
+      focus.map(f => `<b>${esc(f.label)}:</b> ${habitFor(f.label)}.`).join(' ')]
+    : [`The target is already reached. Hold it in every test and aim higher in <b>${esc(focus[0].label)}</b>.`]
+  steps.push('Attempt every question: there is no negative marking. Do the sure ones first, then return to the rest.', 'Redo every wrong question within two days, and practise one full timed paper each week.')
+  return `<div class="plan"><h3>How to score ${plan.target} out of 300</h3>
+<table class="sub"><thead><tr><th class="l">Marks</th>${plan.subjects.map(x => `<th>${esc(x.label)}</th>`).join('')}<th>Total</th></tr></thead><tbody>
+<tr><td class="l">All tests: % and grade</td>${plan.subjects.map(x => { const o = overall.find(y => y.label === x.label); return `<td>${o ? `${o.pct} <b>${gradeOf(o.pct)}</b>` : '—'}</td>` }).join('')}<td></td></tr>
+<tr><td class="l">Now (last 3 tests)</td>${plan.subjects.map(x => `<td>${x.now}<em>/${x.max}</em></td>`).join('')}<td><b>${plan.now}</b></td></tr>
+<tr><td class="l"><b>Target</b></td>${plan.subjects.map(x => `<td><b>${x.target}</b></td>`).join('')}<td><b>${Math.max(plan.now, plan.target)}</b></td></tr>
+<tr><td class="l">To gain</td>${plan.subjects.map(x => `<td>${x.gain ? '+' + x.gain : '—'}</td>`).join('')}<td>${plan.need ? '+' + plan.need : '—'}</td></tr></tbody></table>
+<ol>${steps.map(x => `<li>${x}</li>`).join('')}</ol></div>`
+}
+
 // One card per student who has at least one test to report (appeared, or absent from a test their batch sat).
 export function reportCards(rows, students, series) {
   const mine = (rows || []).filter(r => r.series === series)
@@ -76,7 +118,8 @@ function cardHtml(c, { institute, programme, logo, credit, issued }) {
   const contact = [institute.address, institute.phone && 'Phone: ' + institute.phone, institute.email && 'Email: ' + institute.email].filter(Boolean).join('  •  ')
   const box = (k, v, small = '') => `<div><small>${k}</small><b>${v}</b><i>${small}</i></div>`
   const subjects = [...s.subjects].sort((a, b) => labels.indexOf(a.label) - labels.indexOf(b.label))
-  return `<section class="card${tests.length > 12 ? ' tight' : ''}"><div class="inner">
+  const plan = planFor(tests)
+  return `<section class="card${tests.length > 12 ? ' tight' : ''}${planFor(tests) ? ' planned' : ''}"><div class="inner">
 <header><div class="crest"><img src="${esc(logo)}" alt=""></div><div class="mid"><h1>${esc(institute.name || 'Guidance Navodaya & Sainik Institute')}</h1>${institute.tagline ? `<p class="tag">${esc(institute.tagline)}</p>` : ''}${contact ? `<p>${esc(contact)}</p>` : ''}</div><div class="crest ghost"></div></header>
 <div class="ribbon"><h2>Progress Report Card</h2><span>${esc(programme)} • Pre Mock Test (PMT) series</span></div>
 <div class="id"><table>
@@ -87,14 +130,15 @@ function cardHtml(c, { institute, programme, logo, credit, issued }) {
 <h3>Test-wise marks</h3>
 <table class="marks"><thead><tr><th class="l">Test</th><th>Date</th>${labels.map(l => `<th>${esc(l)}${fixed[l] ? `<i>Max ${fixed[l]}</i>` : ''}</th>`).join('')}<th>Total</th><th>%</th><th>Grade</th><th>Rank</th></tr></thead><tbody>${body}</tbody></table>
 <div class="sum">${box('Average', s.avg == null ? '—' : r1(s.avg) + '%')}${box('Overall grade', gradeOf(s.avg))}${box('Position in batch', position ? position.rank : '—', position ? `out of ${position.of}` : '')}${box('Best test', s.best ? s.best.pct + '%' : '—', s.best ? esc(s.best.name) : '')}</div>
-<div class="two">
+${plan ? '' : `<div class="two">
 <div><h3>Subject-wise performance</h3>${subjects.length ? `<table class="sub"><thead><tr><th class="l">Subject</th><th>Marks</th><th>%</th><th>Grade</th></tr></thead><tbody>${subjects.map(x => `<tr><td class="l">${esc(x.label)}</td><td>${x.got}<em>/${x.max}</em></td><td>${x.pct}</td><td><b>${gradeOf(x.pct)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="none">No subject marks.</p>'}</div>
 <div><h3>Progress (% in each PMT)</h3>${chart(tests)}</div>
-</div>
+</div>`}
+${strategyHtml(plan, subjects)}
 <p class="scale"><b>Grade scale:</b> ${GRADES.map((g, i) => `${g[0]} ${i === 0 ? '90 and above' : g[1] ? `${g[1]}–${GRADES[i - 1][1] - 1}` : 'below 40'}`).join('  •  ')}</p>
 <div class="end">
 <div class="rem"><h3>Remarks</h3><p class="auto">${esc(remarkFor(s))}</p><p></p></div>
-<div class="rem"><h3>Parent’s / Guardian’s comments</h3><p></p><p></p></div>
+<div class="rem"><h3>Parent’s / Guardian’s comments</h3>${plan ? '<p></p>' : '<p></p><p></p>'}</div>
 <p class="seen">I have seen the above results of my ward.<span>Date: ______________</span></p>
 <div class="sig"><span>Signature of Parent / Guardian</span><span>Class Teacher</span><span>Principal / Director<br><em>(with seal)</em></span></div>
 </div></div>
@@ -136,6 +180,7 @@ em{font-style:normal;color:#667085;font-size:.9em}
 .photo img{width:100%;height:100%;object-fit:cover}
 h3{margin:2.6mm 0 1.2mm;font-size:9.5px;text-transform:uppercase;letter-spacing:1.4px;color:#0f2d5e;border-left:3px solid #b8923a;padding-left:6px}
 .marks{font-size:10px}
+.marks td{white-space:nowrap}
 .marks th,.sub th{background:#0f2d5e;color:#fff;border-color:#0f2d5e;font-size:8.8px;text-transform:uppercase;letter-spacing:.3px}
 .marks th i{display:block;font-style:normal;font-weight:400;font-size:8px;opacity:.75;text-transform:none}
 tbody tr:nth-child(even){background:#f6f8fb}
@@ -154,6 +199,18 @@ svg text{font-size:7.5px;fill:#667085}
 .none{color:#98a2b3;font-size:9.5px}
 .scale{margin:2mm 0 0;font-size:8px;color:#667085;text-align:center}
 .end{margin-top:auto}
+.plan ol{margin:1.5mm 0 0;padding-left:5mm;font-size:9.5px;line-height:1.4}
+.plan .sub th,.plan .sub td{font-size:9px}
+.planned h3{margin:2mm 0 1mm}
+.planned .rem p{min-height:5mm;line-height:5mm}
+.planned .rem p.auto{line-height:1.35}
+.planned .sig{margin-top:8mm}
+.planned .sum b{font-size:14px}
+.planned .two svg{max-height:27mm}
+.planned .two .sub td{padding:.5px 4px}
+.planned .id th,.planned .id td{padding:2px 4px}
+.planned .photo{height:22mm;width:19mm}
+.planned.tight .marks td{padding:0 3px;font-size:9px;line-height:1.3}
 .rem p{margin:0;min-height:6mm;border-bottom:1px dotted #98a2b3;line-height:6mm}
 .rem p.auto{font-size:10px;line-height:1.45;padding-bottom:2px}
 .seen{display:flex;justify-content:space-between;margin:2.5mm 0 0;font-size:10.5px}

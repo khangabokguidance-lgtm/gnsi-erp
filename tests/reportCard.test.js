@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { preSeries, reportCards, reportCardsHtml, gradeOf } from '../src/lib/reportCard.js'
+import { preSeries, reportCards, reportCardsHtml, gradeOf, planFor } from '../src/lib/reportCard.js'
 
 const row = (series, no, gcc, name, total, batch = 'A') => ({ series, test_no: no, test_name: `PMT-0${no}`, test_date: `2026-12-0${no}`, batch, gcc_no: gcc, student_name: name, marks: { Maths: total }, max_marks: { Maths: 100 }, total, max_total: 100 })
 const rows = [row('Pre Mock', 1, '1', 'Asha', 80), row('Pre Mock', 1, '2', 'Bina <x>', 60), row('Pre Mock', 2, '1', 'Asha', 90), row('Mega Mock', 1, '1', 'Asha', 10)]
@@ -22,4 +22,14 @@ test('report cards: one page block each, names escaped, parent signature present
   assert.equal(html.split('<section class="card').length - 1, 2)
   assert.ok(html.includes('Bina &lt;x&gt;') && !html.includes('Bina <x>'))
   assert.ok(html.includes('Signature of Parent / Guardian') && html.includes('ABSENT'))
+})
+
+const paper = (marks, max = 50) => ({ absent: false, max: max * marks.length, subjects: marks.map((got, i) => ({ label: `S${i}`, got, max })) })
+
+test('target 250: subject targets add up to 250 and never pass full marks', () => {
+  const p = planFor([paper([20, 30, 41, 33, 50, 12])])
+  assert.equal(p.subjects.reduce((a, x) => a + x.target, 0), 250)
+  assert.ok(p.subjects.every(x => x.target <= x.max && x.gain >= 0))
+  assert.equal(planFor([paper([45, 45, 45, 45, 45, 45])]).need, 0)
+  assert.equal(planFor([paper([10, 10], 50)]), null)   // not a 300-mark paper
 })
