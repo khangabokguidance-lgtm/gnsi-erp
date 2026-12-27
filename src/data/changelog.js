@@ -3,6 +3,12 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-27', title: 'Teachers to contact on report cards',
+    items: [
+      { type: 'new', module: 'exams', text: 'Student results → “Teachers to contact”: choose a teacher for each subject and a main contact, separately for Mission Sainik and Mission Foundation. Their names and phone numbers are printed on the report cards.' },
+    ],
+  },
+  {
     date: '2026-12-27', title: 'Printed parent feedback form',
     items: [
       { type: 'new', module: 'exams', text: 'Student results → “Print feedback forms”: a one-page A4 form for each student (or a blank one) with the student’s photo, five ratings, the subject needing help, the parent’s suggestion and a call request.' },

@@ -14,13 +14,17 @@ import { feedbackFormsHtml } from './lib/feedbackForm'
 import { preSeries, reportCards, reportCardsHtml } from './lib/reportCard'
 import { FONT_LINKS, PRINT_NOW, DESIGN_CREDIT, logoSrc } from './lib/printPremium'
 import { denyPrint } from './lib/printGuard'
+import ReportContacts from './ReportContacts'
+import { parseContacts, resolveContacts } from './lib/reportContacts'
+import { SUBJECTS } from './missionSainikData'
+import { supabase } from './supabase'
 import QRCode from 'qrcode'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const tone = p => (p == null ? PX.sub : p < 40 ? '#b42318' : p >= 70 ? '#0f7a4c' : '#8a5a00')
 
 // Used by Mission Sainik (reads the saved mock results) and by Mission Foundation (passes its own students and results).
-export default function MissionSainikStudentResults({ institute, isMobile, setMsg, onGo, students = null, results = null, noun = 'Mock Test', kindName = t => (t.kind === 'mega' ? 'Mega' : 'Pre'), marksTab = 'mockmarks', marksLabel = 'Mock marks', programme = 'Mission Sainik 2027', cardOpts = { test: 'PMT', seriesName: 'Pre Mock Test (PMT) series', noNegative: true } }) {
+export default function MissionSainikStudentResults({ institute, isMobile, setMsg, onGo, students = null, results = null, noun = 'Mock Test', kindName = t => (t.kind === 'mega' ? 'Mega' : 'Pre'), marksTab = 'mockmarks', marksLabel = 'Mock marks', programme = 'Mission Sainik 2027', cardOpts = { test: 'PMT', seriesName: 'Pre Mock Test (PMT) series', noNegative: true }, contactKey = 'report_contacts', subjects = SUBJECTS.map(x => x.label) }) {
   const own = useSainikRoster({ photos: false, resultClasses: true }), roster = students || own
   const att = useRollAttendance()
   const [stored0, setStored] = useState(null), [q, setQ] = useState(''), [pick, setPick] = useState('')
@@ -31,6 +35,18 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
   const sheet = useMemo(() => (st && stored ? studentSheet(stored.rows, st) : null), [st, stored])
   const name = institute?.name || ''
   const [cardBatch, setCardBatch] = useState(''), [cardSeries, setCardSeries] = useState('')
+  const [staff, setStaff] = useState([]), [chosen, setChosen] = useState({ main: '', subjects: {} })
+  useEffect(() => {
+    let live = true
+    supabase.from('staff_profiles').select('id, name, phone, status').order('name').then(({ data }) => { if (live) setStaff((data || []).filter(x => x.name && !/inactive|left|resigned/i.test(x.status || ''))) })
+    supabase.from('mission_sainik_settings').select('value').eq('key', contactKey).maybeSingle().then(({ data }) => { if (live && data) setChosen(parseContacts(data.value)) })
+    return () => { live = false }
+  }, [contactKey])
+  const saveContacts = async next => {
+    setChosen(next)
+    const { error } = await supabase.from('mission_sainik_settings').upsert({ key: contactKey, value: JSON.stringify(next), updated_at: new Date().toISOString() }, { onConflict: 'key' })
+    if (error) setMsg?.('❌ Not saved for others (only an admin can save this): ' + error.message + '. It still prints from this screen.')
+  }
   const seriesList = useMemo(() => preSeries(stored?.rows), [stored])
   const series = seriesList.includes(cardSeries) ? cardSeries : seriesList[0]
   const batches = useMemo(() => [...new Set((roster || []).map(r => r.batch).filter(Boolean))].sort(), [roster])
@@ -57,7 +73,7 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
     if (noPhoto) setMsg?.(`✅ ${cards.length} report card${cards.length === 1 ? '' : 's'} ready · ${noPhoto} without a saved photo`)
     const feedbackQr = await QRCode.toDataURL(`${window.location.origin}/?portal=1`, { margin: 0, width: 220 }).catch(() => '')
     w.document.open()
-    w.document.write(reportCardsHtml(cards, { institute: institute || {}, programme, logo: logoSrc(institute), credit: DESIGN_CREDIT, fonts: FONT_LINKS, printNow: PRINT_NOW, ...cardOpts, feedbackQr })); w.document.close()
+    w.document.write(reportCardsHtml(cards, { institute: institute || {}, programme, logo: logoSrc(institute), credit: DESIGN_CREDIT, fonts: FONT_LINKS, printNow: PRINT_NOW, ...cardOpts, feedbackQr, contacts: resolveContacts(chosen, staff) })); w.document.close()
   }
   const copy = async () => { try { await navigator.clipboard.writeText(studentMessage(st, sheet, name, noun)); setMsg?.('✅ Message copied — paste it into WhatsApp') } catch { setMsg?.('❌ The browser blocked copying') } }
   const print = () => {
@@ -87,6 +103,7 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
           <button type="button" className="px-hbtn" onClick={() => printForms([])}>Blank form</button>
           <span style={{ color: PX.sub, fontSize: 12.5 }}>One student only: choose them below, then “Report card”.</span>
         </div>
+        <ReportContacts subjects={subjects} staff={staff} chosen={chosen} onChange={saveContacts} isMobile={isMobile} />
       </PremiumCard>
       <PremiumCard title="Student results" subtitle="One student’s complete record — every test, rank, subjects and progress">
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>

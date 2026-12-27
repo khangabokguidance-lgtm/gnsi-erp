@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { parseContacts, resolveContacts } from '../src/lib/reportContacts.js'
 import { preSeries, reportCards, reportCardsHtml, gradeOf, planFor, areasFor } from '../src/lib/reportCard.js'
 
 const row = (series, no, gcc, name, total, batch = 'A') => ({ series, test_no: no, test_name: `PMT-0${no}`, test_date: `2026-12-0${no}`, batch, gcc_no: gcc, student_name: name, marks: { Maths: total }, max_marks: { Maths: 100 }, total, max_total: 100 })
@@ -45,4 +46,12 @@ test('areas of improvement: weakest subjects are marked, and the 250 plan is lef
   assert.deepEqual(a.map(x => x.level), ['Urgent', 'Good'])
   const html = reportCardsHtml(reportCards(rows, students, 'Pre Mock'), { guidance: 'areas' })
   assert.ok(html.includes('Areas of improvement') && !html.includes('How to score'))
+})
+
+test('report cards: the chosen teachers are printed, and a teacher who has left is not', () => {
+  const contacts = resolveContacts(parseContacts('{"main":"2","subjects":{"Maths":"1","Old":"9"}}'), [{ id: 1, name: 'Sir <A>', phone: '9000000001' }, { id: 2, name: 'Ma’am B' }])
+  assert.deepEqual(Object.keys(contacts.subjects), ['Maths'])
+  const html = reportCardsHtml(reportCards(rows, students, 'Pre Mock'), { contacts })
+  assert.ok(html.includes('Sir &lt;A&gt; (9000000001)') && html.includes('For improvement, please contact:</b> Ma’am B'))
+  assert.deepEqual(parseContacts('not json'), { main: '', subjects: {} })
 })
