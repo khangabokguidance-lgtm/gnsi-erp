@@ -10,6 +10,7 @@ import { withOnlyOmr } from './lib/missionSainikExam'
 import { filterRoster } from './lib/missionSainikStudents'
 import { studentSheet, studentSheetCsv, studentMessage } from './lib/missionSainikStudentResults'
 import { downloadCsv } from './lib/missionSainikExport'
+import { feedbackFormsHtml } from './lib/feedbackForm'
 import { preSeries, reportCards, reportCardsHtml } from './lib/reportCard'
 import { FONT_LINKS, PRINT_NOW, DESIGN_CREDIT, logoSrc } from './lib/printPremium'
 import { denyPrint } from './lib/printGuard'
@@ -33,6 +34,14 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
   const seriesList = useMemo(() => preSeries(stored?.rows), [stored])
   const series = seriesList.includes(cardSeries) ? cardSeries : seriesList[0]
   const batches = useMemo(() => [...new Set((roster || []).map(r => r.batch).filter(Boolean))].sort(), [roster])
+  // the paper form that goes home with the report card; blank when no students are given
+  const printForms = async students => {
+    if (denyPrint()) return
+    const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
+    const qr = await QRCode.toDataURL(`${window.location.origin}/?portal=1`, { margin: 0, width: 220 }).catch(() => '')
+    const list = [...students].sort((a, b) => String(a.batch || '').localeCompare(String(b.batch || '')) || String(a.name || '').localeCompare(String(b.name || '')))
+    w.document.write(feedbackFormsHtml(list, { institute: institute || {}, programme, logo: logoSrc(institute), qr, fonts: FONT_LINKS, printNow: PRINT_NOW })); w.document.close()
+  }
   const printCards = async students => {
     if (!stored || !series) return setMsg?.(`❌ No ${cardOpts.test} marks are saved yet`)
     if (denyPrint()) return
@@ -72,6 +81,8 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
           </select>
           {seriesList.length > 1 && <select className="px-input" style={{ width: isMobile ? '100%' : 220 }} value={series} onChange={e => setCardSeries(e.target.value)} aria-label="Test series">{seriesList.map(x => <option key={x} value={x}>{x}</option>)}</select>}
           <button type="button" className="px-btn gold" disabled={!roster || !stored} onClick={() => printCards((roster || []).filter(r => !cardBatch || r.batch === cardBatch))}>{!roster || !stored ? 'Loading…' : '🖨 Print report cards'}</button>
+          <button type="button" className="px-btn ghost" disabled={!roster} onClick={() => { const list = (roster || []).filter(r => !cardBatch || r.batch === cardBatch); if (list.length) printForms(list); else setMsg?.('❌ No students to print') }}>📝 Print feedback forms</button>
+          <button type="button" className="px-hbtn" onClick={() => printForms([])}>Blank form</button>
           <span style={{ color: PX.sub, fontSize: 12.5 }}>One student only: choose them below, then “Report card”.</span>
         </div>
       </PremiumCard>

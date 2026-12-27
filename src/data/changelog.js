@@ -3,6 +3,12 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-27', title: 'Printed parent feedback form',
+    items: [
+      { type: 'new', module: 'exams', text: 'Student results → “Print feedback forms”: a one-page A4 form for each student (or a blank one) covering studies, care, hostel, food, office, the parent’s question and a call request.' },
+    ],
+  },
+  {
     date: '2026-12-27', title: 'Parent feedback form',
     items: [
       { type: 'new', module: 'exams', text: 'Parents Portal → Feedback: parents give one star rating, tick what their question is about, write it and can ask for a call. It arrives in Grievances under “Parent Feedback”, with a summary of what parents are asking. Report cards carry a QR code that opens the portal.' },
