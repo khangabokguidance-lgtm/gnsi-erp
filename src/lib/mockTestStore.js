@@ -65,8 +65,11 @@ export function saveRows(newRows, mode, who = '') {
 }
 
 async function replaceRows(newRows, mode, who) {
+  // Rows carried over keep the time they were first saved. One insert needs the same columns in every row, so the others get the time now.
+  const now = new Date().toISOString();
+  const carried = newRows.some((r) => r.created_at);
   const stamped = newRows.map((r) => {
-    const c = { ...r, uploaded_by: who || r.uploaded_by || null };
+    const c = { ...r, uploaded_by: who || r.uploaded_by || null, ...(carried ? { created_at: r.created_at || now } : {}) };
     delete c.sid; delete c.id;
     return c;
   });

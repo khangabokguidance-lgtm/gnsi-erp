@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { Pill } from './MissionSainikUI'
 import { loadAll } from './lib/mockTestStore'
-import { toSainikClasses } from './useSainikRoster'
+import { toSainikClasses, useSainikRoster } from './useSainikRoster'
+import { withPresentBatch } from './lib/missionSainikStudentResults'
 import { downloadCsv } from './lib/missionSainikExport'
 import { printPremium } from './lib/printPremium'
 import { EXAM_KINDS, rankResults, withOnlyOmr, keyOf } from './lib/missionSainikExam'
@@ -27,7 +28,8 @@ export default function MissionSainikCertificates({ institute, setMsg, isMobile,
   const inKind = n => (kind === 'mega') === /mega/i.test(n || '')
   const seriesList = useMemo(() => [...new Set((stored?.rows || []).map(r => r.series).filter(inKind))].sort(), [stored, kind]) // eslint-disable-line react-hooks/exhaustive-deps
   const current = seriesList.includes(series) ? series : seriesList[0] || ''
-  const rows = useMemo(() => (stored?.rows || []).filter(r => r.series === current), [stored, current])
+  const roster = useSainikRoster({ photos: false, resultClasses: true })
+  const rows = useMemo(() => withPresentBatch((stored?.rows || []).filter(r => r.series === current), roster), [stored, current, roster])
   const testsIn = useMemo(() => [...new Set(rows.map(r => Number(r.test_no)))].sort((a, b) => a - b), [rows])
   const batches = useMemo(() => [...new Set(rows.map(r => r.batch).filter(Boolean))].sort(), [rows])
   const ranked = useMemo(() => rankResults(batch ? rows.filter(r => r.batch === batch) : rows, { testNo }), [rows, testNo, batch])
@@ -68,7 +70,7 @@ export default function MissionSainikCertificates({ institute, setMsg, isMobile,
       <div data-ti-skip role="tablist" aria-label="Test series" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         {Object.entries(EXAM_KINDS).map(([k, v]) => <button key={k} type="button" role="tab" aria-selected={kind === k} style={chip(kind === k)} onClick={() => { setKind(k); setSeries(''); setTestNo(0); setBatch('') }}>{v.label}</button>)}
       </div>
-      {stored === null ? <div style={{ padding: 18, color: PX.sub }}>Loading results…</div> : !seriesList.length ? <div style={{ padding: 18, color: PX.sub }}>No {EXAM_KINDS[kind].label} results yet. Check and save the OMR sheets of a test in the <b>OMR tab</b>, then come back here.</div> : (
+      {stored === null || !roster ? <div style={{ padding: 18, color: PX.sub }}>Loading results…</div> : !seriesList.length ? <div style={{ padding: 18, color: PX.sub }}>No {EXAM_KINDS[kind].label} results yet. Check and save the OMR sheets of a test in the <b>OMR tab</b>, then come back here.</div> : (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1.6fr 1.2fr 1fr 1fr', gap: 10, marginBottom: 12 }}>
             <label style={lab}>Series<select className="px-input" value={current} onChange={e => { setSeries(e.target.value); setTestNo(0); setBatch('') }}>{seriesList.map(n => <option key={n}>{n}</option>)}</select></label>

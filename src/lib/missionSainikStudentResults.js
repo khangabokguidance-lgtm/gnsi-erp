@@ -14,6 +14,18 @@ export function presentBatch(rows, st) {
   return last?.batch || st?.batch || ''
 }
 
+// The saved rows with each student's present class as their batch (the class it was saved under is kept as savedBatch).
+export function withPresentBatch(rows, roster) {
+  const id = (gcc, name) => gk(gcc) || nk(name)
+  const listed = new Map((roster || []).map(s => [id(s.gcc, s.name), s]))
+  const found = new Map()
+  return (rows || []).map(r => {
+    const k = id(r.gcc_no, r.student_name)
+    if (!found.has(k)) found.set(k, presentBatch(rows, listed.get(k) || { gcc: r.gcc_no, name: r.student_name }))
+    return { ...r, batch: found.get(k), savedBatch: r.batch }
+  })
+}
+
 // → { tests: [{ kind, series, no, name, date, total, max, pct, rank, of, subjects: [{ label, got, max, pct }], absent }], summary }
 export function studentSheet(rows, st) {
   const all = rows || [], mine = all.filter(r => sameStudent(r, st))

@@ -43,10 +43,13 @@ export default function MissionSainikMockMarks({ setMsg, isMobile, today = '', o
   const seriesOptions = useMemo(() => [...new Set([EXAM_KINDS[kind].series, ...stored.rows.map(r => r.series).filter(n => (kind === 'mega') === /mega/i.test(n || ''))])], [stored, kind])
   const switchKind = k => { setKind(k); setSeries(EXAM_KINDS[k].series); const t = EXAM_KINDS[k].tests(); setTestNo((t.filter(x => x.date <= today).pop() || t[0]).no) }
 
-  // the OMR-checked rows of this exact (series, test, batch), by student
-  const byStudent = useMemo(() => new Map(stored.rows.filter(r => r.series === series && Number(r.test_no) === test.no && r.batch === (batch?.label || '')).map(r => [keyOf(r), r])), [stored, series, test.no, batch])
+  // the OMR-checked rows of this (series, test) by student, whichever class they were saved under (a student may have moved since)
+  const byStudent = useMemo(() => new Map(stored.rows.filter(r => r.series === series && Number(r.test_no) === test.no).map(r => [keyOf(r), r])), [stored, series, test.no])
   const rowOf = s => byStudent.get(keyOf({ gcc_no: s.gcc, student_name: s.name }))
   const appeared = students.filter(s => rowOf(s)).length
+  // rank among the students of this class who sat the test (equal totals share a place)
+  const totals = students.map(rowOf).filter(Boolean).map(r => Number(r.total))
+  const rankOf = r => totals.filter(t => t > Number(r.total)).length + 1
   const maxTotal = sections.reduce((a, x) => a + x.max, 0)
   const toOmr = () => { handOff('omr', kind, test.no); onGo?.('omr') }
   const chip = on => ({ padding: '7px 14px', borderRadius: 99, border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? PX.navy : '#fff', color: on ? '#fff' : PX.navy, fontWeight: 800, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' })
@@ -59,7 +62,7 @@ export default function MissionSainikMockMarks({ setMsg, isMobile, today = '', o
     if (!rows.length) return setMsg?.(`No saved marks for ${test.id} yet.`)
     setXBusy(fmt + (all ? ':all' : ''))
     try {
-      const opt = { phones: isAdmin, title: test.id, date: fmtDay(test.date), series, scope: all ? 'All classes' : (batch?.label || ''), students: list, rows: all ? rows : rows.filter(r => r.batch === (batch?.label || '')), sections }
+      const opt = { phones: isAdmin, title: test.id, date: fmtDay(test.date), series, scope: all ? 'All classes' : (batch?.label || ''), students: list, rows, sections }
       await (fmt === 'word' ? marksWord(opt) : marksExcel(opt))
       setMsg?.(`✅ ${fmt === 'word' ? 'Word file' : 'Excel sheet'} downloaded · ${opt.scope}`)
     } catch (e) { setMsg?.('❌ Could not make the file: ' + (e.message || e)) }
@@ -121,7 +124,7 @@ export default function MissionSainikMockMarks({ setMsg, isMobile, today = '', o
                       <tr key={s.id} style={r ? undefined : { opacity: .55 }}>
                         <td><span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Avatar name={s.name} size={30} staff={false} /><span><b>{s.name}</b><br /><small style={{ color: PX.sub }}>{s.gcc ? 'GCC ' + s.gcc : ''}{s.batchNow ? ` · now in ${s.batchNow}${s.classFrom === 'previous' ? ' (previous class used)' : ''}` : ''}</small></span></span></td>
                         {r ? sections.map(x => <td key={x.subject}>{r.marks?.[x.subject] ?? '—'}</td>) : <td colSpan={sections.length} style={{ color: PX.warn, fontWeight: 700 }}>Absent (no checked OMR sheet)</td>}
-                        <td><b>{r ? r.total : '—'}</b></td><td>{r?.rank ?? '—'}</td>
+                        <td><b>{r ? r.total : '—'}</b></td><td>{r ? rankOf(r) : '—'}</td>
                       </tr>)
                   })}
                 </tbody>

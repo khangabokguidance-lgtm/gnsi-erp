@@ -3,6 +3,15 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-27', title: 'Mission Sainik results: five faults',
+    items: [
+      { type: 'fixed', module: 'exams', text: 'Saving a test again from the OMR tab no longer deletes the saved marks of a student who has since left that class.' },
+      { type: 'fixed', module: 'exams', text: 'Mock marks shows the marks of a student who changed class, instead of “Absent”. Its rank column now ranks the students of the class on screen.' },
+      { type: 'fixed', module: 'exams', text: 'Prizes and Certificates place a student who changed class in their present class, with all their tests. Full attendance needs every test of that class.' },
+      { type: 'fixed', module: 'exams', text: 'Merit groups no longer gives a student the marks of another student with the same name.' },
+    ],
+  },
+  {
     date: '2026-12-27', title: 'Report cards of students who changed class',
     items: [
       { type: 'fixed', module: 'exams', text: 'A student whose test marks were saved under two classes could get a wrong “Position in batch”, and a missed test of their present class was not shown as Absent. Report cards and Student results now use the student’s present class (the old class where your class lists are switched on).' },

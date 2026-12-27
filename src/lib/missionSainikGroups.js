@@ -35,9 +35,12 @@ export function rankStudents(students, results, { series, testNos = [] } = {}) {
   const use = (results || []).filter(r => r.series === series && (!testNos.length || testNos.includes(r.test_no)))
   const byGcc = new Map(), byName = new Map()
   const add = (map, k, r) => { if (!k) return; const e = map.get(k) || []; e.push(r); map.set(k, e) }
-  use.forEach(r => { add(byGcc, gccKey(r.gcc_no), r); add(byName, nameKey(r.student_name), r) })
+  // By name only for a name one student has, and never marks that belong to another student's GCC number.
+  const gccs = new Set((students || []).map(s => gccKey(s.gcc)).filter(Boolean)), sameName = new Map()
+  ;(students || []).forEach(s => sameName.set(nameKey(s.name), (sameName.get(nameKey(s.name)) || 0) + 1))
+  use.forEach(r => { add(byGcc, gccKey(r.gcc_no), r); if (!gccs.has(gccKey(r.gcc_no))) add(byName, nameKey(r.student_name), r) })
   const rows = (students || []).map(s => {
-    const mine = (gccKey(s.gcc) && byGcc.get(gccKey(s.gcc))) || byName.get(nameKey(s.name)) || []
+    const mine = (gccKey(s.gcc) && byGcc.get(gccKey(s.gcc))) || (sameName.get(nameKey(s.name)) === 1 && byName.get(nameKey(s.name))) || []
     const tests = new Map(); mine.forEach(r => tests.set(r.test_no, r))          // one row per test
     const total = [...tests.values()].reduce((a, r) => a + (Number(r.total) || 0), 0)
     const max = [...tests.values()].reduce((a, r) => a + (Number(r.max_total) || 0), 0)

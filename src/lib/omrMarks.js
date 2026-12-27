@@ -29,6 +29,7 @@ export function planMockSave({ kind, series, test, roster, existing, results, wh
   }
   const groups = new Map()
   for (const m of matched) { const k = m.s.batchKey; if (!groups.has(k)) groups.set(k, { key: k, label: m.s.batch, scanned: [] }); groups.get(k).scanned.push(m) }
+  const scannedKeys = new Set(matched.flatMap(({ s }) => [keyOf({ gcc_no: s.gcc, student_name: s.name }), nameKey(s.name)]))
   const batches = [...groups.values()].map(g => {
     const students = (roster || []).filter(s => s.batchKey === g.key)
     const mine = (existing || []).filter(r => r.series === series && Number(r.test_no) === Number(test.no) && r.batch === g.label)
@@ -41,6 +42,16 @@ export function planMockSave({ kind, series, test, roster, existing, results, wh
     const scannedIds = new Set(g.scanned.map(m => m.s.id)), prior = new Map(mine.map(r => [keyOf(r), r.source_file]))
     // scanned students are tagged as OMR; the marks of everyone else in the batch are carried over with the source they already had
     const rows = buildMarkRows({ series, test, batch: g.label, kind, students, entries, who, sourceOf: s => (scannedIds.has(s.id) ? OMR_SOURCE : prior.get(keyOf({ gcc_no: s.gcc, student_name: s.name }))) })
+    // The save replaces the whole (test, class) list, so a saved student who is no longer in this class on the student list is carried over as saved.
+    const written = new Set(rows.flatMap(r => [keyOf(r), nameKey(r.student_name)]))
+    const own = r => (String(r.gcc_no || '').replace(/\D/g, '') ? keyOf(r) : nameKey(r.student_name))
+    const left = mine.filter(r => !written.has(own(r)) && !scannedKeys.has(own(r))).map(r => { const c = { ...r }; delete c.id; return c })
+    if (left.length) {
+      rows.push(...left)
+      rows.sort((a, b) => b.total - a.total || String(a.student_name).localeCompare(String(b.student_name)))
+      let rank = 0
+      rows.forEach((r, i) => { if (!i || Number(rows[i - 1].total) !== Number(r.total)) rank++; r.rank = rank })
+    }
     const replaced = g.scanned.filter(({ s }) => mine.some(r => (r.gcc_no && r.gcc_no === s.gcc) || nameKey(r.student_name) === nameKey(s.name))).length
     return { batch: g.label, rows, scanned: g.scanned.length, replaced, kept: rows.length - g.scanned.length }
   })
