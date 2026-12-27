@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { preSeries, reportCards, reportCardsHtml, gradeOf, planFor } from '../src/lib/reportCard.js'
+import { preSeries, reportCards, reportCardsHtml, gradeOf, planFor, areasFor } from '../src/lib/reportCard.js'
 
 const row = (series, no, gcc, name, total, batch = 'A') => ({ series, test_no: no, test_name: `PMT-0${no}`, test_date: `2026-12-0${no}`, batch, gcc_no: gcc, student_name: name, marks: { Maths: total }, max_marks: { Maths: 100 }, total, max_total: 100 })
 const rows = [row('Pre Mock', 1, '1', 'Asha', 80), row('Pre Mock', 1, '2', 'Bina <x>', 60), row('Pre Mock', 2, '1', 'Asha', 90), row('Mega Mock', 1, '1', 'Asha', 10)]
@@ -38,4 +38,11 @@ test('report cards: the student photo is printed, with an empty box when there i
   const html = reportCardsHtml(reportCards(rows, [{ ...students[1], photo: 'https://x/a.jpg' }, students[0]], 'Pre Mock'))
   assert.equal(html.split('<img src="https://x/a.jpg"').length - 1, 1)
   assert.ok(html.includes('<div class="photo"><span>Affix'))
+})
+
+test('areas of improvement: weakest subjects are marked, and the 250 plan is left off', () => {
+  const a = areasFor([paper([15, 48]), paper([17, 47])])
+  assert.deepEqual(a.map(x => x.level), ['Urgent', 'Good'])
+  const html = reportCardsHtml(reportCards(rows, students, 'Pre Mock'), { guidance: 'areas' })
+  assert.ok(html.includes('Areas of improvement') && !html.includes('How to score'))
 })

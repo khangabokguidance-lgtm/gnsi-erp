@@ -5,7 +5,7 @@ export const CHANGELOG = [
   {
     date: '2026-12-27', title: 'PMT report cards for parents',
     items: [
-      { type: 'new', module: 'exams', text: 'Mission Sainik and Mission Foundation → Student results → “Report cards for parents”: every PMT (Sainik) or Monday Test (Udaan and Pragati) of each student on one A4 page, with photo, how to score 250 out of 300, and space for the parent’s signature. Print one batch, all batches, or one student.' },
+      { type: 'new', module: 'exams', text: 'Mission Sainik and Mission Foundation → Student results → “Report cards for parents”: every PMT (Sainik) or Monday Test (Udaan and Pragati) of each student on one A4 page, with photo, how to score 250 out of 300 (Sainik) or areas of improvement (Udaan and Pragati), and space for the parent’s signature. Print one batch, all batches, or one student.' },
     ],
   },
   {
