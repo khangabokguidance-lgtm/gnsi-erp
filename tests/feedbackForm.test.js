@@ -15,11 +15,11 @@ test('feedback form: one page per student, a blank one when there are none, name
   assert.ok(blank.includes('Signature of Parent / Guardian'))
 })
 
-test('print heading: the seal and every known detail are printed, unknown ones left out', () => {
+test('print heading: the 11 years logo and every known detail are printed, unknown ones left out', () => {
   const institute = fullInstitute({ name: 'G', address: 'Khangabok', phone: '1', website: 'g.in', established: '2016' }, { phone: '', address: 'New <road>' })
-  const html = feedbackFormsHtml([], { institute, seal: '/seal.webp' })
-  for (const x of ['src="/seal.webp"', 'New &lt;road&gt;  •  Estd. 2016', 'Phone: 1', '<p>g.in</p>']) assert.ok(html.includes(x), x)
-  assert.ok(!feedbackFormsHtml([]).includes('class="legacy" src') && !feedbackFormsHtml([]).includes('Phone:'))
+  const html = feedbackFormsHtml([], { institute })
+  for (const x of ['aria-label="11 Years of Legacy', 'New &lt;road&gt;  •  Estd. 2016', 'Phone: 1', '<p>g.in</p>']) assert.ok(html.includes(x), x)
+  assert.ok(!feedbackFormsHtml([]).includes('Phone:'))
 })
 
 test('feedback form: the student photo is printed, with an empty box when there is none', () => {

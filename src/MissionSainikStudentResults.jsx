@@ -13,7 +13,7 @@ import { downloadCsv } from './lib/missionSainikExport'
 import { feedbackFormsHtml } from './lib/feedbackForm'
 import { preSeries, reportCards, reportCardsHtml } from './lib/reportCard'
 import { FONT_LINKS, PRINT_NOW, DESIGN_CREDIT, logoSrc } from './lib/printPremium'
-import { fullInstitute, sealSrc, OFFICE_PHONES } from './lib/printHead'
+import { fullInstitute, OFFICE_PHONES } from './lib/printHead'
 import { getInstitute } from './systemSettings'
 import { denyPrint } from './lib/printGuard'
 import ReportContacts from './ReportContacts'
@@ -60,7 +60,7 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
     const qr = await QRCode.toDataURL(`${window.location.origin}/?portal=1`, { margin: 0, width: 220 }).catch(() => '')
     const list = [...await withPhotoLinks(students)].sort((a, b) => String(a.batch || '').localeCompare(String(b.batch || '')) || String(a.name || '').localeCompare(String(b.name || '')))
     w.document.open()
-    w.document.write(feedbackFormsHtml(list, { institute: fullInstitute(getInstitute({ phone: OFFICE_PHONES }), institute), programme, logo: logoSrc(institute), seal: sealSrc(), qr, fonts: FONT_LINKS, printNow: PRINT_NOW })); w.document.close()
+    w.document.write(feedbackFormsHtml(list, { institute: fullInstitute(getInstitute({ phone: OFFICE_PHONES }), institute), programme, logo: logoSrc(institute), qr, fonts: FONT_LINKS, printNow: PRINT_NOW })); w.document.close()
   }
   const printCards = async students => {
     if (!stored || !series) return setMsg?.(`❌ No ${cardOpts.test} marks are saved yet`)
@@ -75,7 +75,7 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
     if (noPhoto) setMsg?.(`✅ ${cards.length} report card${cards.length === 1 ? '' : 's'} ready · ${noPhoto} without a saved photo`)
     const feedbackQr = await QRCode.toDataURL(`${window.location.origin}/?portal=1`, { margin: 0, width: 220 }).catch(() => '')
     w.document.open()
-    w.document.write(reportCardsHtml(cards, { institute: fullInstitute(getInstitute({ phone: OFFICE_PHONES }), institute), programme, logo: logoSrc(institute), seal: sealSrc(), credit: DESIGN_CREDIT, fonts: FONT_LINKS, printNow: PRINT_NOW, ...cardOpts, feedbackQr, contacts: resolveContacts(chosen, staff) })); w.document.close()
+    w.document.write(reportCardsHtml(cards, { institute: fullInstitute(getInstitute({ phone: OFFICE_PHONES }), institute), programme, logo: logoSrc(institute), credit: DESIGN_CREDIT, fonts: FONT_LINKS, printNow: PRINT_NOW, ...cardOpts, feedbackQr, contacts: resolveContacts(chosen, staff) })); w.document.close()
   }
   const copy = async () => { try { await navigator.clipboard.writeText(studentMessage(st, sheet, name, noun)); setMsg?.('✅ Message copied — paste it into WhatsApp') } catch { setMsg?.('❌ The browser blocked copying') } }
   const print = () => {

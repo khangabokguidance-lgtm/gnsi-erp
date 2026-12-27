@@ -1,5 +1,5 @@
 // feedbackForm.js — the printed parent's feedback form: one A4 page that goes home and comes back signed (pure, unit-tested).
-import { detailsHtml, sealHtml } from './printHead.js'
+import { detailsHtml, LEGACY_LOGO } from './printHead.js'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
@@ -11,13 +11,13 @@ const box = label => `<span class="tick"><i></i>${esc(label)}</span>`
 const ask = (question, options) => `<div class="q"><b>${esc(question)}</b><div>${options.map(box).join('')}</div></div>`
 const write = (question, lines = 2) => `<div class="w"><b>${esc(question)}</b>${'<p></p>'.repeat(lines)}</div>`
 
-function sheet(student, { institute, programme, logo, seal, qr }) {
+function sheet(student, { institute, programme, logo, qr }) {
   const st = student || {}
   return `<section class="card"><div class="inner">
 <header>
 <div class="seal">${logo ? `<img src="${esc(logo)}" alt="">` : ''}</div>
 ${detailsHtml(institute)}
-${sealHtml(seal)}
+${LEGACY_LOGO}
 ${qr ? `<div class="qr"><img src="${esc(qr)}" alt="QR code for online feedback"><span>SEND ONLINE</span></div>` : '<div class="qr ghost"></div>'}
 </header>
 <div class="gold"></div>
@@ -37,7 +37,7 @@ ${ask('Do you want us to call you?', ['Yes', 'No'])}
 }
 
 // One page for each student; with no students, a single blank form.
-export function feedbackFormsHtml(students, { institute = {}, programme = '', logo = '', seal = '', qr = '', fonts = '', printNow = 'window.print()' } = {}) {
+export function feedbackFormsHtml(students, { institute = {}, programme = '', logo = '', qr = '', fonts = '', printNow = 'window.print()' } = {}) {
   const list = students?.length ? students : [null]
   return `<!doctype html><html><head><meta charset="utf-8"><title>Parent feedback form — ${esc(programme)}</title>${fonts}<style>
 @page{size:A4;margin:8mm}
@@ -88,6 +88,6 @@ th,td{border:1px solid #bcc6d6;padding:3px 6px}
 @media print{body{background:#fff}.bar{display:none}.card{margin:0 auto}}
 </style></head><body>
 <div class="bar"><button onclick="Promise.all([].map.call(document.images,function(i){return i.complete?1:new Promise(function(r){i.addEventListener('load',r);i.addEventListener('error',r)})})).then(function(){${printNow}})">Print / Save as PDF</button>${list.length} form${list.length === 1 ? '' : 's'} · one A4 page each</div>
-${list.map(s => sheet(s, { institute, programme, logo, seal, qr })).join('\n')}
+${list.map(s => sheet(s, { institute, programme, logo, qr })).join('\n')}
 </body></html>`
 }

@@ -6,7 +6,7 @@ export const CHANGELOG = [
     date: '2026-12-27', title: 'Ink-saving report cards and feedback forms',
     items: [
       { type: 'improved', module: 'exams', text: 'The report cards for parents and the printed feedback form no longer have solid dark headers. The heading, the logo box and the table headings are now coloured text and thin lines on white, so they use much less ink.' },
-      { type: 'new', module: 'exams', text: 'Both now carry the “11 Years of Legacy” seal and the institute’s full details: address, year of establishment, phone numbers, website and email.' },
+      { type: 'new', module: 'exams', text: 'Both now carry a new ink-saving “11 Years of Legacy” logo and the institute’s full details: address, year of establishment, phone numbers, website and email.' },
     ],
   },
   {
