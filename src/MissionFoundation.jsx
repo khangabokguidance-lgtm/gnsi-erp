@@ -26,6 +26,7 @@ import TeacherPicker from './TeacherPicker'
 import { staffOptions, staffNameFor } from './lib/teacherPick'
 import { Faces, WithFace } from './MissionFoundationFaces'
 import MissionFoundationOmr from './MissionFoundationOmr'
+import AddTestCard from './MissionFoundationAddTest'
 import MissionFoundationAdmit from './MissionFoundationAdmit'
 import MissionFoundationGuide from './MissionFoundationGuide'
 import MissionFoundationPaperAccess from './MissionFoundationPaperAccess'
@@ -34,7 +35,7 @@ import MissionSainikShell from './MissionSainikShell'
 import MissionSainikArrange from './MissionSainikArrange'
 import MissionSainikNotices, { NoticeFlash, useSainikNotices } from './MissionSainikNotices'
 import MissionSainikStudentResults from './MissionSainikStudentResults'
-import { marksAsResults } from './lib/omrFoundation'
+import { marksAsResults, testsWithoutMarks } from './lib/omrFoundation'
 import { getInstitute } from './systemSettings'
 import { OFFICE_PHONES } from './lib/printHead'
 import { isMsDelegate, hasMsAdminRole } from './missionSainikData'
@@ -120,6 +121,7 @@ function MissionFoundationInner({ currentUser }) {
   const [teaching, setTeaching] = useState([])
   const [prizes, setPrizes] = useState([])
   const [allMarks, setAllMarks] = useState(null)
+  const [marksRead, setMarksRead] = useState(false)   // the last load of the marks succeeded, so a test without marks really has none
   const [students, setStudents] = useState(null)
   const [unplaced, setUnplaced] = useState([])
   const [rosterTick, setRosterTick] = useState(0)
@@ -182,17 +184,18 @@ function MissionFoundationInner({ currentUser }) {
   }, [flash])
   useEffect(() => { load(1) }, [load])
 
-  const loadMarks = useCallback(async () => {
-    const out = []
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await supabase.from(T_MARKS).select('test_id, student_id, student_name, gcc_no, batch, subject, marks, absent').range(from, from + 999)
-      if (error) break
-      out.push(...(data || []))
-      if (!data || data.length < 1000) break
-    }
-    setAllMarks(out)
-  }, [])
-  useEffect(() => { loadMarks() }, [loadMarks])
+  // Ordered, so the pages line up: without an order the database may repeat some rows and leave others out once there are over 1000.
+  // Marks that fail to load are asked for again, then reported; they are never shown as a shorter list of tests.
+  const loadMarks = useCallback(async (attempt = 1) => {
+    const { data, error } = await fetchAll(() => supabase.from(T_MARKS).select('test_id, student_id, student_name, gcc_no, batch, subject, marks, absent').order('id'))
+    setMarksRead(!error)
+    if (!error) { setAllMarks(data); return }
+    if (attempt < 3) { setTimeout(() => loadMarks(attempt + 1), 1200 * attempt); return }
+    setAllMarks(old => old || [])
+    if (!missingTable(error)) flash('Could not load all the marks: ' + error.message + ' Press ↻ Refresh.', true)
+  }, [flash])
+  useEffect(() => { loadMarks(1) }, [loadMarks])
+  const refresh = () => { load(1); loadMarks(1) }
   useStudentsSync(() => setRosterTick(n => n + 1))
   useEffect(() => {
     let live = true
@@ -304,6 +307,7 @@ function MissionFoundationInner({ currentUser }) {
   const arrStudents = useMemo(() => omrStudents.map(x => ({ ...x, batchKey: String(x.batch || '').toLowerCase(), group: 'foundation' })), [omrStudents])
   const studentResRoster = useMemo(() => omrStudents.map(s => ({ ...s, batchKey: String(s.batch || '').toLowerCase() })), [omrStudents])
   const studentResRows = useMemo(() => marksAsResults({ tests, allPapersByTest, allMarks }), [tests, allPapersByTest, allMarks])
+  const unmarked = useMemo(() => testsWithoutMarks({ tests, allMarks: marksRead ? allMarks : null, today }), [tests, allMarks, marksRead, today])
   // The same menu as Mission Sainik (Plan · My work · Practice Maker · Build papers · Results · Help); Foundation keeps its own tabs.
   const groups = [
     { label: 'Plan', color: '#185FA5', tabs: [
@@ -357,7 +361,7 @@ function MissionFoundationInner({ currentUser }) {
   return (
     <MissionSainikShell brand={brand} navGroups={navGroups} active={tab} onChange={setTab} title={tab === 'home' ? MISSION_NAME : tabLabel(tab)}
       onBack={tab !== 'home' ? () => setTab('home') : undefined} badges={badges} isAdmin={isAdmin}
-      actions={[{ label: 'Refresh', icon: '🔄', onClick: load }]}>
+      actions={[{ label: 'Refresh', icon: '🔄', onClick: refresh }]}>
     {tab !== 'notices' && <NoticeFlash unseen={notices.unseen} isMobile={isMobile} onRead={() => { notices.markSeen(notices.unseen.map(n => n.id)); setTab('notices') }} onDismiss={() => notices.markSeen(notices.unseen.map(n => n.id))} />}
     <div className="px-root" style={{ background: 'transparent', minHeight: 0 }}>
       <PremiumStyles />
@@ -365,7 +369,7 @@ function MissionFoundationInner({ currentUser }) {
         {tab === 'home' && <PremiumHero isMobile={isMobile} icon={<span style={{ fontSize: isMobile ? 22 : 26 }}>🚀</span>}
           eyebrow="GNSI · Foundation · Udaan & Pragati" title={MISSION_NAME}
           subtitle={isMobile && tab !== 'home' ? '' : '8 Monday tests · 7 Dec 2026 – 25 Jan 2027 · teach, set papers, conduct, mark, analyse, award'}
-          actions={<button className="px-hbtn" onClick={() => load(1)}>↻ Refresh</button>}
+          actions={<button className="px-hbtn" onClick={refresh}>↻ Refresh</button>}
           stats={isMobile && tab !== 'home' ? [] : [   // on a phone only Home shows the big stat tiles, so the work on every other screen is not pushed off the screen
             { label: 'Tests', value: tests.length, sub: `${tests.filter(t => t.test_date < today).length} done` },
             { label: 'Next test', value: stats.next ? fmt(stats.next.test_date) : '—', sub: stats.next ? (papersByTest[stats.next.id] || []).map(p => subjectByLabel(p.subject)?.short || p.subject).join(', ') : 'none planned', tone: PX.goldLt },
@@ -388,6 +392,7 @@ function MissionFoundationInner({ currentUser }) {
               {tab === 'teaching' && <TeachingTab {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, teaching, setTeaching, savePaper, me, flash, panel, isAdmin }} />}
               {tab === 'conduct' && <ConductTab {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, students, marksCount, saveTest, lockTest, me, isAdmin, flash, setTab }} />}
               {tab === 'prizes' && <PrizesTab {...{ tests, papersByTest, allPapersByTest, allMarks, prizes, setPrizes, me, flash, today }} />}
+              {['schedule', 'marks', 'studentres'].includes(tab) && isAdmin && <AddTestCard note={tab === 'marks' ? 'Save any marks typed below before you add a test.' : ''} {...{ tests, allPapersByTest, today, me, flash, audit, onAdded: (id, past) => { openWork(id); setTab(past ? 'marks' : 'schedule'); load() } }} />}
               {tab === 'schedule' && <ScheduleTab {...{ photoOf, allPapersByTest, classNames, classRows, batchOptions: [...new Set([...(students || []), ...unplaced].map(x => x.batchName).filter(Boolean))], reloadStudents, tests, papersByTest, panel, today, isAdmin, me, openTest, setOpenTest, savePaper, saveTest, peopleFor, load, flash }} />}
               {tab === 'students' && <StudentsTab {...{ students, unplaced, allMarks, tests, isAdmin, flash, reloadStudents }} />}
               {tab === 'maker' && <QuestionMakerTab key={activeTest || 'none'} {...askProps} {...{ tests, testId: activeTest, setTestId: openWork, papersByTest, allPapersByTest, classNames, photoOf, me, isAdmin, paperCleared, flash, savePaper, isMobile }} />}
@@ -395,15 +400,15 @@ function MissionFoundationInner({ currentUser }) {
               {tab === 'mine' && <MineTab {...{ photoOf, papers, testById, me, isAdmin, allTeachers, savePaper, today, goMaker: id => { openWork(id); setTab('maker') } }} />}
               {tab === 'teachers' && <TeachersTab {...{ panel, panelFromDb, staffDir, tests, papersByTest, savePaper, isAdmin, me, load, flash }} />}
               {tab === 'teachers' && isAdmin && <MissionFoundationPaperAccess staffDir={staffDir} value={clearanceValue} putSetting={putClearance} delSetting={delClearance} />}
-              {tab === 'marks' && <MarksTab {...{ allPapersByTest, tests, papersByTest, me, flash, students, isAdmin, audit, initialTest: activeTest, onSaved: loadMarks }} />}
+              {tab === 'marks' && <MarksTab {...{ allPapersByTest, tests, papersByTest, me, flash, students, isAdmin, audit, initialTest: activeTest, onSaved: () => loadMarks(1) }} />}
               {tab === 'notices' && <MissionSainikNotices notices={notices} isAdmin={isAdmin} currentUser={currentUser} isMobile={isMobile} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} />}
               {tab === 'arrange' && <MissionSainikArrange kinds={arrKinds} lastKey="gnsi_arrange_last_foundation" settings={arrSettings} putSetting={putArr} canEdit={isOps}
                 students={arrStudents}
                 staffNames={staffDir.map(x => x.name)} staffInfo={staffDir} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} isMobile={isMobile} today={today} institute={getInstitute()} />}
               {tab === 'admit' && <MissionFoundationAdmit institute={getInstitute()} setMsg={flash} isMobile={isMobile} today={today} students={omrStudents} tests={tests} allPapersByTest={allPapersByTest} initialTest={activeTest} />}
-              {tab === 'studentres' && <MissionSainikStudentResults institute={getInstitute({ phone: OFFICE_PHONES })} isMobile={isMobile} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} onGo={setTab} programme={MISSION_NAME} cardOpts={{ test: 'Monday Test', seriesName: 'Udaan & Pragati Monday Test series', noNegative: false, guidance: 'areas' }} contactKey="report_contacts_foundation" subjects={SUBJECTS.map(x => x.label)} students={studentResRoster} results={studentResRows} noun="Foundation" kindName={() => 'Test'} marksTab="marks" marksLabel="Marks entry" />}
+              {tab === 'studentres' && <MissionSainikStudentResults institute={getInstitute({ phone: OFFICE_PHONES })} isMobile={isMobile} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} onGo={setTab} programme={MISSION_NAME} cardOpts={{ test: 'Monday Test', seriesName: 'Udaan & Pragati Monday Test series', noNegative: false, guidance: 'areas' }} contactKey="report_contacts_foundation" subjects={SUBJECTS.map(x => x.label)} students={studentResRoster} results={studentResRows} unmarked={unmarked} noun="Foundation" kindName={() => 'Test'} marksTab="marks" marksLabel="Marks entry" />}
               {tab === 'guide' && <MissionFoundationGuide onGo={setTab} isMobile={isMobile} isAdmin={isAdmin} />}
-              {tab === 'omr' && <MissionFoundationOmr {...{ tests, papersByTest, allPapersByTest, allMarks, isMobile, today, isAdmin: isOps }} students={omrStudents} institute={getInstitute()} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} audit={audit} who={me || ''} onSaved={loadMarks} />}
+              {tab === 'omr' && <MissionFoundationOmr {...{ tests, papersByTest, allPapersByTest, allMarks, isMobile, today, isAdmin: isOps }} students={omrStudents} institute={getInstitute()} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} audit={audit} who={me || ''} onSaved={() => loadMarks(1)} />}
               {tab === 'results' && <ResultsTab {...{ allPapersByTest, tests, papersByTest, flash, today }} />}
               {tab === 'analyser' && <AnalyserTab {...{ tests, papersByTest, allPapersByTest, allMarks, today }} />}
               {tab === 'material' && <MaterialTab {...{ tests, me, isAdmin, flash }} />}
@@ -440,15 +445,6 @@ function ScheduleTab({ photoOf, allPapersByTest, classNames, classRows, batchOpt
     if (res.error) flash('Tests made, but papers failed: ' + res.error.message, true)
     else { flash(`Created ${fresh.length} tests.`); setShowGen(false) }
     load()
-  }
-
-  const addTest = async () => {
-    const date = window.prompt('Date of the new test (YYYY-MM-DD)', today)
-    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return
-    const no = lastNo + 1
-    const { data, error } = await supabase.from(T_TESTS).insert({ test_no: no, test_date: date, title: `Test ${String(no).padStart(2, '0')}`, batches: BATCHES, updated_by: me }).select('id').single()
-    if (error) return flash('Not added: ' + error.message, true)
-    setOpenTest(data.id); load()
   }
 
   // Calendar file (Google / Apple / Outlook) and a printed schedule of every test.
@@ -490,8 +486,7 @@ function ScheduleTab({ photoOf, allPapersByTest, classNames, classRows, batchOpt
           <Btn onClick={printSchedule}>🖨 Print schedule</Btn>
         </div>)}
       {byMonth.map(g => (
-        <PremiumCard key={g.k} title={g.k} subtitle={`${g.list.length} tests · tap a test to edit its syllabus pattern and teachers`} bodyStyle={{ padding: 0 }}
-          right={isAdmin && g === byMonth[byMonth.length - 1] ? <Btn onClick={addTest}>＋ Add a test</Btn> : null}>
+        <PremiumCard key={g.k} title={g.k} subtitle={`${g.list.length} tests · tap a test to edit its syllabus pattern and teachers`} bodyStyle={{ padding: 0 }}>
           {g.list.map(t => {
             const ps = papersByTest[t.id] || []
             const open = openTest === t.id

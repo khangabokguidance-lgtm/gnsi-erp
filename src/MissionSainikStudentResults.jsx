@@ -26,7 +26,7 @@ const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const tone = p => (p == null ? PX.sub : p < 40 ? '#b42318' : p >= 70 ? '#0f7a4c' : '#8a5a00')
 
 // Used by Mission Sainik (reads the saved mock results) and by Mission Foundation (passes its own students and results).
-export default function MissionSainikStudentResults({ institute, isMobile, setMsg, onGo, students = null, results = null, noun = 'Mock Test', kindName = t => (t.kind === 'mega' ? 'Mega' : 'Pre'), marksTab = 'mockmarks', marksLabel = 'Mock marks', programme = 'Mission Sainik 2027', cardOpts = { test: 'PMT', seriesName: 'Pre Mock Test (PMT) series', noNegative: true }, contactKey = 'report_contacts', subjects = SUBJECTS.map(x => x.label) }) {
+export default function MissionSainikStudentResults({ institute, isMobile, setMsg, onGo, students = null, results = null, unmarked = [], noun = 'Mock Test', kindName = t => (t.kind === 'mega' ? 'Mega' : 'Pre'), marksTab = 'mockmarks', marksLabel = 'Mock marks', programme = 'Mission Sainik 2027', cardOpts = { test: 'PMT', seriesName: 'Pre Mock Test (PMT) series', noNegative: true }, contactKey = 'report_contacts', subjects = SUBJECTS.map(x => x.label) }) {
   const own = useSainikRoster({ photos: false, resultClasses: true }), roster = students || own
   const att = useRollAttendance()
   const [stored0, setStored] = useState(null), [q, setQ] = useState(''), [pick, setPick] = useState('')
@@ -105,6 +105,7 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
           <button type="button" className="px-hbtn" onClick={() => printForms([])}>Blank form</button>
           <span style={{ color: PX.sub, fontSize: 12.5 }}>One student only: choose them below, then “Report card”.</span>
         </div>
+        {unmarked.length > 0 && <div role="status" style={{ marginTop: 10, padding: '8px 12px', borderRadius: 10, background: '#fff4d6', color: '#8a5a00', fontSize: 13, fontWeight: 700 }}>⚠️ Not on the report cards, because no marks are saved: {unmarked.join(', ')}. {onGo && <button type="button" className="px-hbtn" onClick={() => onGo(marksTab)}>Open {marksLabel}</button>}</div>}
         <ReportContacts subjects={subjects} staff={staff} chosen={chosen} onChange={saveContacts} isMobile={isMobile} />
       </PremiumCard>
       <PremiumCard title="Student results" subtitle="One student’s complete record — every test, rank, subjects and progress">

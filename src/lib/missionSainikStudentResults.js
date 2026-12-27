@@ -14,7 +14,7 @@ export function studentSheet(rows, st) {
     const peers = all.filter(x => x.series === r.series && Number(x.test_no) === Number(r.test_no))
     const better = peers.filter(x => Number(x.total) > Number(r.total)).length
     const subjects = Object.entries(r.marks || {}).map(([label, got]) => { const max = Number(r.max_marks?.[label]) || 0; return { label, got: Number(got), max, pct: max ? r1((Number(got) / max) * 100) : null } })
-    tests.push({ kind: kindOfSeries(r.series), series: r.series, no: Number(r.test_no), name: r.test_name || `Test ${r.test_no}`, date: r.test_date || '', total: Number(r.total) || 0, max: Number(r.max_total) || 0,
+    tests.push({ kind: kindOfSeries(r.series), series: r.series, no: Number(r.test_no), order: Number(r.order ?? r.test_no), name: r.test_name || `Test ${r.test_no}`, date: r.test_date || '', total: Number(r.total) || 0, max: Number(r.max_total) || 0,
       pct: Number(r.max_total) ? r1((Number(r.total) / Number(r.max_total)) * 100) : 0, rank: better + 1, of: peers.length, subjects, absent: false })
   }
   // tests that this student's batch sat (someone of the same batch has marks) but the student has none
@@ -22,9 +22,9 @@ export function studentSheet(rows, st) {
   if (batch) {
     const seen = new Map()
     for (const r of all) { const k = `${r.series}|${Number(r.test_no)}`; if (!have.has(k) && r.batch === batch && !seen.has(k)) seen.set(k, r) }
-    for (const r of seen.values()) tests.push({ kind: kindOfSeries(r.series), series: r.series, no: Number(r.test_no), name: r.test_name || `Test ${r.test_no}`, date: r.test_date || '', total: 0, max: Number(r.max_total) || 0, pct: 0, rank: null, of: 0, subjects: [], absent: true })
+    for (const r of seen.values()) tests.push({ kind: kindOfSeries(r.series), series: r.series, no: Number(r.test_no), order: Number(r.order ?? r.test_no), name: r.test_name || `Test ${r.test_no}`, date: r.test_date || '', total: 0, max: Number(r.max_total) || 0, pct: 0, rank: null, of: 0, subjects: [], absent: true })
   }
-  tests.sort((a, b) => a.kind.localeCompare(b.kind) || a.no - b.no)
+  tests.sort((a, b) => a.kind.localeCompare(b.kind) || a.order - b.order || a.no - b.no)   // order: set when the numbers do not follow the dates
   const sat = tests.filter(t => !t.absent), sub = new Map()
   for (const t of sat) for (const s of t.subjects) { if (s.max) { const e = sub.get(s.label) || { label: s.label, got: 0, max: 0 }; e.got += s.got; e.max += s.max; sub.set(s.label, e) } }
   const subjects = [...sub.values()].map(e => ({ ...e, pct: r1((e.got / e.max) * 100) })).sort((a, b) => a.pct - b.pct)
