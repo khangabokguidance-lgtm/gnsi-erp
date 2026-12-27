@@ -2,7 +2,7 @@
 // tests missed. Reads the saved mock results (the same store as Mock marks and the OMR tab).
 import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
-import { useSainikRoster, toSainikClasses } from './useSainikRoster'
+import { useSainikRoster, toSainikClasses, withPhotoLinks } from './useSainikRoster'
 import { useRollAttendance } from './useRollAttendance'
 import { LOW_ATTENDANCE } from './lib/missionSainikRollcall'
 import { loadAll } from './lib/mockTestStore'
@@ -32,12 +32,16 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
   const seriesList = useMemo(() => preSeries(stored?.rows), [stored])
   const series = seriesList.includes(cardSeries) ? cardSeries : seriesList[0]
   const batches = useMemo(() => [...new Set((roster || []).map(r => r.batch).filter(Boolean))].sort(), [roster])
-  const printCards = students => {
+  const printCards = async students => {
     if (!stored || !series) return setMsg?.('❌ No PMT marks are saved yet')
     if (denyPrint()) return
     const cards = reportCards(stored.rows, students, series)
     if (!cards.length) return setMsg?.('❌ No PMT marks are saved for these students')
-    const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
+    const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')   // opened before the photo links are fetched, or the browser blocks it
+    w.document.write('<p style="font-family:sans-serif">Preparing report cards…</p>')
+    const withPhotos = await withPhotoLinks(cards.map(c => c.student))
+    cards.forEach((c, i) => { c.student = withPhotos[i] })
+    w.document.open()
     w.document.write(reportCardsHtml(cards, { institute: institute || {}, programme, logo: logoSrc(institute), credit: DESIGN_CREDIT, fonts: FONT_LINKS, printNow: PRINT_NOW })); w.document.close()
   }
   const copy = async () => { try { await navigator.clipboard.writeText(studentMessage(st, sheet, name, noun)); setMsg?.('✅ Message copied — paste it into WhatsApp') } catch { setMsg?.('❌ The browser blocked copying') } }
