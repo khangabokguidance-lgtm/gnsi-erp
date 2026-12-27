@@ -49,8 +49,8 @@ export default function MissionSainikPracticePreview({ teachers, isAdmin, curren
   const cards = useMemo(() => visible.map(t => {
     const list = mineOf(t), need = Number(practiceQ?.[t.subjectKey]) || 25
     const per = TESTS.map(x => ({ no: x.no, n: list.filter(r => r.test_no === x.no).length }))
-    const today = new Date().toISOString().slice(0, 10)
-    return { ...t, total: list.length, need, per, done: per.filter(p => p.n >= need).length, today: list.filter(r => String(r.created_at || '').slice(0, 10) === today).length, last: list.reduce((m, r) => (r.created_at > m ? r.created_at : m), '') }
+    const today = new Date().toLocaleDateString('en-CA')
+    return { ...t, total: list.length, need, per, done: per.filter(p => p.n >= need).length, today: list.filter(r => r.created_at && new Date(r.created_at).toLocaleDateString('en-CA') === today).length, last: list.reduce((m, r) => (r.created_at > m ? r.created_at : m), '') }
   }), [visible, light, practiceQ]) // eslint-disable-line react-hooks/exhaustive-deps
   const cur = pick != null ? cards[pick] : (cards.length === 1 ? cards[0] : null)
 

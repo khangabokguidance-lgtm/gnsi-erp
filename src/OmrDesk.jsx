@@ -68,7 +68,16 @@ export default function OmrDesk({ P, roster: rosterNow, institute, isMobile, set
   const [testNo, setTestNo] = useState(() => { const l = P.tests(sel0 && P.kinds.some(k => k.id === sel0.kind) ? sel0.kind : P.kinds[0].id); return (sel0 && l.find(t => t.no === sel0.testNo)) ? sel0.testNo : P.firstTest(l, today).no })
   useEffect(() => { setTestNo(n => (tests.some(t => t.no === n) ? n : P.firstTest(tests, today).no)) }, [tests]) // eslint-disable-line react-hooks/exhaustive-deps
   const test = tests.find(t => t.no === Number(testNo)) || tests[0]
-  const sections = useMemo(() => P.sections(kind, test), [P, kind, test])
+  const [paperCfg, setPaperCfg] = useState(null)   // { kind, config }: the order the paper is printed in
+  useEffect(() => {
+    let live = true
+    P.loadPaperOrder?.(kind).then(config => { if (live) setPaperCfg({ kind, config }) }, () => {})
+    return () => { live = false }
+  }, [P.id, kind]) // eslint-disable-line react-hooks/exhaustive-deps
+  const sections = useMemo(() => {
+    const base = P.sections(kind, test)
+    return paperCfg?.kind === kind && P.arrangeSections ? P.arrangeSections(base, paperCfg.config) : base
+  }, [P, kind, test, paperCfg])
   useEffect(() => { if (onGo && test) writeSel(kind, test.no) }, [onGo, kind, test])
   const [savedTo, setSavedTo] = useState(null), [fixQ, setFixQ] = useState(''), [fixTo, setFixTo] = useState(''), [fixLog, setFixLog] = useState([])
   useEffect(() => { setFixLog([]) }, [kind, testNo])

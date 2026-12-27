@@ -123,9 +123,10 @@ export default function MissionSainikRollcall({ institute, isMobile, setMsg, tod
     if (error && isNetworkError(error)) { const q = mergeQueue(loadQueue(), rows); saveQueue(q); setQueue(q); setBusy(false); return setMsg?.(`📴 No network — ${g.name}’s roll is kept on this phone and will be sent when you are online.`) }
     // A mark that was removed is deleted, so the day shows exactly what is on the screen.
     const cleared = list.filter(s => !marks[String(s.id)] && fromDb[String(s.id)]).map(s => String(s.id))
-    if (!error && cleared.length) await supabase.from(T).delete().eq('roll_date', date).in('student_id', cleared)
+    const removed = !error && cleared.length ? await supabase.from(T).delete().eq('roll_date', date).in('student_id', cleared) : null
     setBusy(false)
     if (error) return setMsg?.('❌ ' + error.message)
+    if (removed?.error) return setMsg?.('❌ The roll was saved, but the removed marks could not be deleted: ' + removed.error.message)
     const c = countStatuses(list, marks)
     setMsg?.(`✅ ${g.name} roll saved for ${niceDate(date)} — ${c.P + c.D + c.H} present, ${c.A} absent, ${c.L} on leave.`)
     load()

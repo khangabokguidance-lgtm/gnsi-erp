@@ -125,8 +125,8 @@ export default function MissionSainikStudyBank({ isAdmin, currentUser, staffName
     let live = true
     const t = setTimeout(async () => {
       const like = `%${needle.replace(/[%_,()]/g, ' ')}%`
-      const { data } = await supabase.from(TABLE).select('id').in('series', ['practice', 'pre']).is('deleted_at', null)
-        .or(['question', 'option_a', 'option_b', 'option_c', 'option_d', 'explanation', 'topic'].map(c => `${c}.ilike.${like}`).join(',')).limit(2000)
+      const { data } = await fetchAll(() => supabase.from(TABLE).select('id').in('series', ['practice', 'pre']).is('deleted_at', null)
+        .or(['question', 'option_a', 'option_b', 'option_c', 'option_d', 'explanation', 'topic'].map(c => `${c}.ilike.${like}`).join(',')).order('id'))
       if (live) setFound({ q: needle, ids: new Set((data || []).map(r => r.id)) })
     }, 350)
     return () => { live = false; clearTimeout(t) }

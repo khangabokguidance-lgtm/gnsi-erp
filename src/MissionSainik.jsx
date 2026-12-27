@@ -493,7 +493,12 @@ function MissionSainikInner({ currentUser: sessionUser }) {
       row[k] = v
     }
     if (!row.batch) return setMsg('❌ Type the batch or student name first.')
-    // editing a row changes THAT row (even when its test or batch is changed); a new entry for an existing test + batch overwrites it
+    // editing a row changes THAT row (even when its test or batch is changed); a new entry for an existing test + batch keeps the
+    // saved mark of every subject left empty, so subjects can be entered one at a time
+    if (!editMarksId) {
+      const old = marks.find(m => m.test_no === row.test_no && String(m.batch || '').trim().toLowerCase() === row.batch.toLowerCase())
+      if (old) { row.batch = old.batch; for (const [k] of MARK_COLS) if (row[k] === null) row[k] = old[k] ?? null }
+    }
     const { error } = editMarksId ? await supabase.from(MARKS_TABLE).update(row).eq('id', editMarksId) : await supabase.from(MARKS_TABLE).upsert(row, { onConflict: 'test_no,batch' })
     if (error) return setMsg('❌ ' + (/duplicate|unique/i.test(error.message) ? `T${row.test_no} · ${row.batch} already has marks — edit that entry instead.` : error.message))
     audit('marks_save', `T${row.test_no} ${row.batch}`, null); setMsg('✅ Marks saved'); setMarkDraft({ ...markDraft, maths: '', reasoning: '', grammar: '', gk: '' }); setEditMarksId(null); loadExtra()

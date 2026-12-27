@@ -131,12 +131,13 @@ export default function MissionSainikResultClasses({ isAdmin = false, setMsg, is
     const n = k => toMove.filter(x => x.key === k).length
     if (!window.confirm(`Update ${toMove.length} students in the Students database?\n\nAchiever ${n('achiever')} · Champion ${n('champion')} · Leader ${n('leader')}\n\nTheir course becomes "Sainik" and their batch the class shown. They will no longer be in the Combined course (Navodaya lists, fees by course and every other module follow the new course).\n\nTheir old course and batch are kept, so this can be undone with "↶ Undo".`)) return
     setBusy(true)
+    const prev = { at: new Date().toISOString(), by: who, rows: [...(backup?.rows || [])] }
     try {
-      const prev = { at: new Date().toISOString(), by: who, rows: [...(backup?.rows || [])] }
       let done = 0
       for (const { s, key } of toMove) {
         if (!prev.rows.some(r => r.id === s.id)) prev.rows.push({ id: s.id, name: s.name, course: s.raw?.course ?? null, batch: s.raw?.batch ?? null, class_name: s.raw?.class_name ?? null })
-        await supabase.from('mission_sainik_settings').upsert({ key: BACKUP_KEY, value: JSON.stringify(prev), updated_by: who, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+        const saved = await supabase.from('mission_sainik_settings').upsert({ key: BACKUP_KEY, value: JSON.stringify(prev), updated_by: who, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+        if (saved.error) throw new Error(`The undo copy could not be saved (${saved.error.message})`)
         const { error } = await supabase.from('students').update({ course: 'Sainik', batch: CLASS_LABELS[key] || key }).eq('id', s.id)
         if (error) throw new Error(`${s.name}: ${error.message}`)
         await mirrorStudentsToAdmissions([s.id], { course: 'Sainik', batch: CLASS_LABELS[key] || key })
@@ -146,14 +147,14 @@ export default function MissionSainikResultClasses({ isAdmin = false, setMsg, is
       setMsg?.(`✅ ${done} students updated in Students (course Sainik, batch Achiever / Champion / Leader)`)
       announceStudentsUpdated({ type: 'course_batch_change' })
       window.dispatchEvent(new CustomEvent('gnsi:refresh'))
-    } catch (e) { setMsg?.('❌ Stopped: ' + (e.message || e) + ' — the students before this one were updated; press Update again to finish.') }
+    } catch (e) { setBackup(prev); setMsg?.('❌ Stopped: ' + (e.message || e) + ' — the students before this one were updated; press Update again to finish.') }
     setBusy(false)
   }
   const undoDb = async () => {
     if (!backup?.rows?.length || !window.confirm(`Put ${backup.rows.length} students back in their old course and batch?`)) return
     setBusy(true)
     try {
-      for (const r of backup.rows) { const { error } = await supabase.from('students').update({ course: r.course, batch: r.batch, class_name: r.class_name }).eq('id', r.id); if (error) throw new Error(`${r.name}: ${error.message}`) }
+      for (const r of backup.rows) { const { error } = await supabase.from('students').update({ course: r.course, batch: r.batch, class_name: r.class_name }).eq('id', r.id); if (error) throw new Error(`${r.name}: ${error.message}`); await mirrorStudentsToAdmissions([r.id], { course: r.course, batch: r.batch, class_name: r.class_name }) }
       await supabase.from('mission_sainik_settings').delete().eq('key', BACKUP_KEY)
       setBackup(null); setMsg?.(`↶ ${backup.rows.length} students are back in their old course and batch`)
       announceStudentsUpdated({ type: 'course_batch_change' })
