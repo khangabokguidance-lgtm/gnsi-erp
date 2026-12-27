@@ -18,7 +18,7 @@ const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const tone = p => (p == null ? PX.sub : p < 40 ? '#b42318' : p >= 70 ? '#0f7a4c' : '#8a5a00')
 
 // Used by Mission Sainik (reads the saved mock results) and by Mission Foundation (passes its own students and results).
-export default function MissionSainikStudentResults({ institute, isMobile, setMsg, onGo, students = null, results = null, noun = 'Mock Test', kindName = t => (t.kind === 'mega' ? 'Mega' : 'Pre'), marksTab = 'mockmarks', marksLabel = 'Mock marks', programme = 'Mission Sainik 2027' }) {
+export default function MissionSainikStudentResults({ institute, isMobile, setMsg, onGo, students = null, results = null, noun = 'Mock Test', kindName = t => (t.kind === 'mega' ? 'Mega' : 'Pre'), marksTab = 'mockmarks', marksLabel = 'Mock marks', programme = 'Mission Sainik 2027', cardOpts = { test: 'PMT', seriesName: 'Pre Mock Test (PMT) series', noNegative: true } }) {
   const own = useSainikRoster({ photos: false, resultClasses: true }), roster = students || own
   const att = useRollAttendance()
   const [stored0, setStored] = useState(null), [q, setQ] = useState(''), [pick, setPick] = useState('')
@@ -33,10 +33,10 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
   const series = seriesList.includes(cardSeries) ? cardSeries : seriesList[0]
   const batches = useMemo(() => [...new Set((roster || []).map(r => r.batch).filter(Boolean))].sort(), [roster])
   const printCards = async students => {
-    if (!stored || !series) return setMsg?.('❌ No PMT marks are saved yet')
+    if (!stored || !series) return setMsg?.(`❌ No ${cardOpts.test} marks are saved yet`)
     if (denyPrint()) return
     const cards = reportCards(stored.rows, students, series)
-    if (!cards.length) return setMsg?.('❌ No PMT marks are saved for these students')
+    if (!cards.length) return setMsg?.(`❌ No ${cardOpts.test} marks are saved for these students`)
     const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')   // opened before the photo links are fetched, or the browser blocks it
     w.document.write('<p style="font-family:sans-serif">Preparing report cards…</p>')
     const withPhotos = await withPhotoLinks(cards.map(c => c.student))
@@ -44,7 +44,7 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
     const noPhoto = cards.filter(c => !c.student.photo).length
     if (noPhoto) setMsg?.(`✅ ${cards.length} report card${cards.length === 1 ? '' : 's'} ready · ${noPhoto} without a saved photo`)
     w.document.open()
-    w.document.write(reportCardsHtml(cards, { institute: institute || {}, programme, logo: logoSrc(institute), credit: DESIGN_CREDIT, fonts: FONT_LINKS, printNow: PRINT_NOW })); w.document.close()
+    w.document.write(reportCardsHtml(cards, { institute: institute || {}, programme, logo: logoSrc(institute), credit: DESIGN_CREDIT, fonts: FONT_LINKS, printNow: PRINT_NOW, ...cardOpts })); w.document.close()
   }
   const copy = async () => { try { await navigator.clipboard.writeText(studentMessage(st, sheet, name, noun)); setMsg?.('✅ Message copied — paste it into WhatsApp') } catch { setMsg?.('❌ The browser blocked copying') } }
   const print = () => {
@@ -62,7 +62,7 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
   const W = 520, H = 130, pad = 26, xy = (t, i) => [pad + (pts.length > 1 ? (i / (pts.length - 1)) * (W - 2 * pad) : (W - 2 * pad) / 2), H - pad - (t.pct / 100) * (H - 2 * pad)]
   return (
     <>
-      <PremiumCard title="Report cards for parents" subtitle="Every PMT of a student on one A4 page, with space for the parent’s signature">
+      <PremiumCard title="Report cards for parents" subtitle={`Every ${cardOpts.test} of a student on one A4 page, with space for the parent’s signature`}>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <select className="px-input" style={{ width: isMobile ? '100%' : 220 }} value={cardBatch} onChange={e => setCardBatch(e.target.value)} aria-label="Batch for report cards">
             <option value="">All batches</option>

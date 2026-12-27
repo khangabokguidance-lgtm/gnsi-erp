@@ -48,7 +48,7 @@ export function remarkFor(summary) {
 export const TARGET = 250
 const HABITS = [[/math/i, 'revise tables and formulae, then solve 20 sums daily against the clock'], [/reason|intellig/i, 'solve 20 figure and series questions daily'],
   [/gram/i, 'learn one grammar rule daily and do 15 questions on it'], [/vocab|language|english/i, 'learn 10 new words daily and revise them on Sunday'],
-  [/scien/i, 'read one science chapter and write its key points daily'], [/gk|general/i, 'note 10 facts and current events daily'], [/hindi/i, 'read one passage and practise grammar daily']]
+  [/scien/i, 'read one science chapter and write its key points daily'], [/gk|general/i, 'note 10 facts and current events daily'], [/hindi/i, 'read one passage and practise grammar daily'], [/passage/i, 'read one passage daily and answer its questions'], [/evs/i, 'revise one EVS topic daily and ask about what you see around you']]
 const habitFor = label => (HABITS.find(([re]) => re.test(label)) || [null, 'practise 20 questions daily'])[1]
 
 // How to reach 250 of 300: where the student is now (average of the last three tests) and a mark to aim for in each subject.
@@ -70,14 +70,14 @@ export function planFor(tests, target = TARGET) {
   return { now, need, target, subjects: subs.map((x, i) => ({ ...x, gain: gain[i], target: x.now + gain[i] })) }
 }
 
-function strategyHtml(plan, overall) {
+function strategyHtml(plan, overall, noNegative) {
   if (!plan) return ''
   const focus = [...plan.subjects].sort((a, b) => b.gain - a.gain || a.now / a.max - b.now / b.max).slice(0, 2)
   const steps = plan.need
     ? [`Gain the most in ${focus.map(f => `<b>${esc(f.label)}</b> (+${f.gain} marks, about ${Math.ceil(f.gain / 2)} more correct answers)`).join(' and ')}.`,
       focus.map(f => `<b>${esc(f.label)}:</b> ${habitFor(f.label)}.`).join(' ')]
     : [`The target is already reached. Hold it in every test and aim higher in <b>${esc(focus[0].label)}</b>.`]
-  steps.push('Attempt every question: there is no negative marking. Do the sure ones first, then return to the rest.', 'Redo every wrong question within two days, and practise one full timed paper each week.')
+  steps.push(`${noNegative ? 'Attempt every question: there is no negative marking.' : 'Attempt every question and check the answers before handing in.'} Do the sure ones first, then return to the rest.`, 'Redo every wrong question within two days, and practise one full timed paper each week.')
   return `<div class="plan"><h3>How to score ${plan.target} out of 300</h3>
 <table class="sub"><thead><tr><th class="l">Marks</th>${plan.subjects.map(x => `<th>${esc(x.label)}</th>`).join('')}<th>Total</th></tr></thead><tbody>
 <tr><td class="l">All tests: % and grade</td>${plan.subjects.map(x => { const o = overall.find(y => y.label === x.label); return `<td>${o ? `${o.pct} <b>${gradeOf(o.pct)}</b>` : '—'}</td>` }).join('')}<td></td></tr>
@@ -107,7 +107,7 @@ function chart(tests) {
 ${pts.map((t, i) => `<circle cx="${x(i)}" cy="${y(t.pct)}" r="2.4" fill="#b8923a"/>${i % every === 0 ? `<text x="${x(i)}" y="${H - 3}" text-anchor="middle">${t.no}</text>` : ''}`).join('')}</svg>`
 }
 
-function cardHtml(c, { institute, programme, logo, credit, issued }) {
+function cardHtml(c, { institute, programme, logo, credit, issued, test, seriesName, noNegative }) {
   const { student: st, tests, summary: s, position } = c
   const labels = []; for (const t of tests) for (const x of t.subjects) if (!labels.includes(x.label)) labels.push(x.label)
   const maxOf = l => { const set = new Set(tests.flatMap(t => t.subjects.filter(x => x.label === l && x.max).map(x => x.max))); return set.size === 1 ? [...set][0] : null }
@@ -121,7 +121,7 @@ function cardHtml(c, { institute, programme, logo, credit, issued }) {
   const plan = planFor(tests)
   return `<section class="card${tests.length > 12 ? ' tight' : ''}${planFor(tests) ? ' planned' : ''}"><div class="inner">
 <header><div class="crest"><img src="${esc(logo)}" alt=""></div><div class="mid"><h1>${esc(institute.name || 'Guidance Navodaya & Sainik Institute')}</h1>${institute.tagline ? `<p class="tag">${esc(institute.tagline)}</p>` : ''}${contact ? `<p>${esc(contact)}</p>` : ''}</div><div class="crest ghost"></div></header>
-<div class="ribbon"><h2>Progress Report Card</h2><span>${esc(programme)} • Pre Mock Test (PMT) series</span></div>
+<div class="ribbon"><h2>Progress Report Card</h2><span>${esc(programme)} • ${esc(seriesName)}</span></div>
 <div class="id"><table>
 <tr><th>Student’s name</th><td colspan="3" class="name">${esc(st.name)}</td></tr>
 <tr><th>GCC No.</th><td>${esc(st.gcc || '—')}</td><th>Batch</th><td>${esc(st.batch || '—')}</td></tr>
@@ -132,9 +132,9 @@ function cardHtml(c, { institute, programme, logo, credit, issued }) {
 <div class="sum">${box('Average', s.avg == null ? '—' : r1(s.avg) + '%')}${box('Overall grade', gradeOf(s.avg))}${box('Position in batch', position ? position.rank : '—', position ? `out of ${position.of}` : '')}${box('Best test', s.best ? s.best.pct + '%' : '—', s.best ? esc(s.best.name) : '')}</div>
 ${plan ? '' : `<div class="two">
 <div><h3>Subject-wise performance</h3>${subjects.length ? `<table class="sub"><thead><tr><th class="l">Subject</th><th>Marks</th><th>%</th><th>Grade</th></tr></thead><tbody>${subjects.map(x => `<tr><td class="l">${esc(x.label)}</td><td>${x.got}<em>/${x.max}</em></td><td>${x.pct}</td><td><b>${gradeOf(x.pct)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="none">No subject marks.</p>'}</div>
-<div><h3>Progress (% in each PMT)</h3>${chart(tests)}</div>
+<div><h3>Progress (% in each ${esc(test)})</h3>${chart(tests)}</div>
 </div>`}
-${strategyHtml(plan, subjects)}
+${strategyHtml(plan, subjects, noNegative)}
 <p class="scale"><b>Grade scale:</b> ${GRADES.map((g, i) => `${g[0]} ${i === 0 ? '90 and above' : g[1] ? `${g[1]}–${GRADES[i - 1][1] - 1}` : 'below 40'}`).join('  •  ')}</p>
 <div class="end">
 <div class="rem"><h3>Remarks</h3><p class="auto">${esc(remarkFor(s))}</p><p></p></div>
@@ -146,8 +146,8 @@ ${strategyHtml(plan, subjects)}
 }
 
 // A whole print document: one A4 page for each card.
-export function reportCardsHtml(cards, { institute = {}, programme = '', logo = '', credit = '', fonts = '', printNow = 'window.print()', issued = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) } = {}) {
-  return `<!doctype html><html><head><meta charset="utf-8"><title>PMT report cards — ${esc(programme)}</title>${fonts}<style>
+export function reportCardsHtml(cards, { institute = {}, programme = '', logo = '', credit = '', fonts = '', printNow = 'window.print()', test = 'PMT', seriesName = 'Pre Mock Test (PMT) series', noNegative = true, issued = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) } = {}) {
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(test)} report cards — ${esc(programme)}</title>${fonts}<style>
 @page{size:A4;margin:8mm}
 *{box-sizing:border-box}
 body{margin:0;font-family:'Inter','Noto Sans Meetei Mayek',Arial,sans-serif;color:#101828;font-size:10.5px;background:#e9edf3;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-variant-numeric:tabular-nums}
@@ -220,6 +220,6 @@ footer{margin-top:1.5mm;text-align:center;font-size:7.5px;color:#98a2b3}
 @media print{body{background:#fff}.bar{display:none}.card{margin:0 auto}}
 </style></head><body>
 <div class="bar"><button onclick="Promise.all([].map.call(document.images,function(i){return i.complete?1:new Promise(function(r){i.addEventListener('load',r);i.addEventListener('error',r)})})).then(function(){${printNow}})">Print / Save as PDF</button>${cards.length} report card${cards.length === 1 ? '' : 's'} · one A4 page each</div>
-${cards.map(c => cardHtml(c, { institute, programme, logo, credit, issued })).join('\n')}
+${cards.map(c => cardHtml(c, { institute, programme, logo, credit, issued, test, seriesName, noNegative })).join('\n')}
 </body></html>`
 }
