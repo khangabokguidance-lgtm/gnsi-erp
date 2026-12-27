@@ -78,3 +78,11 @@ export function marksAsResults({ tests = [], allPapersByTest = {}, allMarks = []
   }
   return [...rows.values()]
 }
+
+// Tests whose day has come but which have no marks saved for anyone: they cannot appear in Student results or on report cards.
+// Empty while the marks are still loading (null).
+export function testsWithoutMarks({ tests = [], allMarks = null, today = '' } = {}) {
+  if (!allMarks) return []
+  const have = new Set(allMarks.filter(m => m.absent || m.marks != null).map(m => m.test_id))
+  return (tests || []).filter(t => t.test_date && t.test_date <= today && !have.has(t.id)).map(t => t.title || `Test ${t.test_no}`)
+}

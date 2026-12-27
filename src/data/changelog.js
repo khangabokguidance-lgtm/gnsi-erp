@@ -3,6 +3,13 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-27', title: 'Mission Foundation: tests missing from results',
+    items: [
+      { type: 'fixed', module: 'exams', text: 'Mission Foundation could leave out some saved marks when there were more than 1000, or when the connection failed while they were loading. All marks are now loaded, a failed load is tried again and reported, and Refresh reloads the marks too.' },
+      { type: 'improved', module: 'exams', text: 'Mission Foundation → Student results now names any past test that has no marks saved, so you know why it is not on the report cards.' },
+    ],
+  },
+  {
     date: '2026-12-27', title: 'Ink-saving report cards and feedback forms',
     items: [
       { type: 'improved', module: 'exams', text: 'The report cards for parents and the printed feedback form no longer have solid dark headers. The heading, the logo box and the table headings are now coloured text and thin lines on white, so they use much less ink.' },
