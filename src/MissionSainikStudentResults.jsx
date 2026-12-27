@@ -2,7 +2,7 @@
 // tests missed. Reads the saved mock results (the same store as Mock marks and the OMR tab).
 import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
-import { useSainikRoster, toSainikClasses } from './useSainikRoster'
+import { useSainikRoster, toSainikClasses, withPhotoLinks } from './useSainikRoster'
 import { useRollAttendance } from './useRollAttendance'
 import { LOW_ATTENDANCE } from './lib/missionSainikRollcall'
 import { loadAll } from './lib/mockTestStore'
@@ -10,12 +10,15 @@ import { withOnlyOmr } from './lib/missionSainikExam'
 import { filterRoster } from './lib/missionSainikStudents'
 import { studentSheet, studentSheetCsv, studentMessage } from './lib/missionSainikStudentResults'
 import { downloadCsv } from './lib/missionSainikExport'
+import { preSeries, reportCards, reportCardsHtml } from './lib/reportCard'
+import { FONT_LINKS, PRINT_NOW, DESIGN_CREDIT, logoSrc } from './lib/printPremium'
+import { denyPrint } from './lib/printGuard'
 
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const tone = p => (p == null ? PX.sub : p < 40 ? '#b42318' : p >= 70 ? '#0f7a4c' : '#8a5a00')
 
 // Used by Mission Sainik (reads the saved mock results) and by Mission Foundation (passes its own students and results).
-export default function MissionSainikStudentResults({ institute, isMobile, setMsg, onGo, students = null, results = null, noun = 'Mock Test', kindName = t => (t.kind === 'mega' ? 'Mega' : 'Pre'), marksTab = 'mockmarks', marksLabel = 'Mock marks' }) {
+export default function MissionSainikStudentResults({ institute, isMobile, setMsg, onGo, students = null, results = null, noun = 'Mock Test', kindName = t => (t.kind === 'mega' ? 'Mega' : 'Pre'), marksTab = 'mockmarks', marksLabel = 'Mock marks', programme = 'Mission Sainik 2027', cardOpts = { test: 'PMT', seriesName: 'Pre Mock Test (PMT) series', noNegative: true } }) {
   const own = useSainikRoster({ photos: false, resultClasses: true }), roster = students || own
   const att = useRollAttendance()
   const [stored0, setStored] = useState(null), [q, setQ] = useState(''), [pick, setPick] = useState('')
@@ -25,6 +28,24 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
   const st = (roster || []).find(s => String(s.id) === String(pick))
   const sheet = useMemo(() => (st && stored ? studentSheet(stored.rows, st) : null), [st, stored])
   const name = institute?.name || ''
+  const [cardBatch, setCardBatch] = useState(''), [cardSeries, setCardSeries] = useState('')
+  const seriesList = useMemo(() => preSeries(stored?.rows), [stored])
+  const series = seriesList.includes(cardSeries) ? cardSeries : seriesList[0]
+  const batches = useMemo(() => [...new Set((roster || []).map(r => r.batch).filter(Boolean))].sort(), [roster])
+  const printCards = async students => {
+    if (!stored || !series) return setMsg?.(`❌ No ${cardOpts.test} marks are saved yet`)
+    if (denyPrint()) return
+    const cards = reportCards(stored.rows, students, series)
+    if (!cards.length) return setMsg?.(`❌ No ${cardOpts.test} marks are saved for these students`)
+    const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')   // opened before the photo links are fetched, or the browser blocks it
+    w.document.write('<p style="font-family:sans-serif">Preparing report cards…</p>')
+    const withPhotos = await withPhotoLinks(cards.map(c => c.student))
+    cards.forEach((c, i) => { c.student = withPhotos[i] })
+    const noPhoto = cards.filter(c => !c.student.photo).length
+    if (noPhoto) setMsg?.(`✅ ${cards.length} report card${cards.length === 1 ? '' : 's'} ready · ${noPhoto} without a saved photo`)
+    w.document.open()
+    w.document.write(reportCardsHtml(cards, { institute: institute || {}, programme, logo: logoSrc(institute), credit: DESIGN_CREDIT, fonts: FONT_LINKS, printNow: PRINT_NOW, ...cardOpts })); w.document.close()
+  }
   const copy = async () => { try { await navigator.clipboard.writeText(studentMessage(st, sheet, name, noun)); setMsg?.('✅ Message copied — paste it into WhatsApp') } catch { setMsg?.('❌ The browser blocked copying') } }
   const print = () => {
     const w = window.open('', '_blank'); if (!w) return setMsg?.('❌ Allow pop-ups to print')
@@ -41,6 +62,17 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
   const W = 520, H = 130, pad = 26, xy = (t, i) => [pad + (pts.length > 1 ? (i / (pts.length - 1)) * (W - 2 * pad) : (W - 2 * pad) / 2), H - pad - (t.pct / 100) * (H - 2 * pad)]
   return (
     <>
+      <PremiumCard title="Report cards for parents" subtitle={`Every ${cardOpts.test} of a student on one A4 page, with space for the parent’s signature`}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select className="px-input" style={{ width: isMobile ? '100%' : 220 }} value={cardBatch} onChange={e => setCardBatch(e.target.value)} aria-label="Batch for report cards">
+            <option value="">All batches</option>
+            {batches.map(b => <option key={b} value={b}>{b}</option>)}
+          </select>
+          {seriesList.length > 1 && <select className="px-input" style={{ width: isMobile ? '100%' : 220 }} value={series} onChange={e => setCardSeries(e.target.value)} aria-label="Test series">{seriesList.map(x => <option key={x} value={x}>{x}</option>)}</select>}
+          <button type="button" className="px-btn gold" disabled={!roster || !stored} onClick={() => printCards((roster || []).filter(r => !cardBatch || r.batch === cardBatch))}>{!roster || !stored ? 'Loading…' : '🖨 Print report cards'}</button>
+          <span style={{ color: PX.sub, fontSize: 12.5 }}>One student only: choose them below, then “Report card”.</span>
+        </div>
+      </PremiumCard>
       <PremiumCard title="Student results" subtitle="One student’s complete record — every test, rank, subjects and progress">
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
           <input className="px-input" style={{ width: isMobile ? '100%' : 260 }} type="search" placeholder="🔍 Name, GCC or batch…" value={q} onChange={e => setQ(e.target.value)} aria-label="Find a student" />
@@ -77,7 +109,8 @@ export default function MissionSainikStudentResults({ institute, isMobile, setMs
             {s.subjects.map(x => <div key={x.label} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}><span style={{ width: 150, fontWeight: 700 }}>{x.label}</span><div style={{ flex: 1, height: 8, background: '#eef1f6', borderRadius: 99 }}><div style={{ width: `${Math.min(100, x.pct)}%`, height: 8, borderRadius: 99, background: tone(x.pct) }} /></div><b style={{ width: 48, textAlign: 'right', color: tone(x.pct) }}>{x.pct}%</b></div>)}
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-            <button type="button" className="px-btn gold" onClick={print}>🖨 Print record</button>
+            <button type="button" className="px-btn gold" onClick={() => printCards([st])}>🖨 Report card</button>
+            <button type="button" className="px-btn ghost" onClick={print}>🖨 Print record</button>
             <button type="button" className="px-btn ghost" onClick={copy}>📱 Copy parent message</button>
             <button type="button" className="px-hbtn" onClick={() => downloadCsv(`Mock_record_${st.name}.csv`.replace(/\s+/g, '_'), studentSheetCsv(st, sheet))}>⬇ CSV</button>
             <button type="button" style={chip(false)} onClick={() => { setPick(''); setQ('') }}>Choose another</button>
