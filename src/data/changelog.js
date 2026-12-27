@@ -5,7 +5,7 @@ export const CHANGELOG = [
   {
     date: '2026-12-27', title: 'Parent feedback form',
     items: [
-      { type: 'new', module: 'exams', text: 'Parents Portal → Feedback: parents rate teaching, progress, care and communication, write a message and can ask for a call. It arrives in Grievances under “Parent Feedback”. Report cards carry a QR code that opens the portal.' },
+      { type: 'new', module: 'exams', text: 'Parents Portal → Feedback: parents give one star rating, tick what their question is about, write it and can ask for a call. It arrives in Grievances under “Parent Feedback”, with a summary of what parents are asking. Report cards carry a QR code that opens the portal.' },
     ],
   },
   {
