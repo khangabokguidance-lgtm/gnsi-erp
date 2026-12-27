@@ -3,6 +3,24 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-27', title: 'Teachers to contact on report cards',
+    items: [
+      { type: 'new', module: 'exams', text: 'Student results → “Teachers to contact”: choose a teacher for each subject and a main contact, separately for Mission Sainik and Mission Foundation. Their names and phone numbers are printed on the report cards.' },
+    ],
+  },
+  {
+    date: '2026-12-27', title: 'Printed parent feedback form',
+    items: [
+      { type: 'new', module: 'exams', text: 'Student results → “Print feedback forms”: a one-page A4 form for each student (or a blank one) with the student’s photo, five ratings, the subject needing help, the parent’s suggestion and a call request.' },
+    ],
+  },
+  {
+    date: '2026-12-27', title: 'Parent feedback form',
+    items: [
+      { type: 'new', module: 'exams', text: 'Parents Portal → Feedback: parents give one star rating, tick what their question is about, write it and can ask for a call. It arrives in Grievances under “Parent Feedback”, with a summary of what parents are asking. Report cards carry a QR code that opens the portal.' },
+    ],
+  },
+  {
     date: '2026-12-27', title: 'PMT report cards for parents',
     items: [
       { type: 'new', module: 'exams', text: 'Mission Sainik and Mission Foundation → Student results → “Report cards for parents”: every PMT (Sainik) or Monday Test (Udaan and Pragati) of each student on one A4 page, with photo, how to score 250 out of 300 (Sainik) or areas of improvement (Udaan and Pragati), and space for the parent’s signature. Print one batch, all batches, or one student.' },

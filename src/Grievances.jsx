@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { getActiveStudents } from './studentQueries'
 import { supabase } from './supabase';
 import { receiptHeader, infoGrid, receiptSheet, receiptDocument, openReceiptWindow, esc } from './premiumReceipt';
+import { feedbackSummary } from './lib/parentFeedback';
 import { PremiumStyles, PremiumHero, PremiumCard, PIcon, PX } from './premiumUI';
 
 // ============================================================
@@ -26,6 +27,7 @@ const CATEGORIES = [
   'Communication',
   'Attendance Handling',
   'Discipline',
+  'Parent Feedback',
   'Other',
 ];
 
@@ -329,6 +331,38 @@ export default function Grievances({ currentStaff }) {
             {error}
           </div>
         )}
+
+        {(() => {
+          const f = feedbackSummary(grievances);
+          if (!f) return null;
+          const most = f.topics[0]?.n || 1;
+          return (
+            <PremiumCard title="What parents are asking" subtitle={`${f.total} feedback form${f.total === 1 ? '' : 's'} · ${f.calls} waiting for a call`}>
+              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1.4fr 1fr', gap: 20 }}>
+                <div>
+                  {f.topics.length === 0 && <div style={{ color: PX.sub, fontSize: 13 }}>No topics ticked yet.</div>}
+                  {f.topics.map((t) => (
+                    <div key={t.topic} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 6 }}>
+                      <span style={{ width: isMobile ? 130 : 220 }}>{t.topic}</span>
+                      <div style={{ flex: 1, height: 8, background: '#eef1f6', borderRadius: 99 }}><div style={{ width: `${(t.n / most) * 100}%`, height: 8, borderRadius: 99, background: PX.navy }} /></div>
+                      <b style={{ width: 28, textAlign: 'right' }}>{t.n}</b>
+                    </div>
+                  ))}
+                </div>
+                <div>
+                  {f.ratings.map((r) => (
+                    <div key={r.label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
+                      <span>{r.label}</span><b style={{ color: r.average != null && r.average < 3 ? PX.bad : PX.navy }}>{r.average == null ? '—' : `${r.average} / 5`}</b>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <button type="button" className="px-hbtn" style={{ marginTop: 8 }} onClick={() => setFilterCategory(filterCategory === 'Parent Feedback' ? 'All' : 'Parent Feedback')}>
+                {filterCategory === 'Parent Feedback' ? 'Show all records' : 'Read the feedback'}
+              </button>
+            </PremiumCard>
+          );
+        })()}
 
         {/* Filters */}
         <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>

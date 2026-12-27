@@ -8,6 +8,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { parentSupabase as supabase } from './parentSupabase';
 import './privateFiles';
 import ParentContactLogin from './ParentContactLogin';
+import ParentFeedbackTab from './ParentFeedbackTab';
 import { loadSystemSettings, useSystemSettings, getInstitute, razorpayEnabled } from './systemSettings';
 import { examKeyFor } from './examBatchKey'
 import { canonicalBatch } from './courseMap'
@@ -242,6 +243,7 @@ const TABS = [
   { id: 'gatepass',   label: '🎫 Gate Passes' },
   { id: 'visitors',   label: '📖 Visitor Book' },
   { id: 'purchases',  label: '🛒 Store Purchases' },
+  { id: 'feedback',   label: '💬 Feedback' },
   { id: 'grievance',  label: '📮 Raise a Concern' },
   { id: 'alerts',     label: '🔔 Alerts' },
   { id: 'site',       label: '🌐 More Info & Site' },
@@ -1600,6 +1602,9 @@ export default function ParentsPortal({ isOpen, onClose }) {
             {activeTab === 'purchases' && (
               <StorePurchasesTab student={student} />
             )}
+            {activeTab === 'feedback' && (
+              <ParentFeedbackTab key={student.id} studentId={student.id} studentName={student.name} />
+            )}
             {activeTab === 'grievance' && (
               <GrievanceTab
                 studentId={student.id}
@@ -1951,6 +1956,7 @@ const HOME_TILES = [
   { id: 'gatepass',   icon: '🎫', label: 'Gate Passes',   color: '#0e7490' },
   { id: 'visitors',   icon: '📖', label: 'Visitor Book',  color: '#9333ea' },
   { id: 'purchases',  icon: '🛒', label: 'Store Purchases', color: CYAN },
+  { id: 'feedback',   icon: '💬', label: 'Feedback',      color: '#16a34a' },
   { id: 'grievance',  icon: '📮', label: 'Raise a Concern', color: '#7c3aed' },
   { id: 'alerts',     icon: '🔔', label: 'Alerts',        color: '#f59e0b' },
 ];
