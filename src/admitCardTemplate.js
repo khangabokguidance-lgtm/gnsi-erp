@@ -112,7 +112,7 @@ export function generateHalfAdmitCardHTML(student, { examTypeName, date = '', ti
       <table class="info"><tbody>
         <tr>${cell('Candidate Name', esc(student.name || '—'), ' colspan="2"')}<td class="c" rowspan="3" style="width:22%;text-align:center;vertical-align:middle">${photoBox(student.photo)}</td></tr>
         <tr>${cell('Roll / GCC No.', `<span class="mono">GCC-${esc(roll)}</span>`)}${cell('Batch', esc(student.class_name || '—'))}</tr>
-        <tr>${cell('Course', esc(student.course || '—'))}${cell('Academic year', esc(year))}</tr>
+        <tr>${cell('Course', esc(student.course || '—'))}${student.admission_no && student.admission_no !== '--' ? cell('Admission No.', esc(student.admission_no)) : cell('Academic year', esc(year))}</tr>
       </tbody></table>
       <div class="ac-when">${when}</div>
       ${table}
