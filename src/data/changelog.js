@@ -3,6 +3,12 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-28', title: 'Photos on Foundation admit cards',
+    items: [
+      { type: 'new', module: 'exams', text: 'Mission Foundation → Admit cards prints each student’s photo on the card and lists the students who have no photo.' },
+    ],
+  },
+  {
     date: '2026-12-27', title: 'Mission Sainik: paper, key and marks faults',
     items: [
       { type: 'fixed', module: 'exams', text: 'OMR answer key: with several sets switched on for Pre Mock, Set A, B… now use that set’s own questions.' },

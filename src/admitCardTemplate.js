@@ -7,10 +7,15 @@
 import { receiptDocument, receiptSheet, receiptHeader, openReceiptWindow, esc } from './premiumReceipt'
 
 export const ADMIT_CARD_CSS = `
-  .ac-photo{width:100px;height:120px;border:1.5px dashed #94A3B8;border-radius:6px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#64748B;line-height:1.5}
+  .ac-photo{width:100px;height:120px;border:1.5px dashed #94A3B8;border-radius:6px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#64748B;line-height:1.5;overflow:hidden}
+  .ac-photo img{width:100%;height:100%;object-fit:cover}
   .ac-warn{margin-top:10px;border:1px solid #F3C9C4;background:#FDF0EE;color:#B42318;border-radius:6px;padding:6px 10px;font-size:10.5px;font-weight:700;text-align:center}
   .ac-sec{font-size:9.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#334155;margin:12px 0 5px}
 `;
+
+// the student's photo when there is one, else (or when it cannot be loaded) the box to stick one in
+const AFFIX = 'Affix passport size photo'
+const photoBox = src => `<div class="ac-photo" style="margin:0 auto">${src ? `<img src="${esc(src)}" alt="Photo" onerror="this.parentNode.textContent='${AFFIX}'">` : AFFIX}</div>`
 
 export function generateAdmitCardHTML(student, { examTypeName, examSchedule = [], institute, course }) {
   const scheduleRows = examSchedule
@@ -35,7 +40,7 @@ export function generateAdmitCardHTML(student, { examTypeName, examSchedule = []
         <div style="text-align:right"><div class="l">Academic year</div><div style="font-size:13px;font-weight:700;margin-top:2px">${esc(year)}</div></div>
       </div>
       <table class="info"><tbody>
-        <tr>${cell("Candidate Name", esc(student.name || "—"), ' colspan="3"')}<td class="c" rowspan="3" style="width:25%;text-align:center;vertical-align:middle"><div class="ac-photo" style="margin:0 auto">Affix<br/>passport<br/>size photo</div></td></tr>
+        <tr>${cell("Candidate Name", esc(student.name || "—"), ' colspan="3"')}<td class="c" rowspan="3" style="width:25%;text-align:center;vertical-align:middle">${photoBox(student.photo)}</td></tr>
         <tr>${cell("Roll / GCC No.", `<span class="mono">GCC-${esc(roll)}</span>`)}${cell("Admission No.", esc(student.admission_no && student.admission_no !== "--" ? student.admission_no : "—"), ' colspan="2"')}</tr>
         <tr>${cell("Course", esc(student.course || course || "—"))}${cell("Batch", esc(student.class_name || "—"), ' colspan="2"')}</tr>
       </tbody></table>
