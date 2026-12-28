@@ -1,10 +1,11 @@
 // MissionFoundationAdmit.jsx — admit cards for the Mission Foundation tests: pick the test, set the time and room, tick the students and print the cards
 // in the institute's standard admit card design. The schedule on each card lists the test's subjects with their full marks (the student's own class paper).
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { Avatar } from './MissionSainikUI'
 import { generateAdmitCardHTML, openAdmitCardPrintWindow } from './admitCardTemplate'
 import { papersForClass, maxMarks } from './missionFoundationData'
+import { withPhotoLinks } from './useSainikRoster'
 
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '—')
 
@@ -18,6 +19,16 @@ export default function MissionFoundationAdmit({ institute, setMsg, isMobile, to
   const batches = useMemo(() => [...new Set(students.map(s => s.batch).filter(Boolean))].sort(), [students])
   const shown = useMemo(() => students.filter(s => (!batch || s.batch === batch) && (!q.trim() || `${s.name} ${s.gcc} ${s.batch}`.toLowerCase().includes(q.trim().toLowerCase()))), [students, batch, q])
   const chosen = shown.filter(r => !off.has(r.id)), allOn = shown.length > 0 && shown.every(r => !off.has(r.id))
+  // photos are in private storage: fetch their viewing links before printing (the print window must open straight from the tap)
+  const [linked, setLinked] = useState(null)
+  useEffect(() => {
+    let live = true
+    withPhotoLinks(students).then(rows => { if (live) setLinked({ from: students, rows }) })
+    return () => { live = false }
+  }, [students])
+  const ready = linked?.from === students
+  const photoOf = useMemo(() => new Map((linked?.rows || []).map(s => [s.id, s.photo])), [linked])
+  const noPhoto = ready ? chosen.filter(r => !photoOf.get(r.id)) : []
   const toggle = id => setOff(o => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n })
   const toggleAll = () => setOff(o => { const n = new Set(o); shown.forEach(r => (allOn ? n.add(r.id) : n.delete(r.id))); return n })
   const chip = on => ({ padding: '6px 13px', borderRadius: 99, border: `1.5px solid ${on ? PX.navy : PX.line}`, background: on ? PX.navy : '#fff', color: on ? '#fff' : PX.navy, fontWeight: 800, fontSize: 12.5, cursor: 'pointer' })
@@ -30,7 +41,7 @@ export default function MissionFoundationAdmit({ institute, setMsg, isMobile, to
     const html = people.map(r => {
       const papers = papersForClass(allPapersByTest[test.id] || [], r.batch)
       const schedule = papers.map(p => ({ exam_date: test.test_date || '', subject: p.subject, shift: 'Morning', time, room, total_marks: maxMarks(p) }))
-      return generateAdmitCardHTML({ name: r.name, gcc_no: r.gcc, admission_no: '', course: 'Foundation', class_name: r.batch }, { examTypeName: title, examSchedule: schedule, institute, course: 'Foundation' })
+      return generateAdmitCardHTML({ name: r.name, gcc_no: r.gcc, admission_no: '', course: 'Foundation', class_name: r.batch, photo: photoOf.get(r.id) || '' }, { examTypeName: title, examSchedule: schedule, institute, course: 'Foundation' })
     })
     openAdmitCardPrintWindow(html, `Admit cards · ${title}`)
   }
@@ -45,9 +56,10 @@ export default function MissionFoundationAdmit({ institute, setMsg, isMobile, to
       </PremiumCard>
       <PremiumCard title="Students" subtitle={`${chosen.length} of ${shown.length} ticked`}
         right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="px-hbtn" disabled={!chosen.length} onClick={() => print(chosen.slice(0, 1))}>👁 Preview one</button>
-          <button type="button" className="px-btn gold" disabled={!chosen.length} onClick={() => print(chosen)}>🪪 Print {chosen.length} admit card{chosen.length === 1 ? '' : 's'}</button>
+          <button type="button" className="px-hbtn" disabled={!chosen.length || !ready} onClick={() => print(chosen.slice(0, 1))}>👁 Preview one</button>
+          <button type="button" className="px-btn gold" disabled={!chosen.length || !ready} onClick={() => print(chosen)}>{ready ? `🪪 Print ${chosen.length} admit card${chosen.length === 1 ? '' : 's'}` : 'Loading photos…'}</button>
         </span>}>
+        {noPhoto.length > 0 && <div role="status" style={{ padding: '9px 12px', borderRadius: 10, background: PX.warnBg, color: PX.warn, fontSize: 13.5, fontWeight: 700, marginBottom: 10 }}>⚠ {noPhoto.length} ticked student{noPhoto.length === 1 ? ' has' : 's have'} no photo: {noPhoto.slice(0, 8).map(r => r.name).join(', ')}{noPhoto.length > 8 ? '…' : ''}. Add the photo in Students, or stick one on the card.</div>}
         {batches.length > 1 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
           <button type="button" style={chip(!batch)} onClick={() => setBatch('')}>Every batch · {students.length}</button>
           {batches.map(b => <button key={b} type="button" style={chip(batch === b)} onClick={() => setBatch(batch === b ? '' : b)}>{b} · {students.filter(s => s.batch === b).length}</button>)}
@@ -61,7 +73,7 @@ export default function MissionFoundationAdmit({ institute, setMsg, isMobile, to
             {shown.map(r => (
               <label key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', border: `1px solid ${off.has(r.id) ? PX.line : '#bfe3cc'}`, borderRadius: 14, background: off.has(r.id) ? '#fff' : '#f3fbf6', cursor: 'pointer' }}>
                 <input type="checkbox" checked={!off.has(r.id)} onChange={() => toggle(r.id)} />
-                <Avatar name={r.name} size={36} staff={false} />
+                {photoOf.get(r.id) ? <img src={photoOf.get(r.id)} alt="" style={{ width: 36, height: 36, borderRadius: '50%', objectFit: 'cover', flex: '0 0 36px' }} /> : <Avatar name={r.name} size={36} staff={false} />}
                 <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block', fontSize: 13.5 }}>{r.name}</b><small style={{ color: PX.sub }}>{[r.gcc && 'GCC ' + r.gcc, r.batch].filter(Boolean).join(' · ')}</small></span>
               </label>))}
           </div>)}
