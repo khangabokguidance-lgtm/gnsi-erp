@@ -3,6 +3,12 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-28', title: 'Mission Sainik admit cards: two per page, with photos',
+    items: [
+      { type: 'improved', module: 'exams', text: 'Mission Sainik admit cards are now half an A4 sheet each, two to a page, with the student’s photo.' },
+    ],
+  },
+  {
     date: '2026-12-28', title: 'Foundation: full marks on Marks entry',
     items: [
       { type: 'new', module: 'exams', text: 'Mission Foundation → Marks entry: an admin can type each subject’s full marks there, without opening Schedule.' },
