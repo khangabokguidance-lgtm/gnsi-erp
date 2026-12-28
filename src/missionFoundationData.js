@@ -125,6 +125,15 @@ export function rankResults(rows, papers, all = null) {
 }
 
 // A marks entry is valid when it is empty, or a number from 0 to the paper's maximum.
+// Full marks typed as one number → the paper's pattern. The marks per question are kept when they divide it, else 1 each.
+// → { questions, marks_each }, or null when the number is not a whole number from 1 to 500.
+export function patternForFullMarks(paper, full) {
+  const n = Number(full)
+  if (!Number.isInteger(n) || n < 1 || n > 500) return null
+  const each = Number(paper?.marks_each) > 0 && Number.isInteger(n / Number(paper.marks_each)) ? Number(paper.marks_each) : 1
+  return { questions: n / each, marks_each: each }
+}
+
 export function markError(value, max) {
   if (value === '' || value === null || value === undefined) return ''
   const n = Number(value)
