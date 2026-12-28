@@ -71,3 +71,65 @@ export function openAdmitCardPrintWindow(cardHTMLArray, title = "Admit Cards") {
     printLabel: `🖨 Print ${cardHTMLArray.length > 1 ? `all (${cardHTMLArray.length}) admit cards` : "admit card"}`,
   }), { autoPrint: false });
 }
+
+// ── Half-A4 admit cards, two on every page (cut along the dashed line) ──
+// The subjects run across as columns, so date, time and room are written once. subjects: [{ subject, total_marks }]
+export const HALF_ADMIT_CSS = `
+  .ac2{justify-content:flex-start}
+  .ac-half{height:139.5mm;overflow:hidden;display:flex;flex-direction:column}
+  .ac-half+.ac-half{border-top:1.5px dashed #64748B}
+  .ac-half .top{padding:8px 18px 6px;gap:10px}
+  .ac-half .logo{width:40px;height:40px;border-radius:9px;font-size:15px}
+  .ac-half .name{font-size:16px}
+  .ac-half .tagline{font-size:8.5px;margin-top:1px}
+  .ac-half .contact{font-size:8.5px;line-height:1.45}
+  .ac-half .band{padding:4px 18px}
+  .ac-half .wrap{padding:7px 18px 6px}
+  .ac-half .info td.c{padding:8px 10px}
+  .ac-half .v{font-size:13.5px}
+  .ac-half .ac-photo{width:108px;height:130px}
+  .ac-half .items{margin-top:10px;table-layout:fixed}
+  .ac-half .items th{font-size:8.5px;letter-spacing:.04em;padding:7px 3px;text-align:center}
+  .ac-half .items td{font-size:14px;font-weight:700;padding:9px 3px;text-align:center}
+  .ac-when{display:flex;justify-content:space-between;gap:10px;margin-top:10px;font-size:12px;font-weight:700;color:#0B1E3D}
+  .ac-rules{margin-top:10px;border:1px solid #E6DCC3;background:#FFFCF4;border-radius:6px;padding:7px 10px;font-size:10.5px;line-height:1.5;color:#334155}
+  .ac-half .foot{padding-top:2px}
+  .ac-half .sig{min-width:130px}
+  .ac-half .sig .line{margin:22px 0 3px}
+`
+
+export function generateHalfAdmitCardHTML(student, { examTypeName, date = '', time = '', room = '', subjects = [], institute }) {
+  const roll = String(student.gcc_no || '').padStart(6, '0')
+  const year = institute?.academicYear || '2026-2027'
+  const exam = examTypeName || 'Examination'
+  const cell = (l, v, extra = '') => `<td class="c"${extra}><div class="l">${l}</div><div class="v">${v}</div></td>`
+  const total = subjects.every(s => Number(s.total_marks) > 0) ? subjects.reduce((a, s) => a + Number(s.total_marks), 0) : 0
+  const when = [['Date', date], ['Time', time], ['Room / Hall', room]].map(([l, v]) => `<span><span class="l">${l}</span> ${esc(v || '—')}</span>`).join('')
+  const table = subjects.length ? `<table class="items"><thead><tr>${subjects.map(s => `<th>${esc(s.subject || '—')}</th>`).join('')}<th>Total</th></tr></thead>
+    <tbody><tr>${subjects.map(s => `<td>${esc(s.total_marks || '—')}</td>`).join('')}<td>${total || '—'}</td></tr></tbody></table>` : ''
+  return `<div class="ac-half">${receiptHeader('ADMIT CARD', `${exam} · ${year}`)}
+    <div class="wrap">
+      <table class="info"><tbody>
+        <tr>${cell('Candidate Name', esc(student.name || '—'), ' colspan="2"')}<td class="c" rowspan="3" style="width:22%;text-align:center;vertical-align:middle">${photoBox(student.photo)}</td></tr>
+        <tr>${cell('Roll / GCC No.', `<span class="mono">GCC-${esc(roll)}</span>`)}${cell('Batch', esc(student.class_name || '—'))}</tr>
+        <tr>${cell('Course', esc(student.course || '—'))}${cell('Academic year', esc(year))}</tr>
+      </tbody></table>
+      <div class="ac-when">${when}</div>
+      ${table}
+      <div class="ac-rules"><b>Bring this admit card to the hall: entry is not permitted without it.</b> Report 15 minutes early. No mobile phones or electronic gadgets. Fill the OMR sheet with a blue or black ballpoint pen only.</div>
+      <div class="foot">
+        <div class="sig"><div class="line"></div><div class="l">Candidate's signature</div></div>
+        <div class="sig"><div class="line"></div><div class="l">Exam coordinator</div></div>
+        <div class="sig"><div class="line"></div><div class="l">Head of institute</div></div>
+      </div>
+    </div></div>`
+}
+
+export const halfAdmitPages = cards => cards.reduce((pages, c, i) => (i % 2 ? pages : [...pages, `<div class="sheet ac2">${c}${cards[i + 1] || ''}</div>`]), []).join('')
+
+export function openHalfAdmitCardsWindow(cards, title = 'Admit Cards') {
+  openReceiptWindow(title, receiptDocument(title, halfAdmitPages(cards), {
+    extraCss: ADMIT_CARD_CSS + HALF_ADMIT_CSS,
+    printLabel: `🖨 Print ${cards.length > 1 ? `all (${cards.length}) admit cards, 2 per page` : 'admit card'}`,
+  }), { autoPrint: false })
+}

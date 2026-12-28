@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PremiumCard, PX } from './premiumUI'
 import { Avatar } from './MissionSainikUI'
-import { generateAdmitCardHTML, openAdmitCardPrintWindow } from './admitCardTemplate'
+import { generateHalfAdmitCardHTML, openHalfAdmitCardsWindow } from './admitCardTemplate'
 import { papersForClass, maxMarks } from './missionFoundationData'
 import { withPhotoLinks } from './useSainikRoster'
 
@@ -40,14 +40,14 @@ export default function MissionFoundationAdmit({ institute, setMsg, isMobile, to
     const title = `Mission Foundation · ${test.title || 'Test ' + test.test_no}`
     const html = people.map(r => {
       const papers = papersForClass(allPapersByTest[test.id] || [], r.batch)
-      const schedule = papers.map(p => ({ exam_date: test.test_date || '', subject: p.subject, shift: 'Morning', time, room, total_marks: maxMarks(p) }))
-      return generateAdmitCardHTML({ name: r.name, gcc_no: r.gcc, admission_no: '', course: 'Foundation', class_name: r.batch, photo: photoOf.get(r.id) || '' }, { examTypeName: title, examSchedule: schedule, institute, course: 'Foundation' })
+      const subjects = papers.map(p => ({ subject: p.subject, total_marks: maxMarks(p) }))
+      return generateHalfAdmitCardHTML({ name: r.name, gcc_no: r.gcc, course: 'Foundation', class_name: r.batch, photo: photoOf.get(r.id) || '' }, { examTypeName: title, date: fmtDay(test.test_date), time, room, subjects, institute })
     })
-    openAdmitCardPrintWindow(html, `Admit cards · ${title}`)
+    openHalfAdmitCardsWindow(html, `Admit cards · ${title}`)
   }
   return (
     <>
-      <PremiumCard title="Admit cards" subtitle="Print admit cards for a Foundation test in the institute's standard admit card design.">
+      <PremiumCard title="Admit cards" subtitle="Print admit cards for a Foundation test: half an A4 sheet each, two to a page. Cut along the dashed line.">
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1.6fr 1fr 1fr', gap: 10 }}>
           <label style={lab}>Test<select className="px-input" value={test.id} onChange={e => { setTestId(e.target.value); setTime(list.find(t => t.id === e.target.value)?.start_time || time) }}>{list.map(t => <option key={t.id} value={t.id}>{t.title || 'Test ' + t.test_no} · {fmtDay(t.test_date)}</option>)}</select></label>
           <label style={lab}>Time<input className="px-input" value={time} onChange={e => setTime(e.target.value)} placeholder="e.g. 10:00 AM" /></label>

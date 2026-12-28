@@ -173,7 +173,7 @@ export const RECEIPT_CSS = `
   .btn{padding:10px 24px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;border:1px solid #0B1E3D}
   @page{size:A4 portrait;margin:8mm}
   @media print{html,body{margin:0;background:#fff;padding:0;display:block}.sheet{box-shadow:none;border:none;width:194mm;min-height:0;height:279mm;overflow:hidden;zoom:var(--fit,1);margin:0}.sheet+.sheet{break-before:page;margin-top:0}.btns{display:none}}
-  .sheet+.sheet{margin-top:18px}
+  @media screen{.sheet+.sheet{margin-top:18px}}
 `
 
 export const esc = escH
