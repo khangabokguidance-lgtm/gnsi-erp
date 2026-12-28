@@ -3,6 +3,12 @@
 // Add new entries at the TOP of the array when you ship something.
 export const CHANGELOG = [
   {
+    date: '2026-12-28', title: 'Foundation: full marks on Marks entry',
+    items: [
+      { type: 'new', module: 'exams', text: 'Mission Foundation → Marks entry: an admin can type each subject’s full marks there, without opening Schedule.' },
+    ],
+  },
+  {
     date: '2026-12-28', title: 'Admin: students who left',
     items: [
       { type: 'new', module: 'students', text: 'Admin → Students Left: tick the students who left, mark them Inactive or Dropout, free their hostel beds, and make them Active again if they return.' },

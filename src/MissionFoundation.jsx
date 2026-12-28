@@ -42,7 +42,7 @@ import { isMsDelegate, hasMsAdminRole } from './missionSainikData'
 import { buildTableDocx, downloadDocx } from './lib/missionSainikDocx'
 import {
   MISSION_NAME, BATCHES, applyClasses, settersOf, isSetter, papersForClass, copyForClass, SUBJECTS, DEFAULT_PANEL, PAPER_FLOW, TEST_FLOW, DEFAULT_PLAN, DEFAULT_TEST_MINUTES,
-  subjectByLabel, maxMarks, buildSchedule, foundationRoster, cleanTeacherName, shareTests, checkerFor, rankResults, markError, nameMatches, titled, safeUrl, focusTest, copyFormatPlan,
+  subjectByLabel, maxMarks, patternForFullMarks, buildSchedule, foundationRoster, cleanTeacherName, shareTests, checkerFor, rankResults, markError, nameMatches, titled, safeUrl, focusTest, copyFormatPlan,
 } from './missionFoundationData'
 
 const T_TESTS = 'mission_foundation_tests'
@@ -400,7 +400,7 @@ function MissionFoundationInner({ currentUser }) {
               {tab === 'mine' && <MineTab {...{ photoOf, papers, testById, me, isAdmin, allTeachers, savePaper, today, goMaker: id => { openWork(id); setTab('maker') } }} />}
               {tab === 'teachers' && <TeachersTab {...{ panel, panelFromDb, staffDir, tests, papersByTest, savePaper, isAdmin, me, load, flash }} />}
               {tab === 'teachers' && isAdmin && <MissionFoundationPaperAccess staffDir={staffDir} value={clearanceValue} putSetting={putClearance} delSetting={delClearance} />}
-              {tab === 'marks' && <MarksTab {...{ allPapersByTest, tests, papersByTest, me, flash, students, isAdmin, audit, initialTest: activeTest, onSaved: () => loadMarks(1) }} />}
+              {tab === 'marks' && <MarksTab {...{ savePaper, allPapersByTest, tests, papersByTest, me, flash, students, isAdmin, audit, initialTest: activeTest, onSaved: () => loadMarks(1) }} />}
               {tab === 'notices' && <MissionSainikNotices notices={notices} isAdmin={isAdmin} currentUser={currentUser} isMobile={isMobile} setMsg={m => flash(String(m).replace(/^[✅❌]\s*/, ''), /^❌/.test(String(m)))} />}
               {tab === 'arrange' && <MissionSainikArrange kinds={arrKinds} lastKey="gnsi_arrange_last_foundation" settings={arrSettings} putSetting={putArr} canEdit={isOps}
                 students={arrStudents}
@@ -933,7 +933,7 @@ const pickDefaultTest = (tests, today) => [...tests].reverse().find(t => t.test_
 
 const markKey = (sid, subj) => `${sid}|${subj}`
 
-function MarksTab({ allPapersByTest, tests, papersByTest, me, flash, students, isAdmin, audit, initialTest, onSaved }) {
+function MarksTab({ allPapersByTest, tests, papersByTest, me, flash, students, isAdmin, audit, initialTest, onSaved, savePaper }) {
   const isMobile = useIsMobile()
   const [testId, setTestId] = useState(initialTest || tests[0]?.id || '')
   const [batch, setBatch] = useState(BATCHES[0])     // a batch, or 'Both'
@@ -1006,6 +1006,20 @@ function MarksTab({ allPapersByTest, tests, papersByTest, me, flash, students, i
         </div>
         {single && list.length > 0 && <span style={{ alignSelf: 'center', fontSize: 13, color: filled === list.length ? PX.ok : PX.sub, fontWeight: 700 }}>{filled} / {list.length} entered</span>}
       </div>
+      {papers.length > 0 && (isAdmin ? (
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', padding: '0 18px 12px' }}>
+          <b style={{ fontSize: 13, alignSelf: 'center' }}>Full marks</b>
+          {papers.map(p => (
+            <label key={p.id} style={{ fontSize: 12, fontWeight: 700, color: PX.sub, display: 'grid', gap: 3 }}>{subjectByLabel(p.subject)?.short || p.subject}
+              <BlurField type="number" width={80} label={`${p.subject} full marks`} placeholder="?" value={maxMarks(p) || ''} onSave={v => {
+                const pattern = patternForFullMarks(p, v)
+                if (!pattern) return flash('Full marks must be a whole number from 1 to 500.', true)
+                savePaper(p.id, pattern)
+              }} />
+            </label>))}
+          <span style={{ fontSize: 12, color: PX.sub, alignSelf: 'center' }}>{batch !== 'Both' && papers.some(p => p.class_name) ? `${batch}’s own paper where it has one; otherwise the change applies to both batches.` : 'A shared paper’s full marks apply to both batches.'}</span>
+        </div>
+      ) : papers.some(p => !maxMarks(p)) && <div style={{ padding: '0 18px 12px', fontSize: 13, color: PX.warn, fontWeight: 700 }}>Full marks are not set (shown as “?”). Ask an admin to set them.</div>)}
       {!papers.length ? <div style={{ padding: 20, color: PX.sub }}>This test has no papers.</div>
         : students === null ? <div style={{ padding: 20, color: PX.sub }}>Loading students…</div>
         : !list.length ? <div style={{ padding: 20, color: PX.sub }}>No active students found in {batch}.</div> : single ? (
