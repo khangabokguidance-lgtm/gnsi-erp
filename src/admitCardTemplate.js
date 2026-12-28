@@ -20,7 +20,7 @@ const photoBox = src => `<div class="ac-photo" style="margin:0 auto">${src ? `<i
 export function generateAdmitCardHTML(student, { examTypeName, examSchedule = [], institute, course }) {
   const scheduleRows = examSchedule
     .filter(s => !s.course || s.course.toUpperCase() === (course || "").toUpperCase())
-    .sort((a, b) => a.exam_date > b.exam_date ? 1 : -1)
+    .sort((a, b) => String(a.exam_date || '').localeCompare(String(b.exam_date || '')))   // same day: keep the subjects' own order
     .map((s, i) => `<tr>
         <td>${i + 1}</td><td>${esc(s.exam_date || "—")}</td><td style="font-weight:700">${esc(s.subject || "—")}</td>
         <td>${esc(s.shift || "Morning")}</td><td>${esc(s.time || "—")}</td><td>${esc(s.room || "—")}</td>
