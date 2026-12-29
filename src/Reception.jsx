@@ -2188,6 +2188,7 @@ export default function ReceptionPage({ currentUser }) {
   const isGatePassIssuer = userRole === 'admin' || userRole === 'administrator' || userRole === 'superintendent' || userRole === 'hostel superintendent'
   const [activeTab,   setActiveTab]   = useState('Front Desk')
   const [search,      setSearch]      = useState('')
+  const [enqSource,   setEnqSource]   = useState('All')   // Enquiry tab: filter by where the enquiry came from (Walk-in, Phone Call, Website …)
   const [loading,     setLoading]     = useState(false)
   const [saving,      setSaving]      = useState(false)
   const [piView,      setPiView]      = useState('list')
@@ -2561,9 +2562,10 @@ export default function ReceptionPage({ currentUser }) {
     }
     const cols = searchCols[activeTab] || []
     const arr  = activeTab === 'Enquiry' ? enquiries : activeTab === 'Visitor Book' ? visitors : activeTab === 'Leave Application' ? leaveApps : activeTab === 'Gate Pass' ? gatePasses : activeTab === 'Complaint' ? complaints : parentItems
-    if (!q) return arr
-    return arr.filter(r => cols.some(c => String(r[c] || '').toLowerCase().includes(q)))
-  }, [activeTab, search, enquiries, visitors, leaveApps, gatePasses, parentItems, complaints])
+    const bySource = activeTab === 'Enquiry' && enqSource !== 'All' ? arr.filter(r => String(r.source || '').trim().toLowerCase() === enqSource.toLowerCase()) : arr
+    if (!q) return bySource
+    return bySource.filter(r => cols.some(c => String(r[c] || '').toLowerCase().includes(q)))
+  }, [activeTab, search, enqSource, enquiries, visitors, leaveApps, gatePasses, parentItems, complaints])
 
   const followUpDue  = enquiries.filter(e => e.follow_up_date === today() && e.status !== 'Converted' && e.status !== 'Closed').length
   const stillOutside = gatePasses.filter(g => g.status === 'Exited').length
@@ -2871,6 +2873,17 @@ export default function ReceptionPage({ currentUser }) {
                   { key: 'current_school', label: 'School' }, { key: 'counsellor', label: 'Counsellor' }, { key: 'quoted_annual_total', label: 'Quoted Total' },
                 ], 'Enquiries')}>📥 Excel</Btn>}
               />
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', padding: mob ? '10px 12px 0' : '12px 16px 0' }}>
+                <span style={{ fontSize: 10, fontWeight: 700, color: C.slate[400], textTransform: 'uppercase', letterSpacing: '.06em', fontFamily: font }}>Source:</span>
+                {['All', 'Walk-in', ...[...new Set(enquiries.map(e => String(e.source || '').trim()).filter(x => x && x.toLowerCase() !== 'walk-in'))].sort()].map(src => {
+                  const n = src === 'All' ? enquiries.length : enquiries.filter(e => String(e.source || '').trim().toLowerCase() === src.toLowerCase()).length
+                  const on = enqSource === src
+                  return <button key={src} type="button" onClick={() => setEnqSource(src)}
+                    style={{ padding: '5px 13px', borderRadius: 99, border: `0.5px solid ${on ? C.navy : C.slate[200]}`, background: on ? C.navy : 'white', color: on ? 'white' : C.slate[600], fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: font }}>
+                    {src === 'Walk-in' ? '🚶 ' : ''}{src} · {n}
+                  </button>
+                })}
+              </div>
               <RecordsTable loading={loading} rows={filteredRows} onDelete={id => handleDelete('reception_enquiries', id)}
                 columns={[
                   { key: 'enquiry_date',   label: 'Date',      render: r => fmtDate(r.enquiry_date) },
