@@ -27,10 +27,10 @@
 //     to the console for you to debug, but never surfaced in the UI, since
 //     a public page leaking schema details is free reconnaissance for an
 //     attacker.
-//   - Phone-number entry is a courtesy check only (warns on mismatch, never
-//     blocks) — it is NOT an authentication factor. Do not rely on it to
-//     gate anything sensitive; treat GCC number alone as effectively public
-//     (anyone who knows or guesses it can view that student's fee status).
+//   - The phone number is optional and only passed on to the payment link. It
+//     is not checked against the student record: treat the GCC number as
+//     effectively public (anyone who knows or guesses it can view that
+//     student's fee status).
 //
 // IMPORTANT — table choice: GNSI's real fee ledger lives in three tables —
 // adm_fee_collections (admission/dress/prospectus), adm_flat_fees (monthly
@@ -158,47 +158,19 @@ export default function PublicFeeLookup({ isOpen, onClose, upi, bank }) {
     lookupAttemptsRef.current += 1
     setLoading(true); setErrorMsg('')
     try {
-      const { data, error } = await supabase
-        // Reads from a narrow view (students_public_fee_view), not the
-        // base students table — see tighten-students-public-view.sql. The
-        // view exposes only the columns this component actually uses, so
-        // an anonymous visitor can never read anything beyond what's
-        // already shown in this modal, regardless of what else the real
-        // students table holds.
-        .from('students_public_fee_view')
-        .select('*')
-        .eq('gcc_no', cleanGcc)
-        .limit(1)
-        .maybeSingle()
+      // One student by GCC number, through a database function: the students
+      // table is private and a visitor cannot list it. No phone numbers come back.
+      const { data, error } = await supabase.rpc('public_student_by_gcc', { p_gcc: cleanGcc })
 
       if (error) {
         // Log the real error for us to debug — never show raw Postgres/
         // Supabase error text (column names, RLS policy names, etc.) to an
         // anonymous visitor; that's free schema reconnaissance for anyone
         // probing this public endpoint.
-        console.error('Public fee lookup — students query failed:', error)
+        console.error('Public fee lookup — student lookup failed:', error)
         throw error
       }
       if (!data) { setErrorMsg('No student found with that GCC / Student ID. Please check the number or contact the institute.'); setLoading(false); return }
-
-      // Light verification: if a phone was entered, it must match one of the
-      // stored guardian/parent phone fields (last 10 digits, so +91 prefixes
-      // don't cause a false mismatch). This is a courtesy check, not a
-      // security boundary — no fee is written from this page either way,
-      // and a mismatch never blocks continuing (see SECURITY NOTES above).
-      if (phone.trim()) {
-        const enteredDigits = phone.replace(/\D/g, '').slice(-10)
-        // Confirmed against the real students table schema: phone,
-        // parent_phone, parent_whatsapp are the only contact-number
-        // columns that exist. Earlier guessed names (guardian_phone,
-        // father_phone, mother_phone, guardian_mobile, mobile) do not
-        // exist on this table and must not be referenced here.
-        const candidates = [data.phone, data.parent_phone, data.parent_whatsapp]
-          .filter(Boolean).map((p) => String(p).replace(/\D/g, '').slice(-10))
-        if (enteredDigits && candidates.length && !candidates.includes(enteredDigits)) {
-          setErrorMsg('That phone number does not match our records for this student. You can still continue if you are sure the GCC number is correct.')
-        }
-      }
 
       let feeSummary
       try {
@@ -331,7 +303,7 @@ export default function PublicFeeLookup({ isOpen, onClose, upi, bank }) {
                 style={{ width: '100%', padding: '11px 14px', border: `1px solid ${C.border}`, borderRadius: 4, fontSize: '1rem', marginBottom: '1rem', outline: 'none' }}
               />
               <label style={{ display: 'block', fontWeight: 600, fontSize: '.78rem', textTransform: 'uppercase', letterSpacing: '.02em', color: C.slate, marginBottom: '.4rem' }}>
-                Guardian Phone (optional, for verification)
+                Guardian Phone (optional, for online payment)
               </label>
               <input
                 value={phone}
