@@ -271,7 +271,7 @@ function Bills({ entries, vendors, controlsReady, canWrite, who, reload }) {
   if (!controlsReady) return <NeedsMigration />
   const add = async ev => {
     ev.preventDefault(); if (!f.vendor_id || !(Number(f.amount) > 0)) { alert('Choose the vendor and enter the bill amount.'); return }
-    setBusy(true); const { error } = await supabase.from('accounts_vendor_bills').insert({ ...f, vendor_id: Number(f.vendor_id), amount: Number(f.amount), due_date: f.due_date || null, created_by: who }); setBusy(false)
+    setBusy(true); const { error } = await supabase.from('accounts_vendor_bills').insert({ ...f, vendor_id: f.vendor_id, amount: Number(f.amount), due_date: f.due_date || null, created_by: who }); setBusy(false)
     if (error) alert('Could not save: ' + error.message); else { setF({ ...f, bill_no: '', amount: '', description: '' }); load() }
   }
   const attach = async (b) => {
