@@ -531,3 +531,87 @@ export function planFramePage(lum, w, h, { dark = 170 } = {}) {
   }
   return { rows: out, found: out.length, columns }
 }
+
+// ───────────────────────── A FOUR-BOX PAGE (odd one out: four boxed figures per question, no question figure) ─────────────────────────
+// Odd-man-out chapters (Navodaya / Sainik guides) print every question as ONE row of four boxed figures with (1)–(4) captions under them,
+// usually two columns of such rows on a page. The four boxes often touch (one long ruled strip), so blank gaps can't separate them.
+// As in planBoxSeriesPage, every drawn frame is taken as one connected shape and a strip counts as as many boxes as it is times wider
+// than tall. Boxes that stand side by side (touching or a small gap apart) make a run; a run of exactly four is a question.
+// Pure: works on grayscale pixels. → { rows: [{ options: [box ×4], exact: true }], found, odd } in reading order (left column top to
+// bottom, then the next column). odd = runs of several boxes that are not four (not read).
+export function planFourBoxPage(lum, w, h, { dark = 170 } = {}) {
+  const seen = new Uint8Array(w * h), stack = new Int32Array(w * h), shapes = []
+  const minH = h * 0.035, maxH = h * 0.2
+  for (let start = 0; start < w * h; start++) {
+    if (seen[start] || lum[start] >= dark) continue
+    let top = 0, x0 = w, x1 = 0, y0 = h, y1 = 0
+    stack[top++] = start; seen[start] = 1
+    while (top) {
+      const i = stack[--top], x = i % w, y = (i - x) / w
+      if (x < x0) x0 = x
+      if (x > x1) x1 = x
+      if (y < y0) y0 = y
+      if (y > y1) y1 = y
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
+        const j = ny * w + nx
+        if (!seen[j] && lum[j] < dark) { seen[j] = 1; stack[top++] = j }
+      }
+    }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1
+    if (bh >= minH && bh <= maxH && bw >= bh * 0.8) shapes.push({ x0, x1: x1 + 1, y0, y1: y1 + 1 })
+  }
+  const inside = (a, b) => a !== b && a.x0 >= b.x0 && a.x1 <= b.x1 && a.y0 >= b.y0 && a.y1 <= b.y1
+  const frames = shapes.filter(a => !shapes.some(b => inside(a, b)))
+  // every frame → its boxes, cut at its full-height vertical borders (a strip of touching boxes has a border between every two boxes;
+  // figure strokes never run the whole height). A shape with no border on both sides is not a frame.
+  const boxes = []
+  for (const f of frames) {
+    const fh = f.y1 - f.y0, need = fh * 0.9, borders = []
+    for (let x = f.x0; x < f.x1; x++) {
+      let n = 0; for (let y = f.y0; y < f.y1; y++) if (lum[y * w + x] < dark) n++
+      if (n >= need) { const last = borders[borders.length - 1]; if (last && x - last[1] <= 2) last[1] = x; else borders.push([x, x]) }
+    }
+    if (borders.length < 2) continue
+    const parts = []
+    for (let k = 0; k + 1 < borders.length; k++) { const a = borders[k][0], b = borders[k + 1][1] + 1; if (b - a >= fh * 0.5) parts.push({ x0: a, x1: b, y0: f.y0, y1: f.y1 }) }
+    // a table (an answer key grid) has full-width rules across its cells; a figure box never does (its figure sits inside the border)
+    const ruled = b => { for (let y = b.y0 + Math.round(fh * 0.08); y < b.y1 - Math.round(fh * 0.08); y++) { let n = 0; for (let x = b.x0; x < b.x1; x++) if (lum[y * w + x] < dark) n++; if (n >= (b.x1 - b.x0) * 0.9) return true } return false }
+    if (parts.length && parts.length <= 4 && !parts.some(ruled)) boxes.push(...parts)
+  }
+  // runs: boxes on one line whose next box starts within a quarter of a box width of the last one's right edge
+  boxes.sort((a, b) => a.x0 - b.x0)
+  const used = new Uint8Array(boxes.length), runs = []
+  for (let i = 0; i < boxes.length; i++) {
+    if (used[i]) continue
+    const run = [boxes[i]]; used[i] = 1
+    for (let j = i + 1; j < boxes.length; j++) {
+      if (used[j]) continue
+      const last = run[run.length - 1], b = boxes[j], size = last.y1 - last.y0
+      const mid = (b.y0 + b.y1) / 2, lastMid = (last.y0 + last.y1) / 2
+      if (Math.abs(mid - lastMid) > size * 0.3 || Math.abs((b.y1 - b.y0) - size) > size * 0.3) continue
+      if (b.x0 - last.x1 > size * 0.25) break
+      if (b.x0 >= last.x1 - size * 0.2) { run.push(b); used[j] = 1 }
+    }
+    runs.push(run)
+  }
+  const pad = 2, grow = b => ({ x0: Math.max(0, b.x0 - pad), x1: Math.min(w, b.x1 + pad), y0: Math.max(0, b.y0 - pad), y1: Math.min(h, b.y1 + pad) })
+  let odd = 0
+  const rows = []
+  // a run of 8 or 12 is two or three questions side by side with a narrow gutter
+  const fours = runs.flatMap(run => (run.length > 4 && run.length % 4 === 0 ? Array.from({ length: run.length / 4 }, (_, k) => run.slice(k * 4, k * 4 + 4)) : [run]))
+  for (const run of fours) {
+    if (run.length !== 4) { if (run.length >= 2) odd++; continue }
+    const y0 = Math.min(...run.map(b => b.y0)), y1 = Math.max(...run.map(b => b.y1))   // one shared top and bottom: the options print the same size
+    rows.push({ x0: run[0].x0, x1: run[3].x1, y0, y1, options: run.map(b => grow({ ...b, y0, y1 })), exact: true })
+  }
+  // reading order: page columns (rows that overlap side to side), left to right; in each column top to bottom
+  const cols = []
+  for (const r of rows.sort((a, b) => a.x0 - b.x0)) {
+    const col = cols.find(c => r.x0 < c.x1 && r.x1 > c.x0)
+    if (col) { col.list.push(r); col.x0 = Math.min(col.x0, r.x0); col.x1 = Math.max(col.x1, r.x1) } else cols.push({ x0: r.x0, x1: r.x1, list: [r] })
+  }
+  const ordered = cols.sort((a, b) => a.x0 - b.x0).flatMap(c => c.list.sort((a, b) => a.y0 - b.y0)).map(r => ({ options: r.options, exact: true }))
+  return { rows: ordered, found: ordered.length, odd }
+}

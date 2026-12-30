@@ -4,7 +4,7 @@
 // text by the paper, so they line up and the options can be shuffled.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PX } from './premiumUI'
-import { planSplit, planPage, planSeriesPage, planFramePage, planStackedPage, detectFigurePage, figureIssues } from './lib/stripSplit'
+import { planSplit, planPage, planFourBoxPage, planSeriesPage, planFramePage, planStackedPage, detectFigurePage, figureIssues } from './lib/stripSplit'
 import { WORD_PICTURE, WORD_PICTURE_HELP } from './lib/figImage'
 import { planVennPage } from './lib/vennPage'
 
@@ -69,7 +69,10 @@ export async function splitPageAuto(file) {
     g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h)
     const px = g.getImageData(0, 0, w, h).data, lum = new Uint8Array(w * h)
     for (let i = 0; i < w * h; i++) lum[i] = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000
-    return planPage(lum, w, h).rows.map(r => ({ options: r.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)), checked: r.exact }))
+    // Boxed rows of four (odd-one-out pages, often two columns of them) are read box by box; anything else row by row.
+    const boxed = planFourBoxPage(lum, w, h)
+    const rows = boxed.found >= 2 && boxed.found > boxed.odd ? boxed.rows : planPage(lum, w, h).rows
+    return rows.map(r => ({ options: r.options.map(b => crop(img, toOriginal(b, scale), 260, 0.74)), checked: r.exact }))
   } finally { URL.revokeObjectURL(url) }
 }
 
