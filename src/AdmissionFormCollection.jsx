@@ -393,7 +393,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
 
         {/* Linked tests: Common Entrance Test (Navodaya, Sainik, RMS, Combined) + Foundation OOPT */}
         {[
-          { key: 'cet', icon: '🏆', title: 'Common Entrance Test', who: 'Navodaya 80 · Sainik 80 · RMS 20 = 180 seats (Combined sits it too)', id: examId, set: setExamId, ex: exam, fee: true },
+          { key: 'cet', icon: '🏆', title: 'Common Entrance Test', who: 'Navodaya 80 · Sainik 80 · RMS 20 = 180 seats (Combined counts under Sainik)', id: examId, set: setExamId, ex: exam, fee: true },
           { key: 'oopt', icon: '🤝', title: 'Foundation · One-to-One Personal Test', who: 'Foundation 60 seats · no written test', id: ooptId, set: setOoptId, ex: oopt },
         ].map(t => (
           <div className="fc-link" key={t.key}>

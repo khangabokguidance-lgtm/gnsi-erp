@@ -207,7 +207,7 @@ test('Common Entrance Test: one test, applicant picks the course; Foundation is 
 })
 
 test('Common Entrance Test admission: each course fills its own seats; application gets the right course', async () => {
-  const { allocateByCourse, candCourse } = await import('../src/lib/entranceSeats.js')
+  const { allocateByCourse, candCourse, seatCourse } = await import('../src/lib/entranceSeats.js')
   const { applicationFromCandidate } = await import('../src/lib/candidateToApplication.js')
   const mk = (id, course) => ({ id, qualified: true, decision: '', category: 'General', reg_details: { course } })
   const ranked = [mk(1, 'RMS'), mk(2, 'RMS'), mk(3, 'Sainik'), mk(4, 'Combined'), mk(5, '')]
@@ -215,7 +215,10 @@ test('Common Entrance Test admission: each course fills its own seats; applicati
   assert.equal(out[1].status, 'Admitted')
   assert.equal(out[2].status, 'Waitlist')
   assert.equal(out[3].status, 'Admitted')
-  assert.equal(out[4], undefined)
+  assert.deepEqual([out[4].status, out[4].waitlist], ['Waitlist', 1])   // Combined competes for the Sainik seats, on merit
+  assert.equal(allocateByCourse([mk(4, 'Combined'), mk(3, 'Sainik')], { seatsByCourse: { Sainik: 1 } })[4].status, 'Admitted')
+  assert.equal(seatCourse(mk(4, 'Combined')), 'Sainik')
+  assert.equal(candCourse(mk(4, 'Combined')), 'Combined')   // the recorded course is not changed
   assert.equal(out[5], undefined)
   assert.equal(candCourse({ reg_details: '{"course":"Navodaya"}' }), 'Navodaya')
   const cet = { exam_type: 'Common Entrance Test', course: null, exam_name: 'CET' }
