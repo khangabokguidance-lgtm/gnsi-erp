@@ -157,76 +157,109 @@ export function DailyReport({ rows, session }) {
 }
 
 // ── Class-wise ─────────────────────────────────────────────────────────────────────────────────────────────
-// stage(r) = step id, stepLabel(r) = its words, rollOf(r) = roll number or ''. onShow(cls) opens the Forms list for a class.
-export function ClassPanel({ rows, stage, stepLabel, rollOf, onShow, session }) {
+// stage(r) = step id, stepLabel(r) = its words, stepColor(r) = its colour, rollOf(r) = roll number or ''.
+// onShow(cls) opens the Forms list filtered to that class.
+const SEGS = [
+  ['Not back', c => c.taken, '#C08A1E'], ['Back', c => c.back - c.checked, '#1D4F91'], ['Checked', c => c.checked - c.roll, '#15803D'],
+  ['Roll no.', c => c.roll - c.admitted, '#6D28D9'], ['Admitted', c => c.admitted, '#0F766E'],
+]
+const clsNum = cls => (cls.match(/^Class (\d+)$/) || [])[1] || ''
+const initials = n => String(n || '').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase()
+export function ClassPanel({ rows, stage, stepLabel, stepColor, rollOf, onShow, session }) {
   const classes = useMemo(() => classSummary(rows, { classOf, stage, noClass: NO_CLASS }), [rows, stage])
-  const [open, setOpen] = useState(null)
+  const [pick, setPick] = useState(null)
+  const cur = classes.find(c => c.cls === pick) || classes.find(c => c.total) || null
   const tot = classes.reduce((t, c) => { for (const k of ['total', 'taken', 'back', 'checked', 'roll', 'admitted', 'cancelled', 'fee', 'boys', 'girls']) t[k] += c[k]; return t },
     { total: 0, taken: 0, back: 0, checked: 0, roll: 0, admitted: 0, cancelled: 0, fee: 0, boys: 0, girls: 0 })
-  const courses = c => Object.entries(c.courses).map(([k, n]) => `${k} ${n}`).join(' · ')
   const print = list => {
-    const th = h => `<th style="border:1px solid #999;padding:4px 6px;background:#eee;text-align:left">${h}</th>`
-    const td = v => `<td style="border:1px solid #bbb;padding:4px 6px">${esc(v)}</td>`
-    const body = list.map(c => `<div class="page"><h2 style="margin:0 0 4px">${esc(c.cls)} · Form Collection ${esc(session)}</h2>
-      <div style="margin-bottom:10px;color:#555">${c.total} form(s) · ${c.back} back · ${c.checked} checked · ${c.roll} roll no. · ${c.admitted} admitted · boys ${c.boys}, girls ${c.girls} · ${esc(courses(c))} · printed ${esc(fmtDate(today()))}</div>
-      <table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr>${['#', 'Form No', 'Student', 'Course', 'School', 'Father', 'Mobile', 'Step', 'Roll No'].map(th).join('')}</tr></thead>
+    const th = h => `<th style="border:1px solid #c9c2b1;padding:5px 7px;background:#f6efdc;text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.05em">${h}</th>`
+    const td = v => `<td style="border:1px solid #ddd5c4;padding:5px 7px">${esc(v)}</td>`
+    const body = list.map(c => `<div class="page"><div style="background:#132a4f;color:#fff;padding:12px 16px;border-bottom:3px solid #b8923a;display:flex;justify-content:space-between;align-items:center">
+      <div><div style="font:700 20px Georgia,serif">${esc(c.cls)}</div><div style="font-size:11px;opacity:.8">Form Collection ${esc(session)} · printed ${esc(fmtDate(today()))}</div></div>
+      <div style="text-align:right;font-size:11px">${c.total} forms · ${c.checked} checked · ${c.roll} roll no.<br>Boys ${c.boys} · Girls ${c.girls} · Fee ${esc(inr(c.fee))}</div></div>
+      <table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:10px"><thead><tr>${['#', 'Form No', 'Student', 'Course', 'School', 'Father', 'Mobile', 'Step', 'Roll No'].map(th).join('')}</tr></thead>
       <tbody>${c.students.map((r, i) => `<tr>${[i + 1, r.form_no, r.student_name, r.course, r.school, r.details?.father_name || '', r.phone, stepLabel(r), rollOf(r) || '—'].map(td).join('')}</tr>`).join('')}</tbody></table></div>`).join('')
     openPrint(`Forms by class ${session}`, body)
   }
+  if (!classes.length) return <div className="px-card"><div className="fc-empty"><div style={{ fontSize: 34 }}>🏫</div><b>No forms yet.</b><span>Classes appear here as forms are entered.</span></div></div>
   return (
-    <div className="px-card">
-      <div className="px-card-h"><div className="bar" /><div style={{ flex: 1 }}>
-        <div className="px-card-t">By class · class now studying</div>
-        <div className="px-card-s">{tot.total} forms in {classes.length} class{classes.length === 1 ? '' : 'es'}{tot.cancelled ? ` · ${tot.cancelled} cancelled not counted` : ''}. Tap a class to see its students.</div>
-      </div></div>
-      <div className="fc-row" style={{ padding: '0 16px 12px' }}>
-        <div style={{ flex: 1 }} />
-        <button type="button" className="px-btn ghost" onClick={() => print(classes.filter(c => c.total))} disabled={!tot.total}>🖨 Print every class</button>
+    <div className="fcx">
+      <div className="fcx-hero">
+        <div className="fcx-hero-t">
+          <div className="fcx-eye">Class by class · session {session}</div>
+          <div className="fcx-title">Where every class stands</div>
+          <div className="fcx-hsub">Class now studying, as written on the form.{tot.cancelled ? ` ${tot.cancelled} cancelled form${tot.cancelled === 1 ? '' : 's'} left out.` : ''}</div>
+        </div>
+        <div className="fcx-hstats">
+          {[['Classes', classes.filter(c => c.total).length], ['Forms', tot.total], ['Checked', tot.checked], ['Roll no.', tot.roll], ['Fee', inr(tot.fee)]].map(([l, v]) => <div key={l}><small>{l}</small><b>{v}</b></div>)}
+        </div>
+        <button type="button" className="px-hbtn gold" onClick={() => print(classes.filter(c => c.total))} disabled={!tot.total}>🖨 Print every class</button>
       </div>
-      {!classes.length ? <div className="fc-empty"><b>No forms yet.</b></div> : (
-        <div style={{ overflowX: 'auto' }}>
-          <table className="px-table fc-table">
-            <thead><tr>{['Class', 'Forms', 'Not back', 'Back', 'Checked', 'Roll no.', 'Admitted', 'Boys / girls', 'Courses', 'Fee', ''].map(h => <th key={h}>{h}</th>)}</tr></thead>
-            <tbody>
-              {classes.map(c => <ClassRows key={c.cls} c={c} open={open === c.cls} onToggle={() => setOpen(open === c.cls ? null : c.cls)} courses={courses(c)} stepLabel={stepLabel} rollOf={rollOf} onShow={onShow} onPrint={() => print([c])} />)}
-              <tr style={{ fontWeight: 800 }}>
-                <td>Total</td><td>{tot.total}</td><td>{tot.taken}</td><td>{tot.back}</td><td>{tot.checked}</td><td>{tot.roll}</td><td>{tot.admitted}</td><td>{tot.boys} / {tot.girls}</td><td /><td className="nw">{inr(tot.fee)}</td><td />
-              </tr>
-            </tbody>
-          </table>
+
+      <div className="fcx-grid">
+        {classes.map(c => {
+          const on = cur?.cls === c.cls, n = clsNum(c.cls)
+          return (
+            <button key={c.cls} type="button" className={'fcx-card' + (on ? ' on' : '') + (c.cls === NO_CLASS ? ' none' : '')} onClick={() => setPick(c.cls)} aria-pressed={on}>
+              <div className="fcx-card-h">
+                <span className="fcx-medal">{n || '?'}</span>
+                <div className="fcx-card-n"><b>{c.cls}</b><span>{Object.entries(c.courses).map(([k, v]) => `${k} ${v}`).join(' · ') || '—'}</span></div>
+                <div className="fcx-big"><strong>{c.total}</strong><small>forms</small></div>
+              </div>
+              <div className="fcx-bar" aria-hidden="true">
+                {SEGS.map(([l, f, col]) => { const v = f(c); return v > 0 ? <i key={l} style={{ flex: v, background: col }} title={`${l}: ${v}`} /> : null })}
+              </div>
+              <div className="fcx-legend">
+                {SEGS.map(([l, f, col]) => <span key={l}><em style={{ background: col }} />{l} <b>{f(c)}</b></span>)}
+              </div>
+              <div className="fcx-foot">
+                <span>👦 {c.boys} · 👧 {c.girls}</span>
+                {c.cancelled ? <span className="fcx-muted">{c.cancelled} cancelled</span> : null}
+                <span className="fcx-fee">{inr(c.fee)}</span>
+              </div>
+            </button>
+          )
+        })}
+      </div>
+
+      {cur && (
+        <div className="px-card fcx-detail">
+          <div className="fcx-detail-h">
+            <span className="fcx-medal lg">{clsNum(cur.cls) || '?'}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="px-eyebrow">Students</div>
+              <div className="fcx-detail-t">{cur.cls}</div>
+              <div className="fc-sub">{cur.total} form{cur.total === 1 ? '' : 's'} · A to Z{cur.online ? ` · ${cur.online} online` : ''}{cur.cls === NO_CLASS ? ' · fill the class in the form window (Student details → Class now studying)' : ''}</div>
+            </div>
+            <div className="fc-acts">
+              <button type="button" className="px-btn ghost" onClick={() => print([cur])}>🖨 Print list</button>
+              <button type="button" className="fc-act navy" style={{ height: 42 }} onClick={() => onShow(cur.cls)}>Open in Forms →</button>
+            </div>
+          </div>
+          {!cur.students.length ? <div className="fc-empty"><b>Only cancelled forms in this class.</b></div> : (
+            <div className="fcx-list">
+              {cur.students.map((r, i) => {
+                const col = stepColor(r) || PX.sub, roll = rollOf(r)
+                return (
+                  <div key={r.id} className="fcx-st">
+                    <span className="fcx-i">{i + 1}</span>
+                    <span className="fc-av" aria-hidden="true">{initials(r.student_name)}</span>
+                    <div className="fcx-st-m">
+                      <b>{r.student_name}</b>
+                      <span>{r.form_no}{r.online ? ' · online' : ''} · {r.school || 'school not filled'}{r.phone ? ` · ${r.phone}` : ''}</span>
+                    </div>
+                    <span className="fcx-chip">{r.course || '—'}</span>
+                    <span className="fc-pill" style={{ background: col + '16', color: col, borderColor: col + '40' }}>{stepLabel(r)}</span>
+                    <span className="fcx-roll">{roll ? <>Roll <b>{roll}</b></> : <span className="fc-faint">no roll</span>}</span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </div>
       )}
-      <div className="fc-sub" style={{ padding: '10px 16px 14px' }}>“Not filled” = forms with no class typed in. Fix them in the form window (Student details → Class now studying).</div>
     </div>
   )
-}
-function ClassRows({ c, open, onToggle, courses, stepLabel, rollOf, onShow, onPrint }) {
-  return <>
-    <tr style={{ cursor: 'pointer', background: open ? PX.goldBg : undefined }} onClick={onToggle}>
-      <td className="nw"><b>{open ? '▾' : '▸'} {c.cls}</b></td>
-      <td><b>{c.total}</b>{c.cancelled ? <div className="fc-sub">{c.cancelled} cancelled</div> : null}</td>
-      <td>{c.taken ? <span className="fc-wait">{c.taken}</span> : '—'}</td><td>{c.back}</td><td>{c.checked}</td><td>{c.roll}</td><td>{c.admitted || '—'}</td>
-      <td className="nw">{c.boys} / {c.girls}</td><td className="fc-sub">{courses}</td><td className="nw">{inr(c.fee)}</td>
-      <td className="nw" onClick={e => e.stopPropagation()}>
-        <div className="fc-acts">
-          <button type="button" className="fc-ico" title="Print this class" aria-label={`Print ${c.cls}`} onClick={onPrint}>🖨</button>
-          <button type="button" className="fc-act navy" onClick={() => onShow(c.cls)}>Open in Forms</button>
-        </div>
-      </td>
-    </tr>
-    {open && (
-      <tr><td colSpan={11} style={{ background: PX.tint }}>
-        {!c.students.length ? <span className="fc-sub">Only cancelled forms in this class.</span> : (
-          <table className="px-table" style={{ background: '#fff' }}>
-            <thead><tr>{['#', 'Form', 'Student', 'Course', 'School', 'Mobile', 'Step', 'Roll no.'].map(h => <th key={h}>{h}</th>)}</tr></thead>
-            <tbody>{c.students.map((r, i) => (
-              <tr key={r.id}><td>{i + 1}</td><td className="nw"><b>{r.form_no}</b>{r.online ? <div className="fc-online">ONLINE</div> : null}</td><td>{r.student_name}</td><td>{r.course}</td><td>{r.school || '—'}</td><td className="nw">{r.phone || '—'}</td><td>{stepLabel(r)}</td><td>{rollOf(r) || '—'}</td></tr>
-            ))}</tbody>
-          </table>
-        )}
-      </td></tr>
-    )}
-  </>
 }
 
 // ── Bulk actions ───────────────────────────────────────────────────────────────────────────────────────────

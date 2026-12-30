@@ -575,7 +575,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
           onSaved={reload} onSubmitted={markSubmitted} onRemind={r => sendWa(r, 'notreturned')} canRemind={canFollowUp}
           onRemindAll={list => startQueue(list.map(r => ({ r, kind: 'notreturned' })))} />}
         {view === 'daily' && <DailyReport rows={rows} session={session} />}
-        {view === 'classes' && <ClassPanel rows={rows} stage={stage} session={session} stepLabel={r => STAGE_LABEL[stage(r)]} rollOf={r => linkOf(r).c?.roll_number || ''}
+        {view === 'classes' && <ClassPanel rows={rows} stage={stage} session={session} stepLabel={r => STAGE_LABEL[stage(r)]} stepColor={r => STAGE_COLOR[stage(r)]} rollOf={r => linkOf(r).c?.roll_number || ''}
           onShow={cls => { setF({ ...NO_FILTERS, cls }); setView('forms') }} />}
 
         {view === 'forms' && <>

@@ -31,4 +31,59 @@ export const TOOLS_CSS = `
 .fc .fc-dup.soft{border-color:#f3dcae;background:${PX.warnBg};color:${PX.warn}}
 .fc-hist{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:${PX.ink}}
 .fc-hist ul{margin:3px 0 0;padding-left:16px;color:${PX.sub};font-size:12px}
+.fc .fcx-hero{position:relative;overflow:hidden;display:flex;flex-wrap:wrap;align-items:center;gap:18px;padding:20px 24px;border-radius:20px;margin-bottom:14px;color:#fff;
+  background:radial-gradient(80% 160% at 100% 0%,rgba(184,146,58,.32),transparent 55%),linear-gradient(135deg,${PX.navyDeep},${PX.navy} 55%,${PX.navy2});box-shadow:0 22px 44px -26px rgba(19,42,79,.7)}
+.fc .fcx-hero::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,transparent,${PX.gold},transparent)}
+.fc .fcx-hero-t{flex:1 1 260px;min-width:0}
+.fc .fcx-eye{font-size:10.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:${PX.goldLt}}
+.fc .fcx-title{font-family:${PX.serif};font-size:24px;font-weight:600;margin-top:3px}
+.fc .fcx-hsub{font-size:12px;color:rgba(255,255,255,.7);margin-top:3px}
+.fc .fcx-hstats{display:flex;gap:8px;flex-wrap:wrap}
+.fc .fcx-hstats div{display:flex;flex-direction:column;gap:2px;min-width:78px;padding:9px 13px;border-radius:13px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}
+.fc .fcx-hstats small{font-size:9.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.6)}
+.fc .fcx-hstats b{font-family:${PX.serif};font-size:20px;font-weight:600;color:#fff}
+.fc .fcx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-bottom:14px}
+.fc .fcx-card{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:11px;padding:16px 18px;border-radius:18px;background:#fff;border:1px solid ${PX.line};
+  box-shadow:0 14px 30px -26px rgba(19,42,79,.5);transition:transform .12s,border-color .12s,box-shadow .12s;font-family:${PX.sans};color:${PX.ink}}
+.fc .fcx-card:hover{transform:translateY(-2px);border-color:${PX.goldLine}}
+.fc .fcx-card.on{border-color:${PX.gold};box-shadow:0 0 0 3px rgba(184,146,58,.2),0 18px 34px -24px rgba(19,42,79,.6);background:linear-gradient(180deg,${PX.goldBg},#fff 45%)}
+.fc .fcx-card:focus-visible{outline:2px solid ${PX.gold};outline-offset:2px}
+.fc .fcx-card.none .fcx-medal{background:#f1ede3;color:${PX.faint};border-color:${PX.line2}}
+.fc .fcx-card-h{display:flex;align-items:center;gap:12px}
+.fc .fcx-medal{flex-shrink:0;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:600 20px/1 ${PX.serif};color:${PX.goldLt};
+  background:linear-gradient(160deg,${PX.navy2},${PX.navyDeep});border:2px solid ${PX.gold};box-shadow:0 6px 14px -6px rgba(19,42,79,.7)}
+.fc .fcx-medal.lg{width:54px;height:54px;font-size:24px}
+.fc .fcx-card-n{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.fc .fcx-card-n b{font-size:15px;font-weight:800}
+.fc .fcx-card-n span{font-size:11.5px;color:${PX.sub};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc .fcx-big{display:flex;flex-direction:column;align-items:flex-end}
+.fc .fcx-big strong{font-family:${PX.serif};font-size:30px;font-weight:600;line-height:1;color:${PX.navy}}
+.fc .fcx-big small{font-size:10.5px;color:${PX.faint};font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.fc .fcx-bar{display:flex;gap:2px;height:9px;border-radius:99px;overflow:hidden;background:#efeae0}
+.fc .fcx-bar i{display:block;height:100%;min-width:6px}
+.fc .fcx-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:${PX.sub}}
+.fc .fcx-legend span{display:inline-flex;align-items:center;gap:5px}
+.fc .fcx-legend em{width:8px;height:8px;border-radius:50%;display:inline-block}
+.fc .fcx-legend b{color:${PX.ink}}
+.fc .fcx-foot{display:flex;align-items:center;gap:10px;padding-top:10px;border-top:1px dashed ${PX.line};font-size:12px;color:${PX.ink2};font-weight:600}
+.fc .fcx-muted{color:${PX.faint};font-weight:600}
+.fc .fcx-fee{margin-left:auto;font-family:${PX.serif};font-size:16px;color:${PX.gold};font-weight:600}
+.fc .fcx-detail-h{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:16px 18px;border-bottom:1px solid ${PX.line};background:linear-gradient(90deg,${PX.goldBg},#fff 50%)}
+.fc .fcx-detail-t{font-family:${PX.serif};font-size:22px;font-weight:600;color:${PX.ink}}
+.fc .fcx-list{display:flex;flex-direction:column}
+.fc .fcx-st{display:flex;align-items:center;gap:12px;padding:11px 18px;border-top:1px solid ${PX.line};flex-wrap:wrap}
+.fc .fcx-st:first-child{border-top:0}
+.fc .fcx-st:hover{background:${PX.tint}}
+.fc .fcx-i{width:22px;text-align:right;font-size:11.5px;color:${PX.faint};font-weight:700;font-variant-numeric:tabular-nums}
+.fc .fcx-st-m{flex:1 1 240px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.fc .fcx-st-m b{font-size:13.5px;color:${PX.ink}}
+.fc .fcx-st-m span{font-size:11.5px;color:${PX.sub};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc .fcx-chip{padding:3px 10px;border-radius:99px;background:#eef2f9;color:${PX.navy};font-size:11.5px;font-weight:700;white-space:nowrap}
+.fc .fcx-roll{min-width:84px;text-align:right;font-size:12px;color:${PX.ink2};white-space:nowrap}
+@media (max-width:640px){
+  .fc .fcx-hero{padding:16px}
+  .fc .fcx-hero .px-hbtn{flex:1 1 100%}
+  .fc .fcx-grid{grid-template-columns:1fr}
+  .fc .fcx-roll{text-align:left;min-width:0}
+}
 `
