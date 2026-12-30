@@ -11,3 +11,18 @@ export async function printAdmitCard({ candidate, exam, photo, signature, slip =
   const qr = await QRCode.toDataURL(text, { margin: 0, width: 160, errorCorrectionLevel: 'M' }).catch(() => '')
   openPrint(`${slip ? 'Registration slip' : 'Admit card'} · ${candidate.application_no}`, admitCardHtml(candidate, exam, { photo, signature, qr, slip }), '', win)
 }
+
+// Many admit cards in one print window, one card per page (cards: [{ candidate, exam, photo, signature }]).
+// Same card as printAdmitCard; the fonts and card styles are sent once.
+export async function printAdmitCards(cards, title = 'Admit cards') {
+  const win = printWindow(`${cards.length} admit cards`)
+  if (!win) return
+  const pages = await Promise.all(cards.map(async ({ candidate, exam, photo, signature }) => {
+    const qr = await QRCode.toDataURL(hallTicketNo(exam.id, candidate.roll_number), { margin: 0, width: 160, errorCorrectionLevel: 'M' }).catch(() => '')
+    return admitCardHtml(candidate, exam, { photo, signature, qr })
+  }))
+  // Each card carries the shared <link>/<style> head: keep it on the first card only.
+  const head = pages[0]?.match(/^[\s\S]*?<\/style>/)?.[0] || ''
+  const body = pages.map((p, i) => (i && head && p.startsWith(head) ? p.slice(head.length) : p)).join('')
+  openPrint(title, body, '', win)
+}

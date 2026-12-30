@@ -116,3 +116,13 @@ export function reminderMessage(form, { links, exam, roll } = {}) {
 // the form is back, until the test is taken.
 const BEFORE_TEST = ['submitted', 'verified', 'roll', 'admit']
 export const canMessage = (form, stage) => !!form && form.status !== 'Cancelled' && BEFORE_TEST.includes(stage) && !!waNumber(form)
+
+// Follow-up for a form that was taken but has not come back yet.
+export function notReturnedMessage(form, { exam } = {}) {
+  const lines = ['Dear Parent,', '', `This is a reminder from GNSI about the entrance test form of ${who(form)}.`,
+    'We have not received the filled form yet. Please fill it in and bring it back to the office as soon as possible, with the photos and photocopies it asks for.']
+  if (exam) lines.push('', `The ${getsStudyLinks(form) ? 'Common Entrance Test' : 'One-to-One Personal Test (OOPT)'} ${testWhen(exam)}.`)
+  lines.push('', 'If you need help with the form, please call the office.', '', SIGN)
+  return lines.join('\n')
+}
+export const canFollowUp = form => !!form && !form.online && form.status === 'Taken' && !!waNumber(form)

@@ -10,8 +10,8 @@ import { isAdminRole } from './roles'
 import { createPortal } from 'react-dom'
 import { supabase } from './supabase'
 import { fetchAllPages } from './StudyMaterialBridge'
-import { safeWrite, fmtDate, resultByCandidate, eligibility, applicationNo, nextApplicationSeq, nextRoll, hallTicketNo } from './entranceCore'
-import { printAdmitCard } from './entranceAdmit'
+import { safeWrite, fmtDate, resultByCandidate, eligibility, applicationNo, nextApplicationSeq, nextRoll, hallTicketNo, PHOTO_BUCKET } from './entranceCore'
+import { printAdmitCard, printAdmitCards } from './entranceAdmit'
 import { openPrint } from './entrancePrint'
 import { downloadCSV } from './exportUtils'
 import { UPI_PAY } from './lib/upiPay'
@@ -24,7 +24,10 @@ import {
   FORM_GENDERS, FORM_CATEGORIES, HEARD_OPTIONS, FORM_DOCS, detailsForEdit, detailsDone, missingFields,
   paymentDone, FREE_MODE, isSubmitted, classOptions, fieldOptions, sortForms, SORTS,
 } from './lib/formCollection'
-import { FORM_LINKS_KEY, LINK_FIELDS, resolveLinks, cleanLinks, getsStudyLinks, submittedMessage, reminderMessage, waUrl, canMessage, STUDY_COURSES } from './lib/formWhatsApp'
+import { FORM_LINKS_KEY, LINK_FIELDS, resolveLinks, cleanLinks, getsStudyLinks, submittedMessage, reminderMessage, notReturnedMessage, canFollowUp, waUrl, canMessage, STUDY_COURSES } from './lib/formWhatsApp'
+import { findDuplicates, duplicatesFor, bulkPlan, skipSummary, admitPhotoPath, admitCardTargets, formPhotoPath } from './lib/formCollectionPlus'
+import { FollowUpPanel, DailyReport, BulkBar, WaQueue, FormHistory } from './FormCollectionTools'
+import { TOOLS_CSS, isMissingTable } from './formCollectionToolsCss'
 
 const NAVY = '#0E3266', NAVY2 = '#081F45', GOLD_LT = '#F2C14E', LINE = '#D9DEE8'
 const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN')
@@ -37,7 +40,7 @@ const btn = (kind = 'ghost') => ({
 const STAGE_LABEL = Object.fromEntries([...STEPS.map(s => [s.id, s.label]), ['cancelled', 'Cancelled']])
 const STAGE_COLOR = { taken: '#A16207', submitted: '#1D4F91', verified: '#15803D', roll: '#0E7490', admit: '#6D28D9', appeared: '#9333EA', marks: '#B45309', result: '#0F766E', admitted: '#15803D', cancelled: '#8A94A6' }
 
-const NO_FILTERS = { q: '', course: 'All', cls: 'All', status: 'All', stage: 'All', paid: 'All', from: '', to: '', gender: 'All', category: 'All', school: 'All', district: 'All', payMode: 'All', source: 'All', details: 'All' }
+const NO_FILTERS = { q: '', course: 'All', cls: 'All', status: 'All', stage: 'All', paid: 'All', from: '', to: '', gender: 'All', category: 'All', school: 'All', district: 'All', payMode: 'All', source: 'All', details: 'All', dupes: 'All' }
 const DATA_FILTERS = [['gender', 'Gender'], ['category', 'Category'], ['school', 'School'], ['district', 'District'], ['payMode', 'Paid by']]
 const dayAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('en-CA') }
 const initials = name => String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()
@@ -70,6 +73,11 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const [links, setLinks] = useState(() => resolveLinks(null))
   const [linksOpen, setLinksOpen] = useState(false)
   const [waPrompt, setWaPrompt] = useState(null)   // the form just marked submitted: offer the "form received" message
+  const [view, setView] = useState('forms')         // forms | followup | daily
+  const [picked, setPicked] = useState(() => new Set())   // ticked form ids (bulk actions)
+  const [notes, setNotes] = useState([])            // follow-up call notes (admission_form_followups)
+  const [notesMissing, setNotesMissing] = useState(false)
+  const [waQueue, setWaQueue] = useState(null)      // { items: [{ r, kind }], i }: WhatsApp messages sent one by one
   const isMobile = useIsMobile()
   const reload = () => setTick(t => t + 1)
   const flash = (ok, text) => { setMsg({ ok, text }); setTimeout(() => setMsg(m => (m?.text === text ? null : m)), 5000) }
@@ -97,7 +105,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const sendWa = (r, kind) => {
     const { c } = linkOf(r)
     const ex = testFor(r) || exams.find(e => String(e.id) === String(r.exam_id)) || null
-    const text = kind === 'reminder' ? reminderMessage(r, { links, exam: ex, roll: c?.roll_number }) : submittedMessage(r, { links, exam: ex, session })
+    const text = kind === 'reminder' ? reminderMessage(r, { links, exam: ex, roll: c?.roll_number }) : kind === 'notreturned' ? notReturnedMessage(r, { exam: ex }) : submittedMessage(r, { links, exam: ex, session })
     const url = waUrl(r, text)
     if (!url) return flash(false, `${r.form_no}: no WhatsApp or mobile number on this form.`)
     window.open(url, '_blank', 'noopener')
@@ -124,6 +132,13 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
         if (!/admission_forms|does not exist|schema cache/i.test(fr.error.message || '')) flash(false, 'Could not load forms: ' + fr.error.message)
         setForms([])
       } else { setMissingTable(false); setForms(fr.data || []) }
+      // Follow-up call notes of this session's forms (the table comes from a later SQL file: missing = notes hidden).
+      const formIds = (fr.data || []).map(r => r.id)
+      if (formIds.length) {
+        const nt = await fetchAllPages(() => supabase.from('admission_form_followups').select('*').in('form_id', formIds).order('id', { ascending: true }))
+        if (!live) return
+        setNotesMissing(!!nt.error && isMissingTable(nt.error)); setNotes(nt.error ? [] : nt.data || [])
+      } else setNotes([])
       setExams(ex.data || [])
       const ids = [...new Set([examId, ooptId, ...(fr.data || []).map(r => r.exam_id)].filter(Boolean).map(String))]
       if (!ids.length) { setCands([]); setResults([]); setCandsReady(true); return }
@@ -155,7 +170,13 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   // Paper forms + online entrance applications for the chosen test (read-only rows).
   const rows = useMemo(() => [...paperRows, ...onlineForms(cands, exam, paperRows, session), ...(oopt && oopt !== exam ? onlineForms(cands, oopt, paperRows, session) : [])], [paperRows, cands, exam, oopt, session])
   const onlineCount = rows.length - paperRows.length
-  const list = useMemo(() => sortForms(filterForms(rows, f, stage), sort), [rows, f, stage, sort])
+  const dupes = useMemo(() => findDuplicates(rows), [rows])
+  const dupCount = useMemo(() => [...dupes.values()].filter(l => l.some(x => x.strong)).length, [dupes])
+  const list = useMemo(() => {
+    const base = filterForms(rows, f, stage)
+    const want = f.dupes === 'Likely' ? (r => (dupes.get(r.id) || []).some(x => x.strong)) : f.dupes === 'Any' ? (r => dupes.has(r.id)) : null
+    return sortForms(want ? base.filter(want) : base, sort)
+  }, [rows, f, stage, sort, dupes])
   const counts = useMemo(() => formCounts(rows), [rows])
   const steps = useMemo(() => stepCounts(rows.map(stage).filter(s => s !== 'cancelled')), [rows, stage])
 
@@ -163,7 +184,13 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const save = async input => {
     const v = validateForm({ ...input, session }, rows)
     if (!v.ok) return v.errors.join(' ')
-    if (v.warnings.length && !window.confirm(v.warnings.join('\n') + '\n\nSave anyway?')) return 'Not saved.'
+    const prevRow = input.id ? rows.find(x => x.id === input.id) : null
+    // Warn about a child already entered, only when this is a new form or the warning is new for it.
+    const dupNow = duplicatesFor({ ...v.row, id: input.id }, rows)
+    const dupBefore = prevRow ? duplicatesFor(prevRow, rows) : []
+    const dupNew = dupNow.filter(x => !dupBefore.includes(x))
+    const warns = [...v.warnings, ...(dupNew.length ? ['This child may already have a form:', ...dupNew.map(x => '• ' + x)] : [])]
+    if (warns.length && !window.confirm(warns.join('\n') + '\n\nSave anyway?')) return 'Not saved.'
     setBusy('save')
     const payload = { ...v.row, updated_at: new Date().toISOString() }
     const q = input.id
@@ -253,19 +280,88 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     } catch (e) { flash(false, `${done} done, then stopped: ${e.message}`) } finally { setBusy(''); reload() }
   }
 
-  // Step 5: issue (if allowed) and print the admit card with the Entrance module's own card.
+  // Step 5: issue (if allowed) and print admit cards with the Entrance module's own card, with the student's photo
+  // (the candidate's own photo, else the photo taken for the paper form). One form, or many in one print window.
+  const signPhotos = async paths => {
+    const out = {}, todo = []
+    for (const p of new Set(paths.filter(Boolean))) (/^(https?:|data:|blob:)/.test(p) ? (out[p] = p) : todo.push(p))
+    for (let i = 0; i < todo.length; i += 100) {
+      const part = todo.slice(i, i + 100)
+      const { data } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(part, 3600)
+      ;(data || []).forEach((d, j) => { if (d?.signedUrl) out[part[j]] = d.signedUrl })
+    }
+    return out
+  }
+  // Issue the hall ticket of every candidate still "Registered" that may get one; returns the cards that may print.
+  const issueCards = async targets => {
+    const ok = [], refused = []
+    for (const t of targets) {
+      const ex = exams.find(e => String(e.id) === String(t.c.exam_id))
+      if (!ex) { refused.push(`${t.r.form_no}: test not found`); continue }
+      if (t.c.status === 'Registered') {
+        const el = eligibility(t.c, ex)
+        if (!el.ok) { refused.push(`${t.r.form_no}: ${el.reasons.join(', ')}`); continue }
+        if (!canWrite) { refused.push(`${t.r.form_no}: not issued yet`); continue }
+        const { error } = await safeWrite('entrance_candidates', 'update', { status: 'Hall Ticket Issued' }, { id: t.c.id })
+        if (error) { refused.push(`${t.r.form_no}: ${error.message}`); continue }
+      }
+      ok.push({ ...t, ex, cand: { ...t.c, status: t.c.status === 'Registered' ? 'Hall Ticket Issued' : t.c.status } })
+    }
+    return { ok, refused }
+  }
   const admitCard = async r => {
     const { c } = linkOf(r)
-    const ex = exams.find(e => String(e.id) === String(r.exam_id))
-    if (!c || !ex) return flash(false, 'This form has no roll number yet.')
-    if (c.status === 'Registered') {
-      const el = eligibility(c, ex)
-      if (!el.ok) return flash(false, `Admit card not issued: ${el.reasons.join(', ')}. Fix this in Entrance → Applications.`)
-      const { error } = await safeWrite('entrance_candidates', 'update', { status: 'Hall Ticket Issued' }, { id: c.id })
-      if (error) return flash(false, error.message)
-      reload()
+    if (!c) return flash(false, 'This form has no roll number yet.')
+    const { ok, refused } = await issueCards([{ r, c }])
+    if (!ok.length) return flash(false, `Admit card not issued: ${refused.join('; ').replace(/^[^:]+: /, '')}. Fix this in Entrance → Applications.`)
+    if (c.status === 'Registered') reload()
+    const path = admitPhotoPath(r, c)
+    const photos = await signPhotos([path])
+    printAdmitCard({ candidate: ok[0].cand, exam: ok[0].ex, photo: photos[path] || '', signature: '' })
+  }
+  const printAllAdmitCards = async forRows => {
+    const targets = admitCardTargets(forRows, linkOf)
+    if (!targets.length) return flash(false, 'None of these forms has a roll number yet.')
+    if (targets.length > 1 && !window.confirm(`Print ${targets.length} admit cards, one per page, with photos?\n\nCards not issued yet are issued now if the form is checked and the fee is settled.`)) return
+    setBusy('admit')
+    try {
+      const { ok, refused } = await issueCards(targets)
+      if (ok.length < targets.length || targets.some(t => t.c.status === 'Registered')) reload()
+      if (!ok.length) return flash(false, `No admit card could be printed: ${refused.slice(0, 5).join('; ')}${refused.length > 5 ? '…' : ''}`)
+      const photos = await signPhotos(ok.map(t => admitPhotoPath(t.r, t.c)))
+      const noPhoto = ok.filter(t => !photos[admitPhotoPath(t.r, t.c)]).length
+      await printAdmitCards(ok.map(t => ({ candidate: t.cand, exam: t.ex, photo: photos[admitPhotoPath(t.r, t.c)] || '', signature: '' })), `Admit cards · ${ok.length}`)
+      flash(!refused.length, `${ok.length} admit card${ok.length === 1 ? '' : 's'} sent to print${noPhoto ? ` (${noPhoto} without a photo: add it in the form)` : ''}.${refused.length ? ` Not printed: ${refused.slice(0, 5).join('; ')}${refused.length > 5 ? '…' : ''}` : ''}`)
+    } finally { setBusy('') }
+  }
+
+  // ── bulk actions on the ticked forms ────────────────────────────────────────────────────────────────────
+  const toggle = id => setPicked(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const pickedRows = rows.filter(r => picked.has(r.id))
+  const startQueue = items => { if (items.length) setWaQueue({ items, i: 0 }) }
+  const runBulk = async action => {
+    const { todo, skip } = bulkPlan(action, pickedRows, {
+      ready: readyFor, hasRoll, todayIso: today(),
+      canMessage: r => canMessage(r, stage(r)) || canFollowUp(r),
+    })
+    const skipped = skip.length ? ` Skipped ${skip.length}: ${skipSummary(skip)}.` : ''
+    if (!todo.length) return flash(false, `Nothing to do for the ${pickedRows.length} ticked form(s).${skipped}`)
+    if (action === 'csv') return downloadCSV(exportRows(todo, r => { const { c, res } = linkOf(r); return { stage: STAGE_LABEL[stage(r)], application_no: c?.application_no, roll: c?.roll_number, marks: res?.total_marks, rank: res?.overall_rank, result: res?.result_status } }), `GNSI-forms-ticked-${session}-${today()}.csv`, EXPORT_COLUMNS)
+    if (action === 'admit') return printAllAdmitCards(todo)
+    if (action === 'roll') return giveRoll(todo)
+    if (action === 'remind') return startQueue(todo.map(r => ({ r, kind: canFollowUp(r) ? 'notreturned' : stage(r) === 'submitted' ? 'received' : 'reminder' })))
+    const change = { submitted: () => ({ status: 'Submitted', received_on: today() }), verified: r => ({ status: 'Verified', received_on: r.received_on || today() }), cancel: () => ({ status: 'Cancelled' }) }[action]
+    const word = { submitted: 'marked submitted', verified: 'marked checked', cancel: 'cancelled' }[action]
+    if (!window.confirm(`${todo.length} form(s) will be ${word}.${skipped}\n\nGo ahead?`)) return
+    setBusy('bulk')
+    let done = 0, failed = ''
+    for (const r of todo) {
+      const { error } = await supabase.from('admission_forms').update({ ...change(r), updated_at: new Date().toISOString() }).eq('id', r.id)
+      if (error) { failed = error.message; break }
+      done++
     }
-    printAdmitCard({ candidate: { ...c, status: c.status === 'Registered' ? 'Hall Ticket Issued' : c.status }, exam: ex, photo: '', signature: '' })
+    setBusy(''); setPicked(new Set()); reload()
+    flash(!failed, `${done} form(s) ${word}.${failed ? ` Stopped: ${failed}` : ''}${skipped}`)
   }
 
   const printRegister = () => {
@@ -282,9 +378,9 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   }), `GNSI-forms-${session}-${today()}.csv`, EXPORT_COLUMNS)
 
   // ── render ──────────────────────────────────────────────────────────────────
-  if (!forms) return <div className="px-root fc"><PremiumStyles /><style>{FC_CSS}</style><div className="px-wrap"><div className="fc-skel" /><div className="fc-skel short" /></div></div>
+  if (!forms) return <div className="px-root fc"><PremiumStyles /><style>{FC_CSS + TOOLS_CSS}</style><div className="px-wrap"><div className="fc-skel" /><div className="fc-skel short" /></div></div>
   if (missingTable) return (
-    <div className="px-root fc"><PremiumStyles /><style>{FC_CSS}</style>
+    <div className="px-root fc"><PremiumStyles /><style>{FC_CSS + TOOLS_CSS}</style>
       <div className="px-wrap"><PremiumCard title="One-time database step needed">
         <p style={{ fontSize: 13.5, color: PX.sub, lineHeight: 1.6, margin: 0 }}>Form Collection keeps its records in a new table. An admin must open the Supabase SQL editor and run the file <code>supabase/migrations/20270118_admission_form_collection.sql</code> once. Then reload this page.</p>
       </PremiumCard></div>
@@ -306,6 +402,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     ...DATA_FILTERS.map(([k, label]) => f[k] !== 'All' && [k, `${label}: ${dataOptions[k].find(o => o.value === f[k])?.label || f[k]}`]),
     f.source !== 'All' && ['source', `${f.source} forms`],
     f.details !== 'All' && ['details', `Details: ${f.details}`],
+    f.dupes !== 'All' && ['dupes', f.dupes === 'Likely' ? 'Likely duplicates' : 'Any duplicate warning'],
     f.from && ['from', `From ${fmtDate(f.from)}`],
     f.to && ['to', `To ${fmtDate(f.to)}`],
   ].filter(Boolean)
@@ -316,6 +413,16 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const setStage = id => setF(x => ({ ...x, stage: x.stage === id ? 'All' : id }))
   const newForm = () => setEditing({ ...EMPTY, form_no: nextFormNo(paperRows), taken_on: today() })
   const totalSeats = FORM_COURSES.reduce((n, c) => n + (c.seats || 0), 0)
+  const admitN = list.filter(r => r.status !== 'Cancelled' && linkOf(r).c).length
+  const allPicked = list.length > 0 && list.every(r => picked.has(r.id))
+  const pickAll = () => setPicked(p => { const n = new Set(p); if (allPicked) list.forEach(r => n.delete(r.id)); else list.forEach(r => n.add(r.id)); return n })
+  // "Looks like F-012": the other form(s) this child may already have.
+  const dupBadge = r => {
+    const d = dupes.get(r.id)
+    if (!d?.length) return null
+    const strong = d.filter(x => x.strong), show = strong.length ? strong : d
+    return <div className={'fc-dup' + (strong.length ? '' : ' soft')} title={show.map(x => `${x.form_no} ${x.student_name}: ${x.why}`).join('\n')}>⚠ {strong.length ? 'Same child as' : 'Same phone as'} {show.map(x => x.form_no).slice(0, 2).join(', ')}{show.length > 2 ? ` +${show.length - 2}` : ''}</div>
+  }
 
   // The main next action of a row (one big button) + small extra actions.
   const rowActions = (r, c) => {
@@ -349,7 +456,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
 
   return (
     <div className="px-root fc">
-      <PremiumStyles /><style>{FC_CSS}</style>
+      <PremiumStyles /><style>{FC_CSS + TOOLS_CSS}</style>
       <div className="px-wrap">
         <PremiumHero isMobile={isMobile}
           eyebrow={`Admissions · ${FORM_BATCH_LABEL}`}
@@ -381,6 +488,15 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
               <button type="button" className="fc-act green" onClick={() => sendWa(waPrompt, 'received')}>Send on WhatsApp</button>
               <button type="button" className="fc-act" style={{ background: "#fff", color: NAVY, border: `1px solid ${LINE}` }} onClick={() => setWaPrompt(null)}>Not now</button>
             </span>
+          </div>
+        )}
+        <WaQueue queue={waQueue}
+          onSend={() => { const cur = waQueue.items[waQueue.i]; sendWa(cur.r, cur.kind); setWaQueue(q => ({ ...q, i: q.i + 1 })) }}
+          onSkip={() => setWaQueue(q => ({ ...q, i: q.i + 1 }))} onStop={() => setWaQueue(null)} />
+        {dupCount > 0 && f.dupes === 'All' && (
+          <div className="fc-note bad fc-wa-prompt" role="status">
+            <span>⚠ {dupCount} form{dupCount === 1 ? '' : 's'} look{dupCount === 1 ? 's' : ''} like the same child entered twice (same name with the same phone, date of birth or father). Cancel the extra form to keep the counts right.</span>
+            <button type="button" className="fc-act navy" onClick={() => { setView('forms'); setF(x => ({ ...x, dupes: 'Likely' })) }}>Show them</button>
           </div>
         )}
         <div className="fc-wa-links">
@@ -449,6 +565,19 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
           })}
         </div>
 
+        <div className="fc-views" role="group" aria-label="Show">
+          {[['forms', '🗂 Forms', rows.length], ['followup', '📞 Follow-up', paperRows.filter(r => r.status === 'Taken').length], ['daily', '💰 Daily collection', null]].map(([k, l, n]) => (
+            <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}>{l}{n ? <em>{n}</em> : null}</button>
+          ))}
+        </div>
+
+        {view === 'followup' && <FollowUpPanel rows={paperRows} notes={notes} notesMissing={notesMissing} canWrite={canWrite} user={user} isMobile={isMobile}
+          onSaved={reload} onSubmitted={markSubmitted} onRemind={r => sendWa(r, 'notreturned')} canRemind={canFollowUp}
+          onRemindAll={list => startQueue(list.map(r => ({ r, kind: 'notreturned' })))} />}
+        {view === 'daily' && <DailyReport rows={rows} session={session} />}
+
+        {view === 'forms' && <>
+        <BulkBar count={pickedRows.length} canWrite={canWrite} canExport={canExport} busy={busy} onAction={runBulk} onClear={() => setPicked(new Set())} />
         {/* Toolbar */}
         <div className="fc-tools">
           <div className="fc-row">
@@ -469,6 +598,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
                 <label>Status<select className="px-input" value={f.status} onChange={pick('status')}><option value="All">All statuses</option>{FORM_STATUSES.map(x => <option key={x}>{x}</option>)}</select></label>
                 <label>Source<select className="px-input" value={f.source} onChange={pick('source')}><option value="All">Paper and online</option><option value="Paper">Paper</option><option value="Online">Online</option></select></label>
                 <label>Details typed in<select className="px-input" value={f.details} onChange={pick('details')}><option value="All">All</option><option value="Complete">All fields filled</option><option value="Missing">Fields missing (paper)</option></select></label>
+                <label>Duplicates<select className="px-input" value={f.dupes} onChange={pick('dupes')}><option value="All">All</option><option value="Likely">Likely the same child</option><option value="Any">Any warning (also same phone)</option></select></label>
               </fieldset>
               <fieldset><legend>Payment and date taken</legend>
                 <label>Fee<select className="px-input" value={f.paid} onChange={pick('paid')}><option value="All">All</option><option>Paid</option><option>Not paid</option></select></label>
@@ -485,6 +615,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
             <select className="px-input fc-f" value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort by">{SORTS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</select>
             <div style={{ flex: 1 }} />
             {canWrite && waitingRoll > 0 && <button type="button" disabled={!!busy} className="px-btn fc-green" onClick={() => giveRoll(paperRows)}>{busy === 'roll' ? 'Giving…' : `Give roll numbers (${waitingRoll})`}</button>}
+            {admitN > 0 && <button type="button" disabled={!!busy} className="px-btn fc-gold" onClick={() => printAllAdmitCards(list)} title="Print the admit cards of the forms shown, one per page, with photos">{busy === 'admit' ? 'Preparing…' : `🎫 Admit cards (${admitN})`}</button>}
             {canExport && <button type="button" className="px-btn ghost" onClick={doExport} disabled={!list.length}>⬇ CSV</button>}
             <button type="button" className="px-btn ghost" onClick={printRegister} disabled={!list.length}>🖨 Print</button>
           </div>
@@ -508,14 +639,15 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
             </div>
           ) : isMobile ? (
             <div className="fc-cards">
+              <label className="fc-sub" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" className="fc-tick" checked={allPicked} onChange={pickAll} /> Tick every form shown</label>
               {list.map(r => {
                 const { c, res } = linkOf(r), st = stage(r)
                 return (
                   <div key={r.id} className="fc-card" style={{ opacity: r.status === 'Cancelled' ? .55 : 1 }}>
-                    <div className="fc-card-top"><span className="fc-no">{r.form_no}{r.online && <em>ONLINE</em>}</span>{pill(st)}</div>
+                    <div className="fc-card-top"><label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" className="fc-tick" checked={picked.has(r.id)} onChange={() => toggle(r.id)} aria-label={`Tick ${r.form_no}`} /><span className="fc-no">{r.form_no}{r.online && <em>ONLINE</em>}</span></label>{pill(st)}</div>
                     <div className="fc-name">{r.student_name}</div>
                     <div className="fc-sub">{[r.course, r.current_class, r.school].filter(Boolean).join(' · ')}</div>
-                    <div>{detBadge(r)}</div>
+                    <div>{detBadge(r)}{dupBadge(r)}</div>
                     <div className="fc-card-facts">
                       <span>Taken <b>{fmtDate(r.taken_on)}</b></span>
                       <span>Back {r.received_on ? <b>{fmtDate(r.received_on)}</b> : <b className="fc-wait">not yet</b>}</span>
@@ -532,14 +664,15 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
           ) : (
             <div style={{ overflowX: 'auto' }}>
               <table className="px-table fc-table">
-                <thead><tr>{['Form', 'Student', 'Course', 'Taken', 'Back', 'Fee', 'Step', 'Roll / result', ''].map(h => <th key={h}>{h}</th>)}</tr></thead>
+                <thead><tr><th style={{ width: 34 }}><input type="checkbox" className="fc-tick" checked={allPicked} onChange={pickAll} aria-label="Tick every form shown" /></th>{['Form', 'Student', 'Course', 'Taken', 'Back', 'Fee', 'Step', 'Roll / result', ''].map(h => <th key={h}>{h}</th>)}</tr></thead>
                 <tbody>
                   {list.map(r => {
                     const { c, res } = linkOf(r), st = stage(r)
                     return (
-                      <tr key={r.id} style={{ opacity: r.status === 'Cancelled' ? .55 : 1 }}>
+                      <tr key={r.id} style={{ opacity: r.status === 'Cancelled' ? .55 : 1, background: picked.has(r.id) ? PX.goldBg : undefined }}>
+                        <td><input type="checkbox" className="fc-tick" checked={picked.has(r.id)} onChange={() => toggle(r.id)} aria-label={`Tick ${r.form_no}`} /></td>
                         <td><span className="fc-no">{r.form_no}</span>{r.online && <div className="fc-online">ONLINE</div>}</td>
-                        <td><div className="fc-who"><span className="fc-av" aria-hidden="true">{initials(r.student_name)}</span><div><div className="fc-name sm">{r.student_name}</div><div className="fc-sub">{[r.current_class, r.school].filter(Boolean).join(' · ')}</div>{detBadge(r)}{r.remarks ? <div className="fc-sub">📝 {r.remarks}</div> : null}</div></div></td>
+                        <td><div className="fc-who"><span className="fc-av" aria-hidden="true">{initials(r.student_name)}</span><div><div className="fc-name sm">{r.student_name}</div><div className="fc-sub">{[r.current_class, r.school].filter(Boolean).join(' · ')}</div>{detBadge(r)}{dupBadge(r)}{r.remarks ? <div className="fc-sub">📝 {r.remarks}</div> : null}</div></div></td>
                         <td>{r.course}</td>
                         <td className="nw">{fmtDate(r.taken_on)}</td>
                         <td className="nw">{r.received_on ? fmtDate(r.received_on) : <span className="fc-wait">not yet</span>}</td>
@@ -555,13 +688,14 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
             </div>
           )}
         </div>
+        </>}
         <p className="fc-foot">
           Steps 6 to 9 (test day, marks, merit list and seat offers) are done in the Entrance Exam tab; this page shows the result against every form.
           Forms and phone numbers here are for staff only and are never shown on the public website.
         </p>
       </div>
 
-      {editing && <FormEditor row={editing} busy={busy === 'save'} onSave={save} onClose={() => setEditing(null)} />}
+      {editing && <FormEditor row={editing} busy={busy === 'save'} onSave={save} onClose={() => setEditing(null)} session={session} />}
     </div>
   )
 }
@@ -651,6 +785,7 @@ const FC_CSS = `
 .fc .px-btn{height:42px}
 .fc .px-btn.ghost.on{border-color:${PX.gold};background:${PX.goldBg}}
 .fc .fc-green{background:linear-gradient(180deg,#16955f,${PX.ok})}
+.fc .fc-gold{background:linear-gradient(180deg,#d4ae58,${PX.gold});color:#1a1406}
 .fc .fc-clear{border:0;background:none;color:${PX.bad};font-weight:700;font-size:13px;cursor:pointer;padding:0 6px}
 .fc .fc-count{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:${PX.navy};color:#fff;font-size:10.5px;font-weight:800}
 .fc .fc-panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
@@ -751,7 +886,7 @@ const Choice = ({ options, value, onChange, multi }) => (
   </div>
 )
 
-function FormEditor({ row, busy, onSave, onClose }) {
+function FormEditor({ row, busy, onSave, onClose, session }) {
   const ro = !!row.readOnly
   const [v, setV] = useState(() => ({ ...row, details: detailsForEdit(row.details) }))
   const [err, setErr] = useState('')
@@ -769,6 +904,30 @@ function FormEditor({ row, busy, onSave, onClose }) {
     const m = await onSave({ ...v, details: det }); if (m) setErr(m)
   }
   const done = detailsDone({ ...v, details: d })
+  const [histOpen, setHistOpen] = useState(false)
+  // Photo for the admit card: uploaded to the private bucket; the form keeps its storage path.
+  const [signed, setSigned] = useState({ path: '', url: '' })
+  const photoUrl = d.photo_path && signed.path === d.photo_path ? signed.url : ''
+  const [photoBusy, setPhotoBusy] = useState(false)
+  useEffect(() => {
+    let live = true
+    const p = d.photo_path
+    if (p) supabase.storage.from(PHOTO_BUCKET).createSignedUrl(p, 3600).then(({ data }) => { if (live) setSigned({ path: p, url: data?.signedUrl || '' }) })
+    return () => { live = false }
+  }, [d.photo_path])
+  const pickPhoto = async e => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return setErr('Photo must be JPG, PNG or WebP.')
+    if (file.size > 2 * 1024 * 1024) return setErr('Photo must be under 2 MB.')
+    setErr(''); setPhotoBusy(true)
+    const path = formPhotoPath(v.session || session, v.form_no, file.type)
+    const { error } = await supabase.storage.from(PHOTO_BUCKET).upload(path, file, { contentType: file.type })
+    setPhotoBusy(false)
+    if (error) return setErr('Photo not uploaded: ' + error.message)
+    setV(x => ({ ...x, details: { ...x.details, photo_path: path, photo: true } }))
+  }
   return createPortal(
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(8,20,45,.55)', backdropFilter: 'blur(4px)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
       <form onSubmit={submit} onClick={e => e.stopPropagation()} style={{ fontFamily: PX.sans, background: '#fff', borderRadius: 20, width: 'min(760px, 100%)', maxHeight: '94vh', overflowY: 'auto', boxShadow: '0 30px 80px -20px rgba(8,20,45,.6)' }}>
@@ -813,6 +972,18 @@ function FormEditor({ row, busy, onSave, onClose }) {
             <L t="IDP student? *"><Choice options={['Yes', 'No']} value={d.idp || ''} onChange={val => setD('idp', val)} /></L>
             <L t="Aadhaar No. of student *" hint="Type all 12 digits. Only the last 4 are kept."><input style={inp} inputMode="numeric" maxLength={16} value={d.aadhaar || ''} onChange={inD('aadhaar')} /></L>
             <L t="Photo pasted on the form?"><Choice options={['Yes']} value={d.photo ? 'Yes' : ''} onChange={val => setD('photo', val === 'Yes')} /></L>
+            <L t="Photo for the admit card" wide hint="Take a photo of the picture pasted on the form, or choose a file (JPG / PNG, under 2 MB). It prints on the admit card. Save the form to keep it.">
+              <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div style={{ width: 72, height: 90, borderRadius: 8, border: `1px dashed ${PX.line2}`, background: PX.tint, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: PX.faint, textAlign: 'center' }}>
+                  {photoUrl ? <img src={photoUrl} alt="Student" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : d.photo_path ? '…' : 'No photo'}
+                </div>
+                {!ro && <label style={{ ...btn('navy'), display: 'inline-flex', alignItems: 'center', height: 40, borderRadius: 10, cursor: photoBusy ? 'wait' : 'pointer' }}>
+                  {photoBusy ? 'Uploading…' : d.photo_path ? '📷 Change photo' : '📷 Add photo'}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={pickPhoto} disabled={photoBusy} style={{ display: 'none' }} />
+                </label>}
+                {!ro && d.photo_path && <button type="button" style={btn()} onClick={() => setD('photo_path', '')}>Remove</button>}
+              </div>
+            </L>
           </Sec>
           <Sec n="3" title="Parents / guardian" sub="Staff only, never shown on the website">
             <L t="Father's name *"><input style={inp} value={d.father_name || ''} onChange={inD('father_name')} /></L>
@@ -855,6 +1026,12 @@ function FormEditor({ row, busy, onSave, onClose }) {
             <L t="Remarks" wide hint="Roll No. and marks / rank fill in by themselves from the Entrance Exam tab."><textarea style={{ ...inp, minHeight: 58 }} value={v.remarks || ''} onChange={set('remarks')} placeholder="e.g. Aadhaar copy missing" /></L>
           </Sec>
         </fieldset>
+        {row.id && !row.online && (
+          <section style={{ margin: '0 16px 14px', padding: '12px 16px', border: `1px solid ${PX.line}`, borderRadius: 16 }}>
+            <button type="button" onClick={() => setHistOpen(o => !o)} aria-expanded={histOpen} style={{ all: 'unset', cursor: 'pointer', fontWeight: 800, fontSize: 13.5, color: PX.navy }}>🕘 Change history {histOpen ? '▲' : '▼'}</button>
+            {histOpen && <div style={{ marginTop: 10 }}><FormHistory formId={row.id} /></div>}
+          </section>
+        )}
         {err && <div style={{ margin: '0 22px 12px', padding: '10px 14px', background: PX.badBg, color: PX.bad, borderRadius: 12, fontSize: 13, fontWeight: 600 }}>⚠ {err}</div>}
         <div style={{ padding: '14px 22px', display: 'flex', gap: 10, justifyContent: 'flex-end', borderTop: `1px solid ${PX.line}`, background: PX.tint, borderRadius: '0 0 20px 20px', position: 'sticky', bottom: 0, zIndex: 2 }}>
           <button type="button" style={{ ...btn(), height: 44, padding: '0 20px', borderRadius: 12 }} onClick={onClose}>Close</button>
