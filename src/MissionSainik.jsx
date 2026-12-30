@@ -1320,6 +1320,16 @@ function MissionSainikInner({ currentUser: sessionUser }) {
     if (error) return setMsg('❌ ' + error.message)
     audit('panel_delete', m.subject_key, { name: m.name, role: m.role }); loadPanel()
   }
+  // Subject card → ×: take one practice setter off a subject's Practice panel (every practice set of that subject). Returns true when done.
+  const removePracticeSetter = async (subjectKey, name) => {
+    if (!canEditPanel) { setMsg('❌ Only an admin can change the panel.'); return false }
+    const hits = panelRows.filter(r => r.subject_key === subjectKey && r.role === 'assistant' && r.name === name)
+    if (!panelRows.length) { setMsg('❌ The panel still comes from the notice. Open Panel → Practice panel → Load from notice first, then remove the teacher.'); return false }
+    if (!hits.length) return true   // not on the panel (they only uploaded questions)
+    const { error } = await supabase.from('mission_sainik_panel').delete().in('id', hits.map(r => r.id))
+    if (error) { setMsg('❌ ' + error.message); return false }
+    audit('panel_delete', subjectKey, { name, role: 'assistant', from: 'subject_card' }); await loadPanel(); return true
+  }
   const loadPanelFromNotice = async () => {
     if (!canEditPanel) return setMsg('❌ Only an admin can change the panel.')
     if (!window.confirm('Load the panel from the notice (Annexure-II)? This fills the editable panel with the notice\'s setters, verifiers and assistants.')) return
@@ -1815,7 +1825,7 @@ function MissionSainikInner({ currentUser: sessionUser }) {
             {tab === 'instbank' && <MissionSainikInstBank isAdmin={isRealAdmin} photoOf={photoOf} staffDir={staffDir} institute={institute} isMobile={isMobile} setMsg={setMsg} audit={audit} />}
             {tab === 'schedule' && Schedule()}
             {['prebuilder', 'megabuilder', 'dailybuilder', 'practicebuilder'].includes(tab) && <MissionSainikBuilder key={tab + '-' + bStart.n} startTest={bStart.tab === tab && bStart.section ? bStart.test : undefined} startSection={bStart.tab === tab && bStart.section ? bStart.section : undefined} series={{ prebuilder: 'pre', megabuilder: 'mega', dailybuilder: 'daily', practicebuilder: 'practice' }[tab]} tasks={rows} saveTask={saveTask}
-              practiceQ={practiceQMap} staffNames={staffDir.map(x => x.name)} syllabus={syl} onSetting={async (key, on) => { if (on) await putSetting(key, 'on'); else await delSetting(key) }} currentUser={currentUser} setMsg={setMsg} isMobile={isMobile} institute={institute} embargo={embargo} audit={audit} today={today} panel={panelForBuilder} locks={settings} onLock={async (key, on) => { if (on) { if (await putSetting(key, 'on')) setMsg('🔒 Paper locked') } else if (await delSetting(key)) setMsg('🔓 Paper unlocked') }} />}
+              practiceQ={practiceQMap} staffNames={staffDir.map(x => x.name)} syllabus={syl} onSetting={async (key, on) => { if (on) await putSetting(key, 'on'); else await delSetting(key) }} currentUser={currentUser} setMsg={setMsg} isMobile={isMobile} institute={institute} embargo={embargo} audit={audit} today={today} panel={panelForBuilder} onRemoveSetter={removePracticeSetter} locks={settings} onLock={async (key, on) => { if (on) { if (await putSetting(key, 'on')) setMsg('🔒 Paper locked') } else if (await delSetting(key)) setMsg('🔓 Paper unlocked') }} />}
             {tab === 'activity' && Activity()}
             {tab === 'insights' && Insights()}
             {(tab === 'premock' || tab === 'megamock') && <MockTestAnalyzer key={tab} scope={tab === 'premock' ? 'pre' : 'mega'} institute={institute} currentUser={currentUser} canUpload={false} omrOnly canDelete={isRealAdmin} />}
