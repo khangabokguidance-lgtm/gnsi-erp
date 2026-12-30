@@ -114,82 +114,73 @@ const BRAND_PHONES = OFFICE_PHONES
 const BRAND_WEB = 'www.guidancekhangabok.in'
 const asset = path => (typeof location !== 'undefined' ? location.origin : '') + path
 const ADMIT_CSS = `
-  .ac{position:relative;font-family:Montserrat,'Segoe UI',Arial,sans-serif;color:#1A2340;border:.5mm solid #0E3266;background:#fff;overflow:hidden}
-  .ac-wm{position:absolute;inset:0;pointer-events:none;z-index:0;opacity:.045;background-repeat:repeat;background-size:44mm 26mm;
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='176' height='104'%3E%3Ctext x='8' y='60' transform='rotate(-24 88 52)' font-family='Georgia' font-weight='700' font-size='30' fill='%230E3266'%3EGNSI%3C/text%3E%3C/svg%3E")}
-  .ac>*{position:relative;z-index:1}
-  .ac-micro{position:absolute;left:2.4mm;right:2.4mm;bottom:.35mm;font:700 4.6px/1 Montserrat,sans-serif;letter-spacing:.3em;color:rgba(242,193,78,.7);white-space:nowrap;overflow:hidden;text-align:center}
-  .ac-dup{position:absolute;z-index:5;top:92mm;left:50%;transform:translateX(-50%) rotate(-18deg);border:1.2mm solid rgba(180,35,24,.55);color:rgba(180,35,24,.55);
-    font:900 34px/1 Montserrat,sans-serif;letter-spacing:.3em;padding:2mm 6mm;border-radius:2mm;pointer-events:none}
-  .ac-issued{display:flex;justify-content:space-between;gap:4mm;padding:1.2mm 3mm;font-size:7.6px;letter-spacing:.06em;color:#5B6480;border-left:.3mm solid #0E3266;border-right:.3mm solid #0E3266;background:#FBF7EC}
-  .ac-stub{margin-top:1.5mm;border:.4mm solid #0E3266;position:relative;background:#fff}
-  .ac-cut{position:relative;margin-top:3mm;border-top:.4mm dashed #5B6480;text-align:center}
-  .ac-cut span{position:relative;top:-2.2mm;background:#fff;padding:0 3mm;font:700 7.6px Montserrat,sans-serif;letter-spacing:.18em;color:#5B6480;text-transform:uppercase}
-  .ac-stub-h{display:flex;justify-content:space-between;align-items:center;background:#0E3266;color:#F2C14E;padding:1.6mm 3mm;font:800 8.4px Montserrat,sans-serif;letter-spacing:.16em;text-transform:uppercase}
-  .ac-stub-b{display:grid;grid-template-columns:15mm 1fr 1fr 1.2fr;gap:3mm;padding:1.6mm 3mm;align-items:center;font-size:10px}
-  .ac-stub-b .ph{width:15mm;height:19mm;border:.3mm solid #0E3266;background:#FBF7EC;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:7px;color:#8A93A8;text-align:center}
-  .ac-stub-b .ph img{width:100%;height:100%;object-fit:cover}
-  .ac-stub-b .l{display:block;font:800 7.2px Montserrat,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#5B6480;margin-bottom:.6mm}
-  .ac-stub-b .v{font-weight:800;font-size:11px;color:#0E3266}
-  .ac-stub-b .sg{height:7mm;border-bottom:.3mm solid #0E3266}
+  .ac{position:relative;font-family:'Source Sans 3','Segoe UI',Arial,sans-serif;color:#141B2D;background:#fff;border:.35mm solid #1F2A44;padding:5mm 6mm 4mm}
   .ac *{box-sizing:border-box}
-  .ac-hero{position:relative;background:radial-gradient(120% 160% at 85% 0%,#1B4C93 0%,#0E3266 45%,#081F45 100%);color:#fff;padding:3.4mm 6mm 3mm;border-bottom:.9mm solid #F2C14E}
-  .ac-hero:before{content:'';position:absolute;inset:1.6mm;border:.3mm solid rgba(242,193,78,.7);pointer-events:none}
-  .ac-hd{position:relative;display:grid;grid-template-columns:20mm 1fr 23mm;align-items:center;gap:4mm}
-  .ac-hd .lg{width:20mm;display:block}
-  .ac-hd .sl{width:23mm;display:block}
-  .ac-nm{text-align:center}
-  .ac-nm .g{font:900 27px/1 Montserrat,sans-serif;letter-spacing:.06em}
-  .ac-nm .s{display:flex;align-items:center;justify-content:center;gap:2.4mm;margin-top:1.2mm;font:800 10px Montserrat,sans-serif;letter-spacing:.24em;color:#F2C14E}
-  .ac-nm .s:before,.ac-nm .s:after{content:'';width:8mm;height:.3mm;background:#F2C14E}
-  .ac-nm .p{margin-top:1.2mm;font-size:8px;letter-spacing:.06em;color:rgba(255,255,255,.82)}
-  .ac-nm .y{margin-top:.8mm;font:italic 600 11px 'Playfair Display',Georgia,serif;color:#F2C14E}
-  .ac-title{text-align:center;padding:2mm 4mm;border-bottom:.4mm solid #0E3266;background:#FBF7EC}
-  .ac-title .a{font:800 11px Montserrat,sans-serif;letter-spacing:.3em;color:#C9950C}
-  .ac-title .b{font:800 14px Montserrat,sans-serif;color:#0E3266;text-transform:uppercase;letter-spacing:.03em;margin-top:.6mm}
-  table.ag{width:100%;border-collapse:collapse;table-layout:fixed}
-  table.ag td{border:.3mm solid #0E3266;padding:1.3mm 2.4mm;vertical-align:top;font-size:10.5px}
-  .ag .l{display:block;font:800 7.6px Montserrat,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#5B6480;margin-bottom:.5mm}
-  .ag .v{font-weight:700;font-size:11.5px}
-  .ag .big{font:400 22px/1 'Bebas Neue',Oswald,'Arial Narrow',sans-serif;letter-spacing:.1em;color:#0E3266}
-  .ag .nm{font:800 14px Montserrat,sans-serif;color:#0E3266;letter-spacing:.03em}
-  .ag .hl{background:linear-gradient(135deg,#0E3266,#1B4C93);color:#fff}
-  .ag .hl .l{color:#F2C14E}
-  .ag .hl .big{color:#fff}
-  .ac .tba{display:inline-block;white-space:nowrap;background:#F2C14E;color:#0E3266;font:800 9.2px Montserrat,sans-serif;letter-spacing:0;padding:.4mm 1.6mm;border-radius:.8mm}
-  .ag td.ph{text-align:center;vertical-align:middle;padding:1.6mm}
-  .ac-ph{width:31mm;height:38mm;margin:0 auto;border:.3mm solid #0E3266;outline:.5mm solid #C9950C;outline-offset:.6mm;background:#FBF7EC;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:8.5px;color:#8A93A8}
-  .ac-ph img{width:100%;height:100%;object-fit:cover}
-  .ac-sg{width:40mm;height:11mm;margin:0 auto;border:.3mm dashed #C9950C;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:8px;color:#8A93A8}
+  .ac-wm{position:absolute;left:50%;top:52%;width:92mm;height:92mm;transform:translate(-50%,-50%);background:center/contain no-repeat;opacity:.05;pointer-events:none;z-index:0}
+  .ac>*:not(.ac-wm){position:relative;z-index:1}
+  .ac-head{display:grid;grid-template-columns:19mm 1fr 19mm;align-items:center;gap:4mm;padding-bottom:2.6mm}
+  .ac-head img{width:19mm;height:19mm;object-fit:contain;display:block}
+  .ac-org{text-align:center}
+  .ac-org .n{font:700 19px/1.15 'Source Serif 4',Georgia,serif;color:#0E2A5C;letter-spacing:.02em}
+  .ac-org .a{font-size:9.6px;color:#3F4A63;margin-top:1mm}
+  .ac-org .r{font-size:8.6px;color:#5A647C;margin-top:.5mm;letter-spacing:.02em}
+  .ac-rule{height:1.1mm;border-top:.7mm solid #0E2A5C;border-bottom:.25mm solid #A8842F}
+  .ac-micro{font:600 4.4px/1 'Source Sans 3',Arial,sans-serif;letter-spacing:.32em;color:#8B95AB;white-space:nowrap;overflow:hidden;text-align:center;margin:.9mm 0 0}
+  .ac-title{display:flex;align-items:center;justify-content:space-between;gap:4mm;margin:3mm 0 2.6mm}
+  .ac-title .t{font:700 16px/1 'Source Serif 4',Georgia,serif;letter-spacing:.24em;color:#0E2A5C}
+  .ac-title .e{font-size:11.5px;font-weight:700;color:#141B2D;margin-top:1.2mm}
+  .ac-title .s{font-size:9px;color:#5A647C;margin-top:.6mm}
+  .ac-copy{flex-shrink:0;border:.35mm solid #0E2A5C;padding:1.4mm 3mm;text-align:center;font:700 9px/1.2 'Source Sans 3',Arial,sans-serif;letter-spacing:.16em;color:#0E2A5C;text-transform:uppercase}
+  .ac-copy.dup{border-color:#9B1C1C;color:#9B1C1C;background:#FDF2F2}
+  .ac-copy small{display:block;font-weight:600;letter-spacing:.04em;text-transform:none;font-size:8px;color:#5A647C;margin-top:.4mm}
+  .ac-main{display:grid;grid-template-columns:1fr 40mm;border:.3mm solid #1F2A44}
+  table.ac-d{width:100%;border-collapse:collapse}
+  table.ac-d th,table.ac-d td{border-bottom:.25mm solid #C9CFDB;padding:1.15mm 2.6mm;text-align:left;vertical-align:middle;font-size:10.8px}
+  table.ac-d tr:last-child th,table.ac-d tr:last-child td{border-bottom:0}
+  table.ac-d th{width:38%;font-weight:600;color:#4A556E;background:#F5F7FA;border-right:.25mm solid #C9CFDB;font-size:9.8px}
+  table.ac-d td{font-weight:700;color:#141B2D}
+  table.ac-d td.roll{font:700 17px/1 'Source Code Pro','Consolas',monospace;letter-spacing:.06em;color:#0E2A5C}
+  table.ac-d td.name{font-size:12.5px;letter-spacing:.02em}
+  .ac-side{border-left:.3mm solid #1F2A44;display:flex;flex-direction:column;align-items:center;gap:1.8mm;padding:2.6mm 2mm}
+  .ac-ph{width:32mm;height:40mm;border:.3mm solid #1F2A44;background:#F5F7FA;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:8px;color:#8B95AB;text-align:center;padding:2mm}
+  .ac-ph img{width:100%;height:100%;object-fit:cover;padding:0}
+  .ac-ph.has{padding:0}
+  .ac-sg{width:34mm;height:10mm;border:.25mm solid #8B95AB;display:flex;align-items:center;justify-content:center;overflow:hidden}
   .ac-sg img{max-width:100%;max-height:100%;object-fit:contain}
-  .ag .cap{display:block;font:700 7.6px Montserrat,sans-serif;letter-spacing:.08em;color:#5B6480;margin-bottom:1mm;text-transform:uppercase}
-  .ac-qr{display:flex;align-items:center;gap:2.4mm}
-  .ac-qr img{width:19mm;height:19mm}
-  .ac-qr span{font-size:8px;color:#5B6480;line-height:1.35}
-  .ac-when{text-align:center}
-  .ac-when .d{font:400 22px/1.1 'Bebas Neue',Oswald,sans-serif;letter-spacing:.06em;color:#0E3266}
-  .ac-when .t{font-weight:800;font-size:12.5px;margin-top:.8mm}
-  .ac-ins{padding:2mm 3mm;font-size:9.2px;line-height:1.42;border-left:.3mm solid #0E3266;border-right:.3mm solid #0E3266}
-  .ac-ins ol{margin:0;padding-left:4.5mm;columns:2;column-gap:6mm}.ac-ins li{margin-bottom:1mm;break-inside:avoid}
-  .ac-ins .h{font:800 8.6px Montserrat,sans-serif;letter-spacing:.2em;color:#C9950C;margin-bottom:1.2mm}
-  table.as{width:100%;border-collapse:collapse;font-size:10.5px}
-  table.as th{background:#0E3266;color:#F2C14E;font:800 8.4px Montserrat,sans-serif;letter-spacing:.12em;text-transform:uppercase;padding:1.8mm 2mm;border:.3mm solid #0E3266}
-  table.as td{border:.3mm solid #0E3266;padding:1.2mm 2.4mm;font-weight:600}
-  table.as td.c{text-align:center}
-  table.as td.tier{text-align:center;font-weight:800;color:#0E3266;background:#FBF7EC}
-  table.as tr.tot td{background:#FBF7EC;font-weight:800}
-  .ac-sig{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;padding:8mm 7mm 1.6mm;font-size:9px;text-align:center;color:#5B6480;border-left:.3mm solid #0E3266;border-right:.3mm solid #0E3266}
-  .ac-sig div{border-top:.3mm solid #0E3266;padding-top:1.2mm;font-weight:700}
-  .ac-ft{background:linear-gradient(90deg,#C9950C,#F2C14E 30%,#F7D57E 50%,#F2C14E 70%,#C9950C);color:#081F45;padding:2.2mm 5mm;display:flex;justify-content:space-between;align-items:center;font:800 10px Montserrat,sans-serif}
-  .ac-ft i{font:italic 700 11.5px 'Playfair Display',Georgia,serif}
-  .ac-slip{padding:1.8mm 3mm;background:#FFF5E0;border-bottom:.3mm solid #0E3266;font-size:10px}
+  .ac-cap{font-size:7.6px;color:#5A647C;text-align:center;letter-spacing:.04em}
+  .ac-qr{width:22mm;height:22mm;display:block}
+  .ac-h{font:700 9px/1 'Source Sans 3',Arial,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#0E2A5C;margin:3mm 0 1.3mm;display:flex;align-items:center;gap:2mm}
+  .ac-h:after{content:'';flex:1;height:.25mm;background:#C9CFDB}
+  table.ac-g{width:100%;border-collapse:collapse;font-size:10.4px}
+  table.ac-g th{background:#0E2A5C;color:#fff;font-weight:700;font-size:8.6px;letter-spacing:.08em;text-transform:uppercase;padding:1.2mm 2.4mm;border:.25mm solid #0E2A5C;text-align:left}
+  table.ac-g td{border:.25mm solid #C9CFDB;padding:1.1mm 2.4mm;font-weight:600}
+  table.ac-g td.c,table.ac-g th.c{text-align:center}
+  table.ac-g tr.tot td{background:#F5F7FA;font-weight:700}
+  .ac .tba{font-weight:700;color:#9B1C1C;font-style:italic}
+  .ac-ins{font-size:9.3px;line-height:1.45;color:#263048}
+  .ac-ins ol{margin:0;padding-left:4.4mm;columns:2;column-gap:7mm}
+  .ac-ins li{margin-bottom:.9mm;break-inside:avoid}
+  .ac-sig{display:grid;grid-template-columns:repeat(3,1fr);gap:9mm;margin-top:8mm;font-size:9px;text-align:center;color:#4A556E}
+  .ac-sig div{border-top:.25mm solid #1F2A44;padding-top:1.2mm;font-weight:600}
+  .ac-foot{display:flex;justify-content:space-between;gap:4mm;margin-top:3.4mm;padding-top:1.6mm;border-top:.25mm solid #C9CFDB;font-size:7.8px;color:#5A647C}
+  .ac-slip{margin:0 0 2.6mm;padding:1.8mm 3mm;border:.25mm solid #A8842F;background:#FBF8F1;font-size:9.6px}
+  .ac-cut{margin-top:4mm;border-top:.3mm dashed #5A647C;text-align:center}
+  .ac-cut span{position:relative;top:-2mm;background:#fff;padding:0 3mm;font-size:7.6px;letter-spacing:.16em;color:#5A647C;text-transform:uppercase}
+  .ac-stub{border:.3mm solid #1F2A44;margin-top:1mm;display:grid;grid-template-columns:16mm 1fr 1fr 1.25fr;gap:3mm;align-items:center;padding:2mm 3mm;font-size:10px;background:#fff}
+  .ac-stub .ph{width:16mm;height:20mm;border:.25mm solid #1F2A44;background:#F5F7FA;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:7px;color:#8B95AB}
+  .ac-stub .ph img{width:100%;height:100%;object-fit:cover}
+  .ac-stub .l{display:block;font-size:7.6px;font-weight:600;color:#5A647C;letter-spacing:.06em;text-transform:uppercase;margin-bottom:.4mm}
+  .ac-stub .v{font-weight:700;color:#141B2D}
+  .ac-stub .sg{height:7mm;border-bottom:.25mm solid #1F2A44;margin-bottom:1.2mm}
+  .ac-stub-t{grid-column:1/-1;display:flex;justify-content:space-between;font:700 8.4px 'Source Sans 3',Arial,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#0E2A5C;border-bottom:.25mm solid #C9CFDB;padding-bottom:1.2mm}
   @media print{.ac,.ac *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 `
-export const ADMIT_FONTS = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@400;600;700;800;900&family=Playfair+Display:ital,wght@0,700;1,600;1,700&display=swap">'
-// Layout follows the official (SSC / NTA) e-admit card grid: roll no., timings, photo + signature, venue, instructions,
-// subject table with questions and marks. Blank exam values print as a yellow "To be announced".
-// Options for staff printing: duplicate = a reprint (red DUPLICATE stamp), stub = add the invigilator's counterfoil
-// (cut off on exam day, kept with the attendance), issuedOn / issuedBy = printed in the small issue line.
+export const ADMIT_FONTS = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Serif+4:wght@600;700&family=Source+Code+Pro:wght@600;700&display=swap">'
+// A formal admit card in the manner of national examinations (NTA / UPSC): letterhead, title with the copy type,
+// candidate details beside the photo, signature and QR code, one schedule table, the paper pattern, instructions and
+// signatures. Blank exam values print as "To be announced".
+// Staff-print options: duplicate = a reprint ("Duplicate copy" box), stub = the invigilator's cut-off counterfoil,
+// issuedOn / issuedBy = printed in the footer line.
 export function admitCardHtml(c, exam, { photo, signature, qr, slip = false, duplicate = false, stub = false, issuedOn = '', issuedBy = '' } = {}) {
   const rd = c.reg_details || {}
   const defaults = [
@@ -205,82 +196,80 @@ export function admitCardHtml(c, exam, { photo, signature, qr, slip = false, dup
   const fee = Number(exam.application_fee) || 0
   const TBA = '<span class="tba">To be announced</span>'
   const val = v => (v ? esc(v) : TBA)
-  const cell = (label, v, cls = 'v', extra = '') => `<td ${extra}><span class="l">${label}</span><span class="${cls}">${v}</span></td>`
   const secs = examSections(exam).filter(x => x && x.name)
   const qs = x => Number(x.questions) || 0
   const totQ = secs.reduce((t, x) => t + qs(x), 0), totM = secs.reduce((t, x) => t + qs(x) * (Number(x.marks_each) || 0), 0)
   const letters = 'ABCDEFGHIJ'
   const mark = asset('/gnsi-mark.webp'), seal = asset('/brand/gnsi-11-years-seal.webp')
   const when = exam.exam_date ? esc(fmtDate(exam.exam_date)) : TBA
-  const micro = Array(14).fill(`GNSI · ${String(exam.exam_name || '').toUpperCase()} · ${c.application_no || ''}`).join(' · ')
-  const stubHtml = !stub || slip ? '' : `<div class="ac-cut"><span>✂ Cut here · invigilator's copy</span></div>
-    <div class="ac-stub"><div class="ac-stub-h"><span>Invigilator's counterfoil · ${esc(exam.exam_name)}</span><span>${when}</span></div>
-      <div class="ac-stub-b">
-        <div class="ph">${photo ? `<img src="${esc(photo)}" alt="">` : 'Photo'}</div>
-        <div><span class="l">Roll No.</span><div class="v" style="font:400 20px/1 'Bebas Neue',Oswald,sans-serif;letter-spacing:.08em">${esc(hallTicketNo(exam.id, c.roll_number))}</div>
-          <span class="l" style="margin-top:1.6mm">Room / Seat</span><div class="v">${esc([c.room, c.seat_no].filter(Boolean).join(' / ') || '—')}</div></div>
-        <div><span class="l">Candidate</span><div class="v">${esc(String(c.student_name || '').toUpperCase())}</div>
-          <span class="l" style="margin-top:1.6mm">Application No.</span><div class="v" style="font-size:10px">${esc(c.application_no || '—')}</div></div>
-        <div><span class="l">Candidate's signature in the hall</span><div class="sg"></div><span class="l" style="margin-top:1.6mm">Invigilator's signature</span><div class="sg"></div></div>
-      </div></div>`
+  const roll = hallTicketNo(exam.id, c.roll_number)
+  const seat = [c.room, c.seat_no].filter(Boolean).join(' / ')
+  const row = (k, v, cls = '') => `<tr><th>${k}</th><td${cls ? ` class="${cls}"` : ''}>${v}</td></tr>`
+  const micro = Array(10).fill(`GNSI · ${String(exam.exam_name || '').toUpperCase()} · ${c.application_no || ''}`).join(' · ')
+  const copy = slip ? '<div class="ac-copy">Registration slip<small>not valid for entry</small></div>'
+    : `<div class="ac-copy${duplicate ? ' dup' : ''}">${duplicate ? 'Duplicate copy' : "Candidate's copy"}${issuedOn ? `<small>issued ${esc(fmtDate(issuedOn))}</small>` : ''}</div>`
+  const stubHtml = !stub || slip ? '' : `<div class="ac-cut"><span>✂ cut here · invigilator's counterfoil</span></div>
+    <div class="ac-stub">
+      <div class="ac-stub-t"><span>${esc(exam.exam_name)} · counterfoil</span><span>${when}</span></div>
+      <div class="ph">${photo ? `<img src="${esc(photo)}" alt="">` : 'Photo'}</div>
+      <div><span class="l">Roll No.</span><div class="v" style="font:700 14px 'Source Code Pro',monospace;color:#0E2A5C">${esc(roll)}</div>
+        <span class="l" style="margin-top:1.4mm">Room / Seat</span><div class="v">${esc(seat || '—')}</div></div>
+      <div><span class="l">Candidate</span><div class="v">${esc(String(c.student_name || '').toUpperCase())}</div>
+        <span class="l" style="margin-top:1.4mm">Application No.</span><div class="v">${esc(c.application_no || '—')}</div></div>
+      <div><span class="l">Candidate's signature in the hall</span><div class="sg"></div><span class="l">Invigilator's signature</span><div class="sg" style="margin-bottom:0"></div></div>
+    </div>`
   return `${ADMIT_FONTS}<style>${ADMIT_CSS}</style><div class="page"><div class="ac">
-    <div class="ac-wm" aria-hidden="true"></div>
-    ${duplicate && !slip ? '<div class="ac-dup">DUPLICATE</div>' : ''}
-    <div class="ac-hero"><div class="ac-hd">
-      <img class="lg" src="${mark}" alt="GNSI">
-      <div class="ac-nm"><div class="g">GUIDANCE</div><div class="s">NAVODAYA &amp; SAINIK INSTITUTE</div>
-        <div class="p">${esc(inst().address)} · ${BRAND_PHONES} · ${BRAND_WEB}</div>
-        <div class="y">Celebrating 11 Years of Success</div></div>
-      <img class="sl" src="${seal}" alt="11 Years of Legacy">
-    </div><div class="ac-micro" aria-hidden="true">${esc(micro)}</div></div>
-    <div class="ac-title"><div class="a">${slip ? 'REGISTRATION SLIP FOR' : 'e-ADMIT CARD FOR'}</div><div class="b">${esc(exam.exam_name)}</div></div>
+    <div class="ac-wm" aria-hidden="true" style="background-image:url('${esc(mark)}')"></div>
+    <div class="ac-head">
+      <img src="${mark}" alt="GNSI">
+      <div class="ac-org"><div class="n">GUIDANCE NAVODAYA &amp; SAINIK INSTITUTE</div>
+        <div class="a">${esc(inst().address)}</div><div class="r">${BRAND_PHONES} · ${BRAND_WEB}</div></div>
+      <img src="${seal}" alt="11 Years">
+    </div>
+    <div class="ac-rule"></div>
+    <div class="ac-micro" aria-hidden="true">${esc(micro)}</div>
+    <div class="ac-title">
+      <div><div class="t">${slip ? 'REGISTRATION SLIP' : 'ADMIT CARD'}</div><div class="e">${esc(exam.exam_name)}</div>
+        <div class="s">${esc([exam.exam_type, exam.class_target].filter(Boolean).join(' · ') || 'Entrance examination')}</div></div>
+      ${copy}
+    </div>
     ${slip ? `<div class="ac-slip"><b>This is not the admit card yet.</b> Roll number, room and seat are printed on the admit card, which you can download from the same page once it is issued.</div>` : ''}
-    <table class="ag">
-      <colgroup><col style="width:33%"><col style="width:27%"><col style="width:40%"></colgroup>
-      <tr>
-        <td>${qr ? `<div class="ac-qr"><img src="${esc(qr)}" alt=""><span>Scan to verify<br>this ${slip ? 'slip' : 'admit card'}<br>at the gate</span></div>` : ''}</td>
-        ${cell('Application No.', esc(c.application_no || '—'), 'big', 'colspan="2" style="vertical-align:middle"')}
-      </tr>
-      <tr>
-        ${cell(slip ? 'Roll No.' : 'Roll No. (use at the gate)', slip ? 'Given on the admit card' : esc(hallTicketNo(exam.id, c.roll_number)), slip ? 'v' : 'big', 'class="hl"')}
-        ${cell('Gender', esc(c.gender || '—'))}
-        ${cell('Category', esc(c.category || '—'))}
-      </tr>
-      <tr>
-        ${cell('Exam date', when)}
-        ${cell('Reporting time', val(exam.reporting_time))}
-        ${cell('Exam time', val(exam.exam_time))}
-      </tr>
-      <tr>
-        <td colspan="2">
-          <span class="l">Candidate's name</span><div class="nm" style="margin-bottom:1.6mm">${esc(String(c.student_name || '').toUpperCase())}</div>
-          <span class="l">Father's name</span><div class="v" style="margin-bottom:1.4mm">${esc(c.father_name || '—')}</div>
-          <span class="l">Mother's name</span><div class="v" style="margin-bottom:1.4mm">${esc(c.mother_name || '—')}</div>
-          ${rd.course ? `<span class="l">Course</span><div class="v" style="margin-bottom:1.4mm">${esc(rd.course)}</div>` : ''}
-          <span class="l">Class applied for · Medium</span><div class="v">${esc([c.class_studying || exam.class_target, rd.medium].filter(Boolean).join(' · ') || '—')}</div>
-        </td>
-        <td class="ph" rowspan="2"><span class="cap">Photograph of the candidate</span><div class="ac-ph">${photo ? `<img src="${esc(photo)}" alt="">` : 'Paste a recent<br>passport-size photo'}</div>
-          <span class="cap" style="margin-top:2.4mm">Signature of the candidate</span><div class="ac-sg">${signature ? `<img src="${esc(signature)}" alt="">` : ''}</div></td>
-      </tr>
-      <tr>
-        ${cell('Date of birth', esc(c.dob ? fmtDate(c.dob) : '—'))}
-        ${cell('Application fee', fee > 0 ? `₹${fee.toLocaleString('en-IN')} · ${esc(c.fee_status || 'Unpaid')}` : 'No fee')}
-      </tr>
-      <tr>
-        <td class="ac-when"><span class="l">Date &amp; time of examination</span>${exam.exam_date || exam.exam_time ? `<div class="d">${when}</div><div class="t">${val(exam.exam_time)}</div>` : `<div style="margin-top:1.6mm">${TBA}</div>`}${exam.duration_mins ? `<div class="l" style="margin-top:1mm">Duration ${esc(exam.duration_mins)} min</div>` : ''}</td>
-        <td colspan="2"><span class="l">Examination venue</span><div class="v" style="font-size:12.5px;color:#0E3266">${esc(exam.venue || inst().name)}</div><div style="font-size:10px;margin-top:.6mm">${esc(exam.venue ? '' : inst().address)}</div>
-          ${slip ? '' : `<div style="margin-top:1.6mm"><span class="l" style="display:inline">Room / Seat:</span> <b>${esc([c.room, c.seat_no].filter(Boolean).join(' / ') || '—')}</b></div>`}</td>
-      </tr>
+    <div class="ac-main">
+      <table class="ac-d">
+        ${row('Roll number', slip ? 'Given on the admit card' : esc(roll), slip ? '' : 'roll')}
+        ${row('Application number', esc(c.application_no || '—'))}
+        ${row("Candidate's name", esc(String(c.student_name || '').toUpperCase()), 'name')}
+        ${row("Father's name", esc(c.father_name || '—'))}
+        ${row("Mother's name", esc(c.mother_name || '—'))}
+        ${row('Date of birth', esc(c.dob ? fmtDate(c.dob) : '—'))}
+        ${row('Gender · Category', esc([c.gender, c.category].filter(Boolean).join(' · ') || '—'))}
+        ${row('Course · Class · Medium', esc([rd.course, c.class_studying || exam.class_target, rd.medium].filter(Boolean).join(' · ') || '—'))}
+        ${row('Application fee', fee > 0 ? `₹${fee.toLocaleString('en-IN')} · ${esc(c.fee_status || 'Unpaid')}` : 'No fee')}
+      </table>
+      <div class="ac-side">
+        <div class="ac-ph${photo ? ' has' : ''}">${photo ? `<img src="${esc(photo)}" alt="">` : 'Paste a recent passport-size colour photograph'}</div>
+        <div class="ac-cap">Photograph</div>
+        <div class="ac-sg">${signature ? `<img src="${esc(signature)}" alt="">` : ''}</div>
+        <div class="ac-cap">Signature of the candidate</div>
+        ${qr ? `<img class="ac-qr" src="${esc(qr)}" alt=""><div class="ac-cap">Scan to verify at the gate</div>` : ''}
+      </div>
+    </div>
+    <div class="ac-h">Examination schedule and centre</div>
+    <table class="ac-g">
+      <tr><th>Date</th><th>Reporting time</th><th>Exam time</th><th class="c">Duration</th><th>${slip ? 'Centre' : 'Room / Seat'}</th></tr>
+      <tr><td>${when}</td><td>${val(exam.reporting_time)}</td><td>${val(exam.exam_time)}</td><td class="c">${exam.duration_mins ? esc(exam.duration_mins) + ' min' : TBA}</td><td>${slip ? '—' : esc(seat || '—')}</td></tr>
+      <tr><td colspan="5"><b>Centre:</b> ${esc(exam.venue || inst().name)}${exam.venue ? '' : ` · ${esc(inst().address)}`}</td></tr>
     </table>
-    <div class="ac-ins"><div class="h">IMPORTANT INSTRUCTIONS</div><ol>${list.map(i => `<li>${esc(i)}</li>`).join('')}</ol></div>
-    <table class="as">
-      <tr><th style="width:18%">Test</th><th>Subject</th><th style="width:20%">No. of questions</th><th style="width:16%">Marks</th></tr>
-      ${secs.map((x, i) => `<tr>${i === 0 ? `<td class="tier" rowspan="${secs.length + 1}">${esc(exam.exam_type === 'Common Entrance Test' ? 'Common Entrance Test' : (exam.exam_type || 'Written test'))}</td>` : ''}<td>${letters[i] || i + 1}. &nbsp;${esc(x.name)}</td><td class="c">${qs(x) ? qs(x) : TBA}</td><td class="c">${qs(x) && Number(x.marks_each) ? qs(x) * Number(x.marks_each) : TBA}</td></tr>`).join('')}
-      <tr class="tot"><td>Total</td><td class="c">${totQ || TBA}</td><td class="c">${totQ && totM ? totM : TBA}</td></tr>
+    <div class="ac-h">Paper pattern</div>
+    <table class="ac-g">
+      <tr><th style="width:9%">Part</th><th>Subject</th><th class="c" style="width:20%">Questions</th><th class="c" style="width:16%">Marks</th></tr>
+      ${secs.map((x, i) => `<tr><td>${letters[i] || i + 1}</td><td>${esc(x.name)}</td><td class="c">${qs(x) || TBA}</td><td class="c">${qs(x) && Number(x.marks_each) ? qs(x) * Number(x.marks_each) : TBA}</td></tr>`).join('')}
+      <tr class="tot"><td></td><td>Total</td><td class="c">${totQ || TBA}</td><td class="c">${totQ && totM ? totM : TBA}</td></tr>
     </table>
+    <div class="ac-h">Instructions to the candidate</div>
+    <div class="ac-ins"><ol>${list.map(i => `<li>${esc(i)}</li>`).join('')}</ol></div>
     <div class="ac-sig"><div>Signature of the candidate</div><div>Signature of the invigilator</div><div>Controller of Examinations</div></div>
-    ${issuedOn || issuedBy ? `<div class="ac-issued"><span>${duplicate ? 'Duplicate copy' : 'Original'} · issued ${esc(issuedOn ? fmtDate(issuedOn) : '')}${issuedBy ? ` by ${esc(issuedBy)}` : ''}</span><span>Verify: scan the QR code · ${BRAND_WEB}/admit-card</span></div>` : ''}
-    <div class="ac-ft"><i>Your child's dream. Our guidance.</i><span>${BRAND_PHONES} · ${BRAND_WEB}</span></div>
+    <div class="ac-foot"><span>${slip ? 'Registration slip' : duplicate ? 'Duplicate copy' : "Candidate's copy"}${issuedOn ? ` · issued ${esc(fmtDate(issuedOn))}` : ''}${issuedBy ? ` by ${esc(issuedBy)}` : ''}</span><span>Verify this card: scan the QR code or visit ${BRAND_WEB}/admit-card</span></div>
   </div>${stubHtml}</div>`
 }
 
