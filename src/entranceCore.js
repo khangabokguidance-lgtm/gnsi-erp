@@ -281,7 +281,7 @@ export function rankRows(rows, sections) {
 }
 
 // Seat allocation lives in src/lib/entranceSeats.js (no Supabase import, so tests can load it).
-export { allocateSeats, candCourse, allocateByCourse } from './lib/entranceSeats.js'
+export { allocateSeats, candCourse, seatCourse, allocateByCourse } from './lib/entranceSeats.js'
 
 // ── CSV ───────────────────────────────────────────────────────────────────────
 export function parseCSV(text) {

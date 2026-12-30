@@ -39,7 +39,8 @@ export function allocateSeats(ranked, { seats = 0, quotas = {} } = {}) {
 // ── Common Entrance Test: seats per course ───────────────────────────────────
 // One test, but the 180 seats belong to courses (Navodaya 80, Sainik 80, RMS 20). The course comes from the
 // online form or the paper form (reg_details.course). Each course fills its own seats on merit, with the same
-// quota rules; candidates whose course has no seats of its own (e.g. Combined) are left for staff to decide.
+// quota rules; Combined candidates compete for the Sainik seats (their recorded course
+// stays Combined). A candidate whose course has no seats at all is left for staff to decide.
 export function candCourse(c) {
   let d = c?.reg_details
   if (typeof d === 'string') { try { d = JSON.parse(d) } catch { d = null } }
@@ -52,11 +53,16 @@ export function candCourse(c) {
   if (/found/.test(s)) return 'Foundation'
   return ''
 }
+// The course whose seats a candidate competes for.
+export function seatCourse(c) {
+  const course = candCourse(c)
+  return course === 'Combined' ? 'Sainik' : course
+}
 export function allocateByCourse(ranked, { seatsByCourse = {}, quotas = {} } = {}) {
   const out = {}
   for (const [course, seats] of Object.entries(seatsByCourse)) {
     if (!(Number(seats) > 0)) continue
-    Object.assign(out, allocateSeats(ranked.filter(r => candCourse(r) === course), { seats, quotas }))
+    Object.assign(out, allocateSeats(ranked.filter(r => seatCourse(r) === course), { seats, quotas }))
   }
   return out
 }

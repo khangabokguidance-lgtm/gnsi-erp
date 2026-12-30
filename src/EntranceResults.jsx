@@ -8,7 +8,7 @@ import QRCode from 'qrcode'
 import { PX, PremiumCard, PIcon } from './premiumUI'
 import {
   CATEGORIES, RESERVED, parseJson, fmtDate, hallTicketNo, keyForSet, sectionRanges, cleanResponses, evaluate,
-  rankRows, qualifies, allocateSeats, allocateByCourse, candCourse, isCET, CET_SEATS, parseCSV, toCSV, downloadText, safeWrite, audit, inChunks,
+  rankRows, qualifies, allocateSeats, allocateByCourse, candCourse, seatCourse, isCET, CET_SEATS, parseCSV, toCSV, downloadText, safeWrite, audit, inChunks,
 } from './entranceCore'
 import { printWindow, openPrint, meritListHtml, scorecardHtml, offerLetterHtml } from './entrancePrint'
 import { useManualKeys } from './entranceHooks'
@@ -521,8 +521,8 @@ export function AdmissionTab({ exam, cands, resMap, sections, can, reload, notif
   const offers = rows => rows.length && openPrint(`Offer letters · ${exam.exam_name}`, rows.map(r => offerLetterHtml(exam, r, { reportBy, fee })).join(''))
   const printList = (rows, title) => openPrint(`${title} · ${exam.exam_name}`, meritListHtml(exam, rows.map(r => ({ ...r, statusLabel: r.result_status === 'Admitted' ? `Admitted · ${r.quota || 'Open'}` : r.result_status })), sections, { title }))
 
-  const list = merit.filter(r => r.qualified || r.decision).filter(r => !view || r.result_status === view).filter(r => !courseView || candCourse(r) === courseView || (courseView === '?' && !candCourse(r)))
-  const courseRows = [...Object.entries(CET_SEATS), ['Combined', 0], ['?', 0]]
+  const list = merit.filter(r => r.qualified || r.decision).filter(r => !view || r.result_status === view).filter(r => !courseView || candCourse(r) === courseView || seatCourse(r) === courseView || (courseView === '?' && !candCourse(r)))
+  const courseRows = [...Object.entries(CET_SEATS), ['?', 0]]
   const quotaRows = [['Open', openSeats], ...RESERVED.filter(c => quotaSeats[c] > 0).map(c => [c, quotaSeats[c]])]
 
   if (!merit.length) return <PremiumCard title="Admission"><Empty icon="🎓" title="No results yet">Allocation works from the merit list — evaluate answer sheets first.</Empty></PremiumCard>
@@ -537,15 +537,15 @@ export function AdmissionTab({ exam, cands, resMap, sections, can, reload, notif
       </div>
 
       <div className="ex-grid ex-side">
-        <PremiumCard title="Seat allocation" subtitle={cet ? 'Common Entrance Test: each course fills its own seats on merit (Navodaya 80 · Sainik 80 · RMS 20), quotas inside each course. Courses without their own seats are decided by hand. Existing decisions are kept.' : 'Open seats on pure merit, then each reserved quota from its own category; unfilled reserved seats go back to merit. Existing decisions are kept.'}
+        <PremiumCard title="Seat allocation" subtitle={cet ? 'Common Entrance Test: each course fills its own seats on merit (Navodaya 80 · Sainik 80 · RMS 20), quotas inside each course. Combined candidates count under Sainik. Courses without their own seats are decided by hand. Existing decisions are kept.' : 'Open seats on pure merit, then each reserved quota from its own category; unfilled reserved seats go back to merit. Existing decisions are kept.'}
           right={can.edit && <button className="px-btn gold ex-btn-sm" onClick={propose}>{admitted.length ? 'Fill vacancies' : 'Propose allocation'}</button>}>
           {cet ? (
             <table className="px-table"><thead><tr><th>Course</th><th>Seats</th><th>Filled</th><th /></tr></thead>
               <tbody>{courseRows.map(([cn, n]) => {
-                const mine = merit.filter(r => (cn === '?' ? !candCourse(r) : candCourse(r) === cn))
+                const mine = merit.filter(r => (cn === '?' ? !candCourse(r) : seatCourse(r) === cn))
                 const f = mine.filter(r => r.result_status === 'Admitted').length
                 if (!n && !mine.length) return null
-                return <tr key={cn}><td><b>{cn === '?' ? 'Course not given' : cn}</b></td><td>{n || '—'}</td><td>{f}</td><td>{n ? (f >= n ? <Chip tone="ok">full</Chip> : <Chip tone="warn">{n - f} vacant</Chip>) : <span style={{ fontSize: 11.5, color: PX.sub }}>decide by hand</span>}</td></tr>
+                return <tr key={cn}><td><b>{cn === '?' ? 'Course not given' : cn === 'Sainik' ? 'Sainik (with Combined)' : cn}</b></td><td>{n || '—'}</td><td>{f}</td><td>{n ? (f >= n ? <Chip tone="ok">full</Chip> : <Chip tone="warn">{n - f} vacant</Chip>) : <span style={{ fontSize: 11.5, color: PX.sub }}>decide by hand</span>}</td></tr>
               })}</tbody></table>
           ) : !seats ? (
             <div style={{ fontSize: 13, color: PX.sub }}>No seat count set. <button className="px-btn ghost ex-btn-sm" onClick={() => go('exams')}>Set seats & quotas</button></div>
