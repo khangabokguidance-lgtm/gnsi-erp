@@ -90,7 +90,7 @@ const CFG = {
   },
 }
 
-export default function MissionSainikBuilder({ syllabus = null, practiceQ = null, staffNames = [], onSetting = null, series, tasks, saveTask, currentUser, setMsg: toast, isMobile, institute, embargo = false, audit = () => {}, today = '', panel = null, startTest, startSection, locks = {}, onLock }) {
+export default function MissionSainikBuilder({ syllabus = null, practiceQ = null, staffNames = [], onSetting = null, series, tasks, saveTask, currentUser, setMsg: toast, isMobile, institute, embargo = false, audit = () => {}, today = '', panel = null, onRemoveSetter = null, startTest, startSection, locks = {}, onLock }) {
   // Practice bank: the admin sets how many questions each teacher sets per practice set, per subject (Panel → Practice panel).
   const cfg0 = CFG[series]
   // Every message goes to the app's toast; a failure also stays on screen with why it happened and what to do.
@@ -441,6 +441,24 @@ export default function MissionSainikBuilder({ syllabus = null, practiceQ = null
     audit('delete_questions', label, { count: ids, recoverable: soft })
     await clearSignoff(testNo, section); load()
     setMsg(soft ? '🗑 Moved to the recycle bin — you can restore it.' : '🗑 Deleted.')
+    return true
+  }
+  // Admin: subject card → × beside a teacher. Their questions in THIS set and subject go to the recycle bin, and (Practice Maker)
+  // they come off the subject's Practice panel, so they stop showing on the card and can no longer upload to it.
+  const removeTeacher = async (label, name) => {
+    if (!isAdmin) return setMsg('❌ Only an admin can remove a teacher.')
+    if (isLocked(testNo)) return setMsg('🔒 This paper is locked. Unlock it first.')
+    const s = cfg.sections.find(x => x.label === label), onPanel = cfg.panel === 'practice' && settersOf(testNo, label).includes(name)
+    const mine = get(testNo, label).filter(q => q.uploaded_by === name || matchesOne(q.uploaded_by, name, staffNames))
+    const who = fullName(name) || name
+    const what = [mine.length ? `move their ${mine.length} question${mine.length === 1 ? '' : 's'} in ${tid(testNo)} to the recycle bin (you can restore ${mine.length === 1 ? 'it' : 'them'})` : '',
+      onPanel ? `take them off the ${s?.short || label} Practice panel, so they can't upload ${s?.short || label} practice questions in any set` : ''].filter(Boolean)
+    if (!what.length) return setMsg(`${who} has nothing to remove here.`)
+    if (!window.confirm(`Remove ${who} from ${s?.short || label}?\n\nThis will ${what.join(', and ')}.${ver.merge && mine.length ? '\n\nThe merged paper will no longer include their set.' : ''}`)) return
+    if (onPanel) { if (!onRemoveSetter) return setMsg('❌ The panel cannot be changed from here.'); if (!(await onRemoveSetter(s.key, name))) return }
+    if (mine.length) { if (!(await removeRows(x => x.in('id', mine.map(q => q.id)), `${series}:${testNo}:${label}`, mine.length))) return; await clearSignoff(testNo, label) }
+    audit('remove_teacher', `${series}:${testNo}:${label}`, { name, questions: mine.length, panel: onPanel })
+    setMsg(`✅ ${who} removed from ${s?.short || label}${mine.length ? ` · ${mine.length} question${mine.length === 1 ? '' : 's'} in the recycle bin` : ''}.`)
   }
   const del = async q => {
     if (!canModify(q)) return setMsg('❌ Only the teacher who set this question (or an admin) can delete it.')
@@ -1301,7 +1319,12 @@ ${body}${count < qTotal(t, secs) ? `<div class="conf">DRAFT — ${count} of ${qT
                 </div>
                 {split
                   ? <div className="split" title={parts.map(x => `${fullName(x.name)}: ${x.n}`).join(' · ')}>
-                      {parts.map(x => <span key={x.name} className={x.n ? '' : 'zero'}><span className="face"><Avatar name={fullName(x.name)} size={20} />{fullName(x.name)}</span> <b>{x.n}</b></span>)}
+                      {parts.map(x => <span key={x.name} className={x.n ? '' : 'zero'}><span className="face"><Avatar name={fullName(x.name)} size={20} />{fullName(x.name)}</span> <b>{x.n}</b>{isAdmin && byVersion && !isLocked(testNo) && (
+                        // a <span role="button"> because a <button> may not sit inside the tile's own <button>
+                        <span role="button" tabIndex={0} aria-label={`Remove ${fullName(x.name)} from ${s.short}`} title={`Remove ${fullName(x.name)} from ${s.short}`}
+                          onClick={e => { e.stopPropagation(); removeTeacher(s.label, x.name) }}
+                          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); removeTeacher(s.label, x.name) } }}
+                          style={{ marginLeft: 6, padding: '0 6px', borderRadius: 8, cursor: 'pointer', color: '#b42318', fontWeight: 900, fontSize: 15, lineHeight: '20px' }}>×</span>)}</span>)}
                       <em className={combined >= s.q ? 'ok' : ''}>{combined >= s.q ? '✓ ' : ''}Combined {combined}/{s.q}</em>
                     </div>
                   : <div className="who faces" title={who}>{(ups.length ? ups : assigned).slice(0, 3).map(n => <Avatar key={n} name={fullName(n)} size={22} />)}<span>{who}</span></div>}
