@@ -258,3 +258,36 @@ export function admitCardTargets(rows, linkOf) {
     .filter(x => x.c && x.r.status !== 'Cancelled')
     .sort((a, b) => String(a.c.exam_id).localeCompare(String(b.c.exam_id)) || (Number(a.c.roll_number) || 0) - (Number(b.c.roll_number) || 0) || String(a.c.roll_number).localeCompare(String(b.c.roll_number), undefined, { numeric: true }))
 }
+
+// ── Class-wise summary ─────────────────────────────────────────────────────────────────────────────────────
+// One row per class now studying ("5", "5th", "Std V" count as Class 5): how far its forms have got, the fee,
+// courses, boys / girls, and its students A to Z. stage(r) is the row's step id (see STEPS); cancelled forms are
+// counted apart and left out of the rest.
+const STEP_ORDER = ['taken', 'submitted', 'verified', 'roll', 'admit', 'appeared', 'marks', 'result', 'admitted']
+export function classSummary(rows, { classOf, stage, noClass = 'Not filled' }) {
+  const by = new Map()
+  for (const r of rows || []) {
+    const cls = classOf(r.current_class)
+    if (!by.has(cls)) by.set(cls, { cls, total: 0, taken: 0, back: 0, checked: 0, roll: 0, admitted: 0, cancelled: 0, fee: 0, online: 0, boys: 0, girls: 0, courses: {}, students: [] })
+    const c = by.get(cls)
+    const st = stage(r)
+    if (st === 'cancelled' || r.status === 'Cancelled') { c.cancelled++; continue }
+    const at = STEP_ORDER.indexOf(st)
+    c.total++
+    if (at === 0) c.taken++
+    if (at >= 1) c.back++
+    if (at >= 2) c.checked++
+    if (at >= 3) c.roll++
+    if (st === 'admitted') c.admitted++
+    if (r.online) c.online++
+    c.fee += Number(r.fee_paid) || 0
+    const g = clean(r.details?.gender).toLowerCase()
+    if (g === 'boy' || g === 'male') c.boys++
+    else if (g === 'girl' || g === 'female') c.girls++
+    if (r.course) c.courses[r.course] = (c.courses[r.course] || 0) + 1
+    c.students.push(r)
+  }
+  const list = [...by.values()].filter(c => c.total || c.cancelled)
+  list.forEach(c => c.students.sort((a, b) => clean(a.student_name).localeCompare(clean(b.student_name))))
+  return list.sort((a, b) => (a.cls === noClass) - (b.cls === noClass) || a.cls.localeCompare(b.cls, undefined, { numeric: true }))
+}

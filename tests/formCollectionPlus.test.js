@@ -109,3 +109,22 @@ test('not-returned WhatsApp message', () => {
   assert.equal(canFollowUp(r), true)
   assert.equal(canFollowUp({ ...r, status: 'Submitted' }), false)
 })
+test('class summary: typed classes grouped, steps counted, cancelled apart, students A to Z', async () => {
+  const { classOf } = await import('../src/lib/formCollection.js')
+  const { classSummary } = await import('../src/lib/formCollectionPlus.js')
+  const st = { 1: 'taken', 2: 'verified', 3: 'admitted', 4: 'cancelled', 5: 'submitted' }
+  const rows = [
+    F(1, { current_class: '5th', student_name: 'Zed', fee_paid: 100, details: { gender: 'Boy' } }),
+    F(2, { current_class: 'Std V', student_name: 'Amu', fee_paid: 100, course: 'Sainik', details: { gender: 'Girl' } }),
+    F(3, { current_class: 'class 5', student_name: 'Bala', online: true }),
+    F(4, { current_class: '5', status: 'Cancelled' }),
+    F(5, { current_class: '' }),
+  ]
+  const s = classSummary(rows, { classOf, stage: r => st[r.id] })
+  assert.deepEqual(s.map(c => c.cls), ['Class 5', 'Not filled'])
+  const c5 = s[0]
+  assert.equal(c5.total, 3); assert.equal(c5.taken, 1); assert.equal(c5.back, 2); assert.equal(c5.checked, 2); assert.equal(c5.roll, 1); assert.equal(c5.admitted, 1)
+  assert.equal(c5.cancelled, 1); assert.equal(c5.fee, 200); assert.equal(c5.online, 1); assert.equal(c5.boys, 1); assert.equal(c5.girls, 1)
+  assert.deepEqual(c5.courses, { Navodaya: 2, Sainik: 1 })
+  assert.deepEqual(c5.students.map(r => r.student_name), ['Amu', 'Bala', 'Zed'])
+})

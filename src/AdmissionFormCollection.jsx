@@ -26,7 +26,7 @@ import {
 } from './lib/formCollection'
 import { FORM_LINKS_KEY, LINK_FIELDS, resolveLinks, cleanLinks, getsStudyLinks, submittedMessage, reminderMessage, notReturnedMessage, canFollowUp, waUrl, canMessage, STUDY_COURSES } from './lib/formWhatsApp'
 import { findDuplicates, duplicatesFor, bulkPlan, skipSummary, admitPhotoPath, admitCardTargets, formPhotoPath } from './lib/formCollectionPlus'
-import { FollowUpPanel, DailyReport, BulkBar, WaQueue, FormHistory } from './FormCollectionTools'
+import { FollowUpPanel, DailyReport, ClassPanel, BulkBar, WaQueue, FormHistory } from './FormCollectionTools'
 import { TOOLS_CSS, isMissingTable } from './formCollectionToolsCss'
 
 const NAVY = '#0E3266', NAVY2 = '#081F45', GOLD_LT = '#F2C14E', LINE = '#D9DEE8'
@@ -566,7 +566,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
         </div>
 
         <div className="fc-views" role="group" aria-label="Show">
-          {[['forms', '🗂 Forms', rows.length], ['followup', '📞 Follow-up', paperRows.filter(r => r.status === 'Taken').length], ['daily', '💰 Daily collection', null]].map(([k, l, n]) => (
+          {[['forms', '🗂 Forms', rows.length], ['classes', '🏫 By class', null], ['followup', '📞 Follow-up', paperRows.filter(r => r.status === 'Taken').length], ['daily', '💰 Daily collection', null]].map(([k, l, n]) => (
             <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}>{l}{n ? <em>{n}</em> : null}</button>
           ))}
         </div>
@@ -575,6 +575,8 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
           onSaved={reload} onSubmitted={markSubmitted} onRemind={r => sendWa(r, 'notreturned')} canRemind={canFollowUp}
           onRemindAll={list => startQueue(list.map(r => ({ r, kind: 'notreturned' })))} />}
         {view === 'daily' && <DailyReport rows={rows} session={session} />}
+        {view === 'classes' && <ClassPanel rows={rows} stage={stage} session={session} stepLabel={r => STAGE_LABEL[stage(r)]} rollOf={r => linkOf(r).c?.roll_number || ''}
+          onShow={cls => { setF({ ...NO_FILTERS, cls }); setView('forms') }} />}
 
         {view === 'forms' && <>
         <BulkBar count={pickedRows.length} canWrite={canWrite} canExport={canExport} busy={busy} onAction={runBulk} onClear={() => setPicked(new Set())} />
