@@ -114,7 +114,24 @@ const BRAND_PHONES = OFFICE_PHONES
 const BRAND_WEB = 'www.guidancekhangabok.in'
 const asset = path => (typeof location !== 'undefined' ? location.origin : '') + path
 const ADMIT_CSS = `
-  .ac{font-family:Montserrat,'Segoe UI',Arial,sans-serif;color:#1A2340;border:.5mm solid #0E3266;background:#fff}
+  .ac{position:relative;font-family:Montserrat,'Segoe UI',Arial,sans-serif;color:#1A2340;border:.5mm solid #0E3266;background:#fff;overflow:hidden}
+  .ac-wm{position:absolute;inset:0;pointer-events:none;z-index:0;opacity:.045;background-repeat:repeat;background-size:44mm 26mm;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='176' height='104'%3E%3Ctext x='8' y='60' transform='rotate(-24 88 52)' font-family='Georgia' font-weight='700' font-size='30' fill='%230E3266'%3EGNSI%3C/text%3E%3C/svg%3E")}
+  .ac>*{position:relative;z-index:1}
+  .ac-micro{position:absolute;left:2.4mm;right:2.4mm;bottom:.35mm;font:700 4.6px/1 Montserrat,sans-serif;letter-spacing:.3em;color:rgba(242,193,78,.7);white-space:nowrap;overflow:hidden;text-align:center}
+  .ac-dup{position:absolute;z-index:5;top:92mm;left:50%;transform:translateX(-50%) rotate(-18deg);border:1.2mm solid rgba(180,35,24,.55);color:rgba(180,35,24,.55);
+    font:900 34px/1 Montserrat,sans-serif;letter-spacing:.3em;padding:2mm 6mm;border-radius:2mm;pointer-events:none}
+  .ac-issued{display:flex;justify-content:space-between;gap:4mm;padding:1.2mm 3mm;font-size:7.6px;letter-spacing:.06em;color:#5B6480;border-left:.3mm solid #0E3266;border-right:.3mm solid #0E3266;background:#FBF7EC}
+  .ac-stub{margin-top:1.5mm;border:.4mm solid #0E3266;position:relative;background:#fff}
+  .ac-cut{position:relative;margin-top:3mm;border-top:.4mm dashed #5B6480;text-align:center}
+  .ac-cut span{position:relative;top:-2.2mm;background:#fff;padding:0 3mm;font:700 7.6px Montserrat,sans-serif;letter-spacing:.18em;color:#5B6480;text-transform:uppercase}
+  .ac-stub-h{display:flex;justify-content:space-between;align-items:center;background:#0E3266;color:#F2C14E;padding:1.6mm 3mm;font:800 8.4px Montserrat,sans-serif;letter-spacing:.16em;text-transform:uppercase}
+  .ac-stub-b{display:grid;grid-template-columns:15mm 1fr 1fr 1.2fr;gap:3mm;padding:1.6mm 3mm;align-items:center;font-size:10px}
+  .ac-stub-b .ph{width:15mm;height:19mm;border:.3mm solid #0E3266;background:#FBF7EC;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:7px;color:#8A93A8;text-align:center}
+  .ac-stub-b .ph img{width:100%;height:100%;object-fit:cover}
+  .ac-stub-b .l{display:block;font:800 7.2px Montserrat,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#5B6480;margin-bottom:.6mm}
+  .ac-stub-b .v{font-weight:800;font-size:11px;color:#0E3266}
+  .ac-stub-b .sg{height:7mm;border-bottom:.3mm solid #0E3266}
   .ac *{box-sizing:border-box}
   .ac-hero{position:relative;background:radial-gradient(120% 160% at 85% 0%,#1B4C93 0%,#0E3266 45%,#081F45 100%);color:#fff;padding:3.4mm 6mm 3mm;border-bottom:.9mm solid #F2C14E}
   .ac-hero:before{content:'';position:absolute;inset:1.6mm;border:.3mm solid rgba(242,193,78,.7);pointer-events:none}
@@ -136,7 +153,9 @@ const ADMIT_CSS = `
   .ag .v{font-weight:700;font-size:11.5px}
   .ag .big{font:400 22px/1 'Bebas Neue',Oswald,'Arial Narrow',sans-serif;letter-spacing:.1em;color:#0E3266}
   .ag .nm{font:800 14px Montserrat,sans-serif;color:#0E3266;letter-spacing:.03em}
-  .ag .hl{background:#FBF7EC}
+  .ag .hl{background:linear-gradient(135deg,#0E3266,#1B4C93);color:#fff}
+  .ag .hl .l{color:#F2C14E}
+  .ag .hl .big{color:#fff}
   .ac .tba{display:inline-block;white-space:nowrap;background:#F2C14E;color:#0E3266;font:800 9.2px Montserrat,sans-serif;letter-spacing:0;padding:.4mm 1.6mm;border-radius:.8mm}
   .ag td.ph{text-align:center;vertical-align:middle;padding:1.6mm}
   .ac-ph{width:31mm;height:38mm;margin:0 auto;border:.3mm solid #0E3266;outline:.5mm solid #C9950C;outline-offset:.6mm;background:#FBF7EC;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:8.5px;color:#8A93A8}
@@ -169,7 +188,9 @@ const ADMIT_CSS = `
 export const ADMIT_FONTS = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@400;600;700;800;900&family=Playfair+Display:ital,wght@0,700;1,600;1,700&display=swap">'
 // Layout follows the official (SSC / NTA) e-admit card grid: roll no., timings, photo + signature, venue, instructions,
 // subject table with questions and marks. Blank exam values print as a yellow "To be announced".
-export function admitCardHtml(c, exam, { photo, signature, qr, slip = false } = {}) {
+// Options for staff printing: duplicate = a reprint (red DUPLICATE stamp), stub = add the invigilator's counterfoil
+// (cut off on exam day, kept with the attendance), issuedOn / issuedBy = printed in the small issue line.
+export function admitCardHtml(c, exam, { photo, signature, qr, slip = false, duplicate = false, stub = false, issuedOn = '', issuedBy = '' } = {}) {
   const rd = c.reg_details || {}
   const defaults = [
     'Bring this admit card (printed) and one original photo ID (school ID or Aadhaar) with the same date of birth. Entry is not allowed without them.',
@@ -191,14 +212,27 @@ export function admitCardHtml(c, exam, { photo, signature, qr, slip = false } = 
   const letters = 'ABCDEFGHIJ'
   const mark = asset('/gnsi-mark.webp'), seal = asset('/brand/gnsi-11-years-seal.webp')
   const when = exam.exam_date ? esc(fmtDate(exam.exam_date)) : TBA
+  const micro = Array(14).fill(`GNSI · ${String(exam.exam_name || '').toUpperCase()} · ${c.application_no || ''}`).join(' · ')
+  const stubHtml = !stub || slip ? '' : `<div class="ac-cut"><span>✂ Cut here · invigilator's copy</span></div>
+    <div class="ac-stub"><div class="ac-stub-h"><span>Invigilator's counterfoil · ${esc(exam.exam_name)}</span><span>${when}</span></div>
+      <div class="ac-stub-b">
+        <div class="ph">${photo ? `<img src="${esc(photo)}" alt="">` : 'Photo'}</div>
+        <div><span class="l">Roll No.</span><div class="v" style="font:400 20px/1 'Bebas Neue',Oswald,sans-serif;letter-spacing:.08em">${esc(hallTicketNo(exam.id, c.roll_number))}</div>
+          <span class="l" style="margin-top:1.6mm">Room / Seat</span><div class="v">${esc([c.room, c.seat_no].filter(Boolean).join(' / ') || '—')}</div></div>
+        <div><span class="l">Candidate</span><div class="v">${esc(String(c.student_name || '').toUpperCase())}</div>
+          <span class="l" style="margin-top:1.6mm">Application No.</span><div class="v" style="font-size:10px">${esc(c.application_no || '—')}</div></div>
+        <div><span class="l">Candidate's signature in the hall</span><div class="sg"></div><span class="l" style="margin-top:1.6mm">Invigilator's signature</span><div class="sg"></div></div>
+      </div></div>`
   return `${ADMIT_FONTS}<style>${ADMIT_CSS}</style><div class="page"><div class="ac">
+    <div class="ac-wm" aria-hidden="true"></div>
+    ${duplicate && !slip ? '<div class="ac-dup">DUPLICATE</div>' : ''}
     <div class="ac-hero"><div class="ac-hd">
       <img class="lg" src="${mark}" alt="GNSI">
       <div class="ac-nm"><div class="g">GUIDANCE</div><div class="s">NAVODAYA &amp; SAINIK INSTITUTE</div>
         <div class="p">${esc(inst().address)} · ${BRAND_PHONES} · ${BRAND_WEB}</div>
         <div class="y">Celebrating 11 Years of Success</div></div>
       <img class="sl" src="${seal}" alt="11 Years of Legacy">
-    </div></div>
+    </div><div class="ac-micro" aria-hidden="true">${esc(micro)}</div></div>
     <div class="ac-title"><div class="a">${slip ? 'REGISTRATION SLIP FOR' : 'e-ADMIT CARD FOR'}</div><div class="b">${esc(exam.exam_name)}</div></div>
     ${slip ? `<div class="ac-slip"><b>This is not the admit card yet.</b> Roll number, room and seat are printed on the admit card, which you can download from the same page once it is issued.</div>` : ''}
     <table class="ag">
@@ -245,8 +279,9 @@ export function admitCardHtml(c, exam, { photo, signature, qr, slip = false } = 
       <tr class="tot"><td>Total</td><td class="c">${totQ || TBA}</td><td class="c">${totQ && totM ? totM : TBA}</td></tr>
     </table>
     <div class="ac-sig"><div>Signature of the candidate</div><div>Signature of the invigilator</div><div>Controller of Examinations</div></div>
+    ${issuedOn || issuedBy ? `<div class="ac-issued"><span>${duplicate ? 'Duplicate copy' : 'Original'} · issued ${esc(issuedOn ? fmtDate(issuedOn) : '')}${issuedBy ? ` by ${esc(issuedBy)}` : ''}</span><span>Verify: scan the QR code · ${BRAND_WEB}/admit-card</span></div>` : ''}
     <div class="ac-ft"><i>Your child's dream. Our guidance.</i><span>${BRAND_PHONES} · ${BRAND_WEB}</span></div>
-  </div></div>`
+  </div>${stubHtml}</div>`
 }
 
 // ── Attendance sheet (one page per room) ──────────────────────────────────────

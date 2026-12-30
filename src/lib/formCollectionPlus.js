@@ -291,3 +291,26 @@ export function classSummary(rows, { classOf, stage, noClass = 'Not filled' }) {
   list.forEach(c => c.students.sort((a, b) => clean(a.student_name).localeCompare(clean(b.student_name))))
   return list.sort((a, b) => (a.cls === noClass) - (b.cls === noClass) || a.cls.localeCompare(b.cls, undefined, { numeric: true }))
 }
+
+// ── Admit card print desk ──────────────────────────────────────────────────────────────────────────────────
+// What a card would print badly with. block = the card is left out unless staff choose to print anyway.
+export function admitChecks(form, cand, { photo = '' } = {}) {
+  const out = []
+  if (!photo) out.push({ key: 'photo', label: 'No photo', block: true })
+  if (!cand?.dob && !form?.details?.dob) out.push({ key: 'dob', label: 'No date of birth', block: true })
+  if (!clean(cand?.father_name) && !clean(form?.details?.father_name)) out.push({ key: 'father', label: "No father's name", block: false })
+  if (!clean(cand?.room) && !clean(cand?.seat_no)) out.push({ key: 'seat', label: 'No room / seat', block: false })
+  return out
+}
+// Exam details that would print as "To be announced".
+export function examGaps(exam) {
+  if (!exam) return []
+  return [['exam_date', 'exam date'], ['exam_time', 'exam time'], ['reporting_time', 'reporting time'], ['venue', 'venue']]
+    .filter(([k]) => !clean(exam[k])).map(([, l]) => l)
+}
+// Earlier prints of this card (kept in the candidate's reg_details.admit_prints).
+export const admitPrints = cand => (Array.isArray(cand?.reg_details?.admit_prints) ? cand.reg_details.admit_prints : [])
+export function withPrint(cand, { at, by }) {
+  const prints = [...admitPrints(cand), { at, by }].slice(-20)
+  return { ...(cand?.reg_details || {}), admit_prints: prints }
+}
