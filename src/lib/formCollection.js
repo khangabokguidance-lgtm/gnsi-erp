@@ -49,7 +49,7 @@ export const HEARD_OPTIONS = ['Facebook / Instagram', 'Banner / poster', 'Our we
 // Photocopies the form asks parents to attach.
 export const FORM_DOCS = ['Aadhaar card of the student', '4 passport-size colour photos', 'IDP certificate / proof (if IDP)']
 const DETAIL_TEXT = ['dob', 'gender', 'category', 'idp', 'father_name', 'father_job', 'mother_name', 'mother_job', 'guardian_name', 'guardian_relation',
-  'whatsapp', 'mobile2', 'addr_locality', 'addr_village', 'addr_po', 'addr_district', 'addr_pin', 'verified_by', 'marks_rank']
+  'whatsapp', 'mobile2', 'addr_locality', 'addr_village', 'addr_po', 'addr_district', 'addr_pin', 'verified_by', 'marks_rank', 'photo_path']
 const digitsOf = v => String(v ?? '').replace(/\D/g, '')
 const blankRec = { class: '', school: '', year: '', marks: '' }
 
@@ -412,6 +412,7 @@ function candidateExtras(d) {
   if (d.mother_name) o.mother_name = d.mother_name
   const addr = formAddress(d)
   if (addr) o.address = addr
+  if (d.photo_path) o.photo_url = d.photo_path   // the photo taken for the form prints on the admit card
   return o
 }
 function regExtras(d) {

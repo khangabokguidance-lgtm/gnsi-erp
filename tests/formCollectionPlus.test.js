@@ -1,0 +1,111 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { findDuplicates, duplicatesFor, followUps, daysBetween, dailyCollection, historyLines, bulkPlan, skipSummary, admitPhotoPath, admitCardTargets, formPhotoPath, phonesOf } from '../src/lib/formCollectionPlus.js'
+import { notReturnedMessage, canFollowUp } from '../src/lib/formWhatsApp.js'
+import { cleanDetails, candidateFromForm } from '../src/lib/formCollection.js'
+
+const F = (id, o = {}) => ({ id, form_no: 'F-' + id, student_name: 'Child ' + id, course: 'Navodaya', status: 'Taken', taken_on: '2026-12-12', ...o })
+
+test('duplicates: same name + phone is the same child; same phone alone is a soft warning', () => {
+  const rows = [
+    F(1, { student_name: 'Thoiba Singh', phone: '98620 12345' }),
+    F(2, { student_name: 'THOIBA  SINGH', phone: '+91 9862012345' }),
+    F(3, { student_name: 'Sanatombi Devi', phone: '9862012345' }),
+    F(4, { student_name: 'Other', phone: '9000000000' }),
+  ]
+  const d = findDuplicates(rows)
+  assert.equal(d.get(1).find(x => x.id === 2).strong, true)
+  assert.match(d.get(1).find(x => x.id === 2).why, /name and phone/)
+  assert.equal(d.get(1).find(x => x.id === 3).strong, false)
+  assert.equal(d.has(4), false)
+})
+test('duplicates: same name + date of birth or father; cancelled forms ignored', () => {
+  const rows = [
+    F(1, { student_name: 'A B', details: { dob: '2016-01-01' } }), F(2, { student_name: 'a b', details: { dob: '2016-01-01' } }),
+    F(3, { student_name: 'C', details: { father_name: 'X Y' } }), F(4, { student_name: 'C', details: { father_name: 'x  y' } }),
+    F(5, { student_name: 'C', details: { father_name: 'X Y' }, status: 'Cancelled' }),
+  ]
+  const d = findDuplicates(rows)
+  assert.match(d.get(1)[0].why, /date of birth/)
+  assert.deepEqual(d.get(3).map(x => x.id), [4])
+  assert.equal(d.has(5), false)
+})
+test('duplicatesFor: warnings for a new form, none against itself', () => {
+  const rows = [F(1, { student_name: 'Thoiba', phone: '9862012345' })]
+  assert.equal(duplicatesFor({ student_name: 'Thoiba', phone: '9862012345' }, rows).length, 1)
+  assert.equal(duplicatesFor(rows[0], rows).length, 0)
+  assert.deepEqual(phonesOf({ phone: '9862012345', details: { whatsapp: '9862012345', mobile2: '123' } }), ['9862012345'])
+})
+test('follow-ups: only paper forms still taken, uncalled and overdue first', () => {
+  const rows = [F(1, { taken_on: '2026-12-10' }), F(2, { taken_on: '2026-12-20' }), F(3, { status: 'Submitted' }), F(4, { online: true }), F(5, { taken_on: '2026-12-01' })]
+  const notes = [
+    { form_id: 5, outcome: 'Call again later', next_call: '2027-01-05', created_at: '2026-12-29T10:00:00Z' },
+    { form_id: 2, outcome: 'Not interested', created_at: '2026-12-28T10:00:00Z' },
+  ]
+  const list = followUps(rows, notes, '2026-12-30')
+  assert.deepEqual(list.map(x => x.form.id), [1, 5, 2])
+  assert.equal(list[0].daysOut, 20)
+  assert.equal(list[0].due, true)
+  assert.equal(list[1].due, false)
+  assert.equal(list[2].gaveUp, true)
+  assert.equal(daysBetween('2026-12-25', '2026-12-30'), 5)
+})
+test('daily collection: fee by mode and staff, free and missing fee counted, online apart', () => {
+  const rows = [
+    F(1, { pay_mode: 'Cash', fee_paid: 100, received_by: 'Jemsh' }),
+    F(2, { pay_mode: 'UPI', fee_paid: 100, received_by: 'Ranbir', received_on: '2026-12-13' }),
+    F(3, { pay_mode: 'Free / waived', fee_paid: 0, received_by: 'Jemsh' }),
+    F(4, { taken_on: '2026-12-13' }),
+    F(5, { pay_mode: 'Cash', fee_paid: 100, status: 'Cancelled' }),
+    F(6, { online: true, taken_on: '2026-12-13', fee_paid: 150 }),
+  ]
+  const r = dailyCollection(rows)
+  assert.deepEqual(r.days.map(d => d.date), ['2026-12-13', '2026-12-12'])
+  const d12 = r.days[1]
+  assert.equal(d12.forms, 3); assert.equal(d12.cash, 100); assert.equal(d12.upi, 100); assert.equal(d12.free, 1); assert.equal(d12.total, 200)
+  assert.equal(d12.staff.Jemsh.forms, 2); assert.equal(d12.staff.Jemsh.cash, 100)
+  assert.equal(r.days[0].unpaid, 1); assert.equal(r.days[0].returned, 1); assert.equal(r.days[0].online, 1); assert.equal(r.days[0].onlineFee, 150)
+  assert.equal(r.total.total, 200)
+  assert.equal(dailyCollection(rows, { from: '2026-12-13', to: '2026-12-13' }).days.length, 1)
+})
+test('history lines: plain words, newest first, details compared field by field', () => {
+  const lines = historyLines([
+    { action: 'insert', changes: { status: [null, 'Taken'] }, changed_by: 'Jemsh', changed_at: '2026-12-12T09:00:00Z' },
+    { action: 'update', changes: { status: ['Taken', 'Submitted'], updated_at: ['a', 'b'], details: [{ dob: '2016-01-01' }, { dob: '2016-01-02', photo_path: 'x' }] }, changed_by: 'Ranbir', changed_at: '2026-12-14T09:00:00Z' },
+    { action: 'update', changes: { candidate_id: [null, '7'], exam_id: [null, '2'] }, changed_by: '', changed_at: '2026-12-15T09:00:00Z' },
+  ])
+  assert.equal(lines[0].by, 'Unknown'); assert.deepEqual(lines[0].parts, ['Roll number given'])
+  assert.deepEqual(lines[1].parts, ['Status: Taken → Submitted', 'Date of birth: 2016-01-01 → 2016-01-02', 'Photo for admit card: added'])
+  assert.equal(lines[2].what, 'Form entered')
+})
+test('bulk plan: each action takes only the forms it fits and says why the rest are skipped', () => {
+  const rows = [F(1), F(2, { status: 'Submitted' }), F(3, { status: 'Verified' }), F(4, { online: true, status: 'Submitted' }), F(5, { status: 'Verified', candidate_id: '9' })]
+  const hasRoll = r => !!r.candidate_id
+  assert.deepEqual(bulkPlan('submitted', rows, { hasRoll }).todo.map(r => r.id), [1])
+  assert.deepEqual(bulkPlan('verified', rows, { hasRoll }).todo.map(r => r.id), [2])
+  assert.deepEqual(bulkPlan('verified', rows, { hasRoll, ready: () => false }).todo, [])
+  assert.deepEqual(bulkPlan('roll', rows, { hasRoll }).todo.map(r => r.id), [3])
+  assert.deepEqual(bulkPlan('cancel', rows, { hasRoll }).todo.map(r => r.id), [1, 2, 3])
+  assert.deepEqual(bulkPlan('admit', rows, { hasRoll }).todo.map(r => r.id), [5])
+  assert.equal(bulkPlan('csv', rows).todo.length, 5)
+  assert.match(skipSummary(bulkPlan('submitted', rows, { hasRoll }).skip), /3 already back; 1 online form/)
+})
+test('admit cards: candidate photo first, else the form photo; sorted by roll number', () => {
+  assert.equal(admitPhotoPath({ details: { photo_path: 'p' } }, { photo_url: 'c' }), 'c')
+  assert.equal(admitPhotoPath({ details: { photo_path: 'p' } }, {}), 'p')
+  assert.match(formPhotoPath('2027-28', 'F 12/a', 'image/jpeg', 5), /^student_photos\/admission_forms\/2027-28\/F_12_a-5\.jpg$/)
+  const c = { 1: { exam_id: 1, roll_number: 10 }, 2: { exam_id: 1, roll_number: 2 } }
+  const t = admitCardTargets([F(1), F(2), F(3), F(4, { status: 'Cancelled' })], r => ({ c: c[r.id] || (r.id === 4 ? { exam_id: 1, roll_number: 1 } : null) }))
+  assert.deepEqual(t.map(x => x.r.id), [2, 1])
+})
+test('form photo is kept in the details and goes to the entrance candidate', () => {
+  assert.equal(cleanDetails({ photo_path: 'student_photos/x.jpg' }).details.photo_path, 'student_photos/x.jpg')
+  const cand = candidateFromForm({ ...F(1), status: 'Verified', details: { photo_path: 'student_photos/x.jpg' } }, { exam: { id: 1 }, roll: 1, applicationNo: 'A1', feeSettled: true })
+  assert.equal(cand.photo_url, 'student_photos/x.jpg')
+})
+test('not-returned WhatsApp message', () => {
+  const r = F(1, { phone: '9862012345' })
+  assert.match(notReturnedMessage(r), /not received the filled form yet/)
+  assert.equal(canFollowUp(r), true)
+  assert.equal(canFollowUp({ ...r, status: 'Submitted' }), false)
+})
