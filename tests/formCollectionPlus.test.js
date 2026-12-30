@@ -68,15 +68,15 @@ test('daily collection: fee by mode and staff, free and missing fee counted, onl
   assert.equal(r.total.total, 200)
   assert.equal(dailyCollection(rows, { from: '2026-12-13', to: '2026-12-13' }).days.length, 1)
 })
-test('history lines: plain words, newest first, details compared field by field', () => {
+test('history lines: plain words, newest first, detail fields by name', () => {
   const lines = historyLines([
-    { action: 'insert', changes: { status: [null, 'Taken'] }, changed_by: 'Jemsh', changed_at: '2026-12-12T09:00:00Z' },
-    { action: 'update', changes: { status: ['Taken', 'Submitted'], updated_at: ['a', 'b'], details: [{ dob: '2016-01-01' }, { dob: '2016-01-02', photo_path: 'x' }] }, changed_by: 'Ranbir', changed_at: '2026-12-14T09:00:00Z' },
-    { action: 'update', changes: { candidate_id: [null, '7'], exam_id: [null, '2'] }, changed_by: '', changed_at: '2026-12-15T09:00:00Z' },
+    { action: 'insert', changes: { course: 'Navodaya', status: 'Taken', receipt_no: null }, actor: 'Jemsh', at: '2026-12-12T09:00:00Z' },
+    { action: 'update', changes: { status: ['Taken', 'Submitted'], 'details.dob': ['2016-01-01', '2016-01-02'], 'details.photo_path': [null, 'x'] }, actor: 'Ranbir', at: '2026-12-14T09:00:00Z' },
+    { action: 'update', changes: { candidate_id: [null, '7'], exam_id: [null, '2'] }, actor: '', at: '2026-12-15T09:00:00Z' },
   ])
   assert.equal(lines[0].by, 'Unknown'); assert.deepEqual(lines[0].parts, ['Roll number given'])
   assert.deepEqual(lines[1].parts, ['Status: Taken → Submitted', 'Date of birth: 2016-01-01 → 2016-01-02', 'Photo for admit card: added'])
-  assert.equal(lines[2].what, 'Form entered')
+  assert.equal(lines[2].what, 'Form entered'); assert.deepEqual(lines[2].parts, ['Course: Navodaya', 'Status: Taken'])
 })
 test('bulk plan: each action takes only the forms it fits and says why the rest are skipped', () => {
   const rows = [F(1), F(2, { status: 'Submitted' }), F(3, { status: 'Verified' }), F(4, { online: true, status: 'Submitted' }), F(5, { status: 'Verified', candidate_id: '9' })]

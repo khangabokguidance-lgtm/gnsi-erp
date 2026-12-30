@@ -1,8 +1,8 @@
 // formCollectionToolsCss.js — styles and small helpers shared by FormCollectionTools.jsx and AdmissionFormCollection.jsx.
 import { PX } from './premiumUI'
 
-export const SETUP_SQL = 'supabase/migrations/20270602_admission_forms_followups_history.sql'
-export const isMissingTable = e => /admission_form_(followups|history)|does not exist|schema cache/i.test(e?.message || '')
+export const SETUP_SQL = 'supabase/migrations/20270602_admission_form_followups.sql'
+export const isMissingTable = e => /admission_form_followups|does not exist|schema cache/i.test(e?.message || '')
 
 export const TOOLS_CSS = `
 .fc .fc-views{display:flex;gap:4px;padding:4px;background:#fff;border:1px solid ${PX.line};border-radius:14px;margin-bottom:12px;overflow-x:auto}

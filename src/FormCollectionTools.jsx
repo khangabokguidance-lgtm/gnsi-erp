@@ -12,7 +12,7 @@ import { fmtDate } from './entranceCore'
 import { openPrint } from './entrancePrint'
 import { followUps, FOLLOW_OUTCOMES, dailyCollection, historyLines, BULK_ACTIONS } from './lib/formCollectionPlus'
 import { FORM_SALE, today } from './lib/formCollection'
-import { SETUP_SQL, isMissingTable } from './formCollectionToolsCss'
+import { SETUP_SQL } from './formCollectionToolsCss'
 
 const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN')
 const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]))
@@ -197,17 +197,16 @@ export function FormHistory({ formId }) {
   useEffect(() => {
     let live = true
     Promise.all([
-      supabase.from('admission_form_history').select('*').eq('form_id', formId).order('changed_at', { ascending: false }).limit(200),
+      supabase.from('admission_form_audit').select('*').eq('form_id', formId).order('at', { ascending: false }).limit(200),
       supabase.from('admission_form_followups').select('*').eq('form_id', formId).order('created_at', { ascending: false }).limit(200),
     ]).then(([h, f]) => {
       if (!live) return
-      if (h.error) return setState({ error: h.error, missing: isMissingTable(h.error) })
+      if (h.error) return setState({ error: h.error })
       setState({ lines: historyLines(h.data || []), calls: f.error ? [] : f.data || [] })
     })
     return () => { live = false }
   }, [formId])
   if (state.loading) return <div className="fc-sub">Loading history…</div>
-  if (state.missing) return <div className="fc-sub">History starts once an admin runs <code>{SETUP_SQL}</code> in the Supabase SQL editor.</div>
   if (state.error) return <div className="fc-sub">Could not load the history: {state.error.message}</div>
   const items = [
     ...state.lines.map(l => ({ at: l.at, by: l.by, title: l.what || 'Changed', parts: l.parts })),

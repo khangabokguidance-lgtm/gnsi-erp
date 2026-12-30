@@ -146,7 +146,9 @@ export function dailyCollection(rows, { from = '', to = '' } = {}) {
 }
 
 // ── Change history ─────────────────────────────────────────────────────────────────────────────────────────
-// Rows of admission_form_history ({ action, changes: { field: [old, new] }, changed_by, changed_at }) as lines.
+// Rows of admission_form_audit, written by the database trigger admission_forms_audit on every change:
+//   { action: insert | update | delete, changes, actor, at }. On an update, changes is { field: [old, new] } and a
+//   detail field is named "details.<key>"; on insert / delete it holds the main values of the form.
 const FIELD_LABEL = {
   form_no: 'Form No.', student_name: 'Name', course: 'Course', current_class: 'Class', school: 'School', phone: 'Mobile',
   taken_on: 'Date taken', received_on: 'Date back', fee_paid: 'Fee', pay_mode: 'Paid by', receipt_no: 'Receipt / UTR',
@@ -169,28 +171,28 @@ const show = v => {
 export function historyLines(entries) {
   return (entries || [])
     .slice()
-    .sort((a, b) => String(b.changed_at).localeCompare(String(a.changed_at)))
+    .sort((a, b) => String(b.at).localeCompare(String(a.at)))
     .map(e => {
       const parts = []
       const ch = e.changes && typeof e.changes === 'object' ? e.changes : {}
-      for (const [k, pair] of Object.entries(ch)) {
-        if (k === 'updated_at' || k === 'created_at' || k === 'id') continue
-        if (k === 'details') {
-          const [a, b] = Array.isArray(pair) ? pair : [{}, {}]
-          const oa = a || {}, ob = b || {}
-          for (const dk of [...new Set([...Object.keys(oa), ...Object.keys(ob)])]) {
-            if (JSON.stringify(oa[dk]) === JSON.stringify(ob[dk])) continue
-            if (dk === 'photo_path') { parts.push(`${DETAIL_LABEL[dk]}: ${ob[dk] ? (oa[dk] ? 'changed' : 'added') : 'removed'}`); continue }
-            parts.push(`${DETAIL_LABEL[dk] || dk}: ${show(oa[dk])} → ${show(ob[dk])}`)
+      if (e.action === 'update') {
+        for (const [k, pair] of Object.entries(ch)) {
+          if (k === 'updated_at' || k === 'created_at' || k === 'id') continue
+          const [a, b] = Array.isArray(pair) ? pair : [null, pair]
+          if (k.startsWith('details.')) {
+            const dk = k.slice(8)
+            if (dk === 'photo_path') parts.push(`${DETAIL_LABEL[dk]}: ${b ? (a ? 'changed' : 'added') : 'removed'}`)
+            else parts.push(`${DETAIL_LABEL[dk] || dk}: ${show(a)} → ${show(b)}`)
+            continue
           }
-          continue
+          if (k === 'candidate_id' || k === 'exam_id') { parts.push(b ? 'Roll number given' : 'Roll number link removed'); continue }
+          parts.push(`${FIELD_LABEL[k] || k}: ${show(a)} → ${show(b)}`)
         }
-        const [a, b] = Array.isArray(pair) ? pair : [null, pair]
-        if (k === 'candidate_id' || k === 'exam_id') { parts.push(b ? 'Roll number given' : 'Roll number link removed'); continue }
-        parts.push(`${FIELD_LABEL[k] || k}: ${show(a)} → ${show(b)}`)
+      } else {
+        for (const [k, v] of Object.entries(ch)) if (v != null && v !== '') parts.push(`${FIELD_LABEL[k] || k}: ${show(v)}`)
       }
       const what = e.action === 'insert' ? 'Form entered' : e.action === 'delete' ? 'Form deleted' : parts.length ? '' : 'Saved (no change)'
-      return { at: e.changed_at, by: clean(e.changed_by) || 'Unknown', what, parts: [...new Set(parts)] }
+      return { at: e.at, by: clean(e.actor) || 'Unknown', what, parts: [...new Set(parts)] }
     })
 }
 
