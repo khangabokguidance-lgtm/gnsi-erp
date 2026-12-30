@@ -6,12 +6,14 @@
 //   FormHistory     who changed what on one form, and its follow-up calls
 // The data rules live in lib/formCollectionPlus.js; this file only draws them.
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { supabase } from './supabase'
 import { PX } from './premiumUI'
 import { fmtDate } from './entranceCore'
-import { openPrint } from './entrancePrint'
-import { followUps, FOLLOW_OUTCOMES, dailyCollection, historyLines, BULK_ACTIONS } from './lib/formCollectionPlus'
-import { FORM_SALE, today } from './lib/formCollection'
+import { openPrint, admitCardHtml, wrapDoc } from './entrancePrint'
+import { hallTicketNo } from './lib/entranceNumbers'
+import { followUps, FOLLOW_OUTCOMES, dailyCollection, historyLines, BULK_ACTIONS, classSummary, admitChecks, examGaps, admitPrints } from './lib/formCollectionPlus'
+import { FORM_SALE, today, classOf, NO_CLASS } from './lib/formCollection'
 import { SETUP_SQL } from './formCollectionToolsCss'
 
 const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN')
@@ -156,6 +158,112 @@ export function DailyReport({ rows, session }) {
   )
 }
 
+// ── Class-wise ─────────────────────────────────────────────────────────────────────────────────────────────
+// stage(r) = step id, stepLabel(r) = its words, stepColor(r) = its colour, rollOf(r) = roll number or ''.
+// onShow(cls) opens the Forms list filtered to that class.
+const SEGS = [
+  ['Not back', c => c.taken, '#C08A1E'], ['Back', c => c.back - c.checked, '#1D4F91'], ['Checked', c => c.checked - c.roll, '#15803D'],
+  ['Roll no.', c => c.roll - c.admitted, '#6D28D9'], ['Admitted', c => c.admitted, '#0F766E'],
+]
+const clsNum = cls => (cls.match(/^Class (\d+)$/) || [])[1] || ''
+const initials = n => String(n || '').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase()
+export function ClassPanel({ rows, stage, stepLabel, stepColor, rollOf, onShow, session }) {
+  const classes = useMemo(() => classSummary(rows, { classOf, stage, noClass: NO_CLASS }), [rows, stage])
+  const [pick, setPick] = useState(null)
+  const cur = classes.find(c => c.cls === pick) || classes.find(c => c.total) || null
+  const tot = classes.reduce((t, c) => { for (const k of ['total', 'taken', 'back', 'checked', 'roll', 'admitted', 'cancelled', 'fee', 'boys', 'girls']) t[k] += c[k]; return t },
+    { total: 0, taken: 0, back: 0, checked: 0, roll: 0, admitted: 0, cancelled: 0, fee: 0, boys: 0, girls: 0 })
+  const print = list => {
+    const th = h => `<th style="border:1px solid #c9c2b1;padding:5px 7px;background:#f6efdc;text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.05em">${h}</th>`
+    const td = v => `<td style="border:1px solid #ddd5c4;padding:5px 7px">${esc(v)}</td>`
+    const body = list.map(c => `<div class="page"><div style="background:#132a4f;color:#fff;padding:12px 16px;border-bottom:3px solid #b8923a;display:flex;justify-content:space-between;align-items:center">
+      <div><div style="font:700 20px Georgia,serif">${esc(c.cls)}</div><div style="font-size:11px;opacity:.8">Form Collection ${esc(session)} · printed ${esc(fmtDate(today()))}</div></div>
+      <div style="text-align:right;font-size:11px">${c.total} forms · ${c.checked} checked · ${c.roll} roll no.<br>Boys ${c.boys} · Girls ${c.girls} · Fee ${esc(inr(c.fee))}</div></div>
+      <table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:10px"><thead><tr>${['#', 'Form No', 'Student', 'Course', 'School', 'Father', 'Mobile', 'Step', 'Roll No'].map(th).join('')}</tr></thead>
+      <tbody>${c.students.map((r, i) => `<tr>${[i + 1, r.form_no, r.student_name, r.course, r.school, r.details?.father_name || '', r.phone, stepLabel(r), rollOf(r) || '—'].map(td).join('')}</tr>`).join('')}</tbody></table></div>`).join('')
+    openPrint(`Forms by class ${session}`, body)
+  }
+  if (!classes.length) return <div className="px-card"><div className="fc-empty"><div style={{ fontSize: 34 }}>🏫</div><b>No forms yet.</b><span>Classes appear here as forms are entered.</span></div></div>
+  return (
+    <div className="fcx">
+      <div className="fcx-hero">
+        <div className="fcx-hero-t">
+          <div className="fcx-eye">Class by class · session {session}</div>
+          <div className="fcx-title">Where every class stands</div>
+          <div className="fcx-hsub">Class now studying, as written on the form.{tot.cancelled ? ` ${tot.cancelled} cancelled form${tot.cancelled === 1 ? '' : 's'} left out.` : ''}</div>
+        </div>
+        <div className="fcx-hstats">
+          {[['Classes', classes.filter(c => c.total).length], ['Forms', tot.total], ['Checked', tot.checked], ['Roll no.', tot.roll], ['Fee', inr(tot.fee)]].map(([l, v]) => <div key={l}><small>{l}</small><b>{v}</b></div>)}
+        </div>
+        <button type="button" className="px-hbtn gold" onClick={() => print(classes.filter(c => c.total))} disabled={!tot.total}>🖨 Print every class</button>
+      </div>
+
+      <div className="fcx-grid">
+        {classes.map(c => {
+          const on = cur?.cls === c.cls, n = clsNum(c.cls)
+          return (
+            <button key={c.cls} type="button" className={'fcx-card' + (on ? ' on' : '') + (c.cls === NO_CLASS ? ' none' : '')} onClick={() => setPick(c.cls)} aria-pressed={on}>
+              <div className="fcx-card-h">
+                <span className="fcx-medal">{n || '?'}</span>
+                <div className="fcx-card-n"><b>{c.cls}</b><span>{Object.entries(c.courses).map(([k, v]) => `${k} ${v}`).join(' · ') || '—'}</span></div>
+                <div className="fcx-big"><strong>{c.total}</strong><small>forms</small></div>
+              </div>
+              <div className="fcx-bar" aria-hidden="true">
+                {SEGS.map(([l, f, col]) => { const v = f(c); return v > 0 ? <i key={l} style={{ flex: v, background: col }} title={`${l}: ${v}`} /> : null })}
+              </div>
+              <div className="fcx-legend">
+                {SEGS.map(([l, f, col]) => <span key={l}><em style={{ background: col }} />{l} <b>{f(c)}</b></span>)}
+              </div>
+              <div className="fcx-foot">
+                <span>👦 {c.boys} · 👧 {c.girls}</span>
+                {c.cancelled ? <span className="fcx-muted">{c.cancelled} cancelled</span> : null}
+                <span className="fcx-fee">{inr(c.fee)}</span>
+              </div>
+            </button>
+          )
+        })}
+      </div>
+
+      {cur && (
+        <div className="px-card fcx-detail">
+          <div className="fcx-detail-h">
+            <span className="fcx-medal lg">{clsNum(cur.cls) || '?'}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="px-eyebrow">Students</div>
+              <div className="fcx-detail-t">{cur.cls}</div>
+              <div className="fc-sub">{cur.total} form{cur.total === 1 ? '' : 's'} · A to Z{cur.online ? ` · ${cur.online} online` : ''}{cur.cls === NO_CLASS ? ' · fill the class in the form window (Student details → Class now studying)' : ''}</div>
+            </div>
+            <div className="fc-acts">
+              <button type="button" className="px-btn ghost" onClick={() => print([cur])}>🖨 Print list</button>
+              <button type="button" className="fc-act navy" style={{ height: 42 }} onClick={() => onShow(cur.cls)}>Open in Forms →</button>
+            </div>
+          </div>
+          {!cur.students.length ? <div className="fc-empty"><b>Only cancelled forms in this class.</b></div> : (
+            <div className="fcx-list">
+              {cur.students.map((r, i) => {
+                const col = stepColor(r) || PX.sub, roll = rollOf(r)
+                return (
+                  <div key={r.id} className="fcx-st">
+                    <span className="fcx-i">{i + 1}</span>
+                    <span className="fc-av" aria-hidden="true">{initials(r.student_name)}</span>
+                    <div className="fcx-st-m">
+                      <b>{r.student_name}</b>
+                      <span>{r.form_no}{r.online ? ' · online' : ''} · {r.school || 'school not filled'}{r.phone ? ` · ${r.phone}` : ''}</span>
+                    </div>
+                    <span className="fcx-chip">{r.course || '—'}</span>
+                    <span className="fc-pill" style={{ background: col + '16', color: col, borderColor: col + '40' }}>{stepLabel(r)}</span>
+                    <span className="fcx-roll">{roll ? <>Roll <b>{roll}</b></> : <span className="fc-faint">no roll</span>}</span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ── Bulk actions ───────────────────────────────────────────────────────────────────────────────────────────
 export function BulkBar({ count, canWrite, canExport, busy, onAction, onClear }) {
   if (!count) return null
@@ -224,3 +332,168 @@ export function FormHistory({ formId }) {
     </ol>
   )
 }
+
+// ── Admit card print desk ──────────────────────────────────────────────────────────────────────────────────
+// targets: [{ r, c, ex }] (form, entrance candidate, its test); photos: { path → signed url } (null while loading).
+// Checks every card before printing, shows a live preview, and prints the ticked cards in one window.
+export function AdmitDesk({ targets, photos, photoOf, canWrite, canMessage, busy, onPrint, onWhatsApp, onClose, onOpenEntrance }) {
+  const items = useMemo(() => targets.map(t => {
+    const photo = photos ? photos[photoOf(t)] || '' : ''
+    const checks = photos ? admitChecks(t.r, t.c, { photo }) : []
+    return { ...t, photo, checks, blocked: checks.some(x => x.block), prints: admitPrints(t.c), eligible: t.c.status !== 'Registered' || (t.c.verified && (!(Number(t.ex?.application_fee) > 0) || ['Paid', 'Waived'].includes(t.c.fee_status))) }
+  }), [targets, photos, photoOf])
+  const [sel, setSel] = useState(null)           // Set of candidate ids; null = the default (every card without a problem)
+  const [stub, setStub] = useState(true)
+  const [sort, setSort] = useState('roll')
+  const [show, setShow] = useState('all')
+  const [peek, setPeek] = useState(null)
+  const picked = sel || new Set(items.filter(x => !x.blocked && x.eligible).map(x => x.c.id))
+  const toggle = id => setSel(() => { const n = new Set(picked); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const sorted = [...items].sort((a, b) => sort === 'name' ? String(a.r.student_name).localeCompare(String(b.r.student_name)) : (Number(a.c.roll_number) || 0) - (Number(b.c.roll_number) || 0))
+  const list = sorted.filter(x => show === 'all' || (show === 'problems' ? x.checks.length || !x.eligible : show === 'reprint' ? x.prints.length : true))
+  const chosen = sorted.filter(x => picked.has(x.c.id))
+  const exams = [...new Map(items.map(x => [String(x.ex?.id), x.ex])).values()].filter(Boolean)
+  const gaps = exams.map(e => [e, examGaps(e)]).filter(([, g]) => g.length)
+  const n = { ready: items.filter(x => !x.checks.length && x.eligible).length, photo: items.filter(x => x.checks.some(c => c.key === 'photo')).length,
+    dob: items.filter(x => x.checks.some(c => c.key === 'dob')).length, seat: items.filter(x => x.checks.some(c => c.key === 'seat')).length,
+    noIssue: items.filter(x => !x.eligible).length, reprint: chosen.filter(x => x.prints.length).length }
+  const prev = items.find(x => x.c.id === peek) || chosen[0] || items[0]
+  const previewDoc = (() => {
+    if (!prev) return ''
+    const qr = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><path d="M0 0h3v3H0zM7 0h3v3H7zM0 7h3v3H0z" fill="#0E3266"/><text x="5" y="6" font-size="1.6" text-anchor="middle" fill="#0E3266">QR</text></svg>`)
+    return wrapDoc('Preview', admitCardHtml(prev.c, prev.ex, { photo: prev.photo, qr, stub, duplicate: prev.prints.length > 0, issuedOn: today(), issuedBy: 'office' }))
+  })()
+  const tick = (on, label) => <span style={{ color: on ? PX.ok : PX.bad, fontWeight: 800 }}>{on ? '✓' : '✕'} {label}</span>
+  return createPortal(
+    <div className="adk" onClick={onClose}>
+      <style>{ADK_CSS}</style>
+      <div className="adk-box" onClick={e => e.stopPropagation()} role="dialog" aria-label="Admit card print desk">
+        <div className="adk-h">
+          <div>
+            <div className="adk-eye">Admit card desk</div>
+            <div className="adk-t">{items.length} admit card{items.length === 1 ? '' : 's'}</div>
+            <div className="adk-s">Check, preview and print in one go. Cards print one per page, in {sort === 'roll' ? 'roll-number' : 'name'} order.</div>
+          </div>
+          <button type="button" className="adk-x" onClick={onClose} aria-label="Close">✕</button>
+        </div>
+        <div className="adk-kpis">
+          {[['Ready', n.ready, 'ok'], ['No photo', n.photo, n.photo ? 'bad' : ''], ['No date of birth', n.dob, n.dob ? 'bad' : ''], ['No room / seat', n.seat, n.seat ? 'warn' : ''], ['Not cleared to issue', n.noIssue, n.noIssue ? 'bad' : '']].map(([l, v, tone]) => (
+            <div key={l} className={'adk-kpi ' + tone}><small>{l}</small><b>{photos ? v : '…'}</b></div>
+          ))}
+        </div>
+        {gaps.map(([e, g]) => (
+          <div key={e.id} className="adk-warn"><span>⚠ <b>{e.exam_name}</b>: {g.join(', ')} not set yet, so the card prints “To be announced”.</span>
+            {onOpenEntrance && <button type="button" onClick={onOpenEntrance}>Set it in the Entrance Exam tab →</button>}</div>
+        ))}
+        <div className="adk-body">
+          <div className="adk-left">
+            <div className="adk-tools">
+              <div className="adk-seg">{[['all', 'All'], ['problems', 'Needs attention'], ['reprint', 'Printed before']].map(([k, l]) => <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)}>{l}</button>)}</div>
+              <select value={sort} onChange={e => setSort(e.target.value)} aria-label="Order"><option value="roll">Roll number order</option><option value="name">Name A to Z</option></select>
+            </div>
+            <div className="adk-list">
+              <label className="adk-row adk-all"><input type="checkbox" checked={chosen.length === items.length} onChange={() => setSel(chosen.length === items.length ? new Set() : new Set(items.map(x => x.c.id)))} /> <b>Tick all</b> <span>{chosen.length} of {items.length} ticked</span></label>
+              {list.map(x => (
+                <div key={x.c.id} className={'adk-row' + (peek === x.c.id || (!peek && prev === x) ? ' on' : '')} onClick={() => setPeek(x.c.id)}>
+                  <input type="checkbox" checked={picked.has(x.c.id)} onChange={() => toggle(x.c.id)} onClick={e => e.stopPropagation()} aria-label={`Print ${x.r.student_name}`} />
+                  <span className="adk-ph">{x.photo ? <img src={x.photo} alt="" /> : '—'}</span>
+                  <div className="adk-m">
+                    <b>{x.r.student_name}</b>
+                    <span>{hallTicketNo(x.c.exam_id, x.c.roll_number)} · {x.r.form_no}{x.c.room ? ` · ${x.c.room}${x.c.seat_no ? '/' + x.c.seat_no : ''}` : ''}</span>
+                    <span className="adk-flags">
+                      {!x.eligible && <em className="bad">not cleared (check / fee)</em>}
+                      {x.checks.map(c => <em key={c.key} className={c.block ? 'bad' : 'warn'}>{c.label}</em>)}
+                      {x.prints.length > 0 && <em className="dup">printed {x.prints.length}× · reprint = DUPLICATE</em>}
+                      {!x.checks.length && x.eligible && !x.prints.length && <em className="ok">ready</em>}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="adk-right">
+            <div className="adk-prev-h"><b>Preview</b><span>{prev ? prev.r.student_name : ''}</span></div>
+            <div className="adk-prev">{previewDoc ? <iframe title="Admit card preview" srcDoc={previewDoc} /> : null}</div>
+            <label className="adk-opt"><input type="checkbox" checked={stub} onChange={e => setStub(e.target.checked)} /> <span><b>Invigilator's counterfoil</b><br /><small>A cut-off slip at the bottom of each card, kept by the invigilator with the attendance.</small></span></label>
+            <div className="adk-checks">
+              {tick(true, 'QR code to check at the gate')} {tick(true, 'Watermark and security line')} {n.reprint ? <span style={{ color: '#6d28d9', fontWeight: 800 }}>⧉ {n.reprint} reprint{n.reprint === 1 ? '' : 's'} stamped DUPLICATE</span> : tick(true, 'No reprints')}
+            </div>
+          </div>
+        </div>
+        <div className="adk-f">
+          <span className="adk-s">{chosen.length} ticked{n.reprint ? ` · ${n.reprint} printed before` : ''}{chosen.some(x => !x.eligible) ? ' · cards not cleared are skipped' : ''}</span>
+          <div style={{ flex: 1 }} />
+          {canMessage && <button type="button" className="adk-b ghost" disabled={!chosen.length || !!busy} onClick={() => onWhatsApp(chosen)}>💬 Send download link on WhatsApp</button>}
+          <button type="button" className="adk-b gold" disabled={!chosen.length || !!busy || !photos} onClick={() => onPrint(chosen, { stub })}>{busy === 'admit' ? 'Preparing…' : `🖨 Print ${chosen.length} card${chosen.length === 1 ? '' : 's'}`}</button>
+        </div>
+        {!canWrite && <div className="adk-s" style={{ padding: '0 22px 12px' }}>View only: cards not issued yet can be issued only by the Form Collection editors.</div>}
+      </div>
+    </div>,
+    document.body
+  )
+}
+const ADK_CSS = `
+.adk{position:fixed;inset:0;z-index:420;background:rgba(8,20,45,.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:14px;font-family:${PX.sans}}
+.adk *{box-sizing:border-box}
+.adk-box{width:min(1180px,100%);max-height:95vh;display:flex;flex-direction:column;background:${PX.cream};border-radius:22px;overflow:hidden;box-shadow:0 30px 80px -20px rgba(8,20,45,.7)}
+.adk-h{display:flex;justify-content:space-between;gap:12px;padding:18px 22px;color:#fff;border-bottom:2px solid ${PX.gold};background:radial-gradient(80% 160% at 100% 0%,rgba(184,146,58,.32),transparent 55%),linear-gradient(135deg,${PX.navyDeep},${PX.navy})}
+.adk-eye{font-size:10.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:${PX.goldLt}}
+.adk-t{font-family:${PX.serif};font-size:24px;font-weight:600;margin-top:2px}
+.adk-h .adk-s{color:rgba(255,255,255,.72)}
+.adk-s{font-size:12px;color:${PX.sub}}
+.adk-x{width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);color:#fff;font-size:16px;cursor:pointer}
+.adk-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:14px 22px 0}
+.adk-kpi{background:#fff;border:1px solid ${PX.line};border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.adk-kpi small{font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:${PX.faint}}
+.adk-kpi b{font-family:${PX.serif};font-size:22px;font-weight:600;color:${PX.navy}}
+.adk-kpi.ok b{color:${PX.ok}}.adk-kpi.bad b{color:${PX.bad}}.adk-kpi.warn b{color:${PX.warn}}
+.adk-warn{margin:10px 22px 0;padding:9px 14px;border-radius:12px;background:${PX.warnBg};border:1px solid #f3dcae;color:${PX.warn};font-size:12.5px;font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.adk-warn button{border:0;background:none;color:${PX.navy};font-weight:800;cursor:pointer;text-decoration:underline}
+.adk-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:14px;padding:14px 22px}
+.adk-left,.adk-right{min-height:0;display:flex;flex-direction:column;background:#fff;border:1px solid ${PX.line};border-radius:16px;overflow:hidden}
+.adk-tools{display:flex;gap:8px;align-items:center;padding:10px;border-bottom:1px solid ${PX.line};flex-wrap:wrap}
+.adk-tools select{height:34px;border:1px solid ${PX.line2};border-radius:10px;padding:0 10px;font:600 12.5px ${PX.sans};background:${PX.tint}}
+.adk-seg{display:inline-flex;gap:2px;padding:3px;border-radius:11px;background:#f1ede3}
+.adk-seg button{border:0;background:none;border-radius:8px;height:30px;padding:0 11px;font:700 12px ${PX.sans};color:${PX.sub};cursor:pointer}
+.adk-seg button[aria-pressed=true]{background:#fff;color:${PX.navy};box-shadow:0 1px 4px rgba(19,42,79,.18)}
+.adk-list{overflow-y:auto;flex:1}
+.adk-row{display:flex;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid ${PX.line};cursor:pointer}
+.adk-row:hover{background:${PX.tint}}.adk-row.on{background:${PX.goldBg}}
+.adk-row input{width:17px;height:17px;accent-color:${PX.navy};flex-shrink:0}
+.adk-all{cursor:default;background:${PX.tint};font-size:12.5px}.adk-all span{margin-left:auto;color:${PX.sub}}
+.adk-ph{width:34px;height:42px;flex-shrink:0;border-radius:6px;overflow:hidden;background:#eef2f9;display:flex;align-items:center;justify-content:center;color:${PX.faint};font-size:12px;border:1px solid ${PX.line2}}
+.adk-ph img{width:100%;height:100%;object-fit:cover}
+.adk-m{min-width:0;display:flex;flex-direction:column;gap:2px}
+.adk-m b{font-size:13.5px;color:${PX.ink}}
+.adk-m>span{font-size:11.5px;color:${PX.sub}}
+.adk-flags{display:flex;gap:4px;flex-wrap:wrap}
+.adk-flags em{font-style:normal;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:6px}
+.adk-flags .bad{background:${PX.badBg};color:${PX.bad}}.adk-flags .warn{background:${PX.warnBg};color:${PX.warn}}
+.adk-flags .ok{background:${PX.okBg};color:${PX.ok}}.adk-flags .dup{background:#f3e8ff;color:#6d28d9}
+.adk-prev-h{display:flex;justify-content:space-between;padding:10px 14px;border-bottom:1px solid ${PX.line};font-size:12.5px;color:${PX.sub}}
+.adk-prev-h b{color:${PX.ink}}
+.adk-prev{flex:1;min-height:260px;overflow:hidden;background:#e9e5dc;display:flex;justify-content:center;padding:10px}
+.adk-prev iframe{width:820px;height:1160px;border:0;background:#fff;transform:scale(.5);transform-origin:top center;margin-bottom:-580px;box-shadow:0 10px 30px -10px rgba(0,0,0,.35)}
+.adk-opt{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border-top:1px solid ${PX.line};font-size:12.5px;cursor:pointer}
+.adk-opt input{width:17px;height:17px;margin-top:2px;accent-color:${PX.navy}}
+.adk-opt small{color:${PX.sub}}
+.adk-checks{display:flex;gap:12px;flex-wrap:wrap;padding:0 14px 12px;font-size:11.5px}
+.adk-f{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 22px;border-top:1px solid ${PX.line};background:#fff}
+.adk-b{height:44px;padding:0 20px;border-radius:12px;font:800 13.5px ${PX.sans};cursor:pointer;border:0}
+.adk-b:disabled{opacity:.55;cursor:not-allowed}
+.adk-b.gold{background:linear-gradient(180deg,#d4ae58,${PX.gold});color:#1a1406;box-shadow:0 8px 18px -8px rgba(184,146,58,.9)}
+.adk-b.ghost{background:#fff;color:${PX.navy};border:1px solid ${PX.line2}}
+@media (max-width:860px){
+  .adk{padding:0}
+  .adk-box{max-height:100vh;height:100vh;border-radius:0;overflow-y:auto;display:block}
+  .adk-kpis{grid-template-columns:repeat(3,minmax(0,1fr));padding:12px 14px 0}
+  .adk-kpi{padding:8px 10px}.adk-kpi b{font-size:18px}.adk-kpi small{font-size:9px}
+  .adk-warn{margin:10px 14px 0}
+  .adk-body{display:flex;flex-direction:column;padding:12px 14px}
+  .adk-left,.adk-right{min-height:auto;flex:none}.adk-list{max-height:none}
+  .adk-f{position:sticky;bottom:0}
+  .adk-prev{min-height:0;height:360px}
+  .adk-prev iframe{transform:scale(.38);margin-bottom:-720px}
+  .adk-f{padding:12px 14px}.adk-b{flex:1 1 100%}
+}
+`

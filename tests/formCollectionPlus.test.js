@@ -109,3 +109,38 @@ test('not-returned WhatsApp message', () => {
   assert.equal(canFollowUp(r), true)
   assert.equal(canFollowUp({ ...r, status: 'Submitted' }), false)
 })
+test('class summary: typed classes grouped, steps counted, cancelled apart, students A to Z', async () => {
+  const { classOf } = await import('../src/lib/formCollection.js')
+  const { classSummary } = await import('../src/lib/formCollectionPlus.js')
+  const st = { 1: 'taken', 2: 'verified', 3: 'admitted', 4: 'cancelled', 5: 'submitted' }
+  const rows = [
+    F(1, { current_class: '5th', student_name: 'Zed', fee_paid: 100, details: { gender: 'Boy' } }),
+    F(2, { current_class: 'Std V', student_name: 'Amu', fee_paid: 100, course: 'Sainik', details: { gender: 'Girl' } }),
+    F(3, { current_class: 'class 5', student_name: 'Bala', online: true }),
+    F(4, { current_class: '5', status: 'Cancelled' }),
+    F(5, { current_class: '' }),
+  ]
+  const s = classSummary(rows, { classOf, stage: r => st[r.id] })
+  assert.deepEqual(s.map(c => c.cls), ['Class 5', 'Not filled'])
+  const c5 = s[0]
+  assert.equal(c5.total, 3); assert.equal(c5.taken, 1); assert.equal(c5.back, 2); assert.equal(c5.checked, 2); assert.equal(c5.roll, 1); assert.equal(c5.admitted, 1)
+  assert.equal(c5.cancelled, 1); assert.equal(c5.fee, 200); assert.equal(c5.online, 1); assert.equal(c5.boys, 1); assert.equal(c5.girls, 1)
+  assert.deepEqual(c5.courses, { Navodaya: 2, Sainik: 1 })
+  assert.deepEqual(c5.students.map(r => r.student_name), ['Amu', 'Bala', 'Zed'])
+})
+test('admit desk: checks, exam gaps, print record, WhatsApp link', async () => {
+  const { admitChecks, examGaps, admitPrints, withPrint } = await import('../src/lib/formCollectionPlus.js')
+  const { admitCardMessage, canSendAdmit } = await import('../src/lib/formWhatsApp.js')
+  const keys = admitChecks({ details: {} }, { room: 'A' }, { photo: '' }).map(x => x.key)
+  assert.deepEqual(keys, ['photo', 'dob', 'father'])
+  assert.equal(admitChecks({ details: { dob: '2016-01-01', father_name: 'X' } }, { seat_no: '3' }, { photo: 'u' }).length, 0)
+  assert.deepEqual(examGaps({ exam_date: '2027-01-24', exam_time: '10 AM', reporting_time: '', venue: ' ' }), ['reporting time', 'venue'])
+  const c = { reg_details: { course: 'Navodaya' } }
+  const rd = withPrint(c, { at: 't1', by: 'Jemsh' })
+  assert.equal(rd.course, 'Navodaya'); assert.equal(admitPrints({ reg_details: rd }).length, 1)
+  const form = F(1, { phone: '9862012345' })
+  const cand = { exam_id: 7, roll_number: 42, application_no: 'APP-1', status: 'Hall Ticket Issued' }
+  const msg = admitCardMessage(form, { cand, exam: { exam_name: 'CET', exam_date: '2027-01-24' } })
+  assert.match(msg, /GNSI\/7\/0042/); assert.match(msg, /\/admit-card/); assert.match(msg, /APP-1/)
+  assert.equal(canSendAdmit(form, cand), true); assert.equal(canSendAdmit(form, { ...cand, status: 'Registered' }), false)
+})

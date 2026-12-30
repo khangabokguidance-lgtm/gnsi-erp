@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom'
 import { supabase } from './supabase'
 import { fetchAllPages } from './StudyMaterialBridge'
 import { safeWrite, fmtDate, resultByCandidate, eligibility, applicationNo, nextApplicationSeq, nextRoll, hallTicketNo, PHOTO_BUCKET } from './entranceCore'
-import { printAdmitCard, printAdmitCards } from './entranceAdmit'
+import { printAdmitCards, printWindow } from './entranceAdmit'
 import { openPrint } from './entrancePrint'
 import { downloadCSV } from './exportUtils'
 import { UPI_PAY } from './lib/upiPay'
@@ -24,9 +24,9 @@ import {
   FORM_GENDERS, FORM_CATEGORIES, HEARD_OPTIONS, FORM_DOCS, detailsForEdit, detailsDone, missingFields,
   paymentDone, FREE_MODE, isSubmitted, classOptions, fieldOptions, sortForms, SORTS,
 } from './lib/formCollection'
-import { FORM_LINKS_KEY, LINK_FIELDS, resolveLinks, cleanLinks, getsStudyLinks, submittedMessage, reminderMessage, notReturnedMessage, canFollowUp, waUrl, canMessage, STUDY_COURSES } from './lib/formWhatsApp'
-import { findDuplicates, duplicatesFor, bulkPlan, skipSummary, admitPhotoPath, admitCardTargets, formPhotoPath } from './lib/formCollectionPlus'
-import { FollowUpPanel, DailyReport, BulkBar, WaQueue, FormHistory } from './FormCollectionTools'
+import { FORM_LINKS_KEY, LINK_FIELDS, resolveLinks, cleanLinks, getsStudyLinks, submittedMessage, reminderMessage, notReturnedMessage, canFollowUp, admitCardMessage, canSendAdmit, waUrl, canMessage, STUDY_COURSES } from './lib/formWhatsApp'
+import { findDuplicates, duplicatesFor, bulkPlan, skipSummary, admitPhotoPath, admitCardTargets, formPhotoPath, admitPrints, withPrint } from './lib/formCollectionPlus'
+import { FollowUpPanel, DailyReport, ClassPanel, BulkBar, WaQueue, FormHistory, AdmitDesk } from './FormCollectionTools'
 import { TOOLS_CSS, isMissingTable } from './formCollectionToolsCss'
 
 const NAVY = '#0E3266', NAVY2 = '#081F45', GOLD_LT = '#F2C14E', LINE = '#D9DEE8'
@@ -77,6 +77,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const [picked, setPicked] = useState(() => new Set())   // ticked form ids (bulk actions)
   const [notes, setNotes] = useState([])            // follow-up call notes (admission_form_followups)
   const [notesMissing, setNotesMissing] = useState(false)
+  const [desk, setDesk] = useState(null)           // admit card desk: { targets: [{ r, c, ex }], photos }
   const [waQueue, setWaQueue] = useState(null)      // { items: [{ r, kind }], i }: WhatsApp messages sent one by one
   const isMobile = useIsMobile()
   const reload = () => setTick(t => t + 1)
@@ -105,7 +106,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   const sendWa = (r, kind) => {
     const { c } = linkOf(r)
     const ex = testFor(r) || exams.find(e => String(e.id) === String(r.exam_id)) || null
-    const text = kind === 'reminder' ? reminderMessage(r, { links, exam: ex, roll: c?.roll_number }) : kind === 'notreturned' ? notReturnedMessage(r, { exam: ex }) : submittedMessage(r, { links, exam: ex, session })
+    const text = kind === 'admit' ? admitCardMessage(r, { cand: c, exam: exams.find(e => String(e.id) === String(r.exam_id)) || ex }) : kind === 'reminder' ? reminderMessage(r, { links, exam: ex, roll: c?.roll_number }) : kind === 'notreturned' ? notReturnedMessage(r, { exam: ex }) : submittedMessage(r, { links, exam: ex, session })
     const url = waUrl(r, text)
     if (!url) return flash(false, `${r.form_no}: no WhatsApp or mobile number on this form.`)
     window.open(url, '_blank', 'noopener')
@@ -309,30 +310,46 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     }
     return { ok, refused }
   }
-  const admitCard = async r => {
-    const { c } = linkOf(r)
-    if (!c) return flash(false, 'This form has no roll number yet.')
-    const { ok, refused } = await issueCards([{ r, c }])
-    if (!ok.length) return flash(false, `Admit card not issued: ${refused.join('; ').replace(/^[^:]+: /, '')}. Fix this in Entrance → Applications.`)
-    if (c.status === 'Registered') reload()
-    const path = admitPhotoPath(r, c)
-    const photos = await signPhotos([path])
-    printAdmitCard({ candidate: ok[0].cand, exam: ok[0].ex, photo: photos[path] || '', signature: '' })
-  }
-  const printAllAdmitCards = async forRows => {
-    const targets = admitCardTargets(forRows, linkOf)
+  // The admit card desk: checks every card (photo, date of birth, seat, cleared to issue), previews it and prints
+  // the ticked cards in one window. Reprints carry a DUPLICATE stamp; every print is recorded on the candidate.
+  const openDesk = forRows => {
+    const targets = admitCardTargets(forRows, linkOf).map(t => ({ ...t, ex: exams.find(e => String(e.id) === String(t.c.exam_id)) || null })).filter(t => t.ex)
     if (!targets.length) return flash(false, 'None of these forms has a roll number yet.')
-    if (targets.length > 1 && !window.confirm(`Print ${targets.length} admit cards, one per page, with photos?\n\nCards not issued yet are issued now if the form is checked and the fee is settled.`)) return
+    setDesk({ targets, photos: null })
+    signPhotos(targets.map(t => admitPhotoPath(t.r, t.c))).then(photos => setDesk(d => (d && d.targets === targets ? { ...d, photos } : d)))
+  }
+  const admitCard = r => openDesk([r])
+  const printFromDesk = async (chosen, { stub }) => {
+    const win = printWindow(`${chosen.length} admit cards`)   // opened inside the click, so pop-up blockers allow it
+    if (!win) return
     setBusy('admit')
     try {
-      const { ok, refused } = await issueCards(targets)
-      if (ok.length < targets.length || targets.some(t => t.c.status === 'Registered')) reload()
-      if (!ok.length) return flash(false, `No admit card could be printed: ${refused.slice(0, 5).join('; ')}${refused.length > 5 ? '…' : ''}`)
-      const photos = await signPhotos(ok.map(t => admitPhotoPath(t.r, t.c)))
-      const noPhoto = ok.filter(t => !photos[admitPhotoPath(t.r, t.c)]).length
-      await printAdmitCards(ok.map(t => ({ candidate: t.cand, exam: t.ex, photo: photos[admitPhotoPath(t.r, t.c)] || '', signature: '' })), `Admit cards · ${ok.length}`)
-      flash(!refused.length, `${ok.length} admit card${ok.length === 1 ? '' : 's'} sent to print${noPhoto ? ` (${noPhoto} without a photo: add it in the form)` : ''}.${refused.length ? ` Not printed: ${refused.slice(0, 5).join('; ')}${refused.length > 5 ? '…' : ''}` : ''}`)
-    } finally { setBusy('') }
+      const { ok, refused } = await issueCards(chosen)
+      if (!ok.length) { win.close(); return flash(false, `No admit card could be printed: ${refused.slice(0, 5).join('; ')}${refused.length > 5 ? '…' : ''}`) }
+      const photos = desk?.photos || {}
+      const at = new Date().toISOString()
+      await printAdmitCards(ok.map(t => ({
+        candidate: t.cand, exam: t.ex, photo: photos[admitPhotoPath(t.r, t.c)] || '', signature: '',
+        duplicate: admitPrints(t.c).length > 0, stub, issuedOn: today(), issuedBy: user,
+      })), `Admit cards · ${ok.length}`, win)
+      // Keep a record of who printed which card (a later print is a duplicate).
+      let unrecorded = 0
+      for (const t of ok) {
+        const { error } = await safeWrite('entrance_candidates', 'update', { reg_details: withPrint(t.c, { at, by: user }) }, { id: t.c.id })
+        if (error) unrecorded++
+      }
+      const dups = ok.filter(t => admitPrints(t.c).length > 0).length
+      setDesk(null); reload()
+      flash(!refused.length && !unrecorded, `${ok.length} admit card${ok.length === 1 ? '' : 's'} sent to print${dups ? ` (${dups} marked DUPLICATE)` : ''}.${refused.length ? ` Not printed: ${refused.slice(0, 5).join('; ')}${refused.length > 5 ? '…' : ''}` : ''}${unrecorded ? ` ${unrecorded} print(s) could not be recorded.` : ''}`)
+    } catch (e) { flash(false, 'Printing stopped: ' + e.message) } finally { setBusy('') }
+  }
+  const sendAdmitLinks = chosen => {
+    const ready = chosen.filter(t => canSendAdmit(t.r, t.c) && (t.c.dob || t.r.details?.dob))
+    const left = chosen.length - ready.length
+    setDesk(null)
+    if (!ready.length) return flash(false, 'None of the ticked cards can be sent yet: the card must be issued (printed once) and the form needs a WhatsApp number and date of birth.')
+    startQueue(ready.map(t => ({ r: t.r, kind: 'admit' })))
+    if (left) flash(false, `${left} card(s) left out: not issued yet, or no WhatsApp number / date of birth.`)
   }
 
   // ── bulk actions on the ticked forms ────────────────────────────────────────────────────────────────────
@@ -347,7 +364,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     const skipped = skip.length ? ` Skipped ${skip.length}: ${skipSummary(skip)}.` : ''
     if (!todo.length) return flash(false, `Nothing to do for the ${pickedRows.length} ticked form(s).${skipped}`)
     if (action === 'csv') return downloadCSV(exportRows(todo, r => { const { c, res } = linkOf(r); return { stage: STAGE_LABEL[stage(r)], application_no: c?.application_no, roll: c?.roll_number, marks: res?.total_marks, rank: res?.overall_rank, result: res?.result_status } }), `GNSI-forms-ticked-${session}-${today()}.csv`, EXPORT_COLUMNS)
-    if (action === 'admit') return printAllAdmitCards(todo)
+    if (action === 'admit') return openDesk(todo)
     if (action === 'roll') return giveRoll(todo)
     if (action === 'remind') return startQueue(todo.map(r => ({ r, kind: canFollowUp(r) ? 'notreturned' : stage(r) === 'submitted' ? 'received' : 'reminder' })))
     const change = { submitted: () => ({ status: 'Submitted', received_on: today() }), verified: r => ({ status: 'Verified', received_on: r.received_on || today() }), cancel: () => ({ status: 'Cancelled' }) }[action]
@@ -566,7 +583,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
         </div>
 
         <div className="fc-views" role="group" aria-label="Show">
-          {[['forms', '🗂 Forms', rows.length], ['followup', '📞 Follow-up', paperRows.filter(r => r.status === 'Taken').length], ['daily', '💰 Daily collection', null]].map(([k, l, n]) => (
+          {[['forms', '🗂 Forms', rows.length], ['classes', '🏫 By class', null], ['followup', '📞 Follow-up', paperRows.filter(r => r.status === 'Taken').length], ['daily', '💰 Daily collection', null]].map(([k, l, n]) => (
             <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}>{l}{n ? <em>{n}</em> : null}</button>
           ))}
         </div>
@@ -575,6 +592,8 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
           onSaved={reload} onSubmitted={markSubmitted} onRemind={r => sendWa(r, 'notreturned')} canRemind={canFollowUp}
           onRemindAll={list => startQueue(list.map(r => ({ r, kind: 'notreturned' })))} />}
         {view === 'daily' && <DailyReport rows={rows} session={session} />}
+        {view === 'classes' && <ClassPanel rows={rows} stage={stage} session={session} stepLabel={r => STAGE_LABEL[stage(r)]} stepColor={r => STAGE_COLOR[stage(r)]} rollOf={r => linkOf(r).c?.roll_number || ''}
+          onShow={cls => { setF({ ...NO_FILTERS, cls }); setView('forms') }} />}
 
         {view === 'forms' && <>
         <BulkBar count={pickedRows.length} canWrite={canWrite} canExport={canExport} busy={busy} onAction={runBulk} onClear={() => setPicked(new Set())} />
@@ -615,7 +634,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
             <select className="px-input fc-f" value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort by">{SORTS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</select>
             <div style={{ flex: 1 }} />
             {canWrite && waitingRoll > 0 && <button type="button" disabled={!!busy} className="px-btn fc-green" onClick={() => giveRoll(paperRows)}>{busy === 'roll' ? 'Giving…' : `Give roll numbers (${waitingRoll})`}</button>}
-            {admitN > 0 && <button type="button" disabled={!!busy} className="px-btn fc-gold" onClick={() => printAllAdmitCards(list)} title="Print the admit cards of the forms shown, one per page, with photos">{busy === 'admit' ? 'Preparing…' : `🎫 Admit cards (${admitN})`}</button>}
+            {admitN > 0 && <button type="button" disabled={!!busy} className="px-btn fc-gold" onClick={() => openDesk(list)} title="Print the admit cards of the forms shown, one per page, with photos">{busy === 'admit' ? 'Preparing…' : `🎫 Admit cards (${admitN})`}</button>}
             {canExport && <button type="button" className="px-btn ghost" onClick={doExport} disabled={!list.length}>⬇ CSV</button>}
             <button type="button" className="px-btn ghost" onClick={printRegister} disabled={!list.length}>🖨 Print</button>
           </div>
@@ -695,6 +714,8 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
         </p>
       </div>
 
+      {desk && <AdmitDesk targets={desk.targets} photos={desk.photos} photoOf={t => admitPhotoPath(t.r, t.c)} canWrite={canWrite} canMessage busy={busy}
+        onPrint={printFromDesk} onWhatsApp={sendAdmitLinks} onClose={() => setDesk(null)} onOpenEntrance={onNavigate ? () => { setDesk(null); onNavigate('entrance') } : null} />}
       {editing && <FormEditor row={editing} busy={busy === 'save'} onSave={save} onClose={() => setEditing(null)} session={session} />}
     </div>
   )

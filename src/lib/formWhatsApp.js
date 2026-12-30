@@ -8,6 +8,7 @@
 //
 // The links are saved in system_settings under FORM_LINKS_KEY as JSON { syllabus, study }. Unset → the PDFs this
 // repository serves from public/syllabus/ on the website. A field saved empty → that link is left out of messages.
+import { hallTicketNo } from './entranceNumbers.js'
 
 export const FORM_LINKS_KEY = 'form_whatsapp_links'
 export const SITE = 'https://guidancekhangabok.in'
@@ -126,3 +127,15 @@ export function notReturnedMessage(form, { exam } = {}) {
   return lines.join('\n')
 }
 export const canFollowUp = form => !!form && !form.online && form.status === 'Taken' && !!waNumber(form)
+
+// Admit card ready: the parent downloads it from the website with the application number and date of birth.
+export function admitCardMessage(form, { cand, exam } = {}) {
+  const lines = ['Dear Parent,', '', `The admit card of ${who(form)} is ready.`]
+  if (clean(cand?.roll_number)) lines.push(`Roll No.: ${cand.exam_id != null ? hallTicketNo(cand.exam_id, cand.roll_number) : clean(cand.roll_number)}${clean(cand?.room) ? ` · Room ${clean(cand.room)}${clean(cand?.seat_no) ? `, Seat ${clean(cand.seat_no)}` : ''}` : ''}`)
+  lines.push(`The ${clean(exam?.exam_name) || 'entrance test'} ${testWhen(exam)}.`)
+  if (clean(exam?.reporting_time)) lines.push(`Please report by ${clean(exam.reporting_time)}.`)
+  lines.push('', `Download and print the admit card: ${SITE}/admit-card`, `Enter Application No. ${clean(cand?.application_no) || '—'} and your child's date of birth.`,
+    '', 'Bring the printed admit card and one photo ID (school ID or Aadhaar) on the test day.', '', SIGN)
+  return lines.join('\n')
+}
+export const canSendAdmit = (form, cand) => !!cand && !!cand.application_no && cand.status !== 'Registered' && !!waNumber(form)
