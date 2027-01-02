@@ -26,3 +26,9 @@ test('classLabel reads the ways classes are typed', () => {
   assert.equal(classLabel('Std V'), 'Std V')
   assert.equal(classLabel(''), '')
 })
+
+test('hallTicketNo prints 6-digit roll numbers as they are', async () => {
+  const { hallTicketNo } = await import('../src/lib/entranceNumbers.js')
+  assert.equal(hallTicketNo('c6f8fdff-5c40-4565-a859-f49a035c7386', 527201), '527201')
+  assert.equal(hallTicketNo('c6f8fdff-5c40-4565-a859-f49a035c7386', 12), 'GNSI/7386/0012')
+})

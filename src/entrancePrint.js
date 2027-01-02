@@ -124,72 +124,72 @@ const ADMIT_CSS = `
   .ac-head img{width:16mm;height:16mm;object-fit:contain;display:block;filter:drop-shadow(0 .4mm .8mm rgba(0,0,0,.35))}
   .ac-org{text-align:center}
   .ac-org .n{font:700 19px/1.15 'Source Serif 4',Georgia,serif;color:#fff;letter-spacing:.04em}
-  .ac-org .a{font-size:9.6px;color:#E9D9A8;margin-top:1.2mm;letter-spacing:.04em}
-  .ac-org .r{font-size:8.8px;color:#C6D0E4;margin-top:.5mm}
-  .ac-title{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4mm;margin:2.8mm 0 2.6mm}
+  .ac-org .a{font-size:12px;color:#E9D9A8;margin-top:1.2mm;letter-spacing:.04em}
+  .ac-org .r{font-size:12px;color:#C6D0E4;margin-top:.5mm}
+  .ac-title{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4mm;margin:2.2mm 0 2mm}
   .ac-title .t{text-align:center}
   .ac-title .t b{display:block;font:700 18px/1 'Source Serif 4',Georgia,serif;letter-spacing:.32em;color:#0E2A5C;padding-left:.32em}
   .ac-title .t b:after{content:'';display:block;width:16mm;height:.7mm;background:#C9A24A;margin:1.4mm auto 0;border-radius:1mm}
   .ac-title .t span{display:block;font-size:12px;font-weight:700;margin-top:1.8mm;color:#1A1F2B}
-  .ac-title .t small{display:block;font-size:9.4px;color:#5B6375;margin-top:.6mm}
-  .ac-copy{justify-self:end;border:.3mm solid #0E2A5C;border-radius:2mm;background:#F3F6FB;padding:1.4mm 3mm;text-align:center;font:700 8.6px/1.25 'Source Sans 3',Arial,sans-serif;letter-spacing:.14em;color:#1A2B4C;text-transform:uppercase}
+  .ac-title .t small{display:block;font-size:12px;color:#5B6375;margin-top:.6mm}
+  .ac-copy{justify-self:end;border:.3mm solid #0E2A5C;border-radius:2mm;background:#F3F6FB;padding:1.4mm 3mm;text-align:center;font:700 12px/1.25 'Source Sans 3',Arial,sans-serif;letter-spacing:.14em;color:#1A2B4C;text-transform:uppercase}
   .ac-copy.dup{border-color:#8E1B1B;color:#8E1B1B;background:#FBF1F1}
-  .ac-copy small{display:block;font-weight:600;letter-spacing:.02em;text-transform:none;font-size:8px;color:#5B6375}
+  .ac-copy small{display:block;font-weight:600;letter-spacing:.02em;text-transform:none;font-size:12px;color:#5B6375}
   .ac-main{display:grid;grid-template-columns:1fr 38mm;border:.3mm solid #0E2A5C;border-radius:2.5mm;overflow:hidden}
   table.ac-d{width:100%;border-collapse:collapse;table-layout:fixed}
-  table.ac-d th,table.ac-d td{border-bottom:.25mm solid #CDD2DC;padding:1.35mm 2.4mm;text-align:left;vertical-align:middle;font-size:10.8px}
+  table.ac-d th,table.ac-d td{border-bottom:.25mm solid #CDD2DC;padding:1mm 2.4mm;text-align:left;vertical-align:middle;font-size:12px}
   table.ac-d tr:last-child th,table.ac-d tr:last-child td{border-bottom:0}
-  table.ac-d th{width:20%;font-weight:600;color:#44506A;background:#EEF2F8;font-size:9.4px;border-right:.25mm solid #CDD2DC}
+  table.ac-d th{width:20%;font-weight:600;color:#44506A;background:#EEF2F8;font-size:12px;border-right:.25mm solid #CDD2DC}
   table.ac-d td{width:30%;font-weight:700;border-right:.25mm solid #CDD2DC}
   table.ac-d td:last-child{border-right:0}
   table.ac-d td.roll{padding-top:.9mm;padding-bottom:.9mm}
   table.ac-d td.roll span{display:inline-block;font:700 14.5px/1 'Source Code Pro','Consolas',monospace;letter-spacing:.05em;color:#fff;background:#0E2A5C;border-radius:1.6mm;padding:1.4mm 2.6mm;border-bottom:.6mm solid #C9A24A}
   table.ac-d td.name{font-size:12.5px;letter-spacing:.03em}
   .ac-side{border-left:.3mm solid #0E2A5C;background:#FAFBFD;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.4mm;padding:2.4mm 2mm}
-  .ac-ph{width:28mm;height:35mm;border:.3mm dashed #7A8296;border-radius:1.6mm;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:7.8px;line-height:1.35;color:#7A8296;text-align:center;padding:2.5mm}
+  .ac-ph{width:28mm;height:35mm;border:.3mm dashed #7A8296;border-radius:1.6mm;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:12px;line-height:1.35;color:#7A8296;text-align:center;padding:2.5mm}
   .ac-ph.has{padding:0;border:.3mm solid #0E2A5C}
   .ac-ph img{width:100%;height:100%;object-fit:cover}
-  .ac-cap{font-size:7.6px;color:#5B6375;text-align:center}
+  .ac-cap{font-size:12px;color:#5B6375;text-align:center}
   .ac-qr{width:19mm;height:19mm;display:block;margin-top:.6mm}
-  .ac-h{font:700 9.2px/1 'Source Sans 3',Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#0E2A5C;margin:3.4mm 0 1.5mm;padding-left:2.2mm;border-left:1mm solid #C9A24A}
-  table.ac-g{width:100%;border-collapse:separate;border-spacing:0;font-size:10.4px;border:.3mm solid #0E2A5C;border-radius:2.5mm;overflow:hidden}
-  table.ac-g th{background:#0E2A5C;color:#fff;font-weight:700;font-size:8.6px;letter-spacing:.08em;text-transform:uppercase;padding:1.2mm 2.4mm;text-align:left}
-  table.ac-g td{border-top:.25mm solid #D5DAE3;padding:1.15mm 2.4mm;font-weight:600}
+  .ac-h{font:700 12px/1 'Source Sans 3',Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#0E2A5C;margin:2.8mm 0 1.3mm;padding-left:2.2mm;border-left:1mm solid #C9A24A}
+  table.ac-g{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;border:.3mm solid #0E2A5C;border-radius:2.5mm;overflow:hidden}
+  table.ac-g th{background:#0E2A5C;color:#fff;font-weight:700;font-size:12px;letter-spacing:.08em;text-transform:uppercase;padding:1.2mm 2.4mm;text-align:left}
+  table.ac-g td{border-top:.25mm solid #D5DAE3;padding:.8mm 2.4mm;font-weight:600}
   table.ac-g tr:nth-child(odd) td{background:#F7F9FC}
   table.ac-g td.c,table.ac-g th.c{text-align:center}
   table.ac-g tr.tot td{font-weight:700;background:#EEF2F8;color:#0E2A5C}
   .ac-sched{display:grid;grid-template-columns:1.1fr 1fr 1.5fr .8fr 1fr;border:.3mm solid #0E2A5C;border-radius:2.5mm;overflow:hidden}
-  .ac-sched>div{padding:1.4mm 2.6mm;border-right:.25mm solid #D5DAE3}
+  .ac-sched>div{padding:1mm 2.6mm;border-right:.25mm solid #D5DAE3}
   .ac-sched>div:nth-child(5){border-right:0}
-  .ac-sched .k{display:block;font-size:7.6px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#A07F2E;margin-bottom:.8mm}
-  .ac-sched .v{font-size:11.2px;font-weight:700;color:#0E2A5C}
-  .ac-sched .ctr{grid-column:1/-1;border-right:0;border-top:.25mm solid #D5DAE3;background:#F7F9FC;font-size:10px}
+  .ac-sched .k{display:block;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#A07F2E;margin-bottom:.8mm}
+  .ac-sched .v{font-size:12px;font-weight:700;color:#0E2A5C}
+  .ac-sched .ctr{grid-column:1/-1;border-right:0;border-top:.25mm solid #D5DAE3;background:#F7F9FC;font-size:12px}
   .ac.tight .ac-sched>div{padding-top:1mm;padding-bottom:1mm}
   .ac .tba{font-weight:600;color:#6B7280;font-style:italic}
-  .ac-ins{font-size:9.4px;line-height:1.45;color:#2A3142}
+  .ac-ins{font-size:12px;line-height:1.45;color:#2A3142}
   .ac-ins ol{margin:0;padding-left:4.4mm;columns:2;column-gap:7mm}
   .ac-ins li{margin-bottom:.9mm;break-inside:avoid}
-  .ac-sig{display:grid;grid-template-columns:repeat(3,1fr);gap:9mm;margin-top:10mm;font-size:9px;text-align:center;color:#4B5468}
+  .ac-sig{display:grid;grid-template-columns:repeat(3,1fr);gap:9mm;margin-top:6mm;font-size:12px;text-align:center;color:#4B5468}
   .ac-sig div{border-top:.3mm solid #0E2A5C;padding-top:1.2mm;font-weight:600}
-  .ac-sig small{display:block;font-weight:400;font-size:7.6px;color:#7A8296}
-  .ac-foot{display:flex;justify-content:space-between;gap:4mm;margin:3.4mm -6mm -4.5mm;padding:1.8mm 6mm;background:#0E2A5C;border-top:.7mm solid #C9A24A;font-size:7.8px;color:#DCE3F0}
-  .ac-slip{margin:0 0 2.6mm;padding:1.8mm 3mm;border:.25mm solid #AEB5C3;background:#F4F6F9;font-size:9.6px}
+  .ac-sig small{display:block;font-weight:400;font-size:12px;color:#7A8296}
+  .ac-foot{display:flex;justify-content:space-between;gap:4mm;margin:3.4mm -6mm -4.5mm;padding:1.8mm 6mm;background:#0E2A5C;border-top:.7mm solid #C9A24A;font-size:12px;color:#DCE3F0}
+  .ac-slip{margin:0 0 2.6mm;padding:1.8mm 3mm;border:.25mm solid #AEB5C3;background:#F4F6F9;font-size:12px}
   .ac-cut{margin-top:4mm;border-top:.3mm dashed #5B6375;text-align:center}
-  .ac-cut span{position:relative;top:-2mm;background:#fff;padding:0 3mm;font-size:7.6px;letter-spacing:.14em;color:#5B6375;text-transform:uppercase}
-  .ac-stub{border:.3mm solid #0E2A5C;border-radius:2.5mm;margin-top:1mm;display:grid;grid-template-columns:16mm 1fr 1fr 1.25fr;gap:3mm;align-items:center;padding:2mm 3mm;font-size:10px}
-  .ac-stub .ph{width:16mm;height:20mm;border:.25mm solid #1A2B4C;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:7px;color:#7A8296}
+  .ac-cut span{position:relative;top:-2mm;background:#fff;padding:0 3mm;font-size:12px;letter-spacing:.14em;color:#5B6375;text-transform:uppercase}
+  .ac-stub{border:.3mm solid #0E2A5C;border-radius:2.5mm;margin-top:1mm;display:grid;grid-template-columns:16mm 1fr 1fr 1.25fr;gap:3mm;align-items:center;padding:2mm 3mm;font-size:12px}
+  .ac-stub .ph{width:16mm;height:20mm;border:.25mm solid #1A2B4C;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:12px;color:#7A8296}
   .ac-stub .ph img{width:100%;height:100%;object-fit:cover}
-  .ac-stub .l{display:block;font-size:7.6px;font-weight:600;color:#5B6375;letter-spacing:.06em;text-transform:uppercase;margin-bottom:.4mm}
+  .ac-stub .l{display:block;font-size:12px;font-weight:600;color:#5B6375;letter-spacing:.06em;text-transform:uppercase;margin-bottom:.4mm}
   .ac-stub .v{font-weight:700}
   .ac-stub .sg{height:7mm;border-bottom:.25mm solid #1A2B4C;margin-bottom:1.2mm}
-  .ac-stub-t{grid-column:1/-1;display:flex;justify-content:space-between;font:700 8.4px 'Source Sans 3',Arial,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#1A2B4C;border-bottom:.25mm solid #CDD2DC;padding-bottom:1.2mm}
+  .ac-stub-t{grid-column:1/-1;display:flex;justify-content:space-between;font:700 12px 'Source Sans 3',Arial,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#1A2B4C;border-bottom:.25mm solid #CDD2DC;padding-bottom:1.2mm}
   .ac.tight table.ac-d th,.ac.tight table.ac-d td{padding-top:1mm;padding-bottom:1mm}
   .ac.tight table.ac-g td{padding-top:.75mm;padding-bottom:.75mm}
   .ac.tight .ac-h{margin:2.6mm 0 1.2mm}
   .ac.tight .ac-sig{margin-top:6.5mm}
   .ac.tight .ac-head{padding-top:2mm;padding-bottom:2mm}
   .ac.tight .ac-title{margin:2.2mm 0 2mm}
-  .ac.tight .ac-ins{font-size:8.9px;line-height:1.38}
+  .ac.tight .ac-ins{font-size:12px;line-height:1.38}
   .ac.tight .ac-ins li{margin-bottom:.5mm}
   .ac.tight .ac-foot{margin-top:2.4mm;padding-top:1.3mm;padding-bottom:1.3mm}
   .page:has(.ac.tight) .ac-cut{margin-top:3mm}
@@ -292,17 +292,161 @@ export function admitCardHtml(c, exam, { photo, signature, qr, slip = false, dup
       <div><span class="k">${slip ? 'Centre' : 'Room / Seat'}</span><span class="v">${slip ? '—' : seat ? esc(seat) : TBA}</span></div>
       <div class="ctr"><b>Centre:</b> ${esc(exam.venue || inst().name)}${exam.venue ? '' : ` · ${esc(inst().address)}`}</div>
     </div>
+    ${stubHtml ? `<div class="ac-h">Paper pattern</div><div class="ac-ins">${secs.map((x, i) => `<b>${letters[i] || i + 1}.</b> ${esc(x.name)}${qs(x) ? ` (${qs(x)})` : ''}`).join(' · ')}${totQ ? ` · <b>Total ${totQ} questions${totM ? `, ${totM} marks` : ''}</b>` : ''}</div>` : `
     <div class="ac-h">Paper pattern</div>
     <table class="ac-g">
       <tr><th style="width:9%">Part</th><th>Subject</th><th class="c" style="width:20%">Questions</th><th class="c" style="width:16%">Marks</th></tr>
       ${secs.map((x, i) => `<tr><td>${letters[i] || i + 1}</td><td>${esc(x.name)}</td><td class="c">${qs(x) || TBA}</td><td class="c">${qs(x) && Number(x.marks_each) ? qs(x) * Number(x.marks_each) : TBA}</td></tr>`).join('')}
       <tr class="tot"><td></td><td>Total</td><td class="c">${totQ || TBA}</td><td class="c">${totQ && totM ? totM : TBA}</td></tr>
     </table>
+    `}
     <div class="ac-h">Instructions to the candidate</div>
     <div class="ac-ins"><ol>${list.map(i => `<li>${esc(i)}</li>`).join('')}</ol></div>
     <div class="ac-sig"><div>Candidate's signature<small>to be signed in front of the invigilator</small></div><div>Invigilator's signature<small>with date</small></div><div>Controller of Examinations<small>GNSI, Khangabok</small></div></div>
     <div class="ac-foot"><span>${slip ? 'Registration slip' : duplicate ? 'Duplicate copy' : "Candidate's copy"}${issuedOn ? ` · issued ${esc(fmtDate(issuedOn))}` : ''}${issuedBy ? ` by ${esc(issuedBy)}` : ''}</span><span>Verify this card: scan the QR code or visit ${BRAND_WEB}/admit-card</span></div>
   </div></div>${stubHtml}</div>${AC_FIT}`
+}
+
+// ── Half-page admit card: two cards on one A4 sheet ─────────────────────────────────────────────────────────────
+// The same card as admitCardHtml, laid out for half an A4 page (190 × 132mm inside 10mm margins), so the office
+// can print two students per sheet and cut along the line. No counterfoil (there is no room for it).
+const ADMIT_HALF_CSS = `
+  @page{size:A4;margin:10mm}
+  .ah-sheet{display:flex;flex-direction:column;height:276mm;break-inside:avoid}
+  .ah-sheet .ah-cut{flex:0 0 6mm;display:flex;align-items:center;justify-content:center;position:relative}
+  .ah-sheet .ah-cut:before{content:'';position:absolute;left:-10mm;right:-10mm;top:50%;border-top:.3mm dashed #7A8296}
+  .ah-sheet .ah-cut span{position:relative;background:#fff;padding:0 3mm;font:600 9px 'Source Sans 3',Arial,sans-serif;letter-spacing:.16em;color:#7A8296;text-transform:uppercase}
+  .ah{flex:0 0 135mm;height:135mm;overflow:hidden;font-family:'Source Sans 3','Segoe UI',Arial,sans-serif;font-size:12px;color:#1A1F2B;background:#fff;border:.35mm solid #0E2A5C;border-radius:3mm;display:flex;flex-direction:column}
+  .ah.blank{border:.3mm dashed #CDD2DC;background:#fff}
+  .ah *{box-sizing:border-box}
+  .ah-in{display:flex;flex-direction:column;flex:1;min-height:0}
+  .ah-head{display:grid;grid-template-columns:10mm 1fr 10mm;align-items:center;gap:3mm;padding:1.3mm 4mm;background:linear-gradient(120deg,#0B2250 0%,#123572 60%,#0B2250 100%);border-bottom:.8mm solid #C9A24A}
+  .ah-head img{width:10mm;height:10mm;object-fit:contain;display:block}
+  .ah-org{text-align:center;line-height:1.15}
+  .ah-org .n{font:700 16px/1.1 'Source Serif 4',Georgia,serif;color:#fff;letter-spacing:.04em}
+  .ah-org .a{font-size:12px;color:#E9D9A8;margin-top:.4mm}
+  .ah-body{padding:1.6mm 4mm 0;display:flex;flex-direction:column;gap:1.4mm;flex:1 0 auto}
+  .ah-body>*,.ah-in>*{flex-shrink:0}
+  .ah-title{display:flex;align-items:center;justify-content:space-between;gap:3mm}
+  .ah-title .t{font-size:12px;line-height:1.25}
+  .ah-title .t b{font:700 15px/1 'Source Serif 4',Georgia,serif;letter-spacing:.22em;color:#0E2A5C;margin-right:2.4mm}
+  .ah-title .t span{font-weight:700}
+  .ah-title .t small{font-size:12px;color:#5B6375;margin-left:1.6mm}
+  .ah-copy{border:.3mm solid #0E2A5C;border-radius:1.6mm;background:#F3F6FB;padding:.5mm 2.2mm;text-align:center;font:700 12px/1.2 'Source Sans 3',Arial,sans-serif;color:#0E2A5C;flex-shrink:0}
+  .ah-copy.dup{border-color:#8E1B1B;color:#8E1B1B;background:#FBF1F1}
+  .ah-copy small{display:block;font-weight:600;font-size:12px;color:#5B6375}
+  .ah-main{display:grid;grid-template-columns:1fr 30mm;border:.3mm solid #0E2A5C;border-radius:2mm;overflow:hidden}
+  table.ah-d{width:100%;border-collapse:collapse;table-layout:fixed}
+  table.ah-d th,table.ah-d td{border-bottom:.25mm solid #D5DAE3;padding:1mm 1.8mm;text-align:left;vertical-align:middle;font-size:12px;line-height:1.2}
+  table.ah-d tr:last-child th,table.ah-d tr:last-child td{border-bottom:0}
+  table.ah-d th{width:18%;font-weight:600;color:#44506A;background:#EEF2F8;border-right:.25mm solid #D5DAE3}
+  table.ah-d td{width:32%;font-weight:700;border-right:.25mm solid #D5DAE3}
+  table.ah-d td:last-child{border-right:0}
+  table.ah-d td.roll span{display:inline-block;font:700 13px/1 'Source Code Pro','Consolas',monospace;letter-spacing:.03em;color:#fff;background:#0E2A5C;border-radius:1.2mm;padding:.7mm 1.6mm;border-bottom:.5mm solid #C9A24A}
+  table.ah-d td.name{font-size:13px;letter-spacing:.02em}
+  .ah-side{border-left:.3mm solid #0E2A5C;background:#FAFBFD;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1mm;padding:1.2mm}
+  .ah-ph{width:22mm;height:27mm;border:.3mm dashed #7A8296;border-radius:1.2mm;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:12px;line-height:1.2;color:#7A8296;text-align:center;padding:1mm}
+  .ah-ph.has{padding:0;border:.3mm solid #0E2A5C}
+  .ah-ph img{width:100%;height:100%;object-fit:cover}
+  .ah-qr{width:15mm;height:15mm;display:block}
+  .ah-cap{font-size:12px;color:#5B6375;line-height:1.1;text-align:center}
+  .ah-sched{display:grid;grid-template-columns:1.05fr .95fr 1.55fr .8fr 1fr;border:.3mm solid #0E2A5C;border-radius:2mm;overflow:hidden}
+  .ah-sched>div{padding:.6mm 1.8mm;border-right:.25mm solid #D5DAE3;font-size:12px;line-height:1.2}
+  .ah-sched>div:nth-child(5){border-right:0}
+  .ah-sched .k{display:block;font-size:12px;font-weight:600;color:#A07F2E}
+  .ah-sched .v{font-size:12px;font-weight:700;color:#0E2A5C}
+  .ah-sched .ctr{grid-column:1/-1;border-right:0;border-top:.25mm solid #D5DAE3;background:#F7F9FC}
+  .ah-paper{font-size:12px;color:#2A3142;line-height:1.25}
+  .ah-paper b{color:#0E2A5C}
+  .ah-ins{font-size:12px;line-height:1.25;color:#2A3142}
+  .ah-ins ol{margin:0;padding-left:4.4mm;columns:2;column-gap:5mm}
+  .ah-ins li{break-inside:avoid;margin-bottom:.4mm}
+  .ah-sig{display:grid;grid-template-columns:repeat(3,1fr);gap:6mm;margin-top:auto;padding-top:4.5mm;font-size:12px;text-align:center;color:#4B5468}
+  .ah-sig div{border-top:.3mm solid #0E2A5C;padding-top:.5mm;font-weight:600}
+  .ah-foot{display:flex;justify-content:space-between;gap:3mm;margin-top:1.2mm;padding:.5mm 4mm;background:#0E2A5C;border-top:.5mm solid #C9A24A;font-size:12px;color:#DCE3F0;white-space:nowrap}
+  .ah .tba{font-weight:600;color:#6B7280;font-style:italic}
+  @media print{.ah,.ah *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+`
+// Shrinks a half card whose contents (e.g. long custom instructions) would spill past its box.
+const AH_FIT = `<script>if(!window.__ahFit){window.__ahFit=1;var g=function(){document.querySelectorAll('.ah-in').forEach(function(e){e.style.zoom='';var box=e.parentNode.clientHeight,h=e.scrollHeight;if(h>box+1)e.style.zoom=(box/h).toFixed(3)})};addEventListener('load',g);addEventListener('beforeprint',g)}</script>`
+
+export function admitCardHalfHtml(c, exam, { photo, qr, duplicate = false, issuedOn = '', issuedBy = '' } = {}) {
+  const rd = c.reg_details || {}
+  const report = clock(exam.reporting_time)
+  const defaults = [
+    'Bring this card and a photo ID (school ID or Aadhaar).',
+    `Report by ${report || 'the reporting time'}. No entry after the exam starts.`,
+    'Only a blue / black ball pen. No phones or calculators.',
+    'Sit on your own seat. Stay until the exam ends.',
+    'Unfair means lead to disqualification.',
+    'Check your details; report any mistake to the office.',
+  ]
+  const custom = String(exam.instructions || '').split(/\n+/).filter(Boolean)
+  const list = custom.length ? custom : defaults
+  const fee = Number(exam.application_fee) || 0
+  const TBA = '<span class="tba">To be announced</span>'
+  const val = v => (v ? esc(v) : TBA)
+  const secs = examSections(exam).filter(x => x && x.name)
+  const qs = x => Number(x.questions) || 0
+  const totQ = secs.reduce((t, x) => t + qs(x), 0), totM = secs.reduce((t, x) => t + qs(x) * (Number(x.marks_each) || 0), 0)
+  const mark = asset('/gnsi-mark.webp'), seal = asset('/brand/gnsi-11-years-seal.webp')
+  const when = exam.exam_date ? esc(fmtDate(exam.exam_date)) : TBA
+  const roll = hallTicketNo(exam.id, c.roll_number)
+  const seat = [c.room, c.seat_no].filter(Boolean).join(' / ')
+  const name = esc(String(c.student_name || '').toUpperCase())
+  const examName = String(exam.exam_name || '')
+  const goal = String(exam.class_target || '').split(/→|->/).pop().trim()
+  const target = classLabel(goal)
+  const or = v => esc(v || '—')
+  const pair = (k1, v1, k2, v2, cls1 = '') => `<tr><th>${k1}</th><td${cls1 ? ` class="${cls1}"` : ''}>${v1}</td><th>${k2}</th><td>${v2}</td></tr>`
+  const paper = secs.length ? `<div class="ah-paper"><b>Paper:</b> ${secs.map(x => `${esc(x.name)}${qs(x) ? ` ${qs(x)}` : ''}`).join(' · ')}${totQ ? ` · <b>Total ${totQ} questions${totM ? `, ${totM} marks` : ''}</b>` : ''}</div>` : ''
+  return `<div class="ah"><div class="ah-in">
+    <div class="ah-head">
+      <img src="${mark}" alt="GNSI">
+      <div class="ah-org"><div class="n">GUIDANCE NAVODAYA &amp; SAINIK INSTITUTE</div><div class="a">${esc(inst().address)} · ${BRAND_PHONES}</div></div>
+      <img src="${seal}" alt="11 Years">
+    </div>
+    <div class="ah-body">
+      <div class="ah-title">
+        <div class="t"><b>ADMIT CARD</b><span>${esc(examName)}</span>${target ? `<small>· for admission to ${esc(target)}</small>` : ''}</div>
+        <div class="ah-copy${duplicate ? ' dup' : ''}">${duplicate ? 'Duplicate copy' : "Candidate's copy"}${issuedOn ? `<small>issued ${esc(fmtDate(issuedOn))}</small>` : ''}</div>
+      </div>
+      <div class="ah-main">
+        <table class="ah-d">
+          ${pair('Roll number', `<span>${esc(roll)}</span>`, 'Application no.', or(c.application_no), 'roll')}
+          <tr><th>Candidate</th><td colspan="3" class="name">${name}</td></tr>
+          ${pair("Father's name", or(c.father_name), "Mother's name", or(c.mother_name))}
+          ${pair('Date of birth', esc(c.dob ? fmtDate(c.dob) : '—'), 'Gender', or(c.gender))}
+          ${pair('Category', or(c.category), 'Class studying', or(classLabel(c.class_studying || exam.class_target)))}
+          ${pair('Course', or([rd.course, rd.medium && `${rd.medium} medium`].filter(Boolean).join(' · ')), 'Fee', fee > 0 ? `₹${fee.toLocaleString('en-IN')} · ${esc(c.fee_status || 'Unpaid')}` : 'No fee')}
+        </table>
+        <div class="ah-side">
+          <div class="ah-ph${photo ? ' has' : ''}">${photo ? `<img src="${esc(photo)}" alt="">` : 'Affix a recent passport-size photo'}</div>
+          ${qr ? `<img class="ah-qr" src="${esc(qr)}" alt=""><div class="ah-cap">Scan to verify</div>` : ''}
+        </div>
+      </div>
+      <div class="ah-sched">
+        <div><span class="k">Date</span><span class="v">${when}</span></div>
+        <div><span class="k">Reporting</span><span class="v">${val(report)}</span></div>
+        <div><span class="k">Exam time</span><span class="v">${val(examWindow(exam.exam_time, exam.duration_mins))}</span></div>
+        <div><span class="k">Duration</span><span class="v">${exam.duration_mins ? esc(exam.duration_mins) + ' min' : TBA}</span></div>
+        <div><span class="k">Room / Seat</span><span class="v">${seat ? esc(seat) : TBA}</span></div>
+        <div class="ctr"><b>Centre:</b> ${esc(exam.venue || inst().name)}${exam.venue ? '' : ` · ${esc(inst().address)}`}</div>
+      </div>
+      ${paper}
+      <div class="ah-ins"><ol>${list.map(i => `<li>${esc(i)}</li>`).join('')}</ol></div>
+      <div class="ah-sig"><div>Candidate's signature</div><div>Invigilator's signature</div><div>Controller of Examinations</div></div>
+    </div>
+    <div class="ah-foot"><span>${duplicate ? 'Duplicate copy' : "Candidate's copy"}${issuedOn ? ` · issued ${esc(fmtDate(issuedOn))}` : ''}${issuedBy ? ` by ${esc(issuedBy)}` : ''}</span><span>Verify: QR code or ${BRAND_WEB}/admit-card</span></div>
+  </div></div>`
+}
+// Two half cards per A4 sheet, with a cut line between them. An odd last card gets an empty lower half.
+export function admitCardsTwoUpHtml(halves) {
+  const sheets = []
+  for (let i = 0; i < halves.length; i += 2) {
+    sheets.push(`<div class="page ah-sheet">${halves[i]}<div class="ah-cut"><span>✂ cut here</span></div>${halves[i + 1] || '<div class="ah blank"></div>'}</div>`)
+  }
+  return `${ADMIT_FONTS}<style>${ADMIT_HALF_CSS}</style>${sheets.join('')}${AH_FIT}`
 }
 
 // ── Attendance sheet (one page per room) ──────────────────────────────────────
@@ -379,8 +523,10 @@ export function answerKeyHtml(exam, keysBySet) {
 }
 
 // ── OMR answer sheet ──────────────────────────────────────────────────────────
-export function omrSheetHtml(exam, n, cand) {
+// serial: the sheet's own OMR serial number (written in the attendance sheet's "OMR no." column).
+export function omrSheetHtml(exam, n, cand, { serial = '' } = {}) {
   const roll = cand ? hallTicketNo(exam.id, cand.roll_number) : ''
+  const sl = serial === '' || serial == null ? '' : `<div style="display:flex;justify-content:flex-end;margin-top:8px"><div style="border:1.5px solid #132a4f;border-radius:6px;padding:4px 12px;text-align:center"><div style="font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5d6b82;font-weight:700">OMR Sl. No.</div><div style="font:800 20px/1.1 'Courier New',monospace;color:#132a4f;letter-spacing:.08em">${esc(serial)}</div></div></div>`
   const bubble = l => `<span style="display:inline-flex;width:15px;height:15px;border:1.3px solid #132a4f;border-radius:50%;align-items:center;justify-content:center;font-size:8.5px;margin:0 2px">${l}</span>`
   const perCol = 25
   const cols = []
@@ -389,7 +535,7 @@ export function omrSheetHtml(exam, n, cand) {
     for (let i = s; i < Math.min(n, s + perCol); i++) items.push(`<div style="display:flex;align-items:center;height:21px"><span style="width:28px;text-align:right;margin-right:6px;font-weight:700;font-size:10px">${i + 1}</span>${['A', 'B', 'C', 'D'].map(bubble).join('')}</div>`)
     cols.push(`<div style="border:1px solid #d9d2c2;border-radius:6px;padding:6px 8px">${items.join('')}</div>`)
   }
-  return `<div class="page">${crest('OMR ANSWER SHEET', exam.exam_name)}
+  return `<div class="page">${crest('OMR ANSWER SHEET', exam.exam_name)}${sl}
     <table class="grid" style="margin:10px 0"><tr><th>Roll number</th><td style="font-family:monospace;font-size:14px">${esc(roll)}</td><th>Set</th><td style="font-size:16px;font-weight:800">${esc(cand?.paper_set || '')}</td></tr>
     <tr><th>Candidate name</th><td>${esc(cand?.student_name || '')}</td><th>Signature</th><td></td></tr></table>
     <div class="muted" style="font-size:10.5px;margin-bottom:6px">Darken ONE circle per question completely with a blue/black ball-point pen. More than one circle counts as a wrong answer.</div>

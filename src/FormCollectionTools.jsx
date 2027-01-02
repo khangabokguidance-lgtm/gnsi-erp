@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom'
 import { supabase } from './supabase'
 import { PX } from './premiumUI'
 import { fmtDate } from './entranceCore'
-import { openPrint, admitCardHtml, wrapDoc } from './entrancePrint'
+import { openPrint, admitCardHtml, admitCardHalfHtml, admitCardsTwoUpHtml, wrapDoc } from './entrancePrint'
 import { hallTicketNo } from './lib/entranceNumbers'
 import { followUps, FOLLOW_OUTCOMES, dailyCollection, historyLines, BULK_ACTIONS, classSummary, admitChecks, examGaps, admitPrints, feeOnlyHold } from './lib/formCollectionPlus'
 import { FORM_SALE, today, classOf, NO_CLASS } from './lib/formCollection'
@@ -347,6 +347,7 @@ export function AdmitDesk({ targets, photos, photoOf, canWrite, canMessage, busy
   const ok = x => x.cleared || (feeOk && canWrite && x.unpaid)
   const [sel, setSel] = useState(null)           // Set of candidate ids; null = the default (every card without a problem)
   const [stub, setStub] = useState(true)
+  const [perPage, setPerPage] = useState(2)   // 2 = two students per A4 sheet (half-page cards, no counterfoil)
   const [sort, setSort] = useState('roll')
   const [show, setShow] = useState('all')
   const [peek, setPeek] = useState(null)
@@ -364,7 +365,13 @@ export function AdmitDesk({ targets, photos, photoOf, canWrite, canMessage, busy
   const previewDoc = (() => {
     if (!prev) return ''
     const qr = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><path d="M0 0h3v3H0zM7 0h3v3H7zM0 7h3v3H0z" fill="#0E3266"/><text x="5" y="6" font-size="1.6" text-anchor="middle" fill="#0E3266">QR</text></svg>`)
-    return wrapDoc('Preview', admitCardHtml(prev.c, prev.ex, { photo: prev.photo, qr, stub, duplicate: prev.prints.length > 0, issuedOn: today(), issuedBy: 'office' }))
+    const opts = { photo: prev.photo, qr, duplicate: prev.prints.length > 0, issuedOn: today(), issuedBy: 'office' }
+    if (perPage === 2) {
+      const next = chosen[chosen.indexOf(prev) + 1] || chosen.find(x => x !== prev)
+      const other = next ? admitCardHalfHtml(next.c, next.ex, { photo: next.photo, qr, duplicate: next.prints.length > 0, issuedOn: today(), issuedBy: 'office' }) : null
+      return wrapDoc('Preview', admitCardsTwoUpHtml([admitCardHalfHtml(prev.c, prev.ex, opts), ...(other ? [other] : [])]))
+    }
+    return wrapDoc('Preview', admitCardHtml(prev.c, prev.ex, { ...opts, stub }))
   })()
   const tick = (on, label) => <span style={{ color: on ? PX.ok : PX.bad, fontWeight: 800 }}>{on ? '✓' : '✕'} {label}</span>
   return createPortal(
@@ -375,7 +382,7 @@ export function AdmitDesk({ targets, photos, photoOf, canWrite, canMessage, busy
           <div>
             <div className="adk-eye">Admit card desk</div>
             <div className="adk-t">{items.length} admit card{items.length === 1 ? '' : 's'}</div>
-            <div className="adk-s">Check, preview and print in one go. Cards print one per page, in {sort === 'roll' ? 'roll-number' : 'name'} order.</div>
+            <div className="adk-s">Check, preview and print in one go. Cards print {perPage === 2 ? 'two per A4 sheet' : 'one per page'}, in {sort === 'roll' ? 'roll-number' : 'name'} order.</div>
           </div>
           <button type="button" className="adk-x" onClick={onClose} aria-label="Close">✕</button>
         </div>
@@ -424,9 +431,12 @@ export function AdmitDesk({ targets, photos, photoOf, canWrite, canMessage, busy
           <div className="adk-right">
             <div className="adk-prev-h"><b>Preview</b><span>{prev ? prev.r.student_name : ''}</span></div>
             <div className="adk-prev">{previewDoc ? <iframe title="Admit card preview" srcDoc={previewDoc} /> : null}</div>
-            <label className="adk-opt"><input type="checkbox" checked={stub} onChange={e => setStub(e.target.checked)} /> <span><b>Invigilator's counterfoil</b><br /><small>A cut-off slip at the bottom of each card, kept by the invigilator with the attendance.</small></span></label>
+            <div className="adk-seg" style={{ margin: '10px 0 0' }}>{[[2, '2 per A4 sheet'], [1, '1 per page']].map(([k, l]) => <button key={k} type="button" aria-pressed={perPage === k} onClick={() => setPerPage(k)}>{l}</button>)}</div>
+            {perPage === 1
+              ? <label className="adk-opt"><input type="checkbox" checked={stub} onChange={e => setStub(e.target.checked)} /> <span><b>Invigilator's counterfoil</b><br /><small>A cut-off slip at the bottom of each card, kept by the invigilator with the attendance.</small></span></label>
+              : <div className="adk-s" style={{ marginTop: 8 }}>Two students per sheet with a cut line between them: {Math.ceil(chosen.length / 2)} sheet{Math.ceil(chosen.length / 2) === 1 ? '' : 's'} for {chosen.length} card{chosen.length === 1 ? '' : 's'}. No counterfoil in this layout.</div>}
             <div className="adk-checks">
-              {tick(true, 'QR code to check at the gate')} {tick(true, 'One A4 page per card')} {n.reprint ? <span style={{ color: '#6d28d9', fontWeight: 800 }}>⧉ {n.reprint} reprint{n.reprint === 1 ? '' : 's'} stamped DUPLICATE</span> : tick(true, 'No reprints')}
+              {tick(true, 'QR code to check at the gate')} {tick(true, perPage === 2 ? 'Two cards per A4 sheet' : 'One A4 page per card')} {n.reprint ? <span style={{ color: '#6d28d9', fontWeight: 800 }}>⧉ {n.reprint} reprint{n.reprint === 1 ? '' : 's'} stamped DUPLICATE</span> : tick(true, 'No reprints')}
             </div>
           </div>
         </div>
@@ -434,7 +444,7 @@ export function AdmitDesk({ targets, photos, photoOf, canWrite, canMessage, busy
           <span className="adk-s">{chosen.length} ticked{n.reprint ? ` · ${n.reprint} printed before` : ''}{chosen.some(x => !ok(x)) ? ' · cards not cleared are skipped' : ''}</span>
           <div style={{ flex: 1 }} />
           {canMessage && <button type="button" className="adk-b ghost" disabled={!chosen.length || !!busy} onClick={() => onWhatsApp(chosen)}>💬 Send download link on WhatsApp</button>}
-          <button type="button" className="adk-b gold" disabled={!chosen.length || !!busy || !photos} onClick={() => onPrint(chosen, { stub, feeOk: feeOk && canWrite })}>{busy === 'admit' ? 'Preparing…' : `🖨 Print ${chosen.length} card${chosen.length === 1 ? '' : 's'}`}</button>
+          <button type="button" className="adk-b gold" disabled={!chosen.length || !!busy || !photos} onClick={() => onPrint(chosen, { stub: perPage === 1 && stub, perPage, feeOk: feeOk && canWrite })}>{busy === 'admit' ? 'Preparing…' : `🖨 Print ${chosen.length} card${chosen.length === 1 ? '' : 's'}`}</button>
         </div>
         {!canWrite && <div className="adk-s" style={{ padding: '0 22px 12px' }}>View only: cards not issued yet can be issued only by the Form Collection editors.</div>}
       </div>

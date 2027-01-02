@@ -322,7 +322,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     signPhotos(targets.map(t => admitPhotoPath(t.r, t.c))).then(photos => setDesk(d => (d && d.targets === targets ? { ...d, photos } : d)))
   }
   const admitCard = r => openDesk([r])
-  const printFromDesk = async (chosen, { stub, feeOk = false }) => {
+  const printFromDesk = async (chosen, { stub, perPage = 1, feeOk = false }) => {
     const win = printWindow(`${chosen.length} admit cards`)   // opened inside the click, so pop-up blockers allow it
     if (!win) return
     setBusy('admit')
@@ -334,7 +334,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
       await printAdmitCards(ok.map(t => ({
         candidate: t.cand, exam: t.ex, photo: photos[admitPhotoPath(t.r, t.c)] || '', signature: '',
         duplicate: admitPrints(t.c).length > 0, stub, issuedOn: today(), issuedBy: user,
-      })), `Admit cards · ${ok.length}`, win)
+      })), `Admit cards · ${ok.length}`, win, { perPage })
       // Keep a record of who printed which card (a later print is a duplicate).
       let unrecorded = 0
       for (const t of ok) {
