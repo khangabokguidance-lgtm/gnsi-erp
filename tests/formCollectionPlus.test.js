@@ -156,3 +156,40 @@ test('feeOnlyHold marks verified, unissued candidates held back only by the fee'
   const rd = withPrint({ reg_details: {} }, { at: 't', by: 'a', feeUnpaid: true })
   assert.deepEqual(rd.admit_prints, [{ at: 't', by: 'a', fee_unpaid: true }])
 })
+
+test('examCountdown: past, today, tomorrow, soon, later, unset', async () => {
+  const { examCountdown } = await import('../src/lib/formCollectionPlus.js')
+  const t = '2027-01-02'
+  assert.deepEqual(examCountdown({ exam_date: '2026-12-27' }, t), { tone: 'past', days: -6, label: 'Date passed 6 days ago' })
+  assert.equal(examCountdown({ exam_date: '2027-01-01' }, t).label, 'Date passed 1 day ago')
+  assert.equal(examCountdown({ exam_date: '2027-01-02' }, t).tone, 'today')
+  assert.equal(examCountdown({ exam_date: '2027-01-03' }, t).label, 'Test is tomorrow')
+  assert.equal(examCountdown({ exam_date: '2027-01-08' }, t).tone, 'soon')
+  assert.deepEqual(examCountdown({ exam_date: '2027-01-24' }, t), { tone: 'ok', days: 22, label: '22 days to go' })
+  assert.equal(examCountdown({}, t).tone, 'none')
+})
+
+test('testPulse counts one test only: paid, issued, printed, seated and rooms in order', async () => {
+  const { testPulse } = await import('../src/lib/formCollectionPlus.js')
+  const ex = { id: 'e1', application_fee: 100, total_seats: 180 }
+  const cands = [
+    { exam_id: 'e1', fee_status: 'Paid', status: 'Hall Ticket Issued', room: 'Room 10', reg_details: { admit_prints: [{ at: 'x' }] } },
+    { exam_id: 'e1', fee_status: 'Unpaid', status: 'Registered', room: 'Room 3' },
+    { exam_id: 'e1', fee_status: 'Waived', status: 'Registered' },
+    { exam_id: 'e2', fee_status: 'Paid', status: 'Hall Ticket Issued', room: 'Room 1' },
+  ]
+  const p = testPulse(cands, ex)
+  assert.deepEqual({ ...p, rooms: undefined }, { registered: 3, seats: 180, paid: 2, unpaid: 1, issued: 1, printed: 1, seated: 2, rooms: undefined })
+  assert.deepEqual(p.rooms.map(r => r.name), ['Room 3', 'Room 10'])
+  assert.equal(testPulse(cands, null).registered, 0)
+})
+
+test('cleanExamEdit checks times, order and fee', async () => {
+  const { cleanExamEdit } = await import('../src/lib/formCollectionPlus.js')
+  const ok = cleanExamEdit({ exam_date: '2027-01-24', exam_time: '10:00', reporting_time: '09:00', venue: ' GNSI ', application_fee: '100' }, { withFee: true })
+  assert.deepEqual(ok, { patch: { exam_date: '2027-01-24', exam_time: '10:00', reporting_time: '09:00', venue: 'GNSI', application_fee: 100 }, errors: [] })
+  assert.equal(cleanExamEdit({ exam_time: '10am' }).errors.length, 1)
+  assert.match(cleanExamEdit({ exam_time: '09:00', reporting_time: '10:00' }).errors[0], /before/)
+  assert.equal('application_fee' in cleanExamEdit({ venue: 'x' }).patch, false)
+  assert.equal(cleanExamEdit({}).patch.exam_date, null)
+})
