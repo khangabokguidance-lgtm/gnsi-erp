@@ -144,3 +144,15 @@ test('admit desk: checks, exam gaps, print record, WhatsApp link', async () => {
   assert.match(msg, /GNSI\/7\/0042/); assert.match(msg, /\/admit-card/); assert.match(msg, /APP-1/)
   assert.equal(canSendAdmit(form, cand), true); assert.equal(canSendAdmit(form, { ...cand, status: 'Registered' }), false)
 })
+
+test('feeOnlyHold marks verified, unissued candidates held back only by the fee', async () => {
+  const { feeOnlyHold, withPrint } = await import('../src/lib/formCollectionPlus.js')
+  const ex = { application_fee: '100' }
+  assert.equal(feeOnlyHold({ status: 'Registered', verified: true, fee_status: 'Unpaid' }, ex), true)
+  assert.equal(feeOnlyHold({ status: 'Registered', verified: false, fee_status: 'Unpaid' }, ex), false)
+  assert.equal(feeOnlyHold({ status: 'Registered', verified: true, fee_status: 'Paid' }, ex), false)
+  assert.equal(feeOnlyHold({ status: 'Hall Ticket Issued', verified: true, fee_status: 'Unpaid' }, ex), false)
+  assert.equal(feeOnlyHold({ status: 'Registered', verified: true, fee_status: 'Unpaid' }, { application_fee: 0 }), false)
+  const rd = withPrint({ reg_details: {} }, { at: 't', by: 'a', feeUnpaid: true })
+  assert.deepEqual(rd.admit_prints, [{ at: 't', by: 'a', fee_unpaid: true }])
+})

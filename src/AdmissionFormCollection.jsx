@@ -294,13 +294,16 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     return out
   }
   // Issue the hall ticket of every candidate still "Registered" that may get one; returns the cards that may print.
-  const issueCards = async targets => {
+  const issueCards = async (targets, { feeOk = false } = {}) => {
     const ok = [], refused = []
     for (const t of targets) {
       const ex = exams.find(e => String(e.id) === String(t.c.exam_id))
       if (!ex) { refused.push(`${t.r.form_no}: test not found`); continue }
       if (t.c.status === 'Registered') {
         const el = eligibility(t.c, ex)
+        // An admin may print a card held back only by an unpaid fee. It is printed, not issued: the candidate stays
+        // "Registered" and the fee stays unpaid, so the card doesn't open on the public download page.
+        if (!el.ok && feeOk && canWrite && el.reasons.length === 1 && el.reasons[0] === 'fee unpaid') { ok.push({ ...t, ex, cand: t.c }); continue }
         if (!el.ok) { refused.push(`${t.r.form_no}: ${el.reasons.join(', ')}`); continue }
         if (!canWrite) { refused.push(`${t.r.form_no}: not issued yet`); continue }
         const { error } = await safeWrite('entrance_candidates', 'update', { status: 'Hall Ticket Issued' }, { id: t.c.id })
@@ -319,12 +322,12 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     signPhotos(targets.map(t => admitPhotoPath(t.r, t.c))).then(photos => setDesk(d => (d && d.targets === targets ? { ...d, photos } : d)))
   }
   const admitCard = r => openDesk([r])
-  const printFromDesk = async (chosen, { stub }) => {
+  const printFromDesk = async (chosen, { stub, feeOk = false }) => {
     const win = printWindow(`${chosen.length} admit cards`)   // opened inside the click, so pop-up blockers allow it
     if (!win) return
     setBusy('admit')
     try {
-      const { ok, refused } = await issueCards(chosen)
+      const { ok, refused } = await issueCards(chosen, { feeOk })
       if (!ok.length) { win.close(); return flash(false, `No admit card could be printed: ${refused.slice(0, 5).join('; ')}${refused.length > 5 ? '…' : ''}`) }
       const photos = desk?.photos || {}
       const at = new Date().toISOString()
@@ -335,7 +338,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
       // Keep a record of who printed which card (a later print is a duplicate).
       let unrecorded = 0
       for (const t of ok) {
-        const { error } = await safeWrite('entrance_candidates', 'update', { reg_details: withPrint(t.c, { at, by: user }) }, { id: t.c.id })
+        const { error } = await safeWrite('entrance_candidates', 'update', { reg_details: withPrint(t.c, { at, by: user, feeUnpaid: !['Paid', 'Waived'].includes(t.c.fee_status) && Number(t.ex?.application_fee) > 0 }) }, { id: t.c.id })
         if (error) unrecorded++
       }
       const dups = ok.filter(t => admitPrints(t.c).length > 0).length

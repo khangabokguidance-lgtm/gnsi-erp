@@ -12,7 +12,7 @@ import { PX } from './premiumUI'
 import { fmtDate } from './entranceCore'
 import { openPrint, admitCardHtml, wrapDoc } from './entrancePrint'
 import { hallTicketNo } from './lib/entranceNumbers'
-import { followUps, FOLLOW_OUTCOMES, dailyCollection, historyLines, BULK_ACTIONS, classSummary, admitChecks, examGaps, admitPrints } from './lib/formCollectionPlus'
+import { followUps, FOLLOW_OUTCOMES, dailyCollection, historyLines, BULK_ACTIONS, classSummary, admitChecks, examGaps, admitPrints, feeOnlyHold } from './lib/formCollectionPlus'
 import { FORM_SALE, today, classOf, NO_CLASS } from './lib/formCollection'
 import { SETUP_SQL } from './formCollectionToolsCss'
 
@@ -340,23 +340,26 @@ export function AdmitDesk({ targets, photos, photoOf, canWrite, canMessage, busy
   const items = useMemo(() => targets.map(t => {
     const photo = photos ? photos[photoOf(t)] || '' : ''
     const checks = photos ? admitChecks(t.r, t.c, { photo }) : []
-    return { ...t, photo, checks, blocked: checks.some(x => x.block), prints: admitPrints(t.c), eligible: t.c.status !== 'Registered' || (t.c.verified && (!(Number(t.ex?.application_fee) > 0) || ['Paid', 'Waived'].includes(t.c.fee_status))) }
+    return { ...t, photo, checks, blocked: checks.some(x => x.block), prints: admitPrints(t.c), cleared: t.c.status !== 'Registered' || (t.c.verified && (!(Number(t.ex?.application_fee) > 0) || ['Paid', 'Waived'].includes(t.c.fee_status))), unpaid: feeOnlyHold(t.c, t.ex) }
   }), [targets, photos, photoOf])
+  const [feeOk, setFeeOk] = useState(false)   // admin: also print the cards held back only by an unpaid fee
+  const unpaidN = canWrite ? items.filter(x => x.unpaid).length : 0
+  const ok = x => x.cleared || (feeOk && canWrite && x.unpaid)
   const [sel, setSel] = useState(null)           // Set of candidate ids; null = the default (every card without a problem)
   const [stub, setStub] = useState(true)
   const [sort, setSort] = useState('roll')
   const [show, setShow] = useState('all')
   const [peek, setPeek] = useState(null)
-  const picked = sel || new Set(items.filter(x => !x.blocked && x.eligible).map(x => x.c.id))
+  const picked = sel || new Set(items.filter(x => !x.blocked && ok(x)).map(x => x.c.id))
   const toggle = id => setSel(() => { const n = new Set(picked); n.has(id) ? n.delete(id) : n.add(id); return n })
   const sorted = [...items].sort((a, b) => sort === 'name' ? String(a.r.student_name).localeCompare(String(b.r.student_name)) : (Number(a.c.roll_number) || 0) - (Number(b.c.roll_number) || 0))
-  const list = sorted.filter(x => show === 'all' || (show === 'problems' ? x.checks.length || !x.eligible : show === 'reprint' ? x.prints.length : true))
+  const list = sorted.filter(x => show === 'all' || (show === 'problems' ? x.checks.length || !ok(x) : show === 'reprint' ? x.prints.length : true))
   const chosen = sorted.filter(x => picked.has(x.c.id))
   const exams = [...new Map(items.map(x => [String(x.ex?.id), x.ex])).values()].filter(Boolean)
   const gaps = exams.map(e => [e, examGaps(e)]).filter(([, g]) => g.length)
-  const n = { ready: items.filter(x => !x.checks.length && x.eligible).length, photo: items.filter(x => x.checks.some(c => c.key === 'photo')).length,
+  const n = { ready: items.filter(x => !x.checks.length && ok(x)).length, photo: items.filter(x => x.checks.some(c => c.key === 'photo')).length,
     dob: items.filter(x => x.checks.some(c => c.key === 'dob')).length, seat: items.filter(x => x.checks.some(c => c.key === 'seat')).length,
-    noIssue: items.filter(x => !x.eligible).length, reprint: chosen.filter(x => x.prints.length).length }
+    noIssue: items.filter(x => !ok(x)).length, reprint: chosen.filter(x => x.prints.length).length }
   const prev = items.find(x => x.c.id === peek) || chosen[0] || items[0]
   const previewDoc = (() => {
     if (!prev) return ''
@@ -385,6 +388,12 @@ export function AdmitDesk({ targets, photos, photoOf, canWrite, canMessage, busy
           <div key={e.id} className="adk-warn"><span>⚠ <b>{e.exam_name}</b>: {g.join(', ')} not set yet, so the card prints “To be announced”.</span>
             {onOpenEntrance && <button type="button" onClick={onOpenEntrance}>Set it in the Entrance Exam tab →</button>}</div>
         ))}
+        {unpaidN > 0 && (
+          <label className="adk-warn" style={{ cursor: 'pointer' }}>
+            <span><input type="checkbox" checked={feeOk} onChange={e => { setFeeOk(e.target.checked); setSel(null) }} style={{ marginRight: 8, verticalAlign: 'middle' }} />
+              <b>Admin: also print for {unpaidN} student{unpaidN === 1 ? '' : 's'} whose fee is unpaid.</b> Their card still says “Unpaid” and the fee record stays unpaid.</span>
+          </label>
+        )}
         <div className="adk-body">
           <div className="adk-left">
             <div className="adk-tools">
@@ -401,10 +410,11 @@ export function AdmitDesk({ targets, photos, photoOf, canWrite, canMessage, busy
                     <b>{x.r.student_name}</b>
                     <span>{hallTicketNo(x.c.exam_id, x.c.roll_number)} · {x.r.form_no}{x.c.room ? ` · ${x.c.room}${x.c.seat_no ? '/' + x.c.seat_no : ''}` : ''}</span>
                     <span className="adk-flags">
-                      {!x.eligible && <em className="bad">not cleared (check / fee)</em>}
+                      {!ok(x) && <em className="bad">{x.unpaid ? 'fee unpaid' : 'not cleared (check / fee)'}</em>}
+                      {ok(x) && x.unpaid && <em className="warn">fee unpaid · printed by admin</em>}
                       {x.checks.map(c => <em key={c.key} className={c.block ? 'bad' : 'warn'}>{c.label}</em>)}
                       {x.prints.length > 0 && <em className="dup">printed {x.prints.length}× · reprint = DUPLICATE</em>}
-                      {!x.checks.length && x.eligible && !x.prints.length && <em className="ok">ready</em>}
+                      {!x.checks.length && ok(x) && !x.unpaid && !x.prints.length && <em className="ok">ready</em>}
                     </span>
                   </div>
                 </div>
@@ -416,15 +426,15 @@ export function AdmitDesk({ targets, photos, photoOf, canWrite, canMessage, busy
             <div className="adk-prev">{previewDoc ? <iframe title="Admit card preview" srcDoc={previewDoc} /> : null}</div>
             <label className="adk-opt"><input type="checkbox" checked={stub} onChange={e => setStub(e.target.checked)} /> <span><b>Invigilator's counterfoil</b><br /><small>A cut-off slip at the bottom of each card, kept by the invigilator with the attendance.</small></span></label>
             <div className="adk-checks">
-              {tick(true, 'QR code to check at the gate')} {tick(true, 'Watermark and security line')} {n.reprint ? <span style={{ color: '#6d28d9', fontWeight: 800 }}>⧉ {n.reprint} reprint{n.reprint === 1 ? '' : 's'} stamped DUPLICATE</span> : tick(true, 'No reprints')}
+              {tick(true, 'QR code to check at the gate')} {tick(true, 'One A4 page per card')} {n.reprint ? <span style={{ color: '#6d28d9', fontWeight: 800 }}>⧉ {n.reprint} reprint{n.reprint === 1 ? '' : 's'} stamped DUPLICATE</span> : tick(true, 'No reprints')}
             </div>
           </div>
         </div>
         <div className="adk-f">
-          <span className="adk-s">{chosen.length} ticked{n.reprint ? ` · ${n.reprint} printed before` : ''}{chosen.some(x => !x.eligible) ? ' · cards not cleared are skipped' : ''}</span>
+          <span className="adk-s">{chosen.length} ticked{n.reprint ? ` · ${n.reprint} printed before` : ''}{chosen.some(x => !ok(x)) ? ' · cards not cleared are skipped' : ''}</span>
           <div style={{ flex: 1 }} />
           {canMessage && <button type="button" className="adk-b ghost" disabled={!chosen.length || !!busy} onClick={() => onWhatsApp(chosen)}>💬 Send download link on WhatsApp</button>}
-          <button type="button" className="adk-b gold" disabled={!chosen.length || !!busy || !photos} onClick={() => onPrint(chosen, { stub })}>{busy === 'admit' ? 'Preparing…' : `🖨 Print ${chosen.length} card${chosen.length === 1 ? '' : 's'}`}</button>
+          <button type="button" className="adk-b gold" disabled={!chosen.length || !!busy || !photos} onClick={() => onPrint(chosen, { stub, feeOk: feeOk && canWrite })}>{busy === 'admit' ? 'Preparing…' : `🖨 Print ${chosen.length} card${chosen.length === 1 ? '' : 's'}`}</button>
         </div>
         {!canWrite && <div className="adk-s" style={{ padding: '0 22px 12px' }}>View only: cards not issued yet can be issued only by the Form Collection editors.</div>}
       </div>
