@@ -34,6 +34,8 @@ import {
   getPapers, savePaper, deletePaper,
   getAllBanners, saveBanner, toggleBannerActive, deleteBanner,
   getFaculty, saveFaculty, deleteFaculty,
+  FACULTY_GROUPS, facultyGroup, groupFaculty, inferFacultyGroup, getErpStaffForWebsite,
+  searchErpStudents, copyStudentPhotoToWebsite,
   getSettings, saveSettings,
   getAllTestimonials, saveTestimonial, toggleTestimonialFeatured, deleteTestimonial,
   getExamCalendar, saveExamCalendarRow, deleteExamCalendarRow,
@@ -547,6 +549,31 @@ function RankersSection() {
   const [view,setView]=useState("all"); // session filter for the list below
   const [needsColumn,setNeedsColumn]=useState(false);
 
+  // ── Pick from ERP Students ──
+  // Search the Students module and fill the form with the student's name and
+  // course/batch. The photo is copied to the public site only when you click
+  // "Use ERP photo" (student photos are private in the ERP).
+  const [stuQ,setStuQ]=useState("");
+  const [stuHits,setStuHits]=useState([]);
+  const [stuBusy,setStuBusy]=useState(false);
+  const [picked,setPicked]=useState(null);
+  const findStudents=async()=>{
+    if(stuQ.trim().length<2)return toast("Type at least 2 letters of the name","error");
+    setStuBusy(true);const hits=await searchErpStudents(stuQ);setStuBusy(false);
+    setStuHits(hits);if(!hits.length)toast("No student found in the ERP","error");
+  };
+  const pickStudent=st=>{
+    const batch=[st.course,st.batch].filter(Boolean).join(" · ");
+    setForm(f=>({...f,name:st.name||f.name,batch:batch||f.batch}));
+    setPicked(st);setStuHits([]);
+  };
+  const usePickedPhoto=async()=>{
+    if(!picked)return;
+    setStuBusy(true);const{url,error}=await copyStudentPhotoToWebsite(picked);setStuBusy(false);
+    if(error||!url)return toast(error?.message||"Photo copy failed","error");
+    setForm(f=>({...f,photo_url:url}));toast("ERP photo added ✓");
+  };
+
   const load_=useCallback(async()=>{
     setLoad(true);
     const data=await getRankers();
@@ -574,7 +601,7 @@ function RankersSection() {
       return toast("Error: "+error.message,"error");
     }
     toast(editing?"Ranker updated ✓":`Ranker added to ${form.session} ✓`);
-    setEdit(null);
+    setEdit(null);setPicked(null);setStuQ("");
     setForm({...blank(form.session),sort_order:nextOrder(form.session)+(editing?0:1)});
     load_();
   };
@@ -620,6 +647,30 @@ function RankersSection() {
       <div style={s.card}>
         <div style={s.cardHd}><span style={s.cardTit}>{editing?"✏️ Edit Ranker":"🏆 Add Selected Student"}</span>{editing&&<button style={s.btnR} onClick={()=>{setEdit(null);setForm(blank(form.session))}}>Cancel</button>}</div>
         <div style={s.cardBdy}>
+          {!editing&&(
+            <div style={{background:"#f8fafc",border:"1px solid rgba(148,163,184,.3)",borderRadius:"8px",padding:".7rem",marginBottom:".9rem"}}>
+              <label style={s.lbl}>Pick from ERP Students (optional)</label>
+              <div style={{display:"flex",gap:".5rem"}}>
+                <input style={{...s.inp,marginBottom:0,flex:1}} placeholder="Student name or GCC no." value={stuQ} onChange={e=>setStuQ(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")findStudents();}}/>
+                <button style={s.btnG} onClick={findStudents} disabled={stuBusy}>{stuBusy?"…":"Find"}</button>
+              </div>
+              {stuHits.length>0&&(
+                <div style={{marginTop:".5rem",maxHeight:"220px",overflowY:"auto"}}>
+                  {stuHits.map(st=>(
+                    <button key={st.id} type="button" onClick={()=>pickStudent(st)} style={{display:"block",width:"100%",textAlign:"left",padding:".4rem .5rem",border:"none",borderBottom:"1px solid rgba(148,163,184,.2)",background:"#fff",cursor:"pointer",fontSize:".8rem",fontFamily:"inherit"}}>
+                      <b>{st.name}</b>{st.gcc_no?` · GCC ${st.gcc_no}`:""}{st.course?` · ${st.course}`:""}{st.batch?` · ${st.batch}`:""}{st.status?` · ${st.status}`:""}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {picked&&(
+                <div style={{fontSize:".75rem",color:"#475569",marginTop:".5rem",display:"flex",gap:".5rem",alignItems:"center",flexWrap:"wrap"}}>
+                  Filled from ERP: <b>{picked.name}</b>. Add the school selected and rank below.
+                  {(picked.photo_url||picked.photo_path)&&<button style={{...s.btnG,fontSize:".7rem"}} onClick={usePickedPhoto} disabled={stuBusy}>Use ERP photo</button>}
+                </div>
+              )}
+            </div>
+          )}
           <div style={s.g2}>
             <div>
               <label style={s.lbl}>Session / Year *</label>
@@ -1399,17 +1450,27 @@ function matchFacultyByFileName(fileName, rows) {
   return partial.length === 1 ? partial[0].id : null; // only auto-pick when unambiguous
 }
 
+const BLANK_FAC={name:"",role:"",subject:"",experience:"",photo_url:"",sort_order:0,category:""};
+const FAC_CATEGORY_SQL=`-- Website Manager → Faculty: lets you choose where each person shows
+-- on the website (Leadership, Head of Department, Incharge, …).
+-- Safe to run more than once.
+ALTER TABLE website_faculty ADD COLUMN IF NOT EXISTS category text;`;
+const groupLabel=(k)=>(FACULTY_GROUPS.find(g=>g.key===k)||{}).label||k;
+
 function FacultySection() {
   const [rows,setRows]=useState([]);
   const [load,setLoad]=useState(true);
-  const [form,setForm]=useState({name:"",role:"",subject:"",experience:"",photo_url:"",sort_order:0});
+  const [form,setForm]=useState(BLANK_FAC);
   const [editing,setEdit]=useState(null);
   const [saving,setSave]=useState(false);
+  const [needsColumn,setNeedsColumn]=useState(false);
 
   const load_=useCallback(async()=>{
     setLoad(true);
     const data=await getFaculty();
     setRows(data);setLoad(false);
+    // Rows exist but none has the category column → one-time SQL not run yet.
+    setNeedsColumn(data.length>0&&!data.some(r=>Object.prototype.hasOwnProperty.call(r,"category")));
     // Staff / Salary avatars use these photos — tell them to refresh.
     try{window.dispatchEvent(new Event('gnsi:faculty-updated'));}catch(_){}
   },[]);
@@ -1418,10 +1479,11 @@ function FacultySection() {
   const save=async()=>{
     if(!form.name||!form.role)return toast("Name and role required","error");
     setSave(true);
-    const{error}=await saveFaculty(form,editing);
-    setSave(false);if(error)return toast("Error: "+error.message,"error");
-    toast(editing?"Updated ✓":"Added ✓");
-    setForm({name:"",role:"",subject:"",experience:"",photo_url:"",sort_order:rows.length});
+    const res=await saveFaculty({...form,category:form.category||null},editing);
+    setSave(false);if(res.error)return toast("Error: "+res.error.message,"error");
+    if(res.categoryMissing){setNeedsColumn(true);if(form.category)toast("Saved, but “Show under” needs the one-time SQL above — until then the group comes from the Role","error");else toast(editing?"Updated ✓":"Added ✓");}
+    else toast(editing?"Updated ✓":"Added ✓");
+    setForm({...BLANK_FAC,sort_order:0});
     setEdit(null);load_();
   };
   const del=async id=>{if(!confirm("Remove faculty?"))return;await deleteFaculty(id);toast("Removed");load_();};
@@ -1478,10 +1540,99 @@ function FacultySection() {
     if(!fail)setBulkItems([]);
     load_();
   };
-  const startEdit=f=>{setEdit(f.id);setForm({name:f.name,role:f.role,subject:f.subject||"",experience:f.experience||"",photo_url:f.photo_url||"",sort_order:f.sort_order||0});};
+  const startEdit=f=>{setEdit(f.id);setForm({name:f.name,role:f.role,subject:f.subject||"",experience:f.experience||"",photo_url:f.photo_url||"",sort_order:f.sort_order||0,category:f.category||""});window.scrollTo({top:0,behavior:"smooth"});};
+
+  // ── Import from ERP Staff (staff_profiles) ──
+  // Lists Staff-module people who are not on the website yet (matched by
+  // name). Tick who should appear, then Add — name, designation, department
+  // and photo are copied into website_faculty. Nothing is added on its own.
+  const [erp,setErp]=useState(null); // null = closed; {rows,pick:Set,busy,error}
+  const openErp=async()=>{
+    setErp({rows:[],pick:new Set(),busy:true,error:""});
+    const{rows:staff,error}=await getErpStaffForWebsite();
+    if(error)return setErp({rows:[],pick:new Set(),busy:false,error:error.message});
+    const have=new Set(rows.map(r=>normName(r.name)));
+    const fresh=staff.filter(st=>!have.has(normName(st.name)));
+    // Pre-tick teachers, heads, incharges and leaders; office/support left for you to decide.
+    const pick=new Set(fresh.filter(st=>["leadership","hod","incharge","faculty"].includes(inferFacultyGroup(st.role))).map(st=>String(st.id)));
+    setErp({rows:fresh,pick,busy:false,error:"",total:staff.length});
+  };
+  const togglePick=id=>setErp(e=>{const p=new Set(e.pick);p.has(id)?p.delete(id):p.add(id);return{...e,pick:p};});
+  const addFromErp=async()=>{
+    const todo=erp.rows.filter(st=>erp.pick.has(String(st.id)));
+    if(!todo.length)return toast("Tick at least one person","error");
+    setErp(e=>({...e,busy:true}));
+    let ok=0,fail=0,order=rows.length;
+    for(const st of todo){
+      const{error}=await saveFaculty({name:st.name,role:st.role||"Teaching Faculty",subject:st.department||"",experience:"",photo_url:st.photo_url||"",sort_order:++order,category:null},null);
+      if(error)fail++;else ok++;
+    }
+    toast(`${ok} added to the website${fail?`, ${fail} failed`:""} ✓`,fail&&!ok?"error":"success");
+    setErp(null);load_();
+  };
+  const fillPhotosFromErp=async()=>{
+    const{rows:staff,error}=await getErpStaffForWebsite();
+    if(error)return toast("Could not read Staff: "+error.message,"error");
+    const byName=new Map(staff.filter(st=>st.photo_url).map(st=>[normName(st.name),st.photo_url]));
+    const need=rows.filter(r=>!r.photo_url&&byName.has(normName(r.name)));
+    if(!need.length)return toast("No missing photos found in Staff");
+    let ok=0;for(const r of need){const{error:e}=await saveFaculty({photo_url:byName.get(normName(r.name))},r.id);if(!e)ok++;}
+    toast(`${ok} photo${ok===1?"":"s"} filled from Staff ✓`);load_();
+  };
+  const groups=groupFaculty(rows);
 
   return (
     <div>
+      {needsColumn&&(
+        <div style={{...s.card,borderColor:"#f59e0b"}}>
+          <div style={s.cardHd}><span style={s.cardTit}>⚠️ One-time step — Add “Show under” column</span></div>
+          <div style={s.cardBdy}>
+            <p style={{fontSize:".8rem",color:"#475569",margin:"0 0 .5rem"}}>
+              To choose by hand who shows under <b>Leadership</b>, <b>Heads of Department</b>, <b>Incharges</b> and so on, run this once in Supabase → SQL Editor. Until then the website places everyone by the words in their Role (e.g. “Navodaya Incharge”, “Head of Department – Maths”).
+            </p>
+            <pre style={{background:"#0f172a",padding:".8rem",borderRadius:"8px",fontSize:".72rem",color:"#4ade80",overflowX:"auto",lineHeight:1.6,whiteSpace:"pre-wrap",marginBottom:".7rem"}}>{FAC_CATEGORY_SQL}</pre>
+            <button style={{...s.btnG,fontSize:".72rem"}} onClick={()=>{navigator.clipboard.writeText(FAC_CATEGORY_SQL);toast("SQL copied ✓");}}>📋 Copy SQL</button>
+          </div>
+        </div>
+      )}
+
+      <div style={{...s.card,borderLeft:`4px solid ${C.navy}`}}>
+        <div style={s.cardHd}><span style={s.cardTit}>🔗 Import from ERP Staff</span></div>
+        <div style={s.cardBdy}>
+          <div style={{fontSize:".78rem",color:"#475569",marginBottom:".6rem"}}>
+            Bring teachers, incharges and heads of department from the <b>Staff</b> module onto the website. Only people you tick are added; you can edit or remove them after.
+          </div>
+          <div style={{display:"flex",gap:".5rem",flexWrap:"wrap"}}>
+            <button style={s.btnG} onClick={openErp} disabled={erp?.busy}>{erp?.busy?"Reading Staff…":"Show Staff not on the website →"}</button>
+            <button style={s.btnG} onClick={fillPhotosFromErp}>Fill missing photos from Staff</button>
+          </div>
+          {erp&&!erp.busy&&(
+            <div style={{marginTop:".9rem"}}>
+              {erp.error?<div style={{color:"#b91c1c",fontSize:".8rem"}}>Could not read Staff: {erp.error}</div>
+              :!erp.rows.length?<div style={{fontSize:".8rem",color:"#475569"}}>Everyone in Staff ({erp.total||0}) is already on the website.</div>:(
+                <>
+                  <div style={{fontSize:".72rem",color:"#64748b",marginBottom:".4rem"}}>{erp.rows.length} not on the website yet · {erp.pick.size} ticked</div>
+                  <div style={{maxHeight:"320px",overflowY:"auto",border:"1px solid rgba(148,163,184,.3)",borderRadius:"8px"}}>
+                    {erp.rows.map(st=>(
+                      <label key={st.id} style={{display:"flex",gap:".6rem",alignItems:"center",padding:".45rem .6rem",borderBottom:"1px solid rgba(148,163,184,.15)",cursor:"pointer",fontSize:".8rem"}}>
+                        <input type="checkbox" checked={erp.pick.has(String(st.id))} onChange={()=>togglePick(String(st.id))}/>
+                        {st.photo_url?<img src={st.photo_url} alt="" style={{width:"30px",height:"30px",borderRadius:"50%",objectFit:"cover"}} onError={e=>e.target.style.display="none"}/>:<span style={{width:"30px"}}/>}
+                        <span style={{flex:1,minWidth:0}}><b>{st.name}</b>{st.role?` · ${st.role}`:""}{st.department?` · ${st.department}`:""}</span>
+                        <span style={{fontSize:".65rem",color:"#64748b",whiteSpace:"nowrap"}}>{groupLabel(inferFacultyGroup(st.role))}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <div style={{display:"flex",gap:".5rem",marginTop:".7rem"}}>
+                    <button style={s.btnG} onClick={addFromErp}>Add {erp.pick.size} to Website →</button>
+                    <button style={s.btnR} onClick={()=>setErp(null)}>Close</button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
       <div style={{...s.card,borderLeft:`4px solid ${C.gold}`}}>
         <div style={s.cardHd}><span style={s.cardTit}>📚 Bulk Upload Staff Photos</span></div>
         <div style={s.cardBdy}>
@@ -1526,7 +1677,7 @@ function FacultySection() {
       </div>
 
       <div style={s.card}>
-        <div style={s.cardHd}><span style={s.cardTit}>{editing?"✏️ Edit Faculty":"➕ Add Faculty"}</span>{editing&&<button style={s.btnR} onClick={()=>{setEdit(null);setForm({name:"",role:"",subject:"",experience:"",photo_url:"",sort_order:0})}}>Cancel</button>}</div>
+        <div style={s.cardHd}><span style={s.cardTit}>{editing?"✏️ Edit Faculty":"➕ Add Faculty"}</span>{editing&&<button style={s.btnR} onClick={()=>{setEdit(null);setForm(BLANK_FAC)}}>Cancel</button>}</div>
         <div style={s.cardBdy}>
           <div style={s.g2}>
             <div><label style={s.lbl}>Full Name *</label><input style={s.inp} placeholder="e.g. Moirangthem Himan Singh" value={form.name} onChange={e=>setForm(f=>({...f,name:e.target.value}))}/></div>
@@ -1534,15 +1685,27 @@ function FacultySection() {
           </div>
           <div style={s.g2}>
             <div><label style={s.lbl}>Subject / Department</label><input style={s.inp} placeholder="e.g. Mathematics · Strategic Leadership" value={form.subject} onChange={e=>setForm(f=>({...f,subject:e.target.value}))}/></div>
-            <div><label style={s.lbl}>Experience</label><input style={s.inp} placeholder="e.g. 10+ Years · Est. GNSI 2016" value={form.experience} onChange={e=>setForm(f=>({...f,experience:e.target.value}))}/></div>
+            <div><label style={s.lbl}>Experience</label><input style={s.inp} placeholder="e.g. Teaching since 2016" value={form.experience} onChange={e=>setForm(f=>({...f,experience:e.target.value}))}/></div>
+          </div>
+          <div style={s.g2}>
+            <div>
+              <label style={s.lbl}>Show under (website)</label>
+              <select style={s.sel} value={form.category} onChange={e=>setForm(f=>({...f,category:e.target.value}))}>
+                <option value="">Auto — from Role ({groupLabel(inferFacultyGroup(form.role))})</option>
+                {FACULTY_GROUPS.map(g=><option key={g.key} value={g.key}>{g.label}</option>)}
+              </select>
+            </div>
+            <div><label style={s.lbl}>Order within the group (0 = A–Z)</label><input type="number" style={s.inp} value={form.sort_order} onChange={e=>setForm(f=>({...f,sort_order:+e.target.value}))}/></div>
           </div>
           <ImageUploadField label="Photo" folder="faculty" round previewSize={80} allowMultiple value={form.photo_url} onChange={url=>setForm(f=>({...f,photo_url:url}))}/>
           <button style={{...s.btnG,opacity:saving?.6:1}} onClick={save} disabled={saving}>{saving?"Saving…":editing?"Update Faculty":"Add to Website →"}</button>
         </div>
       </div>
-      {load?<div style={s.loading}><Spin/>Loading…</div>:!rows.length?<div style={s.empty}>No faculty added yet</div>:(
+      {load?<div style={s.loading}><Spin/>Loading…</div>:!rows.length?<div style={s.empty}>No faculty added yet</div>:groups.map(g=>(
+        <div key={g.key} style={{marginBottom:"1.2rem"}}>
+        <div style={{fontSize:".78rem",fontWeight:700,color:C.navy,textTransform:"uppercase",letterSpacing:".05em",margin:"0 0 .5rem"}}>{g.label} · {g.members.length}</div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(240px,1fr))",gap:".8rem"}}>
-          {rows.map(f=>(
+          {g.members.map(f=>(
             <div key={f.id} style={{...s.card,marginBottom:0}}>
               <div style={{padding:"1.1rem",textAlign:"center"}}>
                 {f.photo_url?<img src={f.photo_url} alt={f.name} style={{width:"70px",height:"70px",borderRadius:"50%",objectFit:"cover",border:`2px solid ${C.gold}`,margin:"0 auto .8rem"}} onError={e=>e.target.style.display="none"}/>
@@ -1550,6 +1713,7 @@ function FacultySection() {
                 <div style={{color:"#1e293b",fontFamily:"inherit",fontSize:"1rem",marginBottom:".2rem"}}>{f.name}</div>
                 <div style={{color:C.goldL,fontSize:".72rem",fontFamily:"inherit",letterSpacing:"0",textTransform:"none",marginBottom:".2rem"}}>{f.role}</div>
                 {f.subject&&<div style={{color:"rgba(71,85,105,.45)",fontSize:".78rem",marginBottom:".15rem"}}>{f.subject}</div>}
+                <div style={{fontSize:".62rem",color:"#64748b",marginTop:".2rem"}}>{f.category?"Set by hand":"Auto from Role"} · {groupLabel(facultyGroup(f))}</div>
                 {f.experience&&<div style={{color:"rgba(71,85,105,.28)",fontSize:".68rem",fontFamily:"inherit"}}>{f.experience}</div>}
               </div>
               <div style={{padding:".6rem",borderTop:"1px solid rgba(148,163,184,.1)",display:"flex",gap:".5rem",justifyContent:"center"}}>
@@ -1559,7 +1723,8 @@ function FacultySection() {
             </div>
           ))}
         </div>
-      )}
+        </div>
+      ))}
     </div>
   );
 }

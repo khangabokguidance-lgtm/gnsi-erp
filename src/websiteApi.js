@@ -551,6 +551,15 @@ export async function deleteBanner(id) {
   return supabase.from('website_result_banners').delete().eq('id', id);
 }
 
+// ─── FACULTY GROUPS — pure helpers live in ./facultyGroups (tested) ─────
+import { FACULTY_GROUPS, inferFacultyGroup, facultyGroup, groupFaculty, sortFacultyByGroup } from './facultyGroups';
+export { FACULTY_GROUPS, inferFacultyGroup, facultyGroup, groupFaculty, sortFacultyByGroup };
+
+// True when a Supabase error says website_faculty has no `category` column
+// yet (the one-time SQL in Website Manager → Faculty hasn't been run).
+export const isMissingCategoryColumn = (error) =>
+  !!error && /category/i.test(error.message || '') && /(column|schema cache)/i.test(error.message || '');
+
 // ─── FACULTY (website_faculty) ───────────────────────────────────────────────
 export async function getFaculty() {
   const { data, error } = await supabase
@@ -564,11 +573,76 @@ export async function getFaculty() {
 }
 
 export async function saveFaculty(form, editingId = null) {
-  if (editingId) {
-    return supabase.from('website_faculty').update(form).eq('id', editingId);
+  const run = (payload) => (editingId
+    ? supabase.from('website_faculty').update(payload).eq('id', editingId)
+    : supabase.from('website_faculty').insert(payload));
+  const res = await run(form);
+  // Category column not added yet: save everything else so nothing is lost,
+  // and tell the caller (the group is then read from the Role words).
+  if (res.error && 'category' in (form || {}) && isMissingCategoryColumn(res.error)) {
+    const rest = { ...form };
+    delete rest.category;
+    const retry = await run(rest);
+    return { ...retry, categoryMissing: true };
   }
+  return res;
+}
 
-  return supabase.from('website_faculty').insert(form);
+// ─── ERP STAFF → WEBSITE FACULTY ─────────────────────────────────────────
+// Staff module rows (staff_profiles) for the "Import from ERP Staff" picker
+// in Website Manager → Faculty. Needs a staff login (the table is private);
+// the public site never reads it — it only reads website_faculty.
+export async function getErpStaffForWebsite() {
+  const { data, error } = await supabase.from('staff_profiles').select('*').limit(2000);
+  if (error) return { rows: [], error };
+  const rows = (data || [])
+    .filter((r) => r && r.name && !/inactive|left|resign|terminat|relieved/i.test(String(r.status || '')))
+    .map((r) => ({
+      id: r.id,
+      name: String(r.name).trim(),
+      role: String(r.designation || r.role_title || r.position || '').trim(),
+      department: String(r.department || '').trim(),
+      photo_url: r.photo_url || r.photo || r.avatar_url || r.image_url || '',
+    }));
+  return { rows, error: null };
+}
+
+// ─── ERP STUDENTS → TOPPERS' WALL ────────────────────────────────────────
+// Search the Students module by name (or an exact GCC no.) to fill the Toppers' Wall
+// form (Website Manager → Ranker Wall). Staff login only.
+export async function searchErpStudents(term) {
+  const q = String(term || '').trim();
+  if (q.length < 2) return [];
+  const safe = q.replace(/[%,()_\\]/g, ' ').trim();
+  let query = supabase.from('students').select('*');
+  query = /^\d+$/.test(safe) ? query.eq('gcc_no', safe) : query.ilike('name', `%${safe}%`);
+  const { data, error } = await query
+    .is('deleted_at', null)
+    .order('name')
+    .limit(12);
+  if (error) return [];
+  return data || [];
+}
+
+// Copies a student's ERP photo (public URL, or the private `gnsi` bucket via
+// photo_path) into the public gnsi-public/rankers/ folder and returns the
+// public URL. Only runs when an admin clicks "Use ERP photo" for a topper.
+export async function copyStudentPhotoToWebsite(student) {
+  try {
+    let src = student?.photo_url || '';
+    if (!src && student?.photo_path) {
+      const { data } = await supabase.storage.from('gnsi').createSignedUrl(student.photo_path, 600);
+      src = data?.signedUrl || '';
+    }
+    if (!src) return { url: null, error: new Error('This student has no photo in the ERP') };
+    const blob = await (await fetch(src)).blob();
+    const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+    const name = String(student.name || 'student').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+    const file = new File([blob], `${name}.${ext}`, { type: blob.type || 'image/jpeg' });
+    return uploadWebsiteImage(file, 'rankers');
+  } catch (e) {
+    return { url: null, error: e };
+  }
 }
 
 export async function deleteFaculty(id) {
