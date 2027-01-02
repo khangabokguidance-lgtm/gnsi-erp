@@ -29,13 +29,10 @@ const C = {
 // access to those files' internal helpers — it only needs read access to
 // the same Supabase tables.
 
-async function fetchQuestionSlides(subject, chapter) {
-  const { data, error } = await supabase
-    .from('qbank_questions')
-    .select('*')
-    .eq('subject', subject)
-    .eq('chapter', chapter)
-    .order('created_at', { ascending: true })
+// The TV has no login, so it cannot read the question table. The cast session
+// code in the URL lets it fetch that one chapter's questions: no options, no answers.
+async function fetchQuestionSlides(subject, chapter, session) {
+  const { data, error } = await supabase.rpc('qbank_cast_slides', { p_session: session })
   if (error || !data) return []
   return data.map(q => ({
     kind: 'question',
@@ -43,11 +40,6 @@ async function fetchQuestionSlides(subject, chapter) {
     // The receiver draws in Noto Sans Meetei Mayek, so BMEI04 keystrokes are
     // converted to Unicode first (Latin runs like CCCIV stay as typed).
     title_mayek: q.question_mayek_font === 'bmei04' ? bmeiToUnicode(q.question_mayek) : fixApunOrder(q.question_mayek || ''),
-    options: ['A','B','C','D'].map(l => ({
-      letter: l,
-      text: q[`option_${l.toLowerCase()}`] || '',
-    })),
-    correct_option: q.correct_option,
     diagram_url: q.diagram_url || '',
   }))
 }
@@ -74,13 +66,9 @@ async function fetchMaterialSlides(subject, chapter) {
 // navigation; the receiver polls it. A dedicated table (rather than trying
 // to push over the Presentation API's own connection) keeps this robust
 // across reconnects — if the TV's browser reloads, it just resumes polling.
-async function fetchCastSession(sessionId) {
+async function fetchCastPosition(sessionId) {
   if (!sessionId) return null
-  const { data } = await supabase
-    .from('qbank_cast_sessions')
-    .select('*')
-    .eq('id', sessionId)
-    .maybeSingle()
+  const { data } = await supabase.rpc('qbank_cast_position', { p_session: sessionId })
   return data
 }
 
@@ -92,12 +80,11 @@ function getQueryParams() {
     chapter: p.get('chapter') || '',
     source: p.get('source') || 'qbank', // 'qbank' | 'studymaterial'
     session: p.get('session') || '',
-    showAnswers: p.get('showAnswers') === '1',
   }
 }
 
 export default function CastReceiver() {
-  const { subject, chapter, source, session, showAnswers } = useMemo(() => getQueryParams(), [])
+  const { subject, chapter, source, session } = useMemo(() => getQueryParams(), [])
   const [slides, setSlides] = useState(null)
   const [index, setIndex] = useState(0)
   const [error, setError] = useState('')
@@ -107,24 +94,22 @@ export default function CastReceiver() {
     ;(async () => {
       if (!subject || !chapter) { setError('Missing subject/chapter in cast URL'); return }
       const fetcher = source === 'studymaterial' ? fetchMaterialSlides : fetchQuestionSlides
-      const result = await fetcher(subject, chapter)
+      const result = await fetcher(subject, chapter, session)
       if (!cancelled) {
         if (!result.length) setError('No content found for this chapter')
         setSlides(result)
       }
     })()
     return () => { cancelled = true }
-  }, [subject, chapter, source])
+  }, [subject, chapter, source, session])
 
   // Poll the shared session row for slide-index changes from the presenter.
   useEffect(() => {
     if (!session) return
     let cancelled = false
     const poll = async () => {
-      const row = await fetchCastSession(session)
-      if (!cancelled && row && typeof row.slide_index === 'number') {
-        setIndex(row.slide_index)
-      }
+      const position = await fetchCastPosition(session)
+      if (!cancelled && typeof position === 'number') setIndex(position)
     }
     poll()
     const interval = setInterval(poll, 1200)
@@ -171,21 +156,6 @@ export default function CastReceiver() {
             )}
             {slide.diagram_url && (
               <img src={slide.diagram_url} alt="diagram" style={{ maxWidth:'55%', maxHeight:280, marginTop:24, borderRadius:10 }} />
-            )}
-            {showAnswers && (
-              <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:14, marginTop:32, maxWidth:800, width:'100%' }}>
-                {slide.options.map(o => (
-                  <div key={o.letter} style={{
-                    padding:'12px 18px', borderRadius:10, fontSize:16, textAlign:'left',
-                    background: o.letter===slide.correct_option ? 'rgba(34,197,94,.25)' : 'rgba(255,255,255,.08)',
-                    border: `1px solid ${o.letter===slide.correct_option ? '#4ade80' : 'rgba(255,255,255,.15)'}`,
-                    color:'#fff', fontWeight: o.letter===slide.correct_option ? 700 : 400,
-                  }}>
-                    <strong style={{ marginRight:8 }}>{o.letter}.</strong>{o.text}
-                    {o.letter===slide.correct_option && ' ✓'}
-                  </div>
-                ))}
-              </div>
             )}
           </>
         ) : (
