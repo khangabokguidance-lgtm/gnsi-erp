@@ -475,51 +475,125 @@ export function seatingPlanHtml(exam, rooms) {
 }
 
 // ── Question booklet ──────────────────────────────────────────────────────────
+// Letterhead with the logo and seal, navy lines and borders instead of solid
+// fills for anything that carries text, so the booklet keeps its look when the
+// browser's "Background graphics" is off and when it is photocopied in black.
+const PAPER_CSS = `<style>
+  .qp-lh{display:grid;grid-template-columns:22mm 1fr 22mm;align-items:center;gap:4mm;padding-bottom:2.4mm;border-bottom:1.2mm double #0E2A5C}
+  .qp-lh img{width:22mm;height:22mm;object-fit:contain}
+  .qp-lh .c{text-align:center}
+  .qp-lh .n{font:700 21px/1.15 Georgia,'Times New Roman',serif;color:#0E2A5C}
+  .qp-lh .a,.qp-lh .p{font-size:11.5px;color:#374151;margin-top:.8mm}
+  .qp-gold{border-top:.9mm solid #C9A24A;margin-top:.8mm}
+  .qp-title{display:flex;justify-content:space-between;align-items:center;margin:5mm 0 3mm}
+  .qp-title b{display:block;font-size:12.5px;letter-spacing:.3em;color:#6b5312}
+  .qp-title h1{font:700 20px/1.2 Georgia,serif;color:#0E2A5C;margin-top:1mm}
+  .qp-set{border:.8mm solid #0E2A5C;border-radius:2mm;padding:1.6mm 6mm;text-align:center;color:#0E2A5C}
+  .qp-set small{display:block;font-size:10px;letter-spacing:.2em;font-weight:700}
+  .qp-set span{font:800 28px/1 Georgia,serif}
+  .qp-t{width:100%;border-collapse:collapse}
+  .qp-t th,.qp-t td{border:.3mm solid #0E2A5C;padding:2mm 3mm;text-align:left;font-size:12.5px}
+  .qp-t th{color:#0E2A5C;font-weight:700;width:20%}
+  .qp-t.boxes td{height:9mm}
+  .qp-cells{display:flex;gap:1.5mm}.qp-cells i{display:block;width:7.5mm;height:7.5mm;border:.3mm solid #0E2A5C}
+  .qp-t.secs th{width:auto;font-size:11px;letter-spacing:.06em;text-transform:uppercase;border-bottom:.8mm solid #0E2A5C}
+  .qp-t.secs td{border-color:#9aa3b5}
+  .qp-t.secs tr.tot td{font-weight:700;border-top:.6mm solid #0E2A5C}
+  .qp-h{font-size:12.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#0E2A5C;margin:4mm 0 2mm;padding-left:2.5mm;border-left:1.2mm solid #C9A24A}
+  .qp-ins ol{margin:0;padding-left:5mm;font-size:12.5px}.qp-ins li{margin-bottom:1.2mm;line-height:1.45}
+  .qp-dno{margin-top:4mm;border:.6mm solid #0E2A5C;padding:3mm;text-align:center;font-weight:800;font-size:13.5px;letter-spacing:.18em;color:#0E2A5C}
+  .qp-sig{display:grid;grid-template-columns:1fr 1fr;gap:20mm;margin-top:9mm;text-align:center;font-size:12px}
+  .qp-sig div{border-top:.3mm solid #111;padding-top:1.5mm}
+  .qp-run{display:flex;justify-content:space-between;align-items:center;border-bottom:.5mm solid #0E2A5C;padding-bottom:1.5mm;margin-bottom:3mm;font-size:11px;color:#0E2A5C;font-weight:700}
+  .qp-run img{height:8mm;vertical-align:middle;margin-right:2mm}
+  .qp-run .s{border:.4mm solid #0E2A5C;padding:.4mm 3mm;border-radius:1mm}
+  .qp-cols{columns:2;column-gap:9mm;column-rule:.3mm solid #c9cfdb}
+  .qp-band{column-span:all;break-after:avoid;display:flex;justify-content:space-between;border:.5mm solid #0E2A5C;border-left:3mm solid #0E2A5C;padding:2mm 3mm;margin:3mm 0;font-size:13px;font-weight:700;color:#0E2A5C;letter-spacing:.06em;text-transform:uppercase}
+  .qp-band span{font-size:11.5px;letter-spacing:0;text-transform:none;font-weight:600}
+  .qp-q{break-inside:avoid;margin-bottom:3.4mm;line-height:1.45;font-size:12.5px}
+  .qp-q .t{display:flex;gap:1.5mm;font-weight:600}.qp-q .t b{min-width:7mm;color:#0E2A5C}
+  .qp-q .o{display:grid;grid-template-columns:1fr 1fr;gap:.6mm 4mm;padding-left:8.5mm;margin-top:1mm}
+  .qp-q img{max-width:100%;max-height:160px;margin:1mm 0 0 8.5mm}
+  .qp-end{text-align:center;margin-top:5mm;font-weight:700;letter-spacing:.2em;color:#0E2A5C}
+  .qp-rough{border:.3mm dashed #6b7280;height:235mm}
+  .qp-key td{border:.3mm solid #9aa3b5;text-align:center;padding:1.4mm 0;font-size:13px}
+  .qp-key td small{display:block;font-size:10px;color:#4b5563}
+  .qp-key th{color:#0E2A5C;border:.3mm solid #0E2A5C;border-bottom:.6mm solid #0E2A5C;padding:1.6mm 2mm;text-align:left;font-size:12px}
+  .qp-conf{float:right;border:.5mm solid #8E1B1B;color:#8E1B1B;font-weight:800;letter-spacing:.2em;padding:.8mm 3mm;font-size:12px}
+  @media print{.qp-lh,.qp-lh *,.qp-gold{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>`
+const paperHead = (kicker, exam, set) => `
+  <div class="qp-lh"><img src="${esc(asset('/cert/logo.webp'))}" alt=""><div class="c"><div class="n">${esc(inst().name)}</div>
+    <div class="a">${esc(inst().address)}</div><div class="p">${esc(BRAND_PHONES)} · ${esc(BRAND_WEB)}</div></div>
+    <img src="${esc(asset('/brand/gnsi-11-years-seal.webp'))}" alt=""></div><div class="qp-gold"></div>
+  <div class="qp-title"><div><b>${esc(kicker)}</b><h1>${esc(exam.exam_name)}</h1></div><div class="qp-set"><small>SET</small><span>${esc(set)}</span></div></div>`
+const longDate = d => (d ? new Date(d).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '—')
+const paperWhen = exam => [longDate(exam.exam_date), exam.exam_time ? examWindow(exam.exam_time, exam.duration_mins) : ''].filter(Boolean).join(' · ')
+
 export function paperHtml(exam, paper, set, sections) {
   const order = paper.order?.[set] || paper.order.A
   const key = order.map(i => ({ ...paper.questions[i] }))
   const ranges = sectionRanges(exam, key.map(q => ({ sec: q.sec, marks: q.marks })))
   const total = key.reduce((t, q) => t + q.marks, 0)
-  let body = `<div class="page">${crest(`QUESTION BOOKLET · SET ${set}`, exam.exam_name)}
-    <div style="display:flex;justify-content:space-between;margin:14px 0">
-      <div style="font-size:13px"><b>Time:</b> ${esc(exam.duration_mins)} minutes &nbsp; <b>Maximum marks:</b> ${total}</div>
-      <div style="border:2px solid #132a4f;padding:6px 18px;font-size:20px;font-weight:800;font-family:Georgia,serif">SET ${set}</div></div>
-    <table class="grid" style="margin-bottom:12px"><tr><th>Roll number</th><td style="width:60%"></td></tr><tr><th>Candidate name</th><td></td></tr><tr><th>Invigilator signature</th><td></td></tr></table>
-    <table class="grid"><thead><tr><th>Section</th><th>Questions</th><th>Q. numbers</th><th>Marks each</th><th>Marks</th></tr></thead><tbody>
-      ${ranges.map(r => `<tr><td>${esc(r.name)}</td><td>${r.count}</td><td>${r.from}–${r.to}</td><td>${esc(r.marks_each)}</td><td>${r.max}</td></tr>`).join('')}</tbody></table>
-    <div style="margin-top:14px;font-size:12px"><b>Instructions to candidates</b><ol>
-      <li>Check that this booklet has ${key.length} questions and that the set code matches your OMR sheet.</li>
-      <li>Each question has four options (A)–(D). Only one is correct. Darken that circle on the OMR sheet.</li>
-      ${Number(exam.negative_marks) > 0 ? `<li>${esc(exam.negative_marks)} mark(s) will be deducted for every wrong answer.</li>` : '<li>There is no negative marking.</li>'}
-      <li>Rough work may be done in this booklet only. Do not write on the OMR sheet except as instructed.</li>
-    </ol></div>
-    <div style="text-align:center;margin-top:30px;font-weight:700;letter-spacing:.1em">DO NOT OPEN THIS BOOKLET UNTIL TOLD TO DO SO</div></div>`
-  body += '<div class="page" style="columns:2;column-gap:10mm;column-rule:1px solid #e8e3d8">'
+  const neg = Number(exam.negative_marks) > 0
+  const mins = Number(exam.duration_mins) || 0
+  const run = label => `<div class="qp-run"><div><img src="${esc(asset('/cert/logo.webp'))}" alt="">${esc(exam.exam_name)} · ${esc(label)}</div><div class="s">SET ${esc(set)}</div></div>`
+  let body = `${PAPER_CSS}<div class="page">${paperHead('QUESTION BOOKLET', exam, set)}
+    <table class="qp-t"><tr><th>Date</th><td>${esc(longDate(exam.exam_date))}</td><th>Time</th><td>${esc(exam.exam_time ? examWindow(exam.exam_time, mins) : '—')}</td></tr>
+      <tr><th>Duration</th><td>${mins ? `${mins} minutes` : '—'}</td><th>Maximum marks</th><td>${total} (${key.length} questions)</td></tr>
+      <tr><th>Venue</th><td>${esc(exam.venue || 'GNSI, Khangabok')}</td><th>Negative marking</th><td>${neg ? `${esc(exam.negative_marks)} per wrong answer` : 'None'}</td></tr></table>
+    <table class="qp-t boxes" style="margin-top:3mm"><tr><th>Roll number</th><td><div class="qp-cells">${'<i></i>'.repeat(6)}</div></td></tr><tr><th>Candidate's name</th><td></td></tr><tr><th>Room / Seat no.</th><td></td></tr></table>
+    <div class="qp-h">Sections</div>
+    <table class="qp-t secs"><tr><th>Section</th><th>Question nos.</th><th>Questions</th><th>Marks each</th><th>Marks</th></tr>
+      ${ranges.map((r, i) => `<tr><td>${i + 1}. ${esc(r.name)}</td><td>${r.from}–${r.to}</td><td>${r.count}</td><td>${esc(r.marks_each)}</td><td>${r.max}</td></tr>`).join('')}
+      <tr class="tot"><td>Total</td><td>1–${key.length}</td><td>${key.length}</td><td></td><td>${total}</td></tr></table>
+    <div class="qp-h">Instructions to candidates</div><div class="qp-ins"><ol>
+      <li>Write your roll number and name in the boxes above and on the OMR sheet.</li>
+      <li>Check that this booklet is <b>Set ${esc(set)}</b> and has all ${key.length} questions. Tell the invigilator at once if a page is missing or unclear.</li>
+      <li>Each question has four options (A), (B), (C) and (D). Only one is correct. Darken that circle fully on the OMR sheet with a <b>blue or black ball pen</b>.</li>
+      ${neg ? `<li>${esc(exam.negative_marks)} mark(s) will be deducted for every wrong answer.</li>` : '<li>There is no negative marking, so try every question.</li>'}
+      <li>Do rough work only on the last page of this booklet. Do not write anything else on the OMR sheet.</li>
+      <li>Calculators, mobile phones and watches that can store notes are not allowed.</li>
+      <li>Do not leave the room before the exam ends. Hand over the OMR sheet to the invigilator before you leave.</li></ol></div>
+    <div class="qp-dno">DO NOT OPEN THIS BOOKLET UNTIL YOU ARE TOLD TO DO SO</div>
+    <div class="qp-sig"><div>Candidate's signature</div><div>Invigilator's signature</div></div></div>`
+  body += `<div class="page">${run('Question booklet')}<div class="qp-cols">`
   let curSec = -1
   key.forEach((q, i) => {
     if (q.sec !== curSec) {
       curSec = q.sec
-      body += `<div style="break-inside:avoid;column-span:all;background:#132a4f;color:#fff;padding:6px 10px;margin:10px 0 8px;font-weight:700;letter-spacing:.05em;text-transform:uppercase">SECTION ${curSec + 1} · ${esc(sections[curSec]?.name || '')}</div>`
+      const r = ranges.find(x => x.from <= i + 1 && x.to >= i + 1)
+      body += `<div class="qp-band">Section ${curSec + 1} · ${esc(sections[curSec]?.name || '')}${r ? `<span>Questions ${r.from}–${r.to} · ${r.max} marks</span>` : ''}</div>`
     }
-    body += `<div style="break-inside:avoid;margin-bottom:10px;font-size:12px;line-height:1.45">
-      <div><b>${i + 1}.</b> ${esc(q.q)}</div>
-      ${q.img ? `<img src="${esc(q.img)}" style="max-width:100%;max-height:160px;margin:4px 0">` : ''}
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;margin-top:3px">
-        <div>(A) ${esc(q.a)}</div><div>(B) ${esc(q.b)}</div>${q.c ? `<div>(C) ${esc(q.c)}</div>` : ''}${q.d ? `<div>(D) ${esc(q.d)}</div>` : ''}</div></div>`
+    body += `<div class="qp-q"><div class="t"><b>${i + 1}.</b><span>${esc(q.q)}</span></div>
+      ${q.img ? `<img src="${esc(q.img)}" alt="">` : ''}
+      <div class="o"><span>(A) ${esc(q.a)}</span><span>(B) ${esc(q.b)}</span>${q.c ? `<span>(C) ${esc(q.c)}</span>` : ''}${q.d ? `<span>(D) ${esc(q.d)}</span>` : ''}</div></div>`
   })
-  body += '</div>'
+  body += `</div><div class="qp-end">— END OF QUESTION PAPER —</div></div>`
+  body += `<div class="page">${run('Rough work')}<div class="qp-rough"></div></div>`
   return body
 }
 
 export function answerKeyHtml(exam, keysBySet) {
   const pages = Object.entries(keysBySet).map(([set, key]) => {
-    const cells = key.map((k, i) => `<td style="text-align:center"><div class="muted" style="font-size:9.5px">${i + 1}</div><b>${esc(k.correct || '?')}</b></td>`)
+    const ranges = sectionRanges(exam, key.map(k => ({ sec: k.sec, marks: k.marks })))
     const rows = []
-    for (let i = 0; i < cells.length; i += 15) rows.push(`<tr>${cells.slice(i, i + 15).join('')}</tr>`)
-    return `<div class="page">${crest(`ANSWER KEY · SET ${set}`, 'CONFIDENTIAL')}
-      <h2 style="margin:14px 0 8px">${esc(exam.exam_name)}</h2><table class="grid">${rows.join('')}</table></div>`
+    const live = ranges.filter(r => r.count)
+    const blocks = live.length ? live : [{ name: '', from: 1, to: key.length }]
+    for (const r of blocks) {
+      if (r.name) rows.push(`<tr><th colspan="10">${esc(r.name)} (Q${r.from}–${r.to})</th></tr>`)
+      for (let i = r.from - 1; i < r.to; i += 10) {
+        const cells = key.slice(i, Math.min(r.to, i + 10)).map((k, j) => `<td><small>Q${i + j + 1}</small><b>${esc(k.correct || '?')}</b></td>`)
+        while (cells.length < 10) cells.push('<td></td>')
+        rows.push(`<tr>${cells.join('')}</tr>`)
+      }
+    }
+    return `<div class="page">${paperHead('ANSWER KEY', exam, set)}
+      <div style="margin-bottom:3mm;font-size:12px"><span class="qp-conf">CONFIDENTIAL</span>${esc(paperWhen(exam))} · for evaluators only</div>
+      <table class="qp-t qp-key">${rows.join('')}</table>
+      <div class="qp-sig"><div>Prepared by</div><div>Controller of Examinations</div></div></div>`
   })
-  return pages.join('')
+  return PAPER_CSS + pages.join('')
 }
 
 // ── OMR answer sheet ──────────────────────────────────────────────────────────
