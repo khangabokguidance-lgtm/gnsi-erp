@@ -115,19 +115,21 @@ const BRAND_PHONES = OFFICE_PHONES
 const BRAND_WEB = 'www.guidancekhangabok.in'
 const asset = path => (typeof location !== 'undefined' ? location.origin : '') + path
 const ADMIT_CSS = `
+  @page{size:A4;margin:10mm}
+  .page:has(.ac){break-inside:avoid}
   .ac{font-family:'Source Sans 3','Segoe UI',Arial,sans-serif;color:#1A1F2B;background:#fff;border:.4mm solid #0E2A5C;border-radius:3.5mm;overflow:hidden}
   .ac-body{padding:0 6mm 4.5mm}
   .ac *{box-sizing:border-box}
-  .ac-head{display:grid;grid-template-columns:19mm 1fr 19mm;align-items:center;gap:4mm;padding:3.6mm 6mm;background:linear-gradient(120deg,#0B2250 0%,#123572 60%,#0B2250 100%);border-bottom:1.1mm solid #C9A24A}
-  .ac-head img{width:19mm;height:19mm;object-fit:contain;display:block;filter:drop-shadow(0 .4mm .8mm rgba(0,0,0,.35))}
+  .ac-head{display:grid;grid-template-columns:16mm 1fr 16mm;align-items:center;gap:4mm;padding:2.6mm 6mm;background:linear-gradient(120deg,#0B2250 0%,#123572 60%,#0B2250 100%);border-bottom:1.1mm solid #C9A24A}
+  .ac-head img{width:16mm;height:16mm;object-fit:contain;display:block;filter:drop-shadow(0 .4mm .8mm rgba(0,0,0,.35))}
   .ac-org{text-align:center}
   .ac-org .n{font:700 19px/1.15 'Source Serif 4',Georgia,serif;color:#fff;letter-spacing:.04em}
   .ac-org .a{font-size:9.6px;color:#E9D9A8;margin-top:1.2mm;letter-spacing:.04em}
   .ac-org .r{font-size:8.8px;color:#C6D0E4;margin-top:.5mm}
-  .ac-title{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4mm;margin:4mm 0 3.6mm}
+  .ac-title{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4mm;margin:2.8mm 0 2.6mm}
   .ac-title .t{text-align:center}
   .ac-title .t b{display:block;font:700 18px/1 'Source Serif 4',Georgia,serif;letter-spacing:.32em;color:#0E2A5C;padding-left:.32em}
-  .ac-title .t b:after{content:'';display:block;width:16mm;height:.7mm;background:#C9A24A;margin:1.8mm auto 0;border-radius:1mm}
+  .ac-title .t b:after{content:'';display:block;width:16mm;height:.7mm;background:#C9A24A;margin:1.4mm auto 0;border-radius:1mm}
   .ac-title .t span{display:block;font-size:12px;font-weight:700;margin-top:1.8mm;color:#1A1F2B}
   .ac-title .t small{display:block;font-size:9.4px;color:#5B6375;margin-top:.6mm}
   .ac-copy{justify-self:end;border:.3mm solid #0E2A5C;border-radius:2mm;background:#F3F6FB;padding:1.4mm 3mm;text-align:center;font:700 8.6px/1.25 'Source Sans 3',Arial,sans-serif;letter-spacing:.14em;color:#1A2B4C;text-transform:uppercase}
@@ -135,44 +137,44 @@ const ADMIT_CSS = `
   .ac-copy small{display:block;font-weight:600;letter-spacing:.02em;text-transform:none;font-size:8px;color:#5B6375}
   .ac-main{display:grid;grid-template-columns:1fr 38mm;border:.3mm solid #0E2A5C;border-radius:2.5mm;overflow:hidden}
   table.ac-d{width:100%;border-collapse:collapse;table-layout:fixed}
-  table.ac-d th,table.ac-d td{border-bottom:.25mm solid #CDD2DC;padding:1.9mm 2.4mm;text-align:left;vertical-align:middle;font-size:10.8px}
+  table.ac-d th,table.ac-d td{border-bottom:.25mm solid #CDD2DC;padding:1.35mm 2.4mm;text-align:left;vertical-align:middle;font-size:10.8px}
   table.ac-d tr:last-child th,table.ac-d tr:last-child td{border-bottom:0}
   table.ac-d th{width:20%;font-weight:600;color:#44506A;background:#EEF2F8;font-size:9.4px;border-right:.25mm solid #CDD2DC}
   table.ac-d td{width:30%;font-weight:700;border-right:.25mm solid #CDD2DC}
   table.ac-d td:last-child{border-right:0}
-  table.ac-d td.roll{padding-top:1.2mm;padding-bottom:1.2mm}
+  table.ac-d td.roll{padding-top:.9mm;padding-bottom:.9mm}
   table.ac-d td.roll span{display:inline-block;font:700 14.5px/1 'Source Code Pro','Consolas',monospace;letter-spacing:.05em;color:#fff;background:#0E2A5C;border-radius:1.6mm;padding:1.4mm 2.6mm;border-bottom:.6mm solid #C9A24A}
   table.ac-d td.name{font-size:12.5px;letter-spacing:.03em}
   .ac-side{border-left:.3mm solid #0E2A5C;background:#FAFBFD;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.4mm;padding:2.4mm 2mm}
-  .ac-ph{width:30mm;height:38mm;border:.3mm dashed #7A8296;border-radius:1.6mm;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:7.8px;line-height:1.35;color:#7A8296;text-align:center;padding:2.5mm}
+  .ac-ph{width:28mm;height:35mm;border:.3mm dashed #7A8296;border-radius:1.6mm;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:7.8px;line-height:1.35;color:#7A8296;text-align:center;padding:2.5mm}
   .ac-ph.has{padding:0;border:.3mm solid #0E2A5C}
   .ac-ph img{width:100%;height:100%;object-fit:cover}
   .ac-cap{font-size:7.6px;color:#5B6375;text-align:center}
-  .ac-qr{width:21mm;height:21mm;display:block;margin-top:1mm}
-  .ac-h{font:700 9.2px/1 'Source Sans 3',Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#0E2A5C;margin:4.6mm 0 1.8mm;padding-left:2.2mm;border-left:1mm solid #C9A24A}
+  .ac-qr{width:19mm;height:19mm;display:block;margin-top:.6mm}
+  .ac-h{font:700 9.2px/1 'Source Sans 3',Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#0E2A5C;margin:3.4mm 0 1.5mm;padding-left:2.2mm;border-left:1mm solid #C9A24A}
   table.ac-g{width:100%;border-collapse:separate;border-spacing:0;font-size:10.4px;border:.3mm solid #0E2A5C;border-radius:2.5mm;overflow:hidden}
-  table.ac-g th{background:#0E2A5C;color:#fff;font-weight:700;font-size:8.6px;letter-spacing:.08em;text-transform:uppercase;padding:1.5mm 2.4mm;text-align:left}
-  table.ac-g td{border-top:.25mm solid #D5DAE3;padding:1.6mm 2.4mm;font-weight:600}
+  table.ac-g th{background:#0E2A5C;color:#fff;font-weight:700;font-size:8.6px;letter-spacing:.08em;text-transform:uppercase;padding:1.2mm 2.4mm;text-align:left}
+  table.ac-g td{border-top:.25mm solid #D5DAE3;padding:1.15mm 2.4mm;font-weight:600}
   table.ac-g tr:nth-child(odd) td{background:#F7F9FC}
   table.ac-g td.c,table.ac-g th.c{text-align:center}
   table.ac-g tr.tot td{font-weight:700;background:#EEF2F8;color:#0E2A5C}
   .ac-sched{display:grid;grid-template-columns:1.1fr 1fr 1.5fr .8fr 1fr;border:.3mm solid #0E2A5C;border-radius:2.5mm;overflow:hidden}
-  .ac-sched>div{padding:1.8mm 2.6mm;border-right:.25mm solid #D5DAE3}
+  .ac-sched>div{padding:1.4mm 2.6mm;border-right:.25mm solid #D5DAE3}
   .ac-sched>div:nth-child(5){border-right:0}
   .ac-sched .k{display:block;font-size:7.6px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#A07F2E;margin-bottom:.8mm}
   .ac-sched .v{font-size:11.2px;font-weight:700;color:#0E2A5C}
   .ac-sched .ctr{grid-column:1/-1;border-right:0;border-top:.25mm solid #D5DAE3;background:#F7F9FC;font-size:10px}
-  .ac.tight .ac-sched>div{padding-top:1.3mm;padding-bottom:1.3mm}
+  .ac.tight .ac-sched>div{padding-top:1mm;padding-bottom:1mm}
   .ac .tba{font-weight:600;color:#6B7280;font-style:italic}
   .ac-ins{font-size:9.4px;line-height:1.45;color:#2A3142}
   .ac-ins ol{margin:0;padding-left:4.4mm;columns:2;column-gap:7mm}
   .ac-ins li{margin-bottom:.9mm;break-inside:avoid}
-  .ac-sig{display:grid;grid-template-columns:repeat(3,1fr);gap:9mm;margin-top:14mm;font-size:9px;text-align:center;color:#4B5468}
+  .ac-sig{display:grid;grid-template-columns:repeat(3,1fr);gap:9mm;margin-top:10mm;font-size:9px;text-align:center;color:#4B5468}
   .ac-sig div{border-top:.3mm solid #0E2A5C;padding-top:1.2mm;font-weight:600}
   .ac-sig small{display:block;font-weight:400;font-size:7.6px;color:#7A8296}
   .ac-foot{display:flex;justify-content:space-between;gap:4mm;margin:3.4mm -6mm -4.5mm;padding:1.8mm 6mm;background:#0E2A5C;border-top:.7mm solid #C9A24A;font-size:7.8px;color:#DCE3F0}
   .ac-slip{margin:0 0 2.6mm;padding:1.8mm 3mm;border:.25mm solid #AEB5C3;background:#F4F6F9;font-size:9.6px}
-  .ac-cut{margin-top:5mm;border-top:.3mm dashed #5B6375;text-align:center}
+  .ac-cut{margin-top:4mm;border-top:.3mm dashed #5B6375;text-align:center}
   .ac-cut span{position:relative;top:-2mm;background:#fff;padding:0 3mm;font-size:7.6px;letter-spacing:.14em;color:#5B6375;text-transform:uppercase}
   .ac-stub{border:.3mm solid #0E2A5C;border-radius:2.5mm;margin-top:1mm;display:grid;grid-template-columns:16mm 1fr 1fr 1.25fr;gap:3mm;align-items:center;padding:2mm 3mm;font-size:10px}
   .ac-stub .ph{width:16mm;height:20mm;border:.25mm solid #1A2B4C;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:7px;color:#7A8296}
@@ -181,12 +183,24 @@ const ADMIT_CSS = `
   .ac-stub .v{font-weight:700}
   .ac-stub .sg{height:7mm;border-bottom:.25mm solid #1A2B4C;margin-bottom:1.2mm}
   .ac-stub-t{grid-column:1/-1;display:flex;justify-content:space-between;font:700 8.4px 'Source Sans 3',Arial,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#1A2B4C;border-bottom:.25mm solid #CDD2DC;padding-bottom:1.2mm}
-  .ac.tight table.ac-d th,.ac.tight table.ac-d td{padding-top:1.35mm;padding-bottom:1.35mm}
-  .ac.tight table.ac-g td{padding-top:1mm;padding-bottom:1mm}
-  .ac.tight .ac-h{margin:3mm 0 1.3mm}
-  .ac.tight .ac-sig{margin-top:9mm}
+  .ac.tight table.ac-d th,.ac.tight table.ac-d td{padding-top:1mm;padding-bottom:1mm}
+  .ac.tight table.ac-g td{padding-top:.75mm;padding-bottom:.75mm}
+  .ac.tight .ac-h{margin:2.6mm 0 1.2mm}
+  .ac.tight .ac-sig{margin-top:6.5mm}
+  .ac.tight .ac-head{padding-top:2mm;padding-bottom:2mm}
+  .ac.tight .ac-title{margin:2.2mm 0 2mm}
+  .ac.tight .ac-ins{font-size:8.9px;line-height:1.38}
+  .ac.tight .ac-ins li{margin-bottom:.5mm}
+  .ac.tight .ac-foot{margin-top:2.4mm;padding-top:1.3mm;padding-bottom:1.3mm}
+  .page:has(.ac.tight) .ac-cut{margin-top:3mm}
+  .page:has(.ac.tight) .ac-stub{padding:1.5mm 3mm;grid-template-columns:13mm 1fr 1fr 1.25fr}
+  .page:has(.ac.tight) .ac-stub .ph{width:13mm;height:16mm}
+  .page:has(.ac.tight) .ac-stub .sg{height:5.5mm}
+  .ac.tight .ac-ph{height:32mm;width:26mm}
   @media print{.ac,.ac *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 `
+// Safety net for very long custom instructions: shrink a card that would spill past one A4 page (277mm inside 10mm margins).
+const AC_FIT = `<script>if(!window.__acFit){window.__acFit=1;var f=function(){var mm=document.createElement('div');mm.style.height='100mm';document.body.appendChild(mm);var max=mm.offsetHeight*2.68;mm.remove();document.querySelectorAll('.page').forEach(function(p){if(!p.querySelector('.ac'))return;p.style.zoom='';var h=p.offsetHeight;if(h>max)p.style.zoom=(max/h).toFixed(3)})};addEventListener('load',f);addEventListener('beforeprint',f)}</script>`
 export const ADMIT_FONTS = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Serif+4:wght@600;700&family=Source+Code+Pro:wght@600;700&display=swap">'
 // A formal admit card in the manner of national examinations (NTA / UPSC): letterhead, title with the copy type,
 // candidate details beside the photo, signature and QR code, one schedule table, the paper pattern, instructions and
@@ -288,7 +302,7 @@ export function admitCardHtml(c, exam, { photo, signature, qr, slip = false, dup
     <div class="ac-ins"><ol>${list.map(i => `<li>${esc(i)}</li>`).join('')}</ol></div>
     <div class="ac-sig"><div>Candidate's signature<small>to be signed in front of the invigilator</small></div><div>Invigilator's signature<small>with date</small></div><div>Controller of Examinations<small>GNSI, Khangabok</small></div></div>
     <div class="ac-foot"><span>${slip ? 'Registration slip' : duplicate ? 'Duplicate copy' : "Candidate's copy"}${issuedOn ? ` · issued ${esc(fmtDate(issuedOn))}` : ''}${issuedBy ? ` by ${esc(issuedBy)}` : ''}</span><span>Verify this card: scan the QR code or visit ${BRAND_WEB}/admit-card</span></div>
-  </div></div>${stubHtml}</div>`
+  </div></div>${stubHtml}</div>${AC_FIT}`
 }
 
 // ── Attendance sheet (one page per room) ──────────────────────────────────────
