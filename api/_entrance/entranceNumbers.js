@@ -13,7 +13,9 @@ export const CET_COURSES = ['Navodaya', 'Sainik', 'RMS', 'Combined']
 export const isCET = exam => exam?.exam_type === CET_TYPE
 
 // Same format tickets have always carried, so already-printed ones still match.
-export const hallTicketNo = (examId, roll) => `GNSI/${examId?.toString().slice(-4).toUpperCase() || 'XXXX'}/${String(roll ?? 0).padStart(4, '0')}`
+// A roll number of 6 digits or more (the 2027-28 entrance test starts at 527201) is printed as it is; a short running
+// number keeps the old GNSI/<exam>/0001 form.
+export const hallTicketNo = (examId, roll) => (Number(roll) >= 100000 ? String(roll) : `GNSI/${examId?.toString().slice(-4).toUpperCase() || 'XXXX'}/${String(roll ?? 0).padStart(4, '0')}`)
 
 export function nextRoll(cands, examId) {
   return cands.filter(c => c.exam_id === examId).reduce((m, c) => Math.max(m, Number(c.roll_number) || 0), 0) + 1
