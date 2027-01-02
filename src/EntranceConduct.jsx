@@ -2,6 +2,7 @@
 // hall tickets, exam-day attendance.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { printAdmitCards } from './entranceAdmit'
 import QRCode from 'qrcode'
 import { supabase } from './supabase'
 import { PX, PremiumCard, PIcon } from './premiumUI'
@@ -11,7 +12,7 @@ import {
   safeWrite, audit, eligibility, inChunks, photoUrls, rng,
 } from './entranceCore'
 import {
-  printWindow, openPrint, wrapDoc, hallTicketHtml, attendanceSheetHtml, seatingPlanHtml, paperHtml, answerKeyHtml, omrSheetHtml,
+  printWindow, openPrint, wrapDoc, admitCardHtml, attendanceSheetHtml, seatingPlanHtml, paperHtml, answerKeyHtml, omrSheetHtml,
 } from './entrancePrint'
 import { Chip, StatusChip, Field, Kpi, Empty, Modal } from './entranceUI'
 import { useManualKeys } from './entranceHooks'
@@ -337,8 +338,9 @@ export function HallTicketsTab({ exam, cands, can, reload, notify, user }) {
     const win = printWindow('hall tickets')
     if (!win) return
     const photos = await photoUrls(targets).catch(() => ({}))
-    const qrs = await Promise.all(targets.map(c => qrFor(hallTicketNo(exam.id, c.roll_number))))
-    openPrint(`Hall tickets · ${exam.exam_name}`, targets.map((c, i) => hallTicketHtml(c, exam, { photo: photos[c.id], qr: qrs[i] })).join(''), '', win)
+    // The same navy-and-gold admit card as the Form Collection desk, two students per A4 sheet.
+    const on = new Date().toISOString().slice(0, 10)
+    await printAdmitCards(targets.map(c => ({ candidate: c, exam, photo: photos[c.id], issuedOn: on, issuedBy: 'office' })), `Admit cards · ${exam.exam_name}`, win, { perPage: 2 })
   }
 
   const byRoom = useMemo(() => {
@@ -428,7 +430,7 @@ function TicketPreview({ exam, c, onClose, onPrint }) {
     <Modal title="Hall ticket preview" subtitle={c.student_name} onClose={onClose} width={760}
       footer={<><button className="px-btn ghost" onClick={onClose}>Close</button><button className="px-btn gold" onClick={onPrint}><PIcon.print size={14} />Print</button></>}>
       {!eligibility(c, exam).ok && <div style={{ background: PX.warnBg, color: PX.warn, borderRadius: 10, padding: '8px 12px', fontSize: 12.5, marginBottom: 10 }}>Not eligible yet: {eligibility(c, exam).reasons.join(', ')}.</div>}
-      {ready ? <iframe title="Hall ticket" sandbox="" srcDoc={wrapDoc('Hall ticket', hallTicketHtml(c, exam, assets))} style={{ width: '100%', height: 640, border: `1px solid ${PX.line}`, borderRadius: 12, background: '#fff' }} /> : <Empty icon="⏳" title="Preparing…" />}
+      {ready ? <iframe title="Hall ticket" sandbox="" srcDoc={wrapDoc('Admit card', admitCardHtml(c, exam, assets))} style={{ width: '100%', height: 640, border: `1px solid ${PX.line}`, borderRadius: 12, background: '#fff' }} /> : <Empty icon="⏳" title="Preparing…" />}
     </Modal>
   )
 }
