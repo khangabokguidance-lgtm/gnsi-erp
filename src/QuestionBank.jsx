@@ -463,7 +463,7 @@ function useSlideCast({ subject, chapter, source = 'qbank' }) {
     if (!wirelessAvailable) { showToast?.('This browser does not support wireless casting', C.amber); return }
     try {
       const newSession = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-      const { error: insertErr } = await supabase.from('qbank_cast_sessions').insert({ id: newSession, slide_index: 0 })
+      const { error: insertErr } = await supabase.from('qbank_cast_sessions').insert({ id: newSession, slide_index: 0, subject, chapter })
       if (insertErr) { showToast?.('Could not start cast session — see console', C.rose); console.error(insertErr); return }
       const url = `${window.location.origin}/cast-receiver?course=&subject=${encodeURIComponent(subject)}&chapter=${encodeURIComponent(chapter)}&source=${source}&session=${newSession}`
       const request = new window.PresentationRequest([url])
