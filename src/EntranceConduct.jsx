@@ -40,6 +40,17 @@ export function PaperTab({ exam, exams, sections, cands, resMap, can, reload, no
   const [mix, setMix] = useState({ Easy: 30, Medium: 50, Hard: 20 })
   const [sets, setSets] = useState(2)
   const [avoid, setAvoid] = useState(true)
+  const [omrFrom, setOmrFrom] = useState('101')
+  const [omrTo, setOmrTo] = useState('120')
+  // Blank OMR sheets with their own serial numbers (e.g. 101 to 120), one per page.
+  const printNumberedOMR = () => {
+    const n = paper?.questions?.length || 0
+    if (!n) return notify('Generate the paper or set the pattern first', 'warn')
+    const from = Math.floor(Number(omrFrom)), to = Math.floor(Number(omrTo))
+    if (!(from >= 1) || !(to >= from)) return notify('Enter the first and last OMR serial number, e.g. 101 to 120', 'warn')
+    if (to - from + 1 > 1000) return notify('Print at most 1000 OMR sheets at a time', 'warn')
+    openPrint(`OMR sheets ${from}–${to} · ${exam.exam_name}`, Array.from({ length: to - from + 1 }, (_, i) => omrSheetHtml(exam, n, null, { serial: from + i })).join(''))
+  }
   const [busy, setBusy] = useState(false)
   const [showQs, setShowQs] = useState(false)
   const [keyVer, setKeyVer] = useState(0)
@@ -150,6 +161,13 @@ export function PaperTab({ exam, exams, sections, cands, resMap, can, reload, no
             {paper.sets.map(s => <button key={s} className="px-btn" onClick={() => printSet(s)}><PIcon.print size={14} />Booklet · Set {s}</button>)}
             <button className="px-btn ghost" onClick={printKeys}><PIcon.print size={14} />Answer keys</button>
             <button className="px-btn ghost" onClick={() => openPrint('OMR sheet', omrSheetHtml(exam, paper.questions.length, null))}><PIcon.print size={14} />Blank OMR sheet</button>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: `1px solid ${PX.line || '#e5e0d4'}`, borderRadius: 10, padding: '3px 6px 3px 10px', fontSize: 12.5 }}>
+              OMR Sl. No.
+              <input type="number" min="1" value={omrFrom} onChange={e => setOmrFrom(e.target.value)} aria-label="First OMR serial number" style={{ width: 70 }} />
+              to
+              <input type="number" min="1" value={omrTo} onChange={e => setOmrTo(e.target.value)} aria-label="Last OMR serial number" style={{ width: 70 }} />
+              <button className="px-btn ghost" onClick={printNumberedOMR}><PIcon.print size={14} />Numbered OMR sheets</button>
+            </span>
             <button className="px-btn ghost" onClick={() => setShowQs(v => !v)}>{showQs ? 'Hide questions' : 'Review questions & key'}</button>
             {can.edit && !paper.locked && <button className="px-btn ghost" style={{ color: PX.bad, marginLeft: 'auto' }} onClick={discard}>Discard paper</button>}
           </div>

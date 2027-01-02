@@ -519,8 +519,10 @@ export function answerKeyHtml(exam, keysBySet) {
 }
 
 // ── OMR answer sheet ──────────────────────────────────────────────────────────
-export function omrSheetHtml(exam, n, cand) {
+// serial: the sheet's own OMR serial number (written in the attendance sheet's "OMR no." column).
+export function omrSheetHtml(exam, n, cand, { serial = '' } = {}) {
   const roll = cand ? hallTicketNo(exam.id, cand.roll_number) : ''
+  const sl = serial === '' || serial == null ? '' : `<div style="display:flex;justify-content:flex-end;margin-top:8px"><div style="border:1.5px solid #132a4f;border-radius:6px;padding:4px 12px;text-align:center"><div style="font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#5d6b82;font-weight:700">OMR Sl. No.</div><div style="font:800 20px/1.1 'Courier New',monospace;color:#132a4f;letter-spacing:.08em">${esc(serial)}</div></div></div>`
   const bubble = l => `<span style="display:inline-flex;width:15px;height:15px;border:1.3px solid #132a4f;border-radius:50%;align-items:center;justify-content:center;font-size:8.5px;margin:0 2px">${l}</span>`
   const perCol = 25
   const cols = []
@@ -529,7 +531,7 @@ export function omrSheetHtml(exam, n, cand) {
     for (let i = s; i < Math.min(n, s + perCol); i++) items.push(`<div style="display:flex;align-items:center;height:21px"><span style="width:28px;text-align:right;margin-right:6px;font-weight:700;font-size:10px">${i + 1}</span>${['A', 'B', 'C', 'D'].map(bubble).join('')}</div>`)
     cols.push(`<div style="border:1px solid #d9d2c2;border-radius:6px;padding:6px 8px">${items.join('')}</div>`)
   }
-  return `<div class="page">${crest('OMR ANSWER SHEET', exam.exam_name)}
+  return `<div class="page">${crest('OMR ANSWER SHEET', exam.exam_name)}${sl}
     <table class="grid" style="margin:10px 0"><tr><th>Roll number</th><td style="font-family:monospace;font-size:14px">${esc(roll)}</td><th>Set</th><td style="font-size:16px;font-weight:800">${esc(cand?.paper_set || '')}</td></tr>
     <tr><th>Candidate name</th><td>${esc(cand?.student_name || '')}</td><th>Signature</th><td></td></tr></table>
     <div class="muted" style="font-size:10.5px;margin-bottom:6px">Darken ONE circle per question completely with a blue/black ball-point pen. More than one circle counts as a wrong answer.</div>
