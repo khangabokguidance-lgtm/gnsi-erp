@@ -318,3 +318,56 @@ export function withPrint(cand, { at, by, feeUnpaid = false }) {
   const prints = [...admitPrints(cand), feeUnpaid ? { at, by, fee_unpaid: true } : { at, by }].slice(-20)
   return { ...(cand?.reg_details || {}), admit_prints: prints }
 }
+
+// ---- Test cards at the top of Form Collection: countdown, live numbers and quick edit ----
+
+// How far the test date is from today: { tone: 'none' | 'past' | 'today' | 'soon' | 'ok', days, label }.
+export function examCountdown(exam, todayIso) {
+  const d = clean(exam?.exam_date).slice(0, 10)
+  if (!d || !todayIso) return { tone: 'none', days: null, label: 'Date not set' }
+  const days = dayNum(d) - dayNum(todayIso)
+  if (!Number.isFinite(days)) return { tone: 'none', days: null, label: 'Date not set' }
+  if (days < 0) return { tone: 'past', days, label: `Date passed ${-days} day${days === -1 ? '' : 's'} ago` }
+  if (days === 0) return { tone: 'today', days, label: 'Test is today' }
+  if (days === 1) return { tone: 'soon', days, label: 'Test is tomorrow' }
+  return { tone: days <= 7 ? 'soon' : 'ok', days, label: `${days} days to go` }
+}
+
+// Live numbers of one test from its candidates.
+export function testPulse(cands, exam) {
+  const list = exam ? (cands || []).filter(c => String(c.exam_id) === String(exam.id)) : []
+  const feeDue = Number(exam?.application_fee) > 0
+  const rooms = {}
+  for (const c of list) if (clean(c.room)) rooms[clean(c.room)] = (rooms[clean(c.room)] || 0) + 1
+  return {
+    registered: list.length,
+    seats: Number(exam?.total_seats) || 0,
+    paid: feeDue ? list.filter(c => ['Paid', 'Waived'].includes(c.fee_status)).length : list.length,
+    unpaid: feeDue ? list.filter(c => !['Paid', 'Waived'].includes(c.fee_status)).length : 0,
+    issued: list.filter(c => ['Hall Ticket Issued', 'Appeared', 'Absent'].includes(c.status)).length,
+    printed: list.filter(c => admitPrints(c).length > 0).length,
+    seated: list.filter(c => clean(c.room)).length,
+    rooms: Object.entries(rooms).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([name, n]) => ({ name, n })),
+  }
+}
+
+// Check the quick-edit form of a test; returns { patch, errors }. Times are HH:MM (24 hour).
+export function cleanExamEdit(input, { withFee = false } = {}) {
+  const errors = [], patch = {}
+  const date = clean(input?.exam_date)
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) errors.push('Date must be a full date.')
+  patch.exam_date = date || null
+  for (const [k, label] of [['exam_time', 'Exam time'], ['reporting_time', 'Reporting time']]) {
+    const v = clean(input?.[k])
+    if (v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) errors.push(`${label} must be like 10:00.`)
+    patch[k] = v || null
+  }
+  if (patch.exam_time && patch.reporting_time && patch.reporting_time > patch.exam_time) errors.push('Reporting time must be before the exam time.')
+  patch.venue = clean(input?.venue) || null
+  if (withFee) {
+    const fee = clean(input?.application_fee)
+    if (fee && !(Number(fee) >= 0)) errors.push('Fee must be a number.')
+    patch.application_fee = fee === '' ? null : Number(fee)
+  }
+  return { patch, errors }
+}

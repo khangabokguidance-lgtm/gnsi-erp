@@ -25,9 +25,9 @@ import {
   paymentDone, FREE_MODE, isSubmitted, classOptions, fieldOptions, sortForms, SORTS,
 } from './lib/formCollection'
 import { FORM_LINKS_KEY, LINK_FIELDS, resolveLinks, cleanLinks, getsStudyLinks, submittedMessage, reminderMessage, notReturnedMessage, canFollowUp, admitCardMessage, canSendAdmit, waUrl, canMessage, STUDY_COURSES } from './lib/formWhatsApp'
-import { findDuplicates, duplicatesFor, bulkPlan, skipSummary, admitPhotoPath, admitCardTargets, formPhotoPath, admitPrints, withPrint } from './lib/formCollectionPlus'
-import { FollowUpPanel, DailyReport, ClassPanel, BulkBar, WaQueue, FormHistory, AdmitDesk } from './FormCollectionTools'
-import { TOOLS_CSS, isMissingTable } from './formCollectionToolsCss'
+import { findDuplicates, duplicatesFor, bulkPlan, skipSummary, admitPhotoPath, admitCardTargets, formPhotoPath, admitPrints, withPrint, examCountdown, testPulse, cleanExamEdit } from './lib/formCollectionPlus'
+import { FollowUpPanel, DailyReport, ClassPanel, BulkBar, WaQueue, FormHistory, AdmitDesk, TestPulse } from './FormCollectionTools'
+import { TOOLS_CSS, PULSE_CSS, isMissingTable } from './formCollectionToolsCss'
 
 const NAVY = '#0E3266', NAVY2 = '#081F45', GOLD_LT = '#F2C14E', LINE = '#D9DEE8'
 const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN')
@@ -322,6 +322,16 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
     signPhotos(targets.map(t => admitPhotoPath(t.r, t.c))).then(photos => setDesk(d => (d && d.targets === targets ? { ...d, photos } : d)))
   }
   const admitCard = r => openDesk([r])
+  // Admin quick edit of a test's date, times, venue (and fee) from the test card; returns an error text or ''.
+  const saveTest = async (ex, input, withFee) => {
+    const { patch, errors } = cleanExamEdit(input, { withFee })
+    if (errors.length) return errors.join(' ')
+    const { data, error } = await safeWrite('entrance_exams', 'update', patch, { id: ex.id })
+    if (error) return 'Not saved: ' + error.message
+    if (!data?.length) return 'Not saved: your login may not change tests. Ask an admin.'
+    flash(true, `${ex.exam_name}: details saved.`); reload()
+    return ''
+  }
   const printFromDesk = async (chosen, { stub, perPage = 1, feeOk = false }) => {
     const win = printWindow(`${chosen.length} admit cards`)   // opened inside the click, so pop-up blockers allow it
     if (!win) return
@@ -398,9 +408,9 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
   }), `GNSI-forms-${session}-${today()}.csv`, EXPORT_COLUMNS)
 
   // ── render ──────────────────────────────────────────────────────────────────
-  if (!forms) return <div className="px-root fc"><PremiumStyles /><style>{FC_CSS + TOOLS_CSS}</style><div className="px-wrap"><div className="fc-skel" /><div className="fc-skel short" /></div></div>
+  if (!forms) return <div className="px-root fc"><PremiumStyles /><style>{FC_CSS + TOOLS_CSS + PULSE_CSS}</style><div className="px-wrap"><div className="fc-skel" /><div className="fc-skel short" /></div></div>
   if (missingTable) return (
-    <div className="px-root fc"><PremiumStyles /><style>{FC_CSS + TOOLS_CSS}</style>
+    <div className="px-root fc"><PremiumStyles /><style>{FC_CSS + TOOLS_CSS + PULSE_CSS}</style>
       <div className="px-wrap"><PremiumCard title="One-time database step needed">
         <p style={{ fontSize: 13.5, color: PX.sub, lineHeight: 1.6, margin: 0 }}>Form Collection keeps its records in a new table. An admin must open the Supabase SQL editor and run the file <code>supabase/migrations/20270118_admission_form_collection.sql</code> once. Then reload this page.</p>
       </PremiumCard></div>
@@ -476,7 +486,7 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
 
   return (
     <div className="px-root fc">
-      <PremiumStyles /><style>{FC_CSS + TOOLS_CSS}</style>
+      <PremiumStyles /><style>{FC_CSS + TOOLS_CSS + PULSE_CSS}</style>
       <div className="px-wrap">
         <PremiumHero isMobile={isMobile}
           eyebrow={`Admissions · ${FORM_BATCH_LABEL}`}
@@ -549,7 +559,14 @@ export default function AdmissionFormCollection({ currentUser, onNavigate }) {
                 {t.fee && <div><small>Form fee</small><b>{Number(t.ex.application_fee) > 0 ? inr(t.ex.application_fee) : PENDING}</b><em>online: GPay {UPI_PAY.number}</em></div>}
               </> : <div className="fc-link-help">{exams.length ? 'Choose the test to give roll numbers and admit cards.' : <>No test yet. Create it in the Entrance Exam tab with “New exam” (date and venue can stay {PENDING}).</>}</div>}
             </div>
-            {onNavigate && t.key === 'cet' && <button type="button" className="px-btn ghost" onClick={() => onNavigate('entrance')}>Open Entrance Exam →</button>}
+            {!t.ex && onNavigate && <button type="button" className="px-btn ghost" onClick={() => onNavigate('entrance')}>Open Entrance Exam →</button>}
+            {t.ex && (() => {
+              const testRows = rows.filter(r => testFor(r) === t.ex && hasRoll(r))
+              return <TestPulse ex={t.ex} withFee={!!t.fee} pulse={testPulse(cands, t.ex)} countdown={examCountdown(t.ex, today())}
+                canEdit={canDelete} onSave={input => saveTest(t.ex, input, !!t.fee)}
+                admitN={testRows.length} onAdmit={() => openDesk(testRows)}
+                onOpen={onNavigate ? () => onNavigate('entrance') : null} openLabel={t.key === 'cet' ? 'Open Entrance Exam' : 'Open Personal Test'} />
+            })()}
           </div>
         ))}
         <div style={{ height: 8 }} />

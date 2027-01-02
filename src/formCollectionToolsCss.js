@@ -87,3 +87,36 @@ export const TOOLS_CSS = `
   .fc .fcx-roll{text-align:left;min-width:0}
 }
 `
+
+export const PULSE_CSS = `
+.fc .fc-link{flex-wrap:wrap}
+.fc .fc-tp{flex:1 1 100%;border-top:1px dashed ${PX.goldLine};padding-top:12px;margin-top:2px;display:flex;flex-direction:column;gap:10px}
+.fc .fc-tp-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fc .fc-tp-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;font:800 12.5px/1 ${PX.sans}}
+.fc .fc-tp-warn{font-size:12.5px;color:#9B1C1C;font-weight:600}
+.fc .fc-tp-stats{display:flex;gap:10px;flex-wrap:wrap}
+.fc .fc-tp-stat{display:flex;flex-direction:column;gap:2px;background:#fff;border:1px solid ${PX.line};border-radius:12px;padding:8px 12px;min-width:112px}
+.fc .fc-tp-stat.wide{min-width:190px}
+.fc .fc-tp-stat.warn{border-color:#F3C7C7;background:#FFF8F8}
+.fc .fc-tp-stat small{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:${PX.faint}}
+.fc .fc-tp-stat b{font-size:18px;color:${PX.ink};font-variant-numeric:tabular-nums}
+.fc .fc-tp-of{font-size:12px;font-weight:600;color:${PX.sub}}
+.fc .fc-tp-stat em{font-style:normal;font-size:11.5px;color:${PX.sub}}
+.fc .fc-tp-stat.warn em{color:#9B1C1C;font-weight:600}
+.fc .fc-tp-bar{height:6px;border-radius:99px;background:#EEF1F6;overflow:hidden;margin-top:4px}
+.fc .fc-tp-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,${PX.navy2},#C9A24A)}
+.fc .fc-tp-stat.rooms{flex:1 1 220px}
+.fc .fc-tp-rooms{display:flex;gap:6px;flex-wrap:wrap;margin-top:3px}
+.fc .fc-tp-rooms span{font-size:12px;padding:3px 9px;border-radius:99px;background:${PX.goldBg};border:1px solid ${PX.goldLine};color:#5f4710;font-weight:600}
+.fc .fc-tp-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fc .fc-tp-acts .fc-act.ghost,.fc .fc-tp-edit .fc-act.ghost{background:#fff;color:${PX.navy};border:1px solid ${PX.line}}
+.fc .fc-tp-acts .fc-act:disabled{opacity:.5;cursor:not-allowed}
+.fc .fc-tp-open{margin-left:auto}
+.fc .fc-tp-edit{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;background:#FBFAF6;border:1px solid ${PX.goldLine};border-radius:12px;padding:12px}
+.fc .fc-tp-edit label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:${PX.faint};min-width:120px}
+.fc .fc-tp-edit label.grow{flex:1 1 200px}
+.fc .fc-tp-edit .px-input{height:38px;text-transform:none;letter-spacing:0}
+.fc .fc-tp-edit-acts{display:flex;gap:8px}
+.fc .fc-tp-err{flex:1 1 100%;color:#9B1C1C;font-size:12.5px;font-weight:600}
+.fc .fc-tp-note{flex:1 1 100%;font-size:11.5px;color:${PX.sub}}
+`

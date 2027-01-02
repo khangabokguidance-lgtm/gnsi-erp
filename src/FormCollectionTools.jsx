@@ -517,3 +517,62 @@ const ADK_CSS = `
   .adk-f{padding:12px 14px}.adk-b{flex:1 1 100%}
 }
 `
+
+// ---- TestPulse: the live strip under each test card at the top of Form Collection ----
+// Countdown to the test (a clear warning once the date has passed), registered / paid / admit cards / seated against
+// the seats, the rooms in use, shortcuts, and (for admins) a quick edit of date, times, venue and fee.
+const TONE = { past: ['#FDECEC', '#9B1C1C', '⚠'], today: ['#E8F6EE', '#166534', '●'], soon: ['#FFF6E0', '#7A5A12', '⏳'], ok: ['#EEF3FB', '#1E3A6E', '📅'], none: ['#F3F4F6', '#4B5563', '📅'] }
+export function TestPulse({ ex, pulse, countdown, withFee = false, canEdit = false, onSave, admitN = 0, onAdmit, onOpen, openLabel = 'Open' }) {
+  const [edit, setEdit] = useState(null)
+  const [err, setErr] = useState('')
+  const [saving, setSaving] = useState(false)
+  if (!ex) return null
+  const [bg, fg, ico] = TONE[countdown.tone] || TONE.none
+  const pct = pulse.seats ? Math.min(100, Math.round(pulse.registered / pulse.seats * 100)) : 0
+  const start = () => { setErr(''); setEdit({ exam_date: String(ex.exam_date || '').slice(0, 10), exam_time: String(ex.exam_time || '').slice(0, 5), reporting_time: String(ex.reporting_time || '').slice(0, 5), venue: ex.venue || '', application_fee: ex.application_fee ?? '' }) }
+  const save = async () => {
+    setSaving(true); const e = await onSave(edit); setSaving(false)
+    if (e) setErr(e); else setEdit(null)
+  }
+  const set = k => ev => setEdit(x => ({ ...x, [k]: ev.target.value }))
+  const stat = (k, v, sub, warn) => <div className={'fc-tp-stat' + (warn ? ' warn' : '')}><small>{k}</small><b>{v}</b>{sub && <em>{sub}</em>}</div>
+  return (
+    <div className="fc-tp">
+      <div className="fc-tp-top">
+        <span className="fc-tp-chip" style={{ background: bg, color: fg }}>{ico} {countdown.label}</span>
+        {countdown.tone === 'past' && <span className="fc-tp-warn">Admit cards still print {fmtDate(ex.exam_date)}. {canEdit ? 'Set the new date before printing.' : 'Ask an admin to set the new date before printing.'}</span>}
+        {countdown.tone === 'none' && <span className="fc-tp-warn">Admit cards print “To be announced” for the date.</span>}
+      </div>
+      <div className="fc-tp-stats">
+        <div className="fc-tp-stat wide">
+          <small>Registered</small><b>{pulse.registered}{pulse.seats ? <span className="fc-tp-of"> / {pulse.seats} seats</span> : null}</b>
+          {pulse.seats > 0 && <div className="fc-tp-bar" role="img" aria-label={`${pct}% of seats`}><i style={{ width: pct + '%' }} /></div>}
+        </div>
+        {withFee && stat('Fee paid', pulse.paid, pulse.unpaid ? `${pulse.unpaid} unpaid` : 'all paid', pulse.unpaid > 0)}
+        {stat('Admit cards', pulse.issued, `issued · ${pulse.printed} printed`)}
+        {stat('Seated', pulse.seated, pulse.registered - pulse.seated > 0 ? `${pulse.registered - pulse.seated} without a seat` : pulse.registered ? 'everyone has a seat' : '', pulse.registered - pulse.seated > 0)}
+        {pulse.rooms.length > 0 && <div className="fc-tp-stat rooms"><small>Rooms</small><div className="fc-tp-rooms">{pulse.rooms.map(r => <span key={r.name}>{r.name} <b>{r.n}</b></span>)}</div></div>}
+      </div>
+      <div className="fc-tp-acts">
+        {onAdmit && <button type="button" className="fc-act navy" disabled={!admitN} onClick={onAdmit} title="Check, preview and print the admit cards of this test">🎫 Admit card desk{admitN ? ` (${admitN})` : ''}</button>}
+        {canEdit && !edit && <button type="button" className="fc-act ghost" onClick={start}>✏️ Edit date, venue{withFee ? ', fee' : ''}</button>}
+        {onOpen && <button type="button" className="px-btn ghost fc-tp-open" onClick={onOpen} title="Seating, OMR sheets, marks and results">{openLabel} →</button>}
+      </div>
+      {edit && (
+        <div className="fc-tp-edit">
+          <label>Date<input className="px-input" type="date" value={edit.exam_date} onChange={set('exam_date')} /></label>
+          <label>Exam time<input className="px-input" type="time" value={edit.exam_time} onChange={set('exam_time')} /></label>
+          <label>Reporting<input className="px-input" type="time" value={edit.reporting_time} onChange={set('reporting_time')} /></label>
+          <label className="grow">Venue<input className="px-input" value={edit.venue} onChange={set('venue')} /></label>
+          {withFee && <label>Form fee (₹)<input className="px-input" inputMode="numeric" value={edit.application_fee} onChange={set('application_fee')} /></label>}
+          <div className="fc-tp-edit-acts">
+            <button type="button" className="fc-act green" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save'}</button>
+            <button type="button" className="fc-act ghost" onClick={() => setEdit(null)}>Cancel</button>
+          </div>
+          {err && <div className="fc-tp-err" role="alert">⚠ {err}</div>}
+          <div className="fc-tp-note">Saved details show on every admit card printed after this, and in the Entrance Exam tab.</div>
+        </div>
+      )}
+    </div>
+  )
+}
