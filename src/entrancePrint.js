@@ -305,6 +305,146 @@ export function admitCardHtml(c, exam, { photo, signature, qr, slip = false, dup
   </div></div>${stubHtml}</div>${AC_FIT}`
 }
 
+// ── Half-page admit card: two cards on one A4 sheet ─────────────────────────────────────────────────────────────
+// The same card as admitCardHtml, laid out for half an A4 page (190 × 132mm inside 10mm margins), so the office
+// can print two students per sheet and cut along the line. No counterfoil (there is no room for it).
+const ADMIT_HALF_CSS = `
+  @page{size:A4;margin:10mm}
+  .ah-sheet{display:flex;flex-direction:column;height:276mm;break-inside:avoid}
+  .ah-sheet .ah-cut{flex:0 0 7mm;display:flex;align-items:center;justify-content:center;position:relative}
+  .ah-sheet .ah-cut:before{content:'';position:absolute;left:-10mm;right:-10mm;top:50%;border-top:.3mm dashed #7A8296}
+  .ah-sheet .ah-cut span{position:relative;background:#fff;padding:0 3mm;font:600 7px 'Source Sans 3',Arial,sans-serif;letter-spacing:.16em;color:#7A8296;text-transform:uppercase}
+  .ah{flex:0 0 134.5mm;height:134.5mm;overflow:hidden;font-family:'Source Sans 3','Segoe UI',Arial,sans-serif;color:#1A1F2B;background:#fff;border:.35mm solid #0E2A5C;border-radius:3mm;display:flex;flex-direction:column}
+  .ah.blank{border:.3mm dashed #CDD2DC;background:#fff}
+  .ah *{box-sizing:border-box}
+  .ah-in{display:flex;flex-direction:column;flex:1;min-height:0;transform-origin:top left}
+  .ah-head{display:grid;grid-template-columns:11mm 1fr 11mm;align-items:center;gap:3mm;padding:1.6mm 4.5mm;background:linear-gradient(120deg,#0B2250 0%,#123572 60%,#0B2250 100%);border-bottom:.8mm solid #C9A24A}
+  .ah-head img{width:11mm;height:11mm;object-fit:contain;display:block}
+  .ah-org{text-align:center;line-height:1.15}
+  .ah-org .n{font:700 15px/1.1 'Source Serif 4',Georgia,serif;color:#fff;letter-spacing:.04em}
+  .ah-org .a{font-size:8.2px;color:#E9D9A8;margin-top:.6mm;letter-spacing:.03em}
+  .ah-body{padding:2mm 4.5mm 0;display:flex;flex-direction:column;gap:1.8mm;flex:1;min-height:0}
+  .ah-title{display:flex;align-items:center;justify-content:space-between;gap:3mm}
+  .ah-title .t b{font:700 14px/1 'Source Serif 4',Georgia,serif;letter-spacing:.26em;color:#0E2A5C}
+  .ah-title .t span{font-size:10.4px;font-weight:700;margin-left:2.4mm}
+  .ah-title .t small{display:block;font-size:7.6px;color:#5B6375;margin-top:.6mm}
+  .ah-copy{border:.3mm solid #0E2A5C;border-radius:1.6mm;background:#F3F6FB;padding:.8mm 2.2mm;text-align:center;font:700 7.2px/1.2 'Source Sans 3',Arial,sans-serif;letter-spacing:.12em;color:#0E2A5C;text-transform:uppercase;flex-shrink:0}
+  .ah-copy.dup{border-color:#8E1B1B;color:#8E1B1B;background:#FBF1F1}
+  .ah-copy small{display:block;font-weight:600;letter-spacing:.02em;text-transform:none;font-size:6.8px;color:#5B6375}
+  .ah-main{display:grid;grid-template-columns:1fr 30mm;border:.3mm solid #0E2A5C;border-radius:2mm;overflow:hidden}
+  table.ah-d{width:100%;border-collapse:collapse;table-layout:fixed}
+  table.ah-d th,table.ah-d td{border-bottom:.25mm solid #D5DAE3;padding:1.1mm 1.8mm;text-align:left;vertical-align:middle;font-size:10px;line-height:1.2}
+  table.ah-d tr:last-child th,table.ah-d tr:last-child td{border-bottom:0}
+  table.ah-d th{width:19%;font-weight:600;color:#44506A;background:#EEF2F8;font-size:8.4px;border-right:.25mm solid #D5DAE3}
+  table.ah-d td{width:31%;font-weight:700;border-right:.25mm solid #D5DAE3;overflow:hidden;text-overflow:ellipsis}
+  table.ah-d td:last-child{border-right:0}
+  table.ah-d td.roll span{display:inline-block;font:700 11px/1 'Source Code Pro','Consolas',monospace;letter-spacing:.04em;color:#fff;background:#0E2A5C;border-radius:1.2mm;padding:.9mm 1.8mm;border-bottom:.5mm solid #C9A24A}
+  table.ah-d td.name{font-size:11.2px;letter-spacing:.03em}
+  .ah-side{border-left:.3mm solid #0E2A5C;background:#FAFBFD;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1mm;padding:1.4mm}
+  .ah-ph{width:23mm;height:28mm;border:.3mm dashed #7A8296;border-radius:1.2mm;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:6.4px;line-height:1.3;color:#7A8296;text-align:center;padding:1.5mm}
+  .ah-ph.has{padding:0;border:.3mm solid #0E2A5C}
+  .ah-ph img{width:100%;height:100%;object-fit:cover}
+  .ah-qr{width:15mm;height:15mm;display:block}
+  .ah-cap{font-size:6.2px;color:#5B6375}
+  .ah-sched{display:grid;grid-template-columns:1.05fr .9fr 1.5fr .75fr 1fr;border:.3mm solid #0E2A5C;border-radius:2mm;overflow:hidden}
+  .ah-sched>div{padding:.9mm 2mm;border-right:.25mm solid #D5DAE3}
+  .ah-sched>div:nth-child(5){border-right:0}
+  .ah-sched .k{display:block;font-size:6.9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#A07F2E}
+  .ah-sched .v{font-size:10.4px;font-weight:700;color:#0E2A5C}
+  .ah-sched .ctr{grid-column:1/-1;border-right:0;border-top:.25mm solid #D5DAE3;background:#F7F9FC;font-size:8.8px;padding-top:.7mm;padding-bottom:.7mm}
+  .ah-paper{font-size:8.6px;color:#2A3142;line-height:1.35}
+  .ah-paper b{color:#0E2A5C}
+  .ah-ins{font-size:8.4px;line-height:1.36;color:#2A3142}
+  .ah-ins ol{margin:0;padding-left:3.6mm;columns:2;column-gap:5mm}
+  .ah-ins li{margin-bottom:.3mm;break-inside:avoid}
+  .ah-sig{display:grid;grid-template-columns:repeat(3,1fr);gap:7mm;margin-top:auto;padding-top:6mm;font-size:8px;text-align:center;color:#4B5468}
+  .ah-sig div{border-top:.3mm solid #0E2A5C;padding-top:.7mm;font-weight:600}
+  .ah-foot{display:flex;justify-content:space-between;gap:3mm;margin-top:1.6mm;padding:1mm 4.5mm;background:#0E2A5C;border-top:.5mm solid #C9A24A;font-size:7.2px;color:#DCE3F0}
+  .ah .tba{font-weight:600;color:#6B7280;font-style:italic}
+  @media print{.ah,.ah *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+`
+// Shrinks a half card whose contents (e.g. long custom instructions) would spill past its box.
+const AH_FIT = `<script>if(!window.__ahFit){window.__ahFit=1;var g=function(){document.querySelectorAll('.ah-in').forEach(function(e){e.style.zoom='';var box=e.parentNode.clientHeight,h=e.scrollHeight;if(h>box+1)e.style.zoom=(box/h).toFixed(3)})};addEventListener('load',g);addEventListener('beforeprint',g)}</script>`
+
+export function admitCardHalfHtml(c, exam, { photo, qr, duplicate = false, issuedOn = '', issuedBy = '' } = {}) {
+  const rd = c.reg_details || {}
+  const report = clock(exam.reporting_time)
+  const defaults = [
+    'Bring this card and an original photo ID (school ID or Aadhaar). No entry without them.',
+    `Report by ${report || 'the reporting time'}. No entry after the exam starts.`,
+    'Only a blue / black ball-point pen. No phones, calculators or smart watches.',
+    'Sit on your given seat. Do not leave before the exam ends.',
+    'Unfair means lead to disqualification. The Controller\u2019s decision is final.',
+    'Check your photo and details; report any mistake to the office before the exam.',
+  ]
+  const custom = String(exam.instructions || '').split(/\n+/).filter(Boolean)
+  const list = custom.length ? custom : defaults
+  const fee = Number(exam.application_fee) || 0
+  const TBA = '<span class="tba">To be announced</span>'
+  const val = v => (v ? esc(v) : TBA)
+  const secs = examSections(exam).filter(x => x && x.name)
+  const qs = x => Number(x.questions) || 0
+  const totQ = secs.reduce((t, x) => t + qs(x), 0), totM = secs.reduce((t, x) => t + qs(x) * (Number(x.marks_each) || 0), 0)
+  const mark = asset('/gnsi-mark.webp'), seal = asset('/brand/gnsi-11-years-seal.webp')
+  const when = exam.exam_date ? esc(fmtDate(exam.exam_date)) : TBA
+  const roll = hallTicketNo(exam.id, c.roll_number)
+  const seat = [c.room, c.seat_no].filter(Boolean).join(' / ')
+  const name = esc(String(c.student_name || '').toUpperCase())
+  const examName = String(exam.exam_name || '')
+  const goal = String(exam.class_target || '').split(/→|->/).pop().trim()
+  const target = classLabel(goal)
+  const or = v => esc(v || '—')
+  const pair = (k1, v1, k2, v2, cls1 = '') => `<tr><th>${k1}</th><td${cls1 ? ` class="${cls1}"` : ''}>${v1}</td><th>${k2}</th><td>${v2}</td></tr>`
+  const paper = secs.length ? `<div class="ah-paper"><b>Paper:</b> ${secs.map(x => `${esc(x.name)}${qs(x) ? ` ${qs(x)}` : ''}`).join(' · ')}${totQ ? ` · <b>Total ${totQ} questions${totM ? `, ${totM} marks` : ''}</b>` : ''}</div>` : ''
+  return `<div class="ah"><div class="ah-in">
+    <div class="ah-head">
+      <img src="${mark}" alt="GNSI">
+      <div class="ah-org"><div class="n">GUIDANCE NAVODAYA &amp; SAINIK INSTITUTE</div><div class="a">${esc(inst().address)} · ${BRAND_PHONES}</div></div>
+      <img src="${seal}" alt="11 Years">
+    </div>
+    <div class="ah-body">
+      <div class="ah-title">
+        <div class="t"><b>ADMIT CARD</b><span>${esc(examName)}</span>${target ? `<small>For admission to ${esc(target)}</small>` : ''}</div>
+        <div class="ah-copy${duplicate ? ' dup' : ''}">${duplicate ? 'Duplicate copy' : "Candidate's copy"}${issuedOn ? `<small>issued ${esc(fmtDate(issuedOn))}</small>` : ''}</div>
+      </div>
+      <div class="ah-main">
+        <table class="ah-d">
+          ${pair('Roll number', `<span>${esc(roll)}</span>`, 'Application no.', or(c.application_no), 'roll')}
+          <tr><th>Candidate</th><td colspan="3" class="name">${name}</td></tr>
+          ${pair("Father's name", or(c.father_name), "Mother's name", or(c.mother_name))}
+          ${pair('Date of birth', esc(c.dob ? fmtDate(c.dob) : '—'), 'Gender', or(c.gender))}
+          ${pair('Category', or(c.category), 'Class studying', or(classLabel(c.class_studying || exam.class_target)))}
+          ${pair('Course', or([rd.course, rd.medium && `${rd.medium} medium`].filter(Boolean).join(' · ')), 'Fee', fee > 0 ? `₹${fee.toLocaleString('en-IN')} · ${esc(c.fee_status || 'Unpaid')}` : 'No fee')}
+        </table>
+        <div class="ah-side">
+          <div class="ah-ph${photo ? ' has' : ''}">${photo ? `<img src="${esc(photo)}" alt="">` : 'Affix a recent passport-size photo'}</div>
+          ${qr ? `<img class="ah-qr" src="${esc(qr)}" alt=""><div class="ah-cap">Scan to verify</div>` : ''}
+        </div>
+      </div>
+      <div class="ah-sched">
+        <div><span class="k">Date</span><span class="v">${when}</span></div>
+        <div><span class="k">Reporting</span><span class="v">${val(report)}</span></div>
+        <div><span class="k">Exam time</span><span class="v">${val(examWindow(exam.exam_time, exam.duration_mins))}</span></div>
+        <div><span class="k">Duration</span><span class="v">${exam.duration_mins ? esc(exam.duration_mins) + ' min' : TBA}</span></div>
+        <div><span class="k">Room / Seat</span><span class="v">${seat ? esc(seat) : TBA}</span></div>
+        <div class="ctr"><b>Centre:</b> ${esc(exam.venue || inst().name)}${exam.venue ? '' : ` · ${esc(inst().address)}`}</div>
+      </div>
+      ${paper}
+      <div class="ah-ins"><ol>${list.map(i => `<li>${esc(i)}</li>`).join('')}</ol></div>
+      <div class="ah-sig"><div>Candidate's signature</div><div>Invigilator's signature</div><div>Controller of Examinations</div></div>
+    </div>
+    <div class="ah-foot"><span>${duplicate ? 'Duplicate copy' : "Candidate's copy"}${issuedOn ? ` · issued ${esc(fmtDate(issuedOn))}` : ''}${issuedBy ? ` by ${esc(issuedBy)}` : ''}</span><span>Verify: scan the QR code or visit ${BRAND_WEB}/admit-card</span></div>
+  </div></div>`
+}
+// Two half cards per A4 sheet, with a cut line between them. An odd last card gets an empty lower half.
+export function admitCardsTwoUpHtml(halves) {
+  const sheets = []
+  for (let i = 0; i < halves.length; i += 2) {
+    sheets.push(`<div class="page ah-sheet">${halves[i]}<div class="ah-cut"><span>✂ cut here</span></div>${halves[i + 1] || '<div class="ah blank"></div>'}</div>`)
+  }
+  return `${ADMIT_FONTS}<style>${ADMIT_HALF_CSS}</style>${sheets.join('')}${AH_FIT}`
+}
+
 // ── Attendance sheet (one page per room) ──────────────────────────────────────
 export function attendanceSheetHtml(exam, room, cands, photos = {}) {
   const rows = cands.map(c => `<tr style="height:46px">
