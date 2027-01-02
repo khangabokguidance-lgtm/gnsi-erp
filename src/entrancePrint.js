@@ -115,55 +115,66 @@ const BRAND_PHONES = OFFICE_PHONES
 const BRAND_WEB = 'www.guidancekhangabok.in'
 const asset = path => (typeof location !== 'undefined' ? location.origin : '') + path
 const ADMIT_CSS = `
-  .ac{font-family:'Source Sans 3','Segoe UI',Arial,sans-serif;color:#1A1F2B;background:#fff;border:.4mm solid #1A2B4C;padding:5mm 6mm 4.5mm}
+  .ac{font-family:'Source Sans 3','Segoe UI',Arial,sans-serif;color:#1A1F2B;background:#fff;border:.4mm solid #0E2A5C;border-radius:3.5mm;overflow:hidden}
+  .ac-body{padding:0 6mm 4.5mm}
   .ac *{box-sizing:border-box}
-  .ac-head{display:grid;grid-template-columns:18mm 1fr 18mm;align-items:center;gap:4mm;padding-bottom:2.4mm;border-bottom:.6mm double #1A2B4C}
-  .ac-head img{width:18mm;height:18mm;object-fit:contain;display:block}
+  .ac-head{display:grid;grid-template-columns:19mm 1fr 19mm;align-items:center;gap:4mm;padding:3.6mm 6mm;background:linear-gradient(120deg,#0B2250 0%,#123572 60%,#0B2250 100%);border-bottom:1.1mm solid #C9A24A}
+  .ac-head img{width:19mm;height:19mm;object-fit:contain;display:block;filter:drop-shadow(0 .4mm .8mm rgba(0,0,0,.35))}
   .ac-org{text-align:center}
-  .ac-org .n{font:700 18.5px/1.15 'Source Serif 4',Georgia,serif;color:#1A2B4C;letter-spacing:.03em}
-  .ac-org .a{font-size:9.6px;color:#3A4254;margin-top:1mm}
-  .ac-org .r{font-size:8.8px;color:#5B6375;margin-top:.5mm}
-  .ac-title{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4mm;margin:3.2mm 0 3mm}
+  .ac-org .n{font:700 19px/1.15 'Source Serif 4',Georgia,serif;color:#fff;letter-spacing:.04em}
+  .ac-org .a{font-size:9.6px;color:#E9D9A8;margin-top:1.2mm;letter-spacing:.04em}
+  .ac-org .r{font-size:8.8px;color:#C6D0E4;margin-top:.5mm}
+  .ac-title{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4mm;margin:4mm 0 3.6mm}
   .ac-title .t{text-align:center}
-  .ac-title .t b{display:block;font:700 15.5px/1 'Source Serif 4',Georgia,serif;letter-spacing:.3em;color:#1A2B4C;padding-left:.3em}
-  .ac-title .t span{display:block;font-size:11.5px;font-weight:700;margin-top:1.4mm;color:#1A1F2B}
+  .ac-title .t b{display:block;font:700 18px/1 'Source Serif 4',Georgia,serif;letter-spacing:.32em;color:#0E2A5C;padding-left:.32em}
+  .ac-title .t b:after{content:'';display:block;width:16mm;height:.7mm;background:#C9A24A;margin:1.8mm auto 0;border-radius:1mm}
+  .ac-title .t span{display:block;font-size:12px;font-weight:700;margin-top:1.8mm;color:#1A1F2B}
   .ac-title .t small{display:block;font-size:9.4px;color:#5B6375;margin-top:.6mm}
-  .ac-copy{justify-self:end;border:.3mm solid #1A2B4C;padding:1.2mm 2.8mm;text-align:center;font:700 8.6px/1.25 'Source Sans 3',Arial,sans-serif;letter-spacing:.14em;color:#1A2B4C;text-transform:uppercase}
-  .ac-copy.dup{border-color:#8E1B1B;color:#8E1B1B}
+  .ac-copy{justify-self:end;border:.3mm solid #0E2A5C;border-radius:2mm;background:#F3F6FB;padding:1.4mm 3mm;text-align:center;font:700 8.6px/1.25 'Source Sans 3',Arial,sans-serif;letter-spacing:.14em;color:#1A2B4C;text-transform:uppercase}
+  .ac-copy.dup{border-color:#8E1B1B;color:#8E1B1B;background:#FBF1F1}
   .ac-copy small{display:block;font-weight:600;letter-spacing:.02em;text-transform:none;font-size:8px;color:#5B6375}
-  .ac-main{display:grid;grid-template-columns:1fr 38mm;border:.3mm solid #1A2B4C}
+  .ac-main{display:grid;grid-template-columns:1fr 38mm;border:.3mm solid #0E2A5C;border-radius:2.5mm;overflow:hidden}
   table.ac-d{width:100%;border-collapse:collapse;table-layout:fixed}
   table.ac-d th,table.ac-d td{border-bottom:.25mm solid #CDD2DC;padding:1.9mm 2.4mm;text-align:left;vertical-align:middle;font-size:10.8px}
   table.ac-d tr:last-child th,table.ac-d tr:last-child td{border-bottom:0}
-  table.ac-d th{width:20%;font-weight:600;color:#4B5468;background:#F4F6F9;font-size:9.4px;border-right:.25mm solid #CDD2DC}
+  table.ac-d th{width:20%;font-weight:600;color:#44506A;background:#EEF2F8;font-size:9.4px;border-right:.25mm solid #CDD2DC}
   table.ac-d td{width:30%;font-weight:700;border-right:.25mm solid #CDD2DC}
   table.ac-d td:last-child{border-right:0}
-  table.ac-d td.roll{font:700 15px/1 'Source Code Pro','Consolas',monospace;letter-spacing:.04em;color:#1A2B4C}
+  table.ac-d td.roll{padding-top:1.2mm;padding-bottom:1.2mm}
+  table.ac-d td.roll span{display:inline-block;font:700 14.5px/1 'Source Code Pro','Consolas',monospace;letter-spacing:.05em;color:#fff;background:#0E2A5C;border-radius:1.6mm;padding:1.4mm 2.6mm;border-bottom:.6mm solid #C9A24A}
   table.ac-d td.name{font-size:12.5px;letter-spacing:.03em}
-  .ac-side{border-left:.3mm solid #1A2B4C;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.4mm;padding:2.4mm 2mm}
-  .ac-ph{width:30mm;height:38mm;border:.3mm solid #1A2B4C;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:7.8px;line-height:1.35;color:#7A8296;text-align:center;padding:2.5mm}
-  .ac-ph.has{padding:0}
+  .ac-side{border-left:.3mm solid #0E2A5C;background:#FAFBFD;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.4mm;padding:2.4mm 2mm}
+  .ac-ph{width:30mm;height:38mm;border:.3mm dashed #7A8296;border-radius:1.6mm;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:7.8px;line-height:1.35;color:#7A8296;text-align:center;padding:2.5mm}
+  .ac-ph.has{padding:0;border:.3mm solid #0E2A5C}
   .ac-ph img{width:100%;height:100%;object-fit:cover}
   .ac-cap{font-size:7.6px;color:#5B6375;text-align:center}
   .ac-qr{width:21mm;height:21mm;display:block;margin-top:1mm}
-  .ac-h{font:700 9px/1 'Source Sans 3',Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#1A2B4C;margin:4.6mm 0 1.6mm}
-  table.ac-g{width:100%;border-collapse:collapse;font-size:10.4px}
-  table.ac-g th{background:#F4F6F9;color:#4B5468;font-weight:700;font-size:8.6px;letter-spacing:.06em;text-transform:uppercase;padding:1.3mm 2.4mm;border:.25mm solid #AEB5C3;text-align:left}
-  table.ac-g td{border:.25mm solid #AEB5C3;padding:1.75mm 2.4mm;font-weight:600}
+  .ac-h{font:700 9.2px/1 'Source Sans 3',Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#0E2A5C;margin:4.6mm 0 1.8mm;padding-left:2.2mm;border-left:1mm solid #C9A24A}
+  table.ac-g{width:100%;border-collapse:separate;border-spacing:0;font-size:10.4px;border:.3mm solid #0E2A5C;border-radius:2.5mm;overflow:hidden}
+  table.ac-g th{background:#0E2A5C;color:#fff;font-weight:700;font-size:8.6px;letter-spacing:.08em;text-transform:uppercase;padding:1.5mm 2.4mm;text-align:left}
+  table.ac-g td{border-top:.25mm solid #D5DAE3;padding:1.6mm 2.4mm;font-weight:600}
+  table.ac-g tr:nth-child(odd) td{background:#F7F9FC}
   table.ac-g td.c,table.ac-g th.c{text-align:center}
-  table.ac-g tr.tot td{font-weight:700;background:#F4F6F9}
+  table.ac-g tr.tot td{font-weight:700;background:#EEF2F8;color:#0E2A5C}
+  .ac-sched{display:grid;grid-template-columns:1.1fr 1fr 1.5fr .8fr 1fr;border:.3mm solid #0E2A5C;border-radius:2.5mm;overflow:hidden}
+  .ac-sched>div{padding:1.8mm 2.6mm;border-right:.25mm solid #D5DAE3}
+  .ac-sched>div:nth-child(5){border-right:0}
+  .ac-sched .k{display:block;font-size:7.6px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#A07F2E;margin-bottom:.8mm}
+  .ac-sched .v{font-size:11.2px;font-weight:700;color:#0E2A5C}
+  .ac-sched .ctr{grid-column:1/-1;border-right:0;border-top:.25mm solid #D5DAE3;background:#F7F9FC;font-size:10px}
+  .ac.tight .ac-sched>div{padding-top:1.3mm;padding-bottom:1.3mm}
   .ac .tba{font-weight:600;color:#6B7280;font-style:italic}
   .ac-ins{font-size:9.4px;line-height:1.45;color:#2A3142}
   .ac-ins ol{margin:0;padding-left:4.4mm;columns:2;column-gap:7mm}
   .ac-ins li{margin-bottom:.9mm;break-inside:avoid}
   .ac-sig{display:grid;grid-template-columns:repeat(3,1fr);gap:9mm;margin-top:14mm;font-size:9px;text-align:center;color:#4B5468}
-  .ac-sig div{border-top:.25mm solid #1A2B4C;padding-top:1.2mm;font-weight:600}
+  .ac-sig div{border-top:.3mm solid #0E2A5C;padding-top:1.2mm;font-weight:600}
   .ac-sig small{display:block;font-weight:400;font-size:7.6px;color:#7A8296}
-  .ac-foot{display:flex;justify-content:space-between;gap:4mm;margin-top:3.4mm;padding-top:1.6mm;border-top:.25mm solid #CDD2DC;font-size:7.8px;color:#5B6375}
+  .ac-foot{display:flex;justify-content:space-between;gap:4mm;margin:3.4mm -6mm -4.5mm;padding:1.8mm 6mm;background:#0E2A5C;border-top:.7mm solid #C9A24A;font-size:7.8px;color:#DCE3F0}
   .ac-slip{margin:0 0 2.6mm;padding:1.8mm 3mm;border:.25mm solid #AEB5C3;background:#F4F6F9;font-size:9.6px}
   .ac-cut{margin-top:5mm;border-top:.3mm dashed #5B6375;text-align:center}
   .ac-cut span{position:relative;top:-2mm;background:#fff;padding:0 3mm;font-size:7.6px;letter-spacing:.14em;color:#5B6375;text-transform:uppercase}
-  .ac-stub{border:.3mm solid #1A2B4C;margin-top:1mm;display:grid;grid-template-columns:16mm 1fr 1fr 1.25fr;gap:3mm;align-items:center;padding:2mm 3mm;font-size:10px}
+  .ac-stub{border:.3mm solid #0E2A5C;border-radius:2.5mm;margin-top:1mm;display:grid;grid-template-columns:16mm 1fr 1fr 1.25fr;gap:3mm;align-items:center;padding:2mm 3mm;font-size:10px}
   .ac-stub .ph{width:16mm;height:20mm;border:.25mm solid #1A2B4C;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:7px;color:#7A8296}
   .ac-stub .ph img{width:100%;height:100%;object-fit:cover}
   .ac-stub .l{display:block;font-size:7.6px;font-weight:600;color:#5B6375;letter-spacing:.06em;text-transform:uppercase;margin-bottom:.4mm}
@@ -171,7 +182,7 @@ const ADMIT_CSS = `
   .ac-stub .sg{height:7mm;border-bottom:.25mm solid #1A2B4C;margin-bottom:1.2mm}
   .ac-stub-t{grid-column:1/-1;display:flex;justify-content:space-between;font:700 8.4px 'Source Sans 3',Arial,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#1A2B4C;border-bottom:.25mm solid #CDD2DC;padding-bottom:1.2mm}
   .ac.tight table.ac-d th,.ac.tight table.ac-d td{padding-top:1.35mm;padding-bottom:1.35mm}
-  .ac.tight table.ac-g td{padding-top:1.1mm;padding-bottom:1.1mm}
+  .ac.tight table.ac-g td{padding-top:1mm;padding-bottom:1mm}
   .ac.tight .ac-h{margin:3mm 0 1.3mm}
   .ac.tight .ac-sig{margin-top:9mm}
   @media print{.ac,.ac *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -235,6 +246,7 @@ export function admitCardHtml(c, exam, { photo, signature, qr, slip = false, dup
         <div class="a">${esc(inst().address)}</div><div class="r">${BRAND_PHONES} · ${BRAND_WEB}</div></div>
       <img src="${seal}" alt="11 Years">
     </div>
+    <div class="ac-body">
     <div class="ac-title">
       <div></div>
       <div class="t"><b>${slip ? 'REGISTRATION SLIP' : 'ADMIT CARD'}</b><span>${esc(examName)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
@@ -243,7 +255,7 @@ export function admitCardHtml(c, exam, { photo, signature, qr, slip = false, dup
     ${slip ? `<div class="ac-slip"><b>This is not the admit card yet.</b> Roll number, room and seat are printed on the admit card, which you can download from the same page once it is issued.</div>` : ''}
     <div class="ac-main">
       <table class="ac-d">
-        ${pair('Roll number', slip ? 'Given on the admit card' : esc(roll), 'Application no.', or(c.application_no), slip ? '' : 'roll')}
+        ${pair('Roll number', slip ? 'Given on the admit card' : `<span>${esc(roll)}</span>`, 'Application no.', or(c.application_no), slip ? '' : 'roll')}
         <tr><th>Candidate's name</th><td colspan="3" class="name">${name}</td></tr>
         <tr><th>Father's name</th><td colspan="3">${or(c.father_name)}</td></tr>
         <tr><th>Mother's name</th><td colspan="3">${or(c.mother_name)}</td></tr>
@@ -258,11 +270,14 @@ export function admitCardHtml(c, exam, { photo, signature, qr, slip = false, dup
       </div>
     </div>
     <div class="ac-h">Examination schedule and centre</div>
-    <table class="ac-g">
-      <tr><th>Date</th><th>Reporting time</th><th>Exam time</th><th class="c">Duration</th><th>${slip ? 'Centre' : 'Room / Seat'}</th></tr>
-      <tr><td>${when}</td><td>${val(report)}</td><td>${val(examWindow(exam.exam_time, exam.duration_mins))}</td><td class="c">${exam.duration_mins ? esc(exam.duration_mins) + ' min' : TBA}</td><td>${slip ? '—' : seat ? esc(seat) : TBA}</td></tr>
-      <tr><td colspan="5"><b>Centre:</b> ${esc(exam.venue || inst().name)}${exam.venue ? '' : ` · ${esc(inst().address)}`}</td></tr>
-    </table>
+    <div class="ac-sched">
+      <div><span class="k">Date</span><span class="v">${when}</span></div>
+      <div><span class="k">Reporting</span><span class="v">${val(report)}</span></div>
+      <div><span class="k">Exam time</span><span class="v">${val(examWindow(exam.exam_time, exam.duration_mins))}</span></div>
+      <div><span class="k">Duration</span><span class="v">${exam.duration_mins ? esc(exam.duration_mins) + ' min' : TBA}</span></div>
+      <div><span class="k">${slip ? 'Centre' : 'Room / Seat'}</span><span class="v">${slip ? '—' : seat ? esc(seat) : TBA}</span></div>
+      <div class="ctr"><b>Centre:</b> ${esc(exam.venue || inst().name)}${exam.venue ? '' : ` · ${esc(inst().address)}`}</div>
+    </div>
     <div class="ac-h">Paper pattern</div>
     <table class="ac-g">
       <tr><th style="width:9%">Part</th><th>Subject</th><th class="c" style="width:20%">Questions</th><th class="c" style="width:16%">Marks</th></tr>
@@ -273,7 +288,7 @@ export function admitCardHtml(c, exam, { photo, signature, qr, slip = false, dup
     <div class="ac-ins"><ol>${list.map(i => `<li>${esc(i)}</li>`).join('')}</ol></div>
     <div class="ac-sig"><div>Candidate's signature<small>to be signed in front of the invigilator</small></div><div>Invigilator's signature<small>with date</small></div><div>Controller of Examinations<small>GNSI, Khangabok</small></div></div>
     <div class="ac-foot"><span>${slip ? 'Registration slip' : duplicate ? 'Duplicate copy' : "Candidate's copy"}${issuedOn ? ` · issued ${esc(fmtDate(issuedOn))}` : ''}${issuedBy ? ` by ${esc(issuedBy)}` : ''}</span><span>Verify this card: scan the QR code or visit ${BRAND_WEB}/admit-card</span></div>
-  </div>${stubHtml}</div>`
+  </div></div>${stubHtml}</div>`
 }
 
 // ── Attendance sheet (one page per room) ──────────────────────────────────────
