@@ -302,6 +302,10 @@ export function admitChecks(form, cand, { photo = '' } = {}) {
   if (!clean(cand?.room) && !clean(cand?.seat_no)) out.push({ key: 'seat', label: 'No room / seat', block: false })
   return out
 }
+// Verified, not issued yet, and held back only by an unpaid fee: an admin may still print this card.
+export function feeOnlyHold(cand, exam) {
+  return !!cand && cand.status === 'Registered' && !!cand.verified && Number(exam?.application_fee) > 0 && !['Paid', 'Waived'].includes(cand.fee_status)
+}
 // Exam details that would print as "To be announced".
 export function examGaps(exam) {
   if (!exam) return []
@@ -310,7 +314,7 @@ export function examGaps(exam) {
 }
 // Earlier prints of this card (kept in the candidate's reg_details.admit_prints).
 export const admitPrints = cand => (Array.isArray(cand?.reg_details?.admit_prints) ? cand.reg_details.admit_prints : [])
-export function withPrint(cand, { at, by }) {
-  const prints = [...admitPrints(cand), { at, by }].slice(-20)
+export function withPrint(cand, { at, by, feeUnpaid = false }) {
+  const prints = [...admitPrints(cand), feeUnpaid ? { at, by, fee_unpaid: true } : { at, by }].slice(-20)
   return { ...(cand?.reg_details || {}), admit_prints: prints }
 }
